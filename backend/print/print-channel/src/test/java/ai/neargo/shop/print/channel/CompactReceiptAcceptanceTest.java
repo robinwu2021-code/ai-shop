@@ -242,6 +242,86 @@ class CompactReceiptAcceptanceTest {
         }
     }
 
+    /** 预结单、结账单：平台写的字里，这些简体字一个都不该留下 */
+    private static final String SIMPLIFIED = "单账业务时间应实补续联冲测试额结号凭证饮预币来据见为险复";
+
+    private static ObjectNode bill(String code, String locale) {
+        var payload = (ObjectNode) scenes.require(code).example().deepCopy();
+        var fields = (ObjectNode) payload.path("fields");
+        if (locale != null) fields.put("locale", locale);
+        // 商家填的字照印，换成字母才看得出平台写的字有没有漏
+        ((ObjectNode) payload.path("store")).put("name", "STORE");
+        for (var line : payload.path("lines"))
+            ((ObjectNode) line).put("title", "DISH").put("variant", "").put("unit", "x");
+        for (var payment : payload.path("payments")) ((ObjectNode) payment).put("methodLabel", "CASH");
+        return payload;
+    }
+
+    private static SystemPrintSlots marks(PrintJobKind kind, Set<String> warnings) {
+        return new SystemPrintSlots("COPY001", kind, 2, TIME, "TEST001", null, warnings, null);
+    }
+
+    @Test
+    void foodBillsMarkedTraditionalLeaveNoSimplifiedWords() {
+        for (String code : List.of("PRE_BILL", "CHECKOUT"))
+            for (int width : List.of(58, 80)) {
+                var payload = bill(code, "zh-Hant");
+                var lines = (tools.jackson.databind.node.ArrayNode) payload.path("lines");
+                while (lines.size() < 90) lines.add(lines.get(0).deepCopy());
+                var original = layout(code, payload, width);
+                assertTrue(original.pages().size() > 1, "要有续页");
+                var all = new ArrayList<PrintLayout>(List.of(original));
+                for (var kind : List.of(PrintJobKind.REPRINT, PrintJobKind.EXTRA, PrintJobKind.VOID, PrintJobKind.TEST))
+                    for (var warnings : List.of(Set.of("补打副本", "原票结果未明，存在重复出纸风险"),
+                            Set.of("模拟预览，不代表真实出纸"), Set.of("加印副本"), Set.<String>of()))
+                        all.add(slots.instantiateCopy(original, marks(kind, warnings)));
+                for (var printed : all) {
+                    bounds(printed);
+                    String text = text(printed);
+                    text.codePoints().forEach(c -> assertEquals(-1, SIMPLIFIED.indexOf(c),
+                            () -> code + " 还有简体「" + Character.toString(c) + "」：" + text));
+                }
+                String first = text(original);
+                assertTrue(first.startsWith(code.equals("PRE_BILL") ? "預結單 · 未結帳 · 非付款憑證" : "餐飲結帳憑證 · 已結清"));
+                for (String label : code.equals("PRE_BILL") ? List.of("來源單號", "桌號", "帳單版本", "待結金額")
+                        : List.of("來源單號", "桌號/取餐號", "結帳單", "應收", "實收"))
+                    assertTrue(first.contains(label), label);
+                for (String label : List.of("業務時間", "金額單位：", "小票號：", "續頁 2")) assertTrue(first.contains(label), label);
+                String again = text(all.get(1));
+                for (String mark : List.of("補印 · ", "原票號：TEST001", "補印時間：", "第2聯", "原票結果待核實"))
+                    assertTrue(again.contains(mark), mark);
+                for (int i = 0; i < original.pages().size(); i++)
+                    assertEquals(body(original.pages().get(i)), body(all.get(1).pages().get(i)));
+            }
+    }
+
+    /** 没写繁体的票逐字不变：补印、加印、冲销、测试和续页也是；基准之外的另见 UnchangedReceiptLayoutTest */
+    @Test
+    void onlyFoodBillsThatSayTraditionalChange() {
+        for (String code : List.of("PRE_BILL", "CHECKOUT")) {
+            var plain = layout(code, bill(code, null), 58);
+            assertEquals(plain.contentHash(), layout(code, bill(code, "zh-Hans"), 58).contentHash());
+            String title = code.equals("PRE_BILL") ? "预结单 · 未结账 · 非支付凭证" : "餐饮结账凭证 · 已结清";
+            var titles = Map.of(PrintJobKind.REPRINT, "补打 · ", PrintJobKind.EXTRA, "加印 · ", PrintJobKind.VOID, "冲销 · ",
+                    PrintJobKind.TEST, "测试 · ");
+            titles.forEach((kind, mark) -> {
+                String text = text(slots.instantiateCopy(plain, marks(kind, Set.of("模拟打印，非真实出票"))));
+                assertTrue(text.startsWith(mark + title), text);
+                assertTrue(text.contains("模拟打印，非真实出票"));
+                assertTrue(text.contains("小票号：COPY001 · 第2联"));
+                assertTrue(text.contains("原票号：TEST001"));
+                assertTrue(text.contains(kind == PrintJobKind.REPRINT ? "补打时间：" : "加印时间："));
+            });
+        }
+        // 零售、美业的票就算带了这个栏位也不换字
+        for (String code : List.of("ORDER_PAID", "REFUND_RECEIPT")) {
+            var marked = (ObjectNode) scenes.require(code).example().deepCopy();
+            ((ObjectNode) marked.path("fields")).put("locale", "zh-Hant");
+            assertEquals(layout(code, scenes.require(code).example(), 58).contentHash(),
+                    layout(code, marked, 58).contentHash());
+        }
+    }
+
     @Test
     void compactPdfKeepsTechnicalExportReferencesOnlyInMetadata() throws Exception {
         var l = layout("ORDER_PAID", scenes.require("ORDER_PAID").example(), 58);
