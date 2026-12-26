@@ -200,6 +200,22 @@ public final class AppointmentBoardReader {
                 .filter(all::containsKey).collect(Collectors.toMap(Function.identity(), all::get, (one, same) -> one));
     }
 
+    /** 这笔预约的服务单号；还没开单、作废了为空。 */
+    String workOrderNo(BtyAppointment root) {
+        var order = db.read(() -> opened(List.of(root.getEntityNo()), List.of(root.getAppointmentNo())))
+                .get(root.getAppointmentNo());
+        return order == null ? null : order.getWorkOrderNo();
+    }
+
+    /** 预约号 → 它的服务单，作废的不算；一笔预约最多一张。 */
+    private Map<String, BtyWorkOrder> opened(List<String> entities, List<String> appointmentNos) {
+        return orders.selectList(Wrappers.<BtyWorkOrder>lambdaQuery()
+                        .eq(BtyWorkOrder::getTenantNo, BeautyTenant.NO).in(BtyWorkOrder::getEntityNo, entities)
+                        .in(BtyWorkOrder::getAppointmentNo, appointmentNos)
+                        .ne(BtyWorkOrder::getStatus, BtyWorkOrder.VOIDED)).stream()
+                .collect(Collectors.toMap(BtyWorkOrder::getAppointmentNo, Function.identity(), (one, other) -> other));
+    }
+
     /** 一页可以跨主体；单号全局唯一，主体只用来走索引、收窄范围。 */
     private Rows rows(List<BtyAppointment> roots) {
         var entities = roots.stream().map(BtyAppointment::getEntityNo).distinct().toList();
@@ -218,11 +234,7 @@ public final class AppointmentBoardReader {
                 .filter(row -> row.getArrangementRevision().equals(current.get(row.getAppointmentNo())))
                 .collect(Collectors.toMap(BtyAppointmentArrangement::getAppointmentNo,
                         row -> db.json.readValue(row.getSnapshot(), AppointmentMatching.Snapshot.class)));
-        var found = orders.selectList(Wrappers.<BtyWorkOrder>lambdaQuery()
-                        .eq(BtyWorkOrder::getTenantNo, BeautyTenant.NO).in(BtyWorkOrder::getEntityNo, entities)
-                        .in(BtyWorkOrder::getAppointmentNo, numbers)
-                        .ne(BtyWorkOrder::getStatus, BtyWorkOrder.VOIDED)).stream()
-                .collect(Collectors.toMap(BtyWorkOrder::getAppointmentNo, Function.identity(), (one, other) -> other));
+        var found = opened(entities, numbers);
         var orderNos = found.values().stream().map(BtyWorkOrder::getWorkOrderNo).toList();
         var work = orderNos.isEmpty() ? List.<BtyServiceTask>of()
                 : tasks.selectList(Wrappers.<BtyServiceTask>lambdaQuery()

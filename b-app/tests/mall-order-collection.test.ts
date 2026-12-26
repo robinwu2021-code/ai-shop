@@ -3,11 +3,11 @@ import { expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import "./component-setup";
 
-const api = vi.hoisted(() => ({mMallOrder: vi.fn(), mMallClaims: vi.fn(), mMallInstructions: vi.fn()}));
+const api = vi.hoisted(() => ({mMallOrder: vi.fn(), mMallClaims: vi.fn(), mMallInstructions: vi.fn(), mManagementContext: async () => ({actorKey:"U1"})}));
 let load: (q: Record<string,string>) => void;
 let show: () => void;
 vi.mock("@/api", () => ({api}));
-vi.mock("@/stores/merchant", () => ({useMerchantStore: () => ({storeNo:"TEST",can:() => true,ensureStoreTimeZone:async () => {}})}));
+vi.mock("@/stores/merchant", () => ({useMerchantStore: () => ({storeNo:"TEST",can:() => true,ensureProfile:async () => {},ensureStoreTimeZone:async () => {}})}));
 vi.mock("@dcloudio/uni-app", () => ({
   onLoad: (cb: typeof load) => { load = cb; }, onShow: (cb: typeof show) => { show = cb; }, onHide: vi.fn(),
 }));

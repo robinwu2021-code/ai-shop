@@ -1,8 +1,6 @@
 package ai.neargo.shop.trade.support;
 
-import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.shop.auth.BizContext;
-import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.spi.merchant.StaffOperatorPort;
 import org.springframework.stereotype.Component;
@@ -24,12 +22,12 @@ public class CounterOperator {
 
     /** 当前登录的人在所选主体下的操作人号；没登录直接 401。 */
     public String currentNo() {
-        return of(BizContext.requireMerchantNo(), SecurityUtils.requireUser());
+        return of(BizContext.requireMerchantNo());
     }
 
     /** 同上，主体由调用方给；没有登录的人（系统触发）时为空。 */
     public String currentNoOrNull(String merchantNo) {
-        return SecurityUtils.currentUser().map(user -> of(merchantNo, user)).orElse(null);
+        return SecurityUtils.currentUser().map(user -> of(merchantNo)).orElse(null);
     }
 
     /** 是不是当前这个人：出码、付款链接在 near-pay 记的是登录号，其余记员工号，两个都算本人。 */
@@ -37,8 +35,8 @@ public class CounterOperator {
         return operatorNo.equals(currentNo()) || operatorNo.equals(SecurityUtils.currentUserNo());
     }
 
-    private String of(String merchantNo, LoginUser user) {
-        String staffNo = staff.staffNo(merchantNo, user.userNo(), user.subjectKind() == SubjectKind.MCH);
-        return staffNo == null || staffNo.isBlank() ? user.userNo() : staffNo;
+    private String of(String merchantNo) {
+        String staffNo = SecurityUtils.staffNo(staff, merchantNo);
+        return staffNo == null || staffNo.isBlank() ? SecurityUtils.currentUserNo() : staffNo;
     }
 }

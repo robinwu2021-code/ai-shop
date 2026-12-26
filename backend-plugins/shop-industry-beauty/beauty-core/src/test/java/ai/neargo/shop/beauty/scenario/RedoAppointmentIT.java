@@ -122,6 +122,11 @@ class RedoAppointmentIT extends StoreSaleFixture {
                     });
 
             var order = arrive(context, booked.appointmentNo()).workOrderNo();
+            // 补做是另一笔预约、另一张单：顾客从补做的预约进的是补做那张
+            login(LoginUser.consumer("USR1", "customer"));
+            assertThat(context.getBean(AppointmentService.class).getMyAppointment("USR1", booked.appointmentNo())
+                    .appointment().workOrderNo()).isEqualTo(order).isNotEqualTo(row.workOrderNo());
+            login(LoginUser.merchant("A", "operator"));
             var workflow = context.getBean(ServiceTaskWorkflowService.class);
             assertThat(workflow.myTasks("E", "S", "A")).singleElement()
                     .satisfies(task -> assertThat(task.aftersaleNo()).isEqualTo(row.aftersaleNo()));

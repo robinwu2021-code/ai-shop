@@ -9284,6 +9284,12 @@
           "ar": "بلاغات الدفع"
         },
         {
+          "key": "bizMall.claim.notSaved",
+          "zh-CN": "手机存不下这次申报的编号，没有提交。请清理存储空间后再试。",
+          "en": "This phone could not save the report number, so nothing was submitted. Free up storage and try again.",
+          "ar": "تعذّر على الهاتف حفظ رقم هذا البلاغ، فلم يُرسل شيء. أفرغ مساحة ثم أعد المحاولة."
+        },
+        {
           "key": "bizMall.claim.paidAt",
           "zh-CN": "转账时间",
           "en": "Transfer time",
@@ -9294,6 +9300,12 @@
           "zh-CN": "转账凭证（最多 3 张）",
           "en": "Transfer receipts (up to 3)",
           "ar": "إيصالات التحويل (حتى 3)"
+        },
+        {
+          "key": "bizMall.claim.resend",
+          "zh-CN": "再次提交同一份申报",
+          "en": "Submit the same report again",
+          "ar": "إعادة إرسال البلاغ نفسه"
         },
         {
           "key": "bizMall.claim.status.CONFIRMED",
@@ -9342,6 +9354,12 @@
           "zh-CN": "我已转账",
           "en": "I've paid",
           "ar": "لقد حوّلت المبلغ"
+        },
+        {
+          "key": "bizMall.claim.unknown",
+          "zh-CN": "没有收到上次申报的结果，平台可能已经收到。请再提交一次确认，会沿用同一份申报，不会重复。",
+          "en": "No result came back for your last report; the platform may already have it. Submit again to check. It reuses the same report and won’t create a second one.",
+          "ar": "لم تصل نتيجة البلاغ السابق وربما استلمته المنصة. أعد الإرسال للتحقق، وسيُستخدم البلاغ نفسه دون تكرار."
         },
         {
           "key": "bizMall.claim.waiting",
@@ -33737,6 +33755,24 @@
           "ar": null
         },
         {
+          "key": "pending.notSaved",
+          "zh-CN": "浏览器存不下这次操作的请求号，没有提交。请清理浏览器存储空间，或换一个浏览器再试。",
+          "en": "This browser could not save the request number, so nothing was submitted. Free up browser storage or use another browser.",
+          "ar": null
+        },
+        {
+          "key": "pending.resend",
+          "zh-CN": "用原请求号再提交",
+          "en": "Submit again with the same number",
+          "ar": null
+        },
+        {
+          "key": "pending.unknown",
+          "zh-CN": "上一次提交没有等到结果，请求号和内容已保留。用原请求号再提交一次：如果已经成功，不会重复执行。",
+          "en": "The last submission got no result. Its request number and content are kept. Submit again with the same number: if it already went through, it will not run twice.",
+          "ar": null
+        },
+        {
           "key": "phase.backHome",
           "zh-CN": "返回工作台",
           "en": "Back to dashboard",
@@ -33794,6 +33830,66 @@
           "key": "phase.suffix",
           "zh-CN": "阶段功能",
           "en": "phase feature",
+          "ar": null
+        },
+        {
+          "key": "picker.add",
+          "zh-CN": "添加",
+          "en": "Add",
+          "ar": null
+        },
+        {
+          "key": "picker.clear",
+          "zh-CN": "清空已选",
+          "en": "Clear selection",
+          "ar": null
+        },
+        {
+          "key": "picker.empty",
+          "zh-CN": "没有符合的选项",
+          "en": "No matching options",
+          "ar": null
+        },
+        {
+          "key": "picker.failed",
+          "zh-CN": "选项加载失败",
+          "en": "Failed to load options",
+          "ar": null
+        },
+        {
+          "key": "picker.forbidden",
+          "zh-CN": "当前账号没有权限查看这些选项",
+          "en": "This account is not allowed to view these options",
+          "ar": null
+        },
+        {
+          "key": "picker.loading",
+          "zh-CN": "加载中…",
+          "en": "Loading…",
+          "ar": null
+        },
+        {
+          "key": "picker.more",
+          "zh-CN": "继续加载（已列 {n} / 共 {total}）",
+          "en": "Load more ({n} of {total} listed)",
+          "ar": null
+        },
+        {
+          "key": "picker.moreFailed",
+          "zh-CN": "后面的没加载出来",
+          "en": "The rest could not be loaded",
+          "ar": null
+        },
+        {
+          "key": "picker.remove",
+          "zh-CN": "移除 {name}",
+          "en": "Remove {name}",
+          "ar": null
+        },
+        {
+          "key": "picker.search",
+          "zh-CN": "输入搜索",
+          "en": "Type to search",
           "ar": null
         },
         {
@@ -51754,6 +51850,16 @@
         ],
         "zh": "投递车道，与 broadcast() 正交。",
         "module": "shop-store-mybatis"
+      },
+      {
+        "name": "LeastDue",
+        "values": [
+          "NOTHING",
+          "ABOVE_ZERO",
+          "ONE_UNIT"
+        ],
+        "zh": "优惠减完至少还要收多少。",
+        "module": "shop-base"
       },
       {
         "name": "Level",

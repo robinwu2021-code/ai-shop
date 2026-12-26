@@ -2,7 +2,6 @@ package ai.neargo.shop.trade.api.biz;
 
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.SecurityUtils;
-import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.shop.spi.merchant.StaffOperatorPort;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService.AttemptView;
@@ -82,8 +81,7 @@ public class BizStoreOrderTerminalPaymentController {
      */
     private Scope scope() {
         String merchantNo = BizContext.requireMerchantNo();
-        var user = SecurityUtils.requireUser();
-        String staffNo = operators.staffNo(merchantNo, user.userNo(), user.subjectKind() == SubjectKind.MCH);
+        String staffNo = SecurityUtils.staffNo(operators, merchantNo);
         return new Scope(merchantNo, BizContext.requireStoreNo(), staffNo);
     }
 

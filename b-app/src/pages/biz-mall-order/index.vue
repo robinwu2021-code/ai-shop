@@ -75,7 +75,15 @@
       </view>
 
       <!-- 申报：没有在审的申报时才能报。被拒（DECLINED）后用新的申报号重报 -->
-      <view v-if="awaitingTransfer && instructions && instructions.collectionMethod !== 'SALES_COLLECTION' && !pendingClaim" class="sh-card">
+      <!-- 上次申报没收到结果：只能原样再交同一份，不能另填一份 -->
+      <view v-if="awaitingTransfer && unsent && !submitting && !pendingClaim" class="sh-card">
+        <text class="txt-strong">{{ t("bizMall.claim.title") }}</text>
+        <text class="sh-hint">{{ t("bizMall.claim.unknown") }}</text>
+        <text class="txt-sub sh-num">{{ mallMoney(unsent.declaredAmount) }} · {{ mallTime(unsent.declaredPaidAt) }} · {{ unsent.bankReference }}</text>
+        <view class="sh-btn sh-mt-md" @tap="submit">{{ t("bizMall.claim.resend") }}</view>
+        <text v-if="submitError" class="sh-hint is-danger">{{ submitError }}</text>
+      </view>
+      <view v-else-if="awaitingTransfer && instructions && instructions.collectionMethod !== 'SALES_COLLECTION' && !pendingClaim" class="sh-card">
         <text class="txt-strong">{{ t("bizMall.claim.title") }}</text>
         <text class="sh-hint txt-quiet">{{ t("bizMall.claim.hint") }}</text>
         <sh-section :title="String(t('bizMall.claim.receipts'))">
@@ -115,17 +123,19 @@
 // **申报不是到账**：申报后订单仍是「待付款」，运营在运营端核到款（录入实际到账）才变「已付款」，
 // 权益与发货才开始；运营拒了这份申报，商家看到「未通过」后可重报。
 // 凭证按后端要求逐张「预留 → 传原始字节」，全部传完才申报；中途失败整份不报，免得报出没有凭证的申报。
+// 传完凭证、申报之前，先把申报号和整份内容存进手机：换号重报会多出一份申报。
 import MallOrderRights from "./MallOrderRights.vue";
 import MallAfterSale from "./MallAfterSale.vue";
-import { computed, ref } from "vue";
+import { computed, ref, shallowRef, type Ref } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { api } from "@/api";
 import { useMallOrderStore } from "@/shared/use-mall-order-store";
 import { useMerchantStore } from "@/stores/merchant";
 import { prompt } from "@ai-shop/ui/prompt";
+import { uniPendingCommand } from "@shared/ports/pending-command";
 import {
-  EVIDENCE_MAX_BYTES, mallErrorText, mallMoney, mallTime, readImageBytes, sniffImageType,
+  EVIDENCE_MAX_BYTES, mallErrorText, mallMoney, mallRefused, mallTime, readImageBytes, sniffImageType,
 } from "@/shared/mall";
 import type { MallOfflineClaim, MallOfflineClaimRequest, MallOfflineInstructions, MallOrderDetail } from "@/api/mall";
 import { hourMinute, isoDate, localTimestamp } from "@shared/utils/datetime";
@@ -150,7 +160,14 @@ const paidDate = ref(today.value);
 const paidClock = ref(hourMinute(Date.now()));
 const submitting = ref(false);
 const submitError = ref("");
-let retryClaim: { form: string; request: MallOfflineClaimRequest } | undefined;
+/** 这位操作员对这一单、还没弄清结果的那份申报。换店就换一份 */
+const box = shallowRef<ReturnType<typeof openBox> | null>(null);
+const unsent = computed(() => box.value?.cell.value ?? null);
+function openBox(store: string, actor: string) {
+  const cell: Ref<MallOfflineClaimRequest | null> = ref(null);
+  const key = ["mall-claim", merchant.profile?.merchantNo ?? "", store, actor, orderNo.value].map(encodeURIComponent).join(":");
+  return { cell, command: uniPendingCommand(cell, () => key) };
+}
 
 const payment = computed(() => detail.value?.summary?.paymentStatus ?? "UNPAID");
 const awaitingTransfer = computed(() => payment.value === "UNPAID" || payment.value === "PAYING");
@@ -173,8 +190,11 @@ async function load() {
   detail.value = null;
   instructions.value = null;
   claims.value = [];
+  box.value = null;
   try {
-    const d = await api.mMallOrder(store, orderNo.value);
+    const [d, { actorKey }] = await Promise.all([
+      api.mMallOrder(store, orderNo.value), api.mManagementContext(), merchant.ensureProfile(),
+    ]);
     if (request !== loadRevision || store !== merchant.storeNo) return;
     const history = await api.mMallClaims(store, orderNo.value).catch((e: unknown) => {
       if (e instanceof Error && e.message === "OFFLINE_INTENT_REQUIRED") return [];
@@ -182,6 +202,10 @@ async function load() {
     });
     if (request !== loadRevision || store !== merchant.storeNo) return;
     claims.value = history;
+    const mine = openBox(store, actorKey);
+    const saved = mine.command.restore();
+    if (saved && history.some((c) => c.claimNo === saved.claimNo)) mine.command.clear();
+    box.value = mine;
     detail.value = d;
     if (awaitingTransfer.value) await loadInstructions();
   } catch {
@@ -231,44 +255,82 @@ async function askReference() {
   if (v != null) bankReference.value = v.trim();
 }
 
+/** 逐张传凭证，拼出要申报的那一份。只在内存里，存下之前什么都没报 */
+async function buildClaim(store: string, order: string): Promise<MallOfflineClaimRequest> {
+  const paths = [...receipts.value];
+  const claim = {
+    declaredAmount: instructions.value!.payable,
+    declaredPaidAt: new Date(localTimestamp(paidDate.value, paidClock.value)).toISOString(),
+    bankReference: bankReference.value,
+  };
+  const evidenceKeys: string[] = [];
+  for (const path of paths) {
+    const bytes = await readImageBytes(path);
+    const type = sniffImageType(bytes);
+    if (!type) throw new Error("EVIDENCE_NOT_IMAGE");
+    if (bytes.byteLength > EVIDENCE_MAX_BYTES) throw new Error("EVIDENCE_TOO_LARGE");
+    const ticket = await api.mMallReserveEvidence(store, order);
+    await api.mMallUploadEvidence(store, order, ticket.assetKey, bytes, type);
+    evidenceKeys.push(ticket.assetKey);
+  }
+  return { claimNo: `CL${Date.now()}${Math.random().toString(36).slice(2, 6).toUpperCase()}`, ...claim, evidenceKeys };
+}
+
 async function submit() {
-  if (!canSubmit.value || submitting.value || !instructions.value) return;
-  submitting.value = true;
-  submitError.value = "";
+  const mine = box.value;
+  if (submitting.value || !mine) return;
+  const shown = unsent.value;
+  if (!shown && (!canSubmit.value || !instructions.value)) return;
   const store = merchant.storeNo;
   const order = orderNo.value;
+  if (detail.value?.summary?.order?.store?.storeNo !== store || (!shown && instructions.value?.orderNo !== order)) return;
+  submitting.value = true;
+  submitError.value = "";
+  // 换了店或重新载入过：只收自己那份的尾，不碰眼前的页面
+  const moved = () => box.value !== mine;
   try {
-    if (detail.value?.summary?.order?.store?.storeNo !== store || instructions.value.orderNo !== order) return;
-    const paths = [...receipts.value];
-    const declaredAmount = instructions.value.payable;
-    const declaredPaidAt = new Date(localTimestamp(paidDate.value, paidClock.value)).toISOString();
-    const reference = bankReference.value;
-    const form = JSON.stringify([store, order, declaredAmount, declaredPaidAt, reference, paths]);
-    if (retryClaim?.form !== form) {
-      const keys: string[] = [];
-      for (const path of paths) {
-        const bytes = await readImageBytes(path);
-        const type = sniffImageType(bytes);
-        if (!type) throw new Error("EVIDENCE_NOT_IMAGE");
-        if (bytes.byteLength > EVIDENCE_MAX_BYTES) throw new Error("EVIDENCE_TOO_LARGE");
-        const ticket = await api.mMallReserveEvidence(store, order);
-        await api.mMallUploadEvidence(store, order, ticket.assetKey, bytes, type);
-        keys.push(ticket.assetKey);
+    let sent = mine.command.restore();
+    // 另一个页面已经报过一份：先让人看到那一份，不接着报眼前这份
+    if (sent && sent.claimNo !== shown?.claimNo) return;
+    const resent = !!sent;
+    if (!sent) {
+      const built = await buildClaim(store, order);
+      if (moved()) return;
+      try {
+        sent = mine.command.begin(() => built);
+      } catch {
+        submitError.value = String(t("bizMall.claim.notSaved"));
+        return;
       }
-      retryClaim = { form, request: {
-        claimNo: `CL${Date.now()}${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
-        declaredAmount, declaredPaidAt, bankReference: reference, evidenceKeys: keys,
-      } };
+      if (sent.claimNo !== built.claimNo) return;
     }
-    if (merchant.storeNo !== store) return;
-    await api.mMallSubmitClaim(store, order, retryClaim.request);
-    retryClaim = undefined;
+    try {
+      await api.mMallSubmitClaim(store, order, sent);
+    } catch (e) {
+      if (!mallRefused(e, te)) {
+        if (!moved()) submitError.value = String(t("bizMall.claim.unknown"));
+        return;
+      }
+      // 重发被拒说明不了上一次：读得到申报列表才能下结论
+      const history = resent ? await api.mMallClaims(store, order).catch(() => null) : [];
+      if (!history) {
+        if (!moved()) submitError.value = String(t("bizMall.claim.unknown"));
+        return;
+      }
+      mine.command.clear();
+      if (moved()) return;
+      if (resent) claims.value = history;
+      submitError.value = err(e);
+      return;
+    }
+    mine.command.clear();
+    if (moved()) return;
     receipts.value = [];
     bankReference.value = "";
     uni.showToast({ title: String(t("bizMall.claim.submitted")), icon: "none" });
     await load();
   } catch (e) {
-    submitError.value = err(e);
+    if (!moved()) submitError.value = err(e);
   } finally {
     submitting.value = false;
   }

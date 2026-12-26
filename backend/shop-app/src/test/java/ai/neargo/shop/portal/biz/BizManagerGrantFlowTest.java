@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -234,6 +235,25 @@ class BizManagerGrantFlowTest {
         assertThat(wrong.path("code").asInt()).isEqualTo(10456);
         assertThat(jdbc.queryForObject("SELECT failed_count FROM mch_pos_staff_pin WHERE actor_no=?", Integer.class,
                 s.managerNo())).as("授权失败不动 PIN 表自己的计数").isZero();
+    }
+
+    @Test
+    @DisplayName("PIN 授权的店长员工号要一字不差：换个大小写不能绕过连错 5 次的锁，也不能记成另一个批准人")
+    void anApproverNoInAnotherCaseIsRefused() throws Exception {
+        Shop s = shop("18700310101", "18700310102", "18700310103");
+        jdbc.update("UPDATE mch_entity SET pos_pin_enabled=1 WHERE entity_no=?", s.entity());
+        setPin(s, s.managerNo());
+        String other = s.managerNo().toLowerCase(Locale.ROOT);
+        assertThat(other).isNotEqualTo(s.managerNo());
+
+        for (int i = 0; i < 5; i++) {
+            assertThat(issue(s.clerk(), s.store(), BizPerms.PAY_REFUND, s.clerkNo(), "PIN", s.managerNo(), "999" + i)
+                    .path("code").asInt()).isEqualTo(10456);
+        }
+        assertThat(issue(s.clerk(), s.store(), BizPerms.PAY_REFUND, s.clerkNo(), "PIN", s.managerNo(), "2580")
+                .path("code").asInt()).as("锁住了").isEqualTo(70104);
+        JsonNode around = issue(s.clerk(), s.store(), BizPerms.PAY_REFUND, s.clerkNo(), "PIN", other, "2580");
+        assertThat(around.path("code").asInt()).as(around.toString()).isEqualTo(10456);
     }
 
     @Test

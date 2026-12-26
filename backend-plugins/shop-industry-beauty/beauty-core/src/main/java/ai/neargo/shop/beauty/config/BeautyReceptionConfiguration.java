@@ -17,6 +17,7 @@ import ai.neargo.shop.beauty.service.impl.AppointmentMatching;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
 import ai.neargo.shop.beauty.service.impl.AppointmentPreparation;
 import ai.neargo.shop.beauty.service.impl.BeautyNotices;
+import ai.neargo.shop.beauty.service.impl.DisplayNames;
 import ai.neargo.shop.beauty.service.impl.GuestRegistrationServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ReceptionCoordinator;
 import ai.neargo.shop.beauty.service.impl.ReceptionPreparation;
@@ -30,6 +31,7 @@ import ai.neargo.shop.beauty.service.impl.WorkOrderPreparation;
 import ai.neargo.shop.beauty.service.impl.WorkOrderQuery;
 import ai.neargo.shop.beauty.service.impl.WorkOrderServiceImpl;
 import ai.neargo.shop.beauty.service.impl.StoreCapabilities;
+import ai.neargo.shop.beauty.service.impl.StorePrices;
 import ai.neargo.shop.beauty.service.impl.WorkOrderPasses;
 import ai.neargo.shop.beauty.service.impl.WorkOrderVisitors;
 import ai.neargo.shop.common.config.ModuleDataSources;
@@ -188,8 +190,9 @@ public class BeautyReceptionConfiguration {
     @Bean
     WorkOrderPasses workOrderPasses(AppointmentPersistence db, AppointmentAccess access,
             BeautyMappers.WorkOrderMapper orders, BeautyMappers.WorkOrderPassMapper passes,
-            StoreCapabilities capabilities, @Qualifier("beautyReceptionClock") Clock clock) {
-        return new WorkOrderPasses(db, access, orders, passes, capabilities, clock);
+            StoreCapabilities capabilities, DisplayNames names, StorePrices market,
+            @Qualifier("beautyReceptionClock") Clock clock) {
+        return new WorkOrderPasses(db, access, orders, passes, capabilities, names, market, clock);
     }
     @Bean ReceptionCoordinator receptionCoordinator(AppointmentPersistence db, AppointmentAccess access,
             ReceptionAccess receptionAccess, ReceptionIdentity identities, CustomerOwnership ownership,

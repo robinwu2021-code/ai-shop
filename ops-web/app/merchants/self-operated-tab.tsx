@@ -4,13 +4,14 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
+import { communitySource } from "@/lib/option-sources";
 import type { SelfOperatedResult, SelfOperatedStore } from "@/lib/types";
 import { Button } from "@/components/ui/button";
-import { CheckboxField } from "@/components/ui/checkbox";
 import { ConfigCard } from "@/components/ui/config-card";
 import { Input,Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
+import { RemoteMultiSelect } from "@/components/ui/remote-select";
 import { Textarea } from "@/components/ui/textarea";
 import { DataTable } from "@/components/ui/data-table";
 import type { MerchantsCopy } from "./copy";
@@ -24,7 +25,8 @@ export function SelfOperatedTab({c,canCreate,onCreated,onBusyChange,embedded=fal
  const [done,setDone]=useState<SelfOperatedResult|null>(null);
  const [storeName,setStoreName]=useState("");const [storeAddress,setStoreAddress]=useState("");const [addedStores,setAddedStores]=useState<SelfOperatedStore[]>([]);
  const industries=useQuery({queryKey:["industries","for-self-operated"],queryFn:()=>api.listIndustries(),enabled:canCreate});
- const communities=useQuery({queryKey:["communities","for-self-operated"],queryFn:()=>api.listCommunities({page:1,size:200}),enabled:canCreate});
+ // 一个小区都没配时填到最后也交不了，所以不等点开下拉就先说
+ const anyCommunity=useQuery({queryKey:["communities","any"],queryFn:()=>api.listCommunities({page:1,size:1}),enabled:canCreate});
  const create=useMutation({mutationFn:()=>api.createSelfOperated({phone:phoneOwner?phone.trim():undefined,ownerEmail:phoneOwner?undefined:ownerEmail.trim(),name:name.trim(),serviceScope:scope,industry:industry||undefined,communityNos:scope==="COMMUNITY"?communityNos:[],description:description.trim()||undefined}),onMutate:()=>onBusyChange?.(true),onSettled:()=>onBusyChange?.(false),onSuccess:r=>{setDone(r);if(done?.merchantNo!==r.merchantNo)setAddedStores([]);notify.success(r.created?c.soToastCreated:c.soToastIdempotent);if(r.reachableCommunities===0)notify.error(c.soResultReachZero);onCreated?.();}});
  const addStore=useMutation({mutationFn:()=>api.addSelfOperatedStore({merchantNo:done!.merchantNo,name:storeName.trim(),address:storeAddress.trim()||undefined}),onSuccess:st=>{setAddedStores(prev=>[...prev,st]);setStoreName("");setStoreAddress("");notify.success(c.soStoreAdded);}});
  const ready=!!context.data?.marketEnabled && !context.isError && !!name.trim() && (phoneOwner?isPhone(phone):/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail.trim())) && (scope!=="COMMUNITY" || communityNos.length>0);
@@ -34,14 +36,13 @@ export function SelfOperatedTab({c,canCreate,onCreated,onBusyChange,embedded=fal
    {admissionTypeField?<div className="grid gap-4 sm:grid-cols-2">{admissionTypeField}<div className="space-y-1.5"><span className="block txt-caption">{c.obSystemMarket}</span><p className="flex h-[var(--ctl-h)] items-center txt-body">{context.data?.market??"—"}</p></div></div>:<p className="txt-caption text-muted-foreground">{c.obSystemMarket}：{context.data?.market??"—"}</p>}
    {context.error&&<Notice tone="danger">{context.error.message}</Notice>}
    {industries.error&&<Notice tone="danger">{industries.error.message}</Notice>}
-   {communities.error&&<Notice tone="danger">{communities.error.message}</Notice>}
    {create.error&&<Notice tone="danger">{create.error.message}</Notice>}
    <fieldset className="grid gap-4 sm:grid-cols-2" disabled={create.isPending}>
     <div className="space-y-1.5"><Label required htmlFor="so-owner">{phoneOwner?c.soPhone:c.obOwnerEmail}</Label><Input id="so-owner" type={phoneOwner?"text":"email"} value={phoneOwner?phone:ownerEmail} maxLength={phoneOwner?32:254} onChange={e=>phoneOwner?setPhone(e.target.value):setOwnerEmail(e.target.value)} /></div>
     <div className="space-y-1.5"><Label required htmlFor="so-name">{c.soName}</Label><Input id="so-name" value={name} onChange={e=>setName(e.target.value)} /></div>
     <div className="space-y-1.5"><Label htmlFor="so-industry">{c.soIndustry}</Label><Select className="w-full" id="so-industry" value={industry} onChange={e=>setIndustry(e.target.value)}><option value="">{c.obChooseIndustry}</option>{(industries.data??[]).filter(i=>i.enabled).map(i=><option key={i.industry} value={i.industry}>{i.name}</option>)}</Select></div>
     <div className="space-y-1.5"><Label required htmlFor="so-scope">{c.soScope}</Label><Select className="w-full" id="so-scope" value={scope} onChange={e=>setScope(e.target.value)}><option value="COMMUNITY">{c.soScopeCommunity}</option><option value="CITY">{c.soScopeCity}</option></Select></div>
-    {scope==="COMMUNITY"&&<div className="space-y-2 sm:col-span-2"><Label required>{c.soCommunities}</Label><div className="flex flex-wrap gap-3">{(communities.data?.records??[]).map(cm=><CheckboxField key={cm.communityNo} label={cm.name} checked={communityNos.includes(cm.communityNo)} onChange={()=>setCommunityNos(prev=>prev.includes(cm.communityNo)?prev.filter(x=>x!==cm.communityNo):[...prev,cm.communityNo])} />)}</div>{!communities.isPending && !communities.isError && !communities.data?.records.length && <Notice tone="danger">{c.soNoCommunities}</Notice>}</div>}
+    {scope==="COMMUNITY"&&<div className="space-y-2 sm:col-span-2"><Label required>{c.soCommunities}</Label><RemoteMultiSelect source={communitySource} aria-label={c.soCommunities} values={communityNos} onChange={setCommunityNos} emptyText={c.soNoCommunities} />{anyCommunity.data?.total===0&&<Notice tone="danger">{c.soNoCommunities}</Notice>}</div>}
    </fieldset>
    <details className="border-t pt-3"><summary className="cursor-pointer txt-body">{c.obOptional}</summary><div className="mt-3 space-y-1.5"><Label htmlFor="so-description">{c.soDescription}</Label><Textarea id="so-description" value={description} onChange={setDescription} rows={2} disabled={create.isPending} /></div></details>
    <div className="flex justify-end"><Button type="submit" disabled={!ready||create.isPending} loading={create.isPending}>{c.soSubmit}</Button></div>

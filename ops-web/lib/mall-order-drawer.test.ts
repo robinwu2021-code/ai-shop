@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-const s = vi.hoisted(() => ({ order: vi.fn(), ship: vi.fn(), review: vi.fn(), approve: vi.fn(), instructions: vi.fn(), confirm: vi.fn(), action: vi.fn(), receipts: vi.fn(), refunds: vi.fn(), request: vi.fn() }));
+const s = vi.hoisted(() => ({ username: "OP1", order: vi.fn(), ship: vi.fn(), review: vi.fn(), approve: vi.fn(), instructions: vi.fn(), confirm: vi.fn(), action: vi.fn(), receipts: vi.fn(), refunds: vi.fn(), request: vi.fn() }));
 vi.mock("@/lib/api", () => ({ api: {
   mallOrder: s.order, shipMallOrder: s.ship, reviewMallRefund: s.review, approveMallRefund: s.approve,
   offlineInstructions: s.instructions, offlineClaims: async () => [], confirmOfflinePayment: s.confirm, offlineAction: s.action,
@@ -13,6 +13,7 @@ vi.mock("@/lib/api", () => ({ api: {
 } }));
 vi.mock("@/lib/use-can", () => ({ useCan: () => () => true }));
 vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+vi.mock("@/lib/auth", () => ({ useAuth: (f: (v: unknown) => unknown) => f({ username: s.username, tenantNo: "MAIN" }) }));
 import { OrderDrawer } from "@/app/mall/order-drawer";
 import { MALL_COPY } from "@/app/mall/copy";
 const c = MALL_COPY.zh;
@@ -36,9 +37,12 @@ async function mount(d: unknown) {
   s.order.mockResolvedValue(d);
   await act(async () => root.render(h(QueryClientProvider, { client: query }, h(OrderDrawer, { c, storeNo: "S1", orderNo: "O1", onClose: closed })))); await settle();
 }
+/** 等于刷新页面：组件与内存里的东西全没了，只剩浏览器里存下的 */
+async function reload(d: unknown) { await act(async () => root.unmount()); query.clear(); root = createRoot(host); await mount(d); }
 beforeEach(() => {
+  s.username = "OP1";
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  vi.resetAllMocks(); s.receipts.mockResolvedValue([]); s.refunds.mockResolvedValue([]);
+  vi.resetAllMocks(); localStorage.clear(); s.receipts.mockResolvedValue([]); s.refunds.mockResolvedValue([]);
   s.instructions.mockResolvedValue({ payable: twd("100"), profileNo: "P", profileVersion: 1, collectionMethod: "SALES_COLLECTION", platformMerchantNo: "PLAT", instructions: {} });
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   query = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -68,15 +72,42 @@ it("approves a refund only within the reviewed limit", async () => {
   expect(s.approve).toHaveBeenCalledWith("S1", "O1", "R1", expect.objectContaining({ approvalDigest: "AD", reviewQuoteNo: "RQ", cashAmount: { currency: "CNY", minor: "8000" }, reviewEvidence: "checked" }));
   expect(popup()).toBeNull();
 });
-it("locks the confirmation dialog and the drawer until an unknown result is resolved", async () => {
+it("keeps an unknown confirmation after a reload and looks it up instead of confirming again", async () => {
   await mount(detail("UNPAID")); s.confirm.mockRejectedValue(new Error("lost"));
   await click(c.btnDirectConfirm); await type("#cf-collector", "C1"); await type("#cf-at", "2026-12-01T10:00:00"); await type("#cf-ref", "REF"); await type("#cf-reason", "bank checked");
   await click(c.btnSubmitConfirm, popup()!); expect(s.confirm).toHaveBeenCalledTimes(1);
-  expect(find("取消", popup()!).disabled).toBe(true); expect(find(c.btnSubmitConfirm, popup()!).disabled).toBe(true);
-  await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); }); await settle();
-  expect(popup()).not.toBeNull(); expect(closed).not.toHaveBeenCalled();
+  const sent = s.confirm.mock.calls[0]![2];
+  expect(popup()).toBeNull(); expect(find(c.btnDirectConfirm).disabled).toBe(true);
+  await reload(detail("UNPAID")); expect(find(c.btnDirectConfirm).disabled).toBe(true); expect(find(c.reviewRetry)).toBeUndefined();
+  expect(find("银行对账并解除原订单占用")?.disabled ?? true).toBe(true);
+  s.action.mockResolvedValue(null); await click(c.reviewLookup); await click(c.reviewRetry);
+  expect(s.confirm).toHaveBeenCalledTimes(2); expect(s.confirm.mock.calls[1]![2]).toEqual(sent);
   s.action.mockResolvedValue({ actionNo: s.confirm.mock.calls[0]![2].actionNo, status: "APPLIED", paymentNo: "PAY" });
-  await click(c.reviewLookup, popup()!); expect(popup()).toBeNull(); expect(s.confirm).toHaveBeenCalledTimes(1);
+  await click(c.reviewLookup); expect(s.confirm).toHaveBeenCalledTimes(2); expect(localStorage).toHaveLength(0);
+  expect(find(c.btnDirectConfirm).disabled).toBe(false);
+});
+async function confirmOnce() {
+  await click(c.btnDirectConfirm); await type("#cf-collector", "C1"); await type("#cf-at", "2026-12-01T10:00:00"); await type("#cf-ref", "REF"); await type("#cf-reason", "bank checked");
+  await click(c.btnSubmitConfirm, popup()!);
+}
+it("a refused confirmation stays in the form and is corrected under a new number", async () => {
+  await mount(detail("UNPAID")); s.action.mockResolvedValue(null);
+  s.confirm.mockRejectedValueOnce(Object.assign(new Error("INVALID_REFERENCE"), { code: 10400 })).mockResolvedValue({ actionNo: "A2", status: "APPLIED" });
+  await confirmOnce(); expect(popup()).not.toBeNull(); expect(localStorage).toHaveLength(0);
+  await type("#cf-ref", "REF2"); await click(c.btnSubmitConfirm, popup()!);
+  const [a, b] = s.confirm.mock.calls.map((x) => x[2]);
+  expect(b.actionNo).not.toBe(a.actionNo); expect(popup()).toBeNull();
+});
+it("another operator does not see the pending confirmation", async () => {
+  await mount(detail("UNPAID")); s.confirm.mockRejectedValue(new Error("lost")); await confirmOnce();
+  s.username = "OP2"; await reload(detail("UNPAID"));
+  expect(find(c.btnDirectConfirm).disabled).toBe(false); expect(find(c.reviewLookup)).toBeUndefined();
+});
+it("sends nothing when the browser cannot save the number", async () => {
+  await mount(detail("UNPAID"));
+  const full = vi.spyOn(window, "localStorage", "get").mockReturnValue({ getItem: () => null, removeItem: () => {}, setItem: () => { throw new Error("full"); } } as unknown as Storage);
+  await confirmOnce(); full.mockRestore();
+  expect(s.confirm).not.toHaveBeenCalled(); expect(popup()).not.toBeNull();
 });
 it("requests an exception refund from its own dialog and freezes it when the result is unknown", async () => {
   s.receipts.mockResolvedValue([{ paymentNo: "PAY1", amount: twd("100"), refundedMinor: "0", pendingRefund: false, exceptionCash: true }]); s.request.mockRejectedValue(new Error("lost"));
@@ -84,4 +115,11 @@ it("requests an exception refund from its own dialog and freezes it when the res
   await type("input", "duplicate"); await click("申请退还剩余异常款", popup()!);
   expect(s.request).toHaveBeenCalledWith("S1", "O1", expect.objectContaining({ paymentNo: "PAY1", reason: "duplicate" }));
   expect(popup()).toBeNull(); expect(document.body.textContent).toContain("结果待核实"); expect(find("查询原记录")).toBeTruthy();
+  // 存下的只有编号，没有理由；刷新后查不到，重填仍用原编号
+  const first = s.request.mock.calls[0]![2];
+  expect(JSON.stringify({ ...localStorage })).toContain(first.refundNo); expect(JSON.stringify({ ...localStorage })).not.toContain("duplicate");
+  await reload(detail("UNPAID")); await click("查询原记录"); await click("重新填写，仍用原编号提交");
+  await type("input", "again"); s.request.mockResolvedValue({ refundNo: first.refundNo, paymentNo: "PAY1", amount: twd("100"), status: "AWAITING_PAYOUT", reason: "again", rejection: null, actions: [] });
+  await click("申请退还剩余异常款", popup()!);
+  expect(s.request.mock.calls[1]![2]).toMatchObject({ refundNo: first.refundNo, reason: "again" }); expect(localStorage).toHaveLength(0);
 });

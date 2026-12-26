@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.LeastDue;
 import ai.neargo.shop.common.pricing.BenefitSelection;
 import ai.neargo.shop.common.pricing.MoneyMinor;
 import ai.neargo.shop.common.pricing.PriceTaxMode;
@@ -65,7 +66,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Currency;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -490,10 +490,8 @@ public class PricingCheckoutServiceImpl implements PricingCheckoutService {
                 (base, step) -> manual(asked.selection().manual(), base, step)));
         long due = Math.addExact(priced.receivableMinor(), fee);
         // 整单免费走赠菜，不走折扣：至少收 1 元，与整桌结帐同一个下限
-        long least = asked.selection().manual() == null ? 1
-                : (long) Math.pow(10, Currency.getInstance(currency).getDefaultFractionDigits());
-        if (due < least && !priced.discounts().isEmpty())
-            throw BizException.of(ErrorCode.STORE_ORDER_TOTAL_INVALID);
+        if (!priced.discounts().isEmpty())
+            (asked.selection().manual() == null ? LeastDue.ABOVE_ZERO : LeastDue.ONE_UNIT).require(due, currency);
         return reduced(units, currency, priced);
     }
 
@@ -510,7 +508,7 @@ public class PricingCheckoutServiceImpl implements PricingCheckoutService {
         if (manual == null) return List.of();
         var off = StoreOrderBenefitPricing.reprice(manual.kind(), manual.amountMinor(), manual.payableRateBp(),
                 manual.reason(), base, step);
-        if (off.amountMinor() > base || CashStepPolicy.floor(off.amountMinor(), step) == 0)
+        if (CashStepPolicy.floor(off.amountMinor(), step) == 0)
             throw BizException.of(ErrorCode.STORE_ORDER_TOTAL_INVALID);
         return List.of(off);
     }

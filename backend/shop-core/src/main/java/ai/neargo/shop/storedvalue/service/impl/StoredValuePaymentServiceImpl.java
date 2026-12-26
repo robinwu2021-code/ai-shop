@@ -46,6 +46,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -182,12 +183,11 @@ public class StoredValuePaymentServiceImpl implements StoredValuePaymentService 
 
     /** 同一笔付款重发，用过的那张授权单仍然有效 */
     private void requireGrant(RefundCmd cmd) {
-        ManagerGrantPort port = grants.getIfAvailable();
-        if (cmd.grantNo() == null || cmd.grantNo().isBlank() || port == null) {
-            throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, BizPerms.labelOf(BizPerms.SV_REFUND));
-        }
-        port.consume(cmd.entityNo(), cmd.storeNo(), cmd.grantNo(), BizPerms.SV_REFUND, cmd.operatorNo(),
-                "SVR:" + cmd.paymentNo());
+        Supplier<BizException> denied =
+                () -> BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, BizPerms.labelOf(BizPerms.SV_REFUND));
+        ManagerGrantPort.require(grants.getIfAvailable(), cmd.grantNo(), denied, denied)
+                .consume(cmd.entityNo(), cmd.storeNo(), cmd.grantNo(), BizPerms.SV_REFUND, cmd.operatorNo(),
+                        "SVR:" + cmd.paymentNo());
     }
 
     // ---- 顾客 ----

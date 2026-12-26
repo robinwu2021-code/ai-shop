@@ -189,6 +189,24 @@ export const zh = {
     errorTitle: "数据加载失败",
     retry: "重试",
   },
+  // 可搜索下拉（components/ui/remote-select.tsx）
+  pending: {
+    notSaved: "浏览器存不下这次操作的请求号，没有提交。请清理浏览器存储空间，或换一个浏览器再试。",
+    unknown: "上一次提交没有等到结果，请求号和内容已保留。用原请求号再提交一次：如果已经成功，不会重复执行。",
+    resend: "用原请求号再提交",
+  },
+  picker: {
+    search: "输入搜索",
+    loading: "加载中…",
+    empty: "没有符合的选项",
+    failed: "选项加载失败",
+    forbidden: "当前账号没有权限查看这些选项",
+    more: "继续加载（已列 {n} / 共 {total}）",
+    moreFailed: "后面的没加载出来",
+    clear: "清空已选",
+    remove: "移除 {name}",
+    add: "添加",
+  },
   confirm: {
     ok: "确认",
     cancel: "取消",

@@ -505,6 +505,7 @@ export const productMock: ProductApi = {
     wait(
       db.paginate(db.skus, q.page, q.size, (s) =>
         db.eqHit(q.merchantNo, s.merchantNo) &&
+        db.eqHit(q.skuNo, s.skuNo) &&
         db.eqHit(q.status, s.status) &&
         db.eqHit(q.categoryNo, s.categoryNo) &&
         // presaleOnly 与真后端同样做在"查询"里而不是让页面自己过滤：

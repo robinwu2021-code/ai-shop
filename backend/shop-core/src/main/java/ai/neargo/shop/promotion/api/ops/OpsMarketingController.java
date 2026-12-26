@@ -53,15 +53,19 @@ public class OpsMarketingController {
         this.auditLogPort = auditLogPort;
     }
 
-    /** @param status 为空给全部；{@code ACTIVE} / {@code PAUSED} / {@code ENDED} */
+    /**
+     * @param status  为空给全部；{@code ACTIVE} / {@code PAUSED} / {@code ENDED}
+     * @param keyword 可选：券名包含，或券号完全相同
+     */
     @GetMapping("/ops/coupons")
     @PreAuthorize("@perm.can('" + Perms.MARKETING_COUPON_READ + "')")
     public PageData<OpsCouponVO> coupons(@RequestParam(required = false) String status,
+                                      @RequestParam(required = false) String keyword,
                                       @RequestParam(defaultValue = "false") boolean showArchived,
                                       @RequestParam(defaultValue = "1") long page,
                                       @RequestParam(defaultValue = "50") long size) {
         // 运营端列表页按 {records,total} 渲染 —— 返回裸数组会被当成空页
-        return PageData.ofAll(couponService.list(status, showArchived), page,
+        return PageData.ofAll(couponService.list(status, keyword, showArchived), page,
                 PageBounds.size(size, PageBounds.LIST_MAX));
     }
 

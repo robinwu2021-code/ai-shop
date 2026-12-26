@@ -1,6 +1,5 @@
 package ai.neargo.shop.trade.api.biz;
 
-import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.spi.merchant.StaffOperatorPort;
@@ -53,7 +52,6 @@ public class BizCourierController {
 
     /** 任务派给的是店员号。员工会话本来就是它，老板会话是登录号，要换成老板自己的店员号才对得上。 */
     private String courierNo() {
-        var user = SecurityUtils.requireUser();
-        return operators.staffNo(BizContext.requireMerchantNo(), user.userNo(), user.subjectKind() == SubjectKind.MCH);
+        return SecurityUtils.staffNo(operators, BizContext.requireMerchantNo());
     }
 }

@@ -236,7 +236,7 @@ it("确认到账：缺项不提交；结果未知时收起弹窗、留下查询�
 
 const admission = (merchantNo = "M1") => h(MerchantAdmission, { c, merchantNo, canEditPolicy: true, canEditMode: true });
 
-it("记保证金：失败后重开沿用同一个幂等键，换商家与下一笔都换新键", async () => {
+it("记保证金：结果不明时只能原样重发同一笔，换商家与下一笔都换新键", async () => {
   s.deposit.mockRejectedValueOnce(new Error("timeout"));
   const record = async () => {
     await clickIn(c.adAddTxn, host);
@@ -251,8 +251,12 @@ it("记保证金：失败后重开沿用同一个幂等键，换商家与下一�
   await click([...top().querySelectorAll("button")].filter((b) => b.textContent).at(-2)!); // 取消
   await mount(admission("M2")); await record();
   expect(key(1)).not.toBe(key(0));
-  await mount(admission("M1")); await record();
-  expect(key(2)).toBe(key(0));
+  await mount(admission("M1"));
+  expect(host.textContent).toContain("请求号和内容已保留");
+  await clickIn(c.adAddTxn, host);
+  expect(top().querySelector("#ad-amount")).toBeNull();
+  await click(submit());
+  expect(s.deposit.mock.calls[2][0]).toEqual(s.deposit.mock.calls[0][0]);
   await record();
   expect(key(3)).not.toBe(key(2));
 });

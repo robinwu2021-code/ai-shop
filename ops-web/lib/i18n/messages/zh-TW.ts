@@ -191,6 +191,23 @@ export const zhTW: Messages = {
     errorTitle: "資料載入失敗",
     retry: "重試",
   },
+  pending: {
+    notSaved: "瀏覽器存不下這次操作的請求號，沒有提交。請清理瀏覽器儲存空間，或換一個瀏覽器再試。",
+    unknown: "上一次提交沒有等到結果，請求號和內容已保留。用原請求號再提交一次：如果已經成功，不會重複執行。",
+    resend: "用原請求號再提交",
+  },
+  picker: {
+    search: "輸入搜尋",
+    loading: "載入中…",
+    empty: "沒有符合的選項",
+    failed: "選項載入失敗",
+    forbidden: "目前帳號沒有權限查看這些選項",
+    more: "繼續載入（已列 {n} / 共 {total}）",
+    moreFailed: "後面的沒載入出來",
+    clear: "清空已選",
+    remove: "移除 {name}",
+    add: "新增",
+  },
   confirm: {
     ok: "確認",
     cancel: "取消",

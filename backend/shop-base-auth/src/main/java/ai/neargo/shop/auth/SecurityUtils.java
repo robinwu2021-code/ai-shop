@@ -1,6 +1,8 @@
 package ai.neargo.shop.auth;
 
+import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.shop.common.GlobalExceptionHandler;
+import ai.neargo.shop.spi.merchant.StaffOperatorPort;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -48,5 +50,14 @@ public final class SecurityUtils {
 
     public static String currentUserNo() {
         return requireUser().userNo();
+    }
+
+    /**
+     * 当前登录的人在 {@code merchantNo} 下的员工号（{@code mch_account_no}，06 号契约 §6.6）；没登录直接 401。
+     * 在这个主体下没有在职帐号时回空：要不要拒绝由用的地方定，不能拿会话主体号顶替。
+     */
+    public static String staffNo(StaffOperatorPort operators, String merchantNo) {
+        LoginUser user = requireUser();
+        return operators.staffNo(merchantNo, user.userNo(), user.subjectKind() == SubjectKind.MCH);
     }
 }

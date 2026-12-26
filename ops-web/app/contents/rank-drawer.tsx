@@ -5,17 +5,18 @@
 // 最要紧的一条：`MANUAL` 与算出来的三类**校验路径完全不同**，
 // 所以人工选品区只在 kind=MANUAL 时出现，而不是常驻然后保存时报错。
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { notify } from "@/lib/notify";
+import { onSaleSkuSource } from "@/lib/option-sources";
 import { fill } from "@/lib/use-copy";
 import type { Ranking, RankingKind } from "@/lib/types";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Drawer, DrawerSection } from "@/components/ui/drawer";
 import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RemoteMultiSelect } from "@/components/ui/remote-select";
 import type { ContentsCopy } from "./copy";
 
 interface RankForm {
@@ -40,13 +41,6 @@ export function RankDrawer({ c, ranking, onClose }: { c: ContentsCopy; ranking: 
   const [form, setForm] = useState<RankForm>(() => ranking
     ? { ...ranking, size: String(ranking.size), manualSkus: [...ranking.manualSkus] }
     : { name: "", kind: "SALES", size: "10", manualSkus: [], enabled: false });
-  // 人工榜只能选在售商品：下拉里就不给下架的，与 mock 层的规则同向
-  const onSaleSkus = useQuery({
-    queryKey: ["skus", "onsale"],
-    queryFn: () => api.listSkus({ status: "ON_SALE", size: 100 }),
-    enabled: form.kind === "MANUAL",
-  });
-
   const save = useMutation({
     mutationFn: () =>
       api.saveRanking({
@@ -101,22 +95,9 @@ export function RankDrawer({ c, ranking, onClose }: { c: ContentsCopy; ranking: 
       {/* 人工选品区只在 MANUAL 时出现 —— 常驻然后保存时报错，是在骗人填一遍 */}
       {form.kind === "MANUAL" && (
         <DrawerSection title={c.secManualSkus}>
-          <div className="space-y-2">
-            {onSaleSkus.data?.records.map((s) => (
-              <label key={s.skuNo} className="flex items-center gap-2">
-                <Checkbox
-                  checked={form.manualSkus.includes(s.skuNo)}
-                  onChange={(v) => setForm((p) => ({
-                    ...p,
-                    manualSkus: v === true
-                      ? [...p.manualSkus, s.skuNo]
-                      : p.manualSkus.filter((x) => x !== s.skuNo),
-                  }))}
-                />
-                <span className="txt-body">{s.title.zh}</span>
-              </label>
-            ))}
-          </div>
+          {/* 人工榜只能选在售商品：候选里就不给下架的，与后端的规则同向 */}
+          <RemoteMultiSelect source={onSaleSkuSource} aria-label={c.secManualSkus} values={form.manualSkus}
+            onChange={(manualSkus) => setForm((p) => ({ ...p, manualSkus }))} />
           <p className="mt-3 txt-caption text-muted-foreground">
             {fill(c.manualSkusHint, { n: form.manualSkus.length, size: form.size })}
           </p>

@@ -12,13 +12,14 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
 import { notify } from "@/lib/notify";
+import { onSaleGoodsSource } from "@/lib/option-sources";
 import { fill } from "@/lib/use-copy";
 import { fmtTime } from "@/lib/utils";
-import type { Topic } from "@/lib/types";
+import type { ProductGoods, Topic } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CheckboxField } from "@/components/ui/checkbox";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Drawer, DrawerSection, Field } from "@/components/ui/drawer";
@@ -27,6 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { HelpNote } from "@/components/ui/help-note";
 import { Notice } from "@/components/ui/notice";
+import { RemoteMultiSelect } from "@/components/ui/remote-select";
 import { Toolbar } from "@/components/ui/toolbar";
 import type { ProductsCopy } from "./copy";
 
@@ -47,26 +49,35 @@ const toMillis = (v: string) => (v ? new Date(v).getTime() : undefined);
 const toInput = (v?: number) =>
   v ? new Date(v - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
 
+async function allTopicGoods(topicNo: string) {
+  const rows: ProductGoods[] = [];
+  for (let page = 1; ; page++) {
+    const p = await api.listTopicGoods(topicNo, { page, size: 100 });
+    rows.push(...p.records);
+    if (!p.records.length || rows.length >= p.total) return rows;
+  }
+}
+
 export function TopicsTab({ c, canEdit }: { c: ProductsCopy; canEdit: boolean }) {
   const qc = useQueryClient();
+  const { t } = useI18n();
   const { confirm, dialog } = useConfirm();
   const [form, setForm] = useState<Form | null>(null);
   /** 正在挑商品的专题。与编辑抽屉分开：改名字与换货是两件事，同一个抽屉里会互相打断 */
   const [picking, setPicking] = useState<Topic | null>(null);
-  const [picked, setPicked] = useState<string[]>([]);
+  /** null = 还没动过，显示专题现有的那些 */
+  const [draft, setDraft] = useState<string[] | null>(null);
 
   const topics = useQuery({ queryKey: ["topics"], queryFn: () => api.listTopics() });
-  // 挑商品用商品池：**只列在售的** —— 摆一件下架货进去，C 端点进去是空位
-  const pool = useQuery({
-    queryKey: ["topic-pool"],
-    queryFn: () => api.listGoods({ status: "ON_SALE", page: 1, size: 100 }),
-    enabled: !!picking,
-  });
+  // 保存是整组替换：原有的没读全就保存，没读到的会被当成移除。所以一页页读完，读完之前不给存
   const current = useQuery({
     queryKey: ["topic-goods", picking?.topicNo],
-    queryFn: () => api.listTopicGoods(picking!.topicNo, { page: 1, size: 100 }),
+    queryFn: () => allTopicGoods(picking!.topicNo),
     enabled: !!picking,
+    staleTime: 0, gcTime: 0,
   });
+
+  const picked = draft ?? current.data?.map((g) => g.goodsNo) ?? [];
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ["topics"] });
 
@@ -101,11 +112,7 @@ export function TopicsTab({ c, canEdit }: { c: ProductsCopy; canEdit: boolean })
 
   function openPick(t: Topic) {
     setPicking(t);
-    // 先给空数组：当前选中项在 `current` 回来之后再灌，避免它闪一下又被覆盖
-    setPicked([]);
-    api.listTopicGoods(t.topicNo, { page: 1, size: 100 })
-      .then((p) => setPicked(p.records.map((g) => g.goodsNo)))
-      .catch(() => setPicked([]));
+    setDraft(null);
   }
 
   const columns: Column<Topic>[] = [
@@ -220,32 +227,27 @@ export function TopicsTab({ c, canEdit }: { c: ProductsCopy; canEdit: boolean })
         footer={picking ? (
           <>
             <Button variant="outline" onClick={() => setPicking(null)}>{c.cancel}</Button>
-            <Button loading={saveGoods.isPending} onClick={() => saveGoods.mutate()}>{c.topicSaveGoods}</Button>
+            <Button loading={saveGoods.isPending} disabled={!current.data} onClick={() => saveGoods.mutate()}>{c.topicSaveGoods}</Button>
           </>
         ) : null}
       >
         {picking && (
           <DrawerSection first title={c.topicSectionGoods}>
             <Notice tone="info" className="mb-3">{c.topicPickNotice}</Notice>
-            <Label>{fill(c.topicPicked, { n: picked.length })}</Label>
-            <div className="mt-2 space-y-2">
-              {(pool.data?.records ?? []).map((g) => (
-                <CheckboxField
-                  key={g.goodsNo}
-                  checked={picked.includes(g.goodsNo)}
-                  onChange={() =>
-                    setPicked((p) =>
-                      p.includes(g.goodsNo) ? p.filter((x) => x !== g.goodsNo) : [...p, g.goodsNo],
-                    )
-                  }
-                  label={`${g.title.zh} · ${g.merchantName}`}
-                />
-              ))}
-            </div>
-            {!pool.isLoading && !(pool.data?.records ?? []).length && (
-              <p className="txt-caption text-muted-foreground">{c.topicPoolEmpty}</p>
+            {current.isError ? (
+              <Notice tone="warning">
+                {c.topicLoadFailed}
+                <Button className="ms-2" size="sm" variant="outline" onClick={() => void current.refetch()}>{t("table.retry")}</Button>
+              </Notice>
+            ) : (
+              <>
+                <Label>{current.data ? fill(c.topicPicked, { n: picked.length }) : t("picker.loading")}</Label>
+                {/* 候选只列在售的 —— 摆一件下架货进去，C 端点进去是空位 */}
+                <RemoteMultiSelect className="mt-2" source={onSaleGoodsSource} aria-label={c.topicSectionGoods}
+                  disabled={!current.data} emptyText={c.topicPoolEmpty} values={picked} onChange={setDraft}
+                  knownNames={Object.fromEntries((current.data ?? []).map((g) => [g.goodsNo, `${g.title.zh} · ${g.merchantName}`]))} />
+              </>
             )}
-            {current.isError && <Notice tone="warning" className="mt-2">{c.topicLoadFailed}</Notice>}
           </DrawerSection>
         )}
       </Drawer>

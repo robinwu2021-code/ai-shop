@@ -1,6 +1,6 @@
 # TDD-美业顾客自助付款与加项确认
 
-状态：已确认（2026-12-24，§3 八项都按建议）；§2.12 第 4 项（会员看账单、自己付）、第 5 项（服务单码）、第 6 项（加项确认）后端已实现，其余未做
+状态：已确认（2026-12-24，§3 八项都按建议）；§2.12 第 4 项（会员看账单、自己付）、第 5 项（服务单码）、第 6 项（加项确认）、第 8a 项（预约带服务单号，账单带门店名与时区）后端已实现，其余未做
 档位：2（新表、跨端、牵涉零售与支付）· 需求见 §0 的 AC，没有现成 PRD，不另建
 关联：[美业-任务清单](美业-任务清单.md) 1.21、1.26、1.30、2.16、2.18；[TDD-美业结账改走零售门店订单](TDD-美业结账改走零售门店订单.md)；[TDD-美业加项撤单与排班维护](TDD-美业加项撤单与排班维护.md)；[TDD-美业顾客预约后端补齐](TDD-美业顾客预约后端补齐.md)
 代码基线：ai-shop `e05eec9e54`；near-pay `da62a166`；ai-shop-fnb-h5 `40f9f87`（后两个只读）
@@ -32,6 +32,8 @@
 | AC11 | 店员能代确认，要选原因，留操作纪录 | §2.6 |
 | AC12 | 门店没开这两个开关，接口行为与现在一致 | §2.7 |
 | AC13 | 能看服务单的店员，没有 `biz:store` 也知道这家店开没开这两个开关；顾客端与别家店看不到 | §2.7 |
+| AC14 | 顾客从自己的预约详情拿得到服务单号；还没开单、单作废了没有；别人的预约仍是 10404 | §2.5、§2.10 |
+| AC15 | 账单和扫码兑换结果带门店名、门店时区；读不到门店名时为空，照样能看、能付 | §2.2、§2.5、§2.10 |
 
 **孤立项**：没有。
 
@@ -112,7 +114,7 @@
 
 | 接口 | 入参 | 返回 |
 |---|---|---|
-| `GET /mp/x/beauty/work-order/bill` | `workOrderNo` | `revision`、`currency`、各项名称、数量、金额与付没付、`dueMinor`、`paidMinor`、`refundedMinor`、`payState`、`blockReason`、待确认的加项 |
+| `GET /mp/x/beauty/work-order/bill` | `workOrderNo` | `revision`、`currency`、各项名称、数量、金额与付没付、`dueMinor`、`paidMinor`、`refundedMinor`、`payState`、`blockReason`、待确认的加项、`storeName`、`timezone` |
 | `POST /mp/x/beauty/work-order/pay` | `workOrderNo`、`expectedRevision`、`expectedDueMinor`、`returnUrl?`；头 `Idempotency-Key` | `storeOrderNo`、`payUrl`、`expireAt`、`payMinor`、`remainingMinor` |
 
 `payState`：
@@ -186,6 +188,13 @@
 - 兑换**不等于认领**：不改归属，也看不到这位散客的其他单。账单不显示姓名和电话。
 
 `work-order/get`、`bill`、`pay`、加项确认都用同一个判断：本人、认领过的散客、兑换过码的账号；都不是就回 10404。码写错、过期、用过、收回，也一律 10404，不说是哪一种。兑换要限流。
+
+**会员从预约进**：顾客的 `appointment/get` 在 `appointment.workOrderNo` 带服务单号，网页拿它看账单。
+
+- 取法与店员端同一个字段（清单与详情的 `appointment.workOrderNo`）相同：按预约号找没作废的服务单。查的是服务单本身，不看预约上记的单号——那个号在开单完成前就写上，作废后也不清（店员详情最外层的 `workOrderNo` 才是照它给的）。
+- 一笔预约最多一张服务单（库里唯一）。免费补做是另一笔预约、另一张单，各带各的。
+- 关了单仍带，顾客可以回来看已付的账单。没开单、作废了的不带。
+- 只有详情带，「我的预约」清单不带。能看这笔预约的人才拿得到，规则没变。
 
 **为什么要登录**：付款和同意加项要知道是谁，兑换后换页也不用再扫。代价是散客多一步短信。
 
@@ -281,8 +290,8 @@ GET /biz/x/beauty/work-order/get
 
 | 事 | 代码现状 | 画面怎么处理 |
 |---|---|---|
-| **会员从预约进账单**（§2.5） | 顾客的 `appointment/get` 不带服务单号（`AppointmentServiceImpl#summary` 没填 `workOrderNo`），进不去 | 28 按「会带」画，写之前后端要补。不补的话只能翻 `service-history/list`，按预约号找，每页最多 50 张 |
-| 账单没有门店名、电话、时区 | `MyWorkOrderBillVO`、`RedeemedWorkOrderVO` 都没有 | 会员用预约的；扫码进来的写不出店名，预计做完的时刻只能先用手机时区 |
+| **会员从预约进账单**（§2.5） | **已补**（第 8a 项）：`appointment/get` 的 `appointment.workOrderNo` | 28 照画的做；没有值就不显示入口 |
+| 账单没有门店名、电话、时区 | 门店名、时区**已补**（第 8a 项）：两处都有 `storeName`、`timezone`。电话仍不给 | 时刻按 `timezone` 显示；`storeName` 可能为空，空了就不写店名 |
 | 付款中显示 `PROCESSING`（§2.4） | 链接给出后，零售还没收到钱时账单仍是 `PAYABLE` | 「正在付」由网页自己记住（30） |
 | 付款失败、取消 | 账单只有「还没收到」，没有原因 | 不写「失敗」，请顾客再查或重付（37） |
 | 加项失效、收回、代确认（§2.6） | 顾客端没有查单条加项的接口；过期、收回都回 `PROPOSAL_CLOSED`；`ItemProposalVO` 没有是谁确认的 | 失效与收回同一屏（43）；代确认看账单里有没有多出这一项（36） |
@@ -346,6 +355,14 @@ GET /biz/x/beauty/work-order/get
 
 **返回字段**：`WorkOrderDetailVO` 加可空的 `customerGates`（`customerPay`、`itemConfirm`），只有 `work-order/get` 有值（§2.7）。
 
+第 8a 项，都可空，没有值时不出现在回应里：
+
+| 接口 | 字段 | 取值 |
+|---|---|---|
+| `GET /mp/x/beauty/appointment/get` | `appointment.workOrderNo`（店员端早有的字段，顾客端原来不填） | §2.5「会员从预约进」 |
+| `GET /mp/x/beauty/work-order/bill`、`POST /mp/x/beauty/work-order-pass/redeem` | `storeName` | 平台门店名片，与「我的预约」同一处；读不到为空 |
+| 同上 | `timezone` | 主体所在市场的时区，如 `Asia/Taipei`，与排班、预约同一处；读不到为空 |
+
 **权限码**：不加。**送审与预约的状态**：不加。**操作纪录**：`BeautyAudit.Action` 加「代顧客確認加項」「出示付款碼」「收回付款碼」。
 
 ### 2.11 失败怎么恢复
@@ -372,7 +389,7 @@ GET /biz/x/beauty/work-order/get
 | 6 | 待确认加项：建表、发起、确认、拒绝、代确认；开关 `ITEM_CONFIRM`。**后端已实现**，见 §6 | 美业 | 顾客端要 4；散客要 5 |
 | 7 | Pocket：出示付款码、发起与代确认加项、两个开关 | Pocket | 5、6 |
 | 8 | 顾客网页：账单、扫码进入、加项确认。[原型](../../prototypes/beauty-booking-h5.html#s28)用户 2026-12-26 已确认，网页先不写 | 顾客网页 | 首版上线；4、5、6、8a；登录凭证先换成 Cookie |
-| 8a | 顾客的 `appointment/get` 带服务单号；账单和兑换结果带门店名、时区（§3 第 9 项）。可以开始 | 美业 | 4、5 |
+| 8a | 顾客的 `appointment/get` 带服务单号；账单和兑换结果带门店名、时区（§3 第 9 项）。**后端已实现**，见 §6 | 美业 | 4、5 |
 | 9 | 真机联调（含 1.26） | 支付、美业 | 1 至 8 |
 
 建议先做 4，再做 1 至 3、5，最后做 6。
@@ -390,6 +407,7 @@ GET /biz/x/beauty/work-order/get
 | 修改 | `StoreSaleCheckout`、`ServiceSubmissionServiceImpl` | 链接带地址；拆出两边共用的选任务与写送审行 |
 | 修改 | `WorkOrderItemServiceImpl` | 加项拆成「核权限」和「加上去」，顾客确认走后者 |
 | 新增、修改 | `beauty-api` 的 `CustomerGatesVO`、`WorkOrderDetailVO`；`StoreCapabilities`、`WorkOrderQuery`、`WorkOrderServiceImpl#getWorkOrder` | 详情带两个开关（§2.7） |
+| 修改 | `AppointmentBoardReader`、`AppointmentServiceImpl`、`DisplayNames`、`CustomerCheckout`、`WorkOrderPasses`；`MyWorkOrderBillVO`、`RedeemedWorkOrderVO` | 预约带服务单号；账单、兑换带门店名与时区（第 8a 项） |
 | 修改 | `PublishStorePolicyVersionReq.Policy`、`AppointmentBoardReader`、`BeautyAudit`、`BeautyNotices`、`BeautyReasons` | 开关、可付判断、纪录、通知、原因码 |
 
 ## §3 用户已定（2026-12-24，八项都按建议）
@@ -447,6 +465,8 @@ GET /biz/x/beauty/work-order/get
 | AC11 | `ItemProposalIT`：没选原因被拒；代确认有操作纪录；与顾客停在同一把锁上再放开，只加一次 |
 | AC12 | 现有 `WorkOrderItemIT`、`StoreSaleCheckoutIT`、`CustomerBookingIT`；预约线上付改看开关后，`CustomerBookingIT` 里的 `PAY` 用例要先开开关 |
 | AC13 | `CustomerGatesIT`：没有 `biz:store` 的前台读得到开、关、没发布过；写接口没带；顾客端没有这个字段；别家店 10404；只多一条查询。`BeautyReceptionResponsesTest`：单独部署时原样传回，旧后端没回是 `null` |
+| AC14 | `CustomerBookingIT#detailLeadsToTheWorkOrder`：没开单没有、开了单有且能看账单、关单仍有、作废没有、别人 10404、清单不带；`RedoAppointmentIT`：补做的预约带的是补做那张；`BookingMachineTransportTest`：单独部署时原样传回 |
+| AC15 | `CustomerPayIT#billSaysWhichStore`、`WorkOrderPassIT#redeemingSaysWhichStore`：有店名和时区，没有地址电话；门店名片读不到时为空，账单、兑换、付款照常；`BeautyBookingIngressTest`：回应里的字段名，空的不出现 |
 
 近真实的检查：near-pay 沙箱逐个渠道走成功、取消、关掉页面三种；真机上顾客付款时柜台同时收现金。
 
@@ -525,6 +545,24 @@ Q27（2026-12-25）。不改库表、不加权限码。
 | 写接口回 `null` | `WorkOrderQuery#detail` 不填；开工、加项、撤项都走它 |
 | Pocket 改读详情 | `7587fbf0`：`RemoteBeauty.decodeOrder`、`OrderController.load`；读 `store-policy` 和从拒绝里记的那套已删 |
 
+第 8a 项（2026-12-26）。不改库表、不加权限码、不改宿主。
+
+| 设计 | 实现 |
+|---|---|
+| 预约带服务单号 | `AppointmentBoardReader#workOrderNo`，与商家清单共用「没作废的服务单」这段查询；`AppointmentServiceImpl#getMyAppointment` 填进 `AppointmentSummaryVO.workOrderNo` |
+| 门店名 | `DisplayNames#storeName` |
+| 时区 | `StorePrices`：账单用 `market` 与币种一次取，兑换用 `timeZone` |
+| 账单、兑换 | `CustomerCheckout#bill`；`WorkOrderPasses#redeem`，在兑换的事务提交之后才查 |
+
+实现时定下的：
+
+- 没有给 `MyAppointmentDetailVO` 另加字段：里面的 `appointment` 本来就有 `workOrderNo`。`workOrderStatus` 等其他商家字段仍不给顾客。
+- 门店名片里有地址和电话，只取店名。
+- 账单的币种与时区来自同一处市场资料，币种原来就是必须读到的：市场资料读不到时，账单和以前一样看不了。只有时区单独缺时才是「为空照看」。兑换不看币种，不受影响。
+- Pocket 不调这三个接口，它的解析也忽略不认识的字段，不用改。
+
+实跑（2026-12-26，一次性 MySQL 9.7）：四个新断言先失败再通过；相关类共 210 例全过，其中 `CustomerPayIT` 18、`WorkOrderPassIT` 7、`CustomerBookingIT` 13、`ItemProposalIT` 13、`RedoAppointmentIT` 5、`CoreFlowIT` 16、`CustomerGatesIT` 4，其余是边界、架构、隔离与接口测试。
+
 ## §7 变更记录
 
 | 日期 | 变更 | 原因 |
@@ -538,3 +576,4 @@ Q27（2026-12-25）。不改库表、不加权限码。
 | 2026-12-26 | §2.4 注明标价 0 元的项目已从预约、开单处拦住 | 任务 5.56 |
 | 2026-12-26 | §2.8 三组画面的原型（28–44 屏），记下与代码不一致的地方 | §2.12 第 8 项，先出原型 |
 | 2026-12-26 | §3 加第 9–11 项，§2.12 加第 8a 项 | 用户看过第二版原型，三项都按建议 |
+| 2026-12-26 | §2.12 第 8a 项后端实现：AC14、AC15，补 §2.5、§2.8、§2.10、§5、§6 | 会员从预约进账单；扫码的人要知道付的是哪家店 |

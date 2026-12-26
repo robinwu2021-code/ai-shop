@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
+import { communitySource } from "@/lib/option-sources";
 import { fill } from "@/lib/use-copy";
 import type { MerchantApply } from "@/lib/types";
 import { CheckboxField } from "@/components/ui/checkbox";
@@ -15,6 +16,7 @@ import { FilterSelect } from "@/components/ui/filter-select";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
+import { RemoteMultiSelect } from "@/components/ui/remote-select";
 import { Textarea } from "@/components/ui/textarea";
 import type { MerchantsCopy } from "./copy";
 
@@ -36,11 +38,6 @@ export function ApplyApproveDialog({ c, apply, onClose, onDone }: DecideProps) {
   const [grantCodes, setGrantCodes] = useState<string[]>([...(apply.categoryCodes ?? [])]);
   const [note, setNote] = useState("");
 
-  // 社区目录只取启用中的 —— 归档的小区不该还能被指派
-  const communities = useQuery({
-    queryKey: ["communities", "for-audit"],
-    queryFn: () => api.listCommunities({ page: 1, size: 200 }),
-  });
   const authCodes = useQuery({ queryKey: ["auth-codes"], queryFn: () => api.listAuthCodes() });
 
   const approve = useMutation({
@@ -79,14 +76,7 @@ export function ApplyApproveDialog({ c, apply, onClose, onDone }: DecideProps) {
       {scope === "COMMUNITY" && (
         <div>
           <Label>{c.applyCommunities}</Label>
-          <div className="mt-2 flex flex-wrap gap-3">
-            {(communities.data?.records ?? []).map((cm) => (
-              <CheckboxField
-                key={cm.communityNo} label={cm.name} checked={communityNos.includes(cm.communityNo)}
-                onChange={() => setCommunityNos((p) => toggle(p, cm.communityNo))}
-              />
-            ))}
-          </div>
+          <RemoteMultiSelect className="mt-2" source={communitySource} aria-label={c.applyCommunities} values={communityNos} onChange={setCommunityNos} />
           {!scopeReady && <Notice tone="warning" className="mt-2">{c.applyScopeNeedCommunity}</Notice>}
         </div>
       )}
