@@ -263,7 +263,7 @@ public class MerchantRoleServiceImpl implements MerchantRoleService {
         List<String> codes = perms.stream().sorted().toList();
         boolean builtin = Boolean.TRUE.equals(r.getBuiltin());
         return new RoleVO(r.getRoleCode(), builtin ? PlatformRoleNames.shown(r.getRoleCode(), r.getName()) : r.getName(), builtin,
-                codes, codes.stream().map(c -> BizPerms.LABELS.getOrDefault(c, c)).toList(),
+                codes, codes.stream().map(BizPerms::labelOf).toList(),
                 usedBy);
     }
 

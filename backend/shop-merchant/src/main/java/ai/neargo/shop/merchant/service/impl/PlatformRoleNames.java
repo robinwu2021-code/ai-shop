@@ -10,8 +10,12 @@ final class PlatformRoleNames {
     /** 平台模板投影出来的共享岗位，角色码是它加模板码 */
     private static final String SHARED = "SYS_";
 
-    /** 平台自己的脚本起过的别的名字：{@code 18-role-p0.sql} 把 PICKER 写成「仓管」，模板里是「理货员」 */
-    private static final Map<String, String> ALIASES = Map.of("role.platform.picker", "仓管");
+    /**
+     * 平台自己的脚本起过、与模板不同的名字：{@code 18-role-p0.sql} 把 PICKER 写成「仓管」（模板是「理货员」），
+     * {@code 05-seed-biz-roles.sql} 把 CLERK 写成「店员」（模板是「收银员」）
+     */
+    private static final Map<String, String> ALIASES = Map.of(
+            "role.platform.picker", "仓管", "role.platform.clerk", "店员");
 
     private PlatformRoleNames() { }
 
