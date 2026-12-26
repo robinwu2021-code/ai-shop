@@ -1300,6 +1300,12 @@
           "ar": "الشبكة على الأرجح. تحقّق منها ثم أعد المحاولة."
         },
         {
+          "key": "common.loadMore",
+          "zh-CN": "加载更多",
+          "en": "Load more",
+          "ar": "عرض المزيد"
+        },
+        {
           "key": "common.loading",
           "zh-CN": "加载中…",
           "en": "Loading…",
@@ -27180,6 +27186,24 @@
           "zh-CN": "没有匹配的商品",
           "en": "No matching product",
           "ar": "لا توجد أصناف مطابقة"
+        },
+        {
+          "key": "stockPick.limited",
+          "zh-CN": "只显示前 {n} 条",
+          "en": "Showing the first {n} only",
+          "ar": "عرض أول {n} فقط"
+        },
+        {
+          "key": "stockPick.limitedScan",
+          "zh-CN": "只列出前 {n} 件，其余请扫码添加",
+          "en": "First {n} items only. Scan to add others",
+          "ar": "أول {n} صنف فقط. امسح الرمز لإضافة الباقي"
+        },
+        {
+          "key": "stockPick.limitedSearch",
+          "zh-CN": "只列出前 {n} 件，其余请搜索",
+          "en": "First {n} items only. Search for others",
+          "ar": "أول {n} صنف فقط. ابحث عن الباقي"
         },
         {
           "key": "stockPick.picked",
