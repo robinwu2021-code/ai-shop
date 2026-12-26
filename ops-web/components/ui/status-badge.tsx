@@ -27,11 +27,14 @@ export type StatusMap<K extends string> = Record<K, { label: string; tone: Badge
  * 原先是 `map[value].tone` 直接取 —— 后端加一个新枚举（比如订单多一个 `LOCKED`），
  * 前端读 undefined 的 `.tone` 抛错，整页白屏。一个新状态值不该让整个列表打不开：
  * 灰底原值至少能让人看出「这是个我们还不认识的状态」，并且照样能继续处理别的行。
+ *
+ * **没有值显示「—」**，不是徽标：门店单没有交付方式，`String(null)` 会把 null 这个词写到界面上。
  */
 export function StatusBadge<K extends string>({
   map, value, className,
-}: { map: StatusMap<K>; value: K; className?: string }) {
+}: { map: StatusMap<K>; value: K | null | undefined; className?: string }) {
   const { locale } = useI18n();
+  if (!value) return <span className="text-muted-foreground">—</span>;
   const s = map[value];
   if (!s) return <Badge tone="muted" className={className}>{String(value)}</Badge>;
   return <Badge tone={s.tone} className={className}>{locale === "zh-TW" ? toTraditional(s.label) : s.label}</Badge>;

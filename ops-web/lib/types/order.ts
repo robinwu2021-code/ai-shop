@@ -133,22 +133,22 @@ export interface OrderItem {
 export interface Order {
   /** 子订单号。**列表展示的就是子订单** —— 分账、售后、结算都以它为单位 */
   orderNo: string;
-  /** 父单号（同一次结算拆出的子订单共享） */
-  parentNo: string;
+  /** 父单号（同一次结算拆出的子订单共享）。门店单没有合并支付，为 null */
+  parentNo: string | null;
   /** 订单状态。允许的流转见 `ORDER_TRANSITIONS` */
   status: OrderStatus;
   /** 归属商家。一个子订单只属于一个商家 */
   merchantNo: string;
-  /** 商家名快照 */
-  merchantName: string;
+  /** 商家名快照。门店单建单时没有写，为 null，界面退到商家编号 */
+  merchantName: string | null;
   /** 归属社区。运营按社区做数据域隔离 */
   communityNo: string;
   /** 社区名快照 */
   communityName: string;
   /** 自提点编号；配送/快递单为空 */
   pickupNo?: string;
-  /** 履约方式 */
-  fulfillType: FulfillmentType;
+  /** 履约方式。门店单当面交付，为 null */
+  fulfillType: FulfillmentType | null;
   /** 流量来源。**决定平台费率档**（P-12.1.7） */
   trafficSource: TrafficSource;
   /** 买家昵称 */

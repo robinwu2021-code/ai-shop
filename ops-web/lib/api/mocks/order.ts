@@ -117,7 +117,7 @@ export const orderMock: OrderApi = {
     return wait({ canCancel: true as const, requestedOrderNo: orderNo, payOrderNo: first.parentNo || first.orderNo,
       totalPayableMinor: group.reduce((sum, o) => sum + o.payAmount, 0), currency: first.currency || "CNY",
       affectedOrders: group.map((o) => ({ subOrderNo: o.orderNo, merchantNo: o.merchantNo,
-        merchantName: o.merchantName, storeNo: o.storeNo || null, storeName: o.storeName || null,
+        merchantName: o.merchantName ?? "", storeNo: o.storeNo || null, storeName: o.storeName || null,
         payableMinor: o.payAmount, status: o.status })),
     });
   },

@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { PagedTable } from "@/components/ui/paged-table";
 import { IdCell } from "@/components/ui/misc";
 import type { OrdersCopy } from "./copy";
+import { merchantText } from "./merchant-text";
 import { ProxyCancelDrawer } from "./proxy-cancel-drawer";
 import { ProxyCreateDrawer } from "./proxy-create-drawer";
 import { ProxyLimitDialog } from "./proxy-limit-dialog";
@@ -55,7 +56,7 @@ export function ProxyTab({ c, canProxy }: { c: OrdersCopy; canProxy: boolean }) 
 
   const columns: Column<Order>[] = [
     { header: c.colSubOrderNo, cell: (o) => <IdCell value={o.orderNo} />, numeric: true, align: "start" },
-    { header: c.colMerchant, cell: (o) => o.merchantName },
+    { header: c.colMerchant, cell: merchantText },
     { header: c.colBuyer, cell: (o) => o.buyerNickname },
     { header: c.colPaid, cell: (o) => orderMoney(o.payAmount, o.currency), numeric: true },
     { header: c.colStatus, cell: (o) => <OrderStatusBadge value={o.status} /> },
