@@ -909,10 +909,10 @@ public class FoodPrintServiceImpl implements FoodPrintService {
 
     /** 整单备注没有单独的栏位，印在每张单第一道菜的备注里。 */
     private void orderNote(Map<String, Object> first, FnbOrderLine line, KitchenTicketWords words) {
-        var display = display(line);
-        if (display.orderNote() == null) return;
-        first.put("preparationNote", (display.note() == null ? "" : display.note() + "；")
-                + words.orderNote() + display.orderNote());
+        String note = display(line).orderNote();
+        if (note == null) return;
+        String text = words.orderNote() + note;
+        first.merge("preparationNote", text, (own, ignored) -> own + "；" + text);
     }
 
     private static void prependNote(Map<String, Object> item, String mark) {

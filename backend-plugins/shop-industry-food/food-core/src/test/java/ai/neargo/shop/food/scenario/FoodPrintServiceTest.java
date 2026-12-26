@@ -714,6 +714,21 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
             c.f().sql().update("UPDATE fnb_kitchen_task SET status='HELD' WHERE task_no=?", task);
     }
 
+    /** 整单备注印在第一道菜上，不能把那道菜的「等叫」盖掉；没有整单备注的照旧。 */
+    @Test void anOrderNoteKeepsTheHoldMark() {
+        for (var want : Map.of("{\"orderNote\":\"赶时间\"}", "等叫；整单：赶时间",
+                "{\"note\":\"不要葱\",\"orderNote\":\"赶时间\"}", "等叫；不要葱；整单：赶时间",
+                "{\"note\":\"不要葱\"}", "等叫；不要葱",
+                "{}", "等叫").entrySet()) {
+            run(c -> {
+                hold(c, "TK1");
+                c.f().sql().update("UPDATE fnb_order_line SET display_snapshot=? WHERE batch_no='B1'", want.getKey());
+                assertThat(c.document(c.service().kitchen("E", "A", "B1").getFirst()).path("lines").get(0)
+                        .path("preparationNote").asString()).isEqualTo(want.getValue());
+            });
+        }
+    }
+
     /** 一次叫起：每个工位一张，几道菜合在一起；重送读回同一张；另一次叫起是另一张。 */
     @Test void firingSeveralDishesPrintsOneTicketPerStation() {
         run(c -> {
