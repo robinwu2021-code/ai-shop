@@ -466,6 +466,13 @@ bash food-switch.sh on <现标签>
    - 带上任务以后，**任务库断开会让 `/actuator/health` 回 503**。这时跑 `food-switch.sh on` 等不到健康，会自己退回，不是餐饮有问题；商城这时重启也起不来。应急做法见 [`food-job`](../food-job/README.md) §4：注释掉那六行，直接用商城的 `run.sh restart`，不要用 `food-switch.sh`。
 2. **F1 之后**：起调度进程。没有它，任务不会自己跑。不要给商城加 `worker` profile，否则同一个任务会触发两次。
 3. 照 [`food-job`](../food-job/README.md) §3 的顺序，一个一个来：先在 `.81` 用 `try-job.sh <任务名>` 跑一次，回「跑成了」，再到运营端启用。停着的任务，运营端点「立即执行」会回没有权限。试跑或启用 `store-order-late-collection-return` 之前，先在 `.61` 跑 `bash db.sh late`：它一跑就真的退钱，有卡住的先告诉用户（§2）。`order-auto-close` 对全站生效，启用前先看积压。
+4. **核对晚到款的任务真的开着**。12-26 演练时它停用着，一笔晚到的钱 20 多分钟都没退，应用日志和健康检查都看不出来。启用后等 6 分钟，在 `.61` 的 `food-job` 目录跑：
+
+   ```bash
+   bash db.sh runs | grep store-order-late-collection-return
+   ```
+
+   要看到 `开=1`、上次在 300 秒左右以内、`SUCCESS`、`连续失败 0`。没有这一行，或是 `开=0`，就是没启用，**不要进 G**。
 
 **厨房票要能连续打，三样都要有**：带新规则的商城包、同一版的打印代理、开着的 `print-lifecycle`。票交给 Windows 打印队列就算完成，缺纸、卡纸系统看不到，要店员看打印机。代理装好之前，厨房看 Pocket 的「出品」页。飞鹅不能直接换上：内置模板一张都不打，要自己发布旧版式的模板，再多开一个配置，见 [`food-job`](../food-job/README.md) §5。
 
