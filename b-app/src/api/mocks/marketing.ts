@@ -527,9 +527,9 @@ export const marketingMock: Pick<MerchantApi,
     pendingReach.delete(taskNo);
   },
 
-  async mReachTasks() {
+  async mReachTasks(page = 1) {
     await dispatchMockReach();
-    return delay(mockReachTasks().map((t) => reachTaskView(t, false)));
+    return delay(mockReachTasks().slice((page - 1) * 20, page * 20).map((t) => reachTaskView(t, false)));
   },
 
   async mReachTask(taskNo) {

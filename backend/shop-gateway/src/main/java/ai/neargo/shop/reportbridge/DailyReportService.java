@@ -43,15 +43,18 @@ public class DailyReportService {
     private final ReportDailyGoodsDao dailyGoodsDao;
     private final ReportWatermarkDao watermarkDao;
     private final MoneySummaryService money;
+    private final ReportCurrency currencies;
 
     public DailyReportService(ReportDailyStoreDao dailyStoreDao,
                               ReportDailyGoodsDao dailyGoodsDao,
                               ReportWatermarkDao watermarkDao,
-                              MoneySummaryService money) {
+                              MoneySummaryService money,
+                              ReportCurrency currencies) {
         this.dailyStoreDao = dailyStoreDao;
         this.dailyGoodsDao = dailyGoodsDao;
         this.watermarkDao = watermarkDao;
         this.money = money;
+        this.currencies = currencies;
     }
 
     /**
@@ -100,7 +103,7 @@ public class DailyReportService {
         LocalDate prevFrom = prevTo.minusDays(days - 1L);
         List<DailyStoreRow> prev = dailyStoreDao.findRange(merchantNo, storeNos, prevFrom, prevTo);
 
-        return new DailyReport(days, "CNY",
+        return new DailyReport(days, currencies.of(merchantNo),
                 rows.stream().mapToInt(DailyRow::orders).sum(),
                 rows.stream().mapToLong(DailyRow::gmvMinor).sum(),
                 prev.stream().mapToInt(DailyStoreRow::orders).sum(),
@@ -127,7 +130,7 @@ public class DailyReportService {
                 dailyStoreDao.monthlyRange(merchantNo, storeNos, from, to);
         String through = watermarkDao.find(ReportDailyRollupJob.WATERMARK_KEY)
                 .map(Watermark::lastStatDate).map(LocalDate::toString).orElse(null);
-        return new MonthlyReport(months, "CNY", through,
+        return new MonthlyReport(months, currencies.of(merchantNo), through,
                 rows.stream().mapToInt(ReportDailyStoreDao.MonthlyRow::orders).sum(),
                 rows.stream().mapToLong(ReportDailyStoreDao.MonthlyRow::netMinor).sum(),
                 rows);
@@ -162,7 +165,7 @@ public class DailyReportService {
                 Math.min(Math.max(limit, 1), 50));
         String through = watermarkDao.find(ReportDailyRollupJob.GOODS_WATERMARK_KEY)
                 .map(Watermark::lastStatDate).map(LocalDate::toString).orElse(null);
-        return new GoodsRank(days, by.name().toLowerCase(), "CNY", through,
+        return new GoodsRank(days, by.name().toLowerCase(), currencies.of(merchantNo), through,
                 rows.stream().map(r -> new GoodsRankRow(r.goodsNo(), r.title(), r.spec(),
                         r.qty(), r.amountMinor(), r.giftQty())).toList());
     }

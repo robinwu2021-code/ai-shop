@@ -11,6 +11,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.job.RecoveryBatch;
 import ai.neargo.shop.promotion.entity.EntUseIntent;
 import ai.neargo.shop.promotion.entity.PmtPlatformSubsidy;
 import ai.neargo.shop.promotion.mapper.EntUseIntentMapper;
@@ -119,12 +120,12 @@ class MoneyRecoveryFailureTest {
         return Stream.of(
                 new Loop("线上退款", BasicRefundExecutionServiceImpl.class, false, false,
                         "refund recovery %s retained: IllegalStateException", false, MoneyRecoveryFailureTest::refundExecutions),
-                new Loop("收款码与付款链接", CollectionAttemptsImpl.class, false, false,
+                new Loop("收款码与付款链接", CollectionAttemptsImpl.class, true, false,
                         "[collection-attempt] 对账回查失败 attempt=%s cause=" + cause, false, MoneyRecoveryFailureTest::collections),
-                new Loop("终端收款", StoreTerminalPaymentServiceImpl.class, false, false,
+                new Loop("终端收款", StoreTerminalPaymentServiceImpl.class, true, false,
                         "[terminal-payment] 补偿回查失败 attempt=%s cause=" + cause, false,
                         MoneyRecoveryFailureTest::terminalPayments),
-                new Loop("终端退款", StoreTerminalRefundServiceImpl.class, false, false,
+                new Loop("终端退款", StoreTerminalRefundServiceImpl.class, true, false,
                         "[terminal-refund] 补偿失败 attempt=%s cause=" + cause, false, MoneyRecoveryFailureTest::terminalRefunds),
                 new Loop("平台补贴", PlatformSubsidyServiceImpl.class, true, false,
                         "[平台补贴] 没送成，下一轮重试 %s", true, MoneyRecoveryFailureTest::subsidies),
@@ -212,7 +213,7 @@ class MoneyRecoveryFailureTest {
                 no -> Optional.of(new CollectionStatusPort.Status(CollectionStatusPort.VOIDED, null))));
         var service = new CollectionAttemptsImpl(attempts, null, null, provider(port),
                 mock(PlatformTransactionManager.class), CLOCK);
-        return new Prepared(() -> new Counts(service.reconcile(3), -1), () -> 0);
+        return new Prepared(() -> counts(service.reconcile(3)), () -> 0);
     }
 
     private static Prepared terminalPayments(Calls calls) {
@@ -227,7 +228,7 @@ class MoneyRecoveryFailureTest {
                         null, null, null, null, null, null, null))));
         var service = new StoreTerminalPaymentServiceImpl(attempts, null, null, null, null, provider(port), null,
                 mock(PlatformTransactionManager.class), CLOCK, Duration.ofMinutes(10));
-        return new Prepared(() -> new Counts(service.reconcile(3), -1), () -> 0);
+        return new Prepared(() -> counts(service.reconcile(3)), () -> 0);
     }
 
     private static Prepared terminalRefunds(Calls calls) {
@@ -247,7 +248,7 @@ class MoneyRecoveryFailureTest {
         when(port.query(any(), any(), any())).thenAnswer(calls.then(2, no -> Optional.empty()));
         var service = new StoreTerminalRefundServiceImpl(refunds, null, null, provider(port), null, null, null,
                 mock(PlatformTransactionManager.class), CLOCK);
-        return new Prepared(() -> new Counts(service.reconcile(3), -1), () -> 0);
+        return new Prepared(() -> counts(service.reconcile(3)), () -> 0);
     }
 
     private static Prepared subsidies(Calls calls) {
@@ -311,6 +312,10 @@ class MoneyRecoveryFailureTest {
         var service = new CouponUseServiceImpl(null, intents, null, null, orders, null, null, null, null, null,
                 mock(PlatformTransactionManager.class));
         return new Prepared(() -> new Counts(service.recoverPending(3), -1), () -> updates(intents));
+    }
+
+    private static Counts counts(RecoveryBatch.Tally round) {
+        return new Counts(round.done(), round.failed());
     }
 
     private static int updates(Object mapper) {

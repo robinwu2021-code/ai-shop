@@ -198,3 +198,50 @@ test('mixedSourceTerminatorsCountCrLfOnceAndJavaEscapesAddNoSourceLines', () => 
     [`${plugin}/Mixed.java`, 4, rule], [`${plugin}/mixed.sql`, 4, rule],
   ].sort());
 }));
+
+// Production runs MySQL 9: its own syntax must pass, everything MySQL rejects must still fail.
+test('mysqlOnlySyntaxPassesAndMariaDbSyntaxStillFails', () => fixture((root, put) => {
+  copyCli(root);
+  put(`${plugin}/ok.sql`, `CREATE TABLE a(j JSON) COLLATE=utf8mb4_0900_ai_ci;
+CREATE INDEX m ON a((CAST(j AS UNSIGNED ARRAY)));
+SELECT 1 MEMBER OF('[1,2]');
+`);
+  assert.equal(cli(root).status, 0, cli(root).stdout);
+  const rejected = {
+    'uca1400-collation': 'CREATE TABLE t(id INT) COLLATE=utf8mb4_uca1400_ai_ci;',
+    'create-index-if-not-exists': bad,
+    'drop-index-if-exists': 'DROP INDEX IF EXISTS x ON t;',
+    'alter-column-if-exists': 'ALTER TABLE t ADD COLUMN IF NOT EXISTS b INT;',
+    'mariadb-returning': 'INSERT INTO t(id) VALUES(1) RETURNING id;',
+    'mariadb-sequence': 'CREATE SEQUENCE s;',
+    'mariadb-persistent-column': 'CREATE TABLE p(a INT, b INT AS (a+1) PERSISTENT);',
+  };
+  for (const [id, sql] of Object.entries(rejected)) {
+    put(`${plugin}/wrong.sql`, sql);
+    assert.deepEqual(scanSqlPortability(root).hits.map(h => h.id), [id]);
+    const result = cli(root);
+    assert.equal(result.status, 1, id);
+    assert.match(result.stdout, /wrong\.sql:1/);
+  }
+}));
+
+// Skipped because MySQL never runs them as written; the same text elsewhere is still caught.
+test('h2ScriptsAndJavaTestsAreSkippedButMysqlTestScriptsAreNot', () => fixture((root, put) => {
+  const res = 'backend/shop-app/src/test/resources';
+  put(`${res}/application-h2db.yml`, 'spring:\n  sql:\n    init:\n      schema-locations: classpath:h2-a.sql,classpath:h2-b.sql\n');
+  for (const file of ['h2-a.sql', 'h2-b.sql', 'mysql.sql']) put(`${res}/${file}`, bad);
+  put(`${plugin}/src/test/java/DialectTest.java`, `class DialectTest { String s = "${bad}"; }`);
+  put(`${plugin}/src/main/java/Mapper.java`, `class Mapper { String s = "${bad}"; }`);
+  assert.deepEqual(scanSqlPortability(root).hits.map(h => h.file).sort(), [
+    `${res}/mysql.sql`, `${plugin}/src/main/java/Mapper.java`].sort());
+}));
+
+// Java that replaces the old collation names it without being SQL.
+test('collationNameAloneIsNotSql', () => fixture((root, put) => {
+  put(`${plugin}/Rewrite.java`, String.raw`class Rewrite {
+ String a = sql.replace("utf8mb4_uca1400_ai_ci", "utf8mb4_0900_ai_ci");
+ String b = "(\bCOLLATE\s*=?\s*)utf8mb4_uca1400_ai_ci\b";
+ String c = "CREATE TABLE t(id INT) COLLATE utf8mb4_uca1400_ai_ci";
+}`);
+  assert.deepEqual(scanSqlPortability(root).hits.map(h => h.line), [4]);
+}));

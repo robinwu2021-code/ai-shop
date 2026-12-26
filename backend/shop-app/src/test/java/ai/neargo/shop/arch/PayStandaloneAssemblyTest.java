@@ -69,7 +69,7 @@ class PayStandaloneAssemblyTest {
         assertThat(market.find("CN")).get().extracting(ai.neargo.shop.spi.pay.MarketPort.MarketBrief::currency).isEqualTo("TWD");
         assertThat(market.find(" ")).isEmpty();
         var settle = ctx.getBean(ai.neargo.shop.spi.settle.SettlePort.class);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> settle.generateForOrder("O1"))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> settle.reverseSplit("O1"))
                 .isInstanceOfSatisfying(ai.neargo.shop.common.BizException.class, e -> assertThat(e.errorCode())
                         .isEqualTo(ai.neargo.shop.common.ErrorCode.PAY_STANDALONE_UNAVAILABLE));
         // 通道目录已接回 near-pay v2（S5）：只验装的是远程实现，这里不真的调

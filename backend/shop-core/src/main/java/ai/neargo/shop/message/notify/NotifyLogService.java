@@ -3,6 +3,8 @@ package ai.neargo.shop.message.notify;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.message.entity.SysNotifyLog;
 
+import java.time.LocalDate;
+
 /**
  * 发送记录的查询，以及运营端的**测试发送**。
  *
@@ -32,7 +34,7 @@ public interface NotifyLogService {
      *                而那正是运营手上唯一有的东西。输入片段（如尾四位）则原样模糊匹配
      */
     PageData<SysNotifyLog> list(String channel, String provider, String status, String bizType,
-                                String from, String to, String target, long page, long size);
+                                LocalDate from, LocalDate to, String target, long page, long size);
 
     /**
      * 模拟发送前的收件人预检（TDD-运营端触达中心 §5.3/§5.4）。

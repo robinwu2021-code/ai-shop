@@ -1,6 +1,7 @@
 package ai.neargo.shop.portal.biz;
 
 import ai.neargo.shop.auth.BizContext;
+import ai.neargo.shop.reportbridge.ReportCurrency;
 import ai.neargo.shop.spi.user.StoreState;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizException;
@@ -52,17 +53,20 @@ public class BizCrossStoreController {
     private final MerchantOrderService orderService;
     private final MerchantShelfQueryService shelfQuery;
     private final MerchantQueryPort merchantPort;
+    private final ReportCurrency currencies;
 
     public BizCrossStoreController(MerchantPlanService planService,
                                    StoreAdminService storeAdminService,
                                    MerchantOrderService orderService,
                                    MerchantShelfQueryService shelfQuery,
-                                   MerchantQueryPort merchantPort) {
+                                   MerchantQueryPort merchantPort,
+                                   ReportCurrency currencies) {
         this.planService = planService;
         this.storeAdminService = storeAdminService;
         this.orderService = orderService;
         this.shelfQuery = shelfQuery;
         this.merchantPort = merchantPort;
+        this.currencies = currencies;
     }
 
     /**
@@ -104,7 +108,7 @@ public class BizCrossStoreController {
                     td == null ? 0 : td.toDeliver(),
                     td == null ? 0 : td.toStock(), s.state()));
         }
-        return new OverviewVO("CNY", rows);
+        return new OverviewVO(currencies.of(merchantNo), rows);
     }
 
     /**
@@ -153,7 +157,7 @@ public class BizCrossStoreController {
         int ratingCount = merchantPort.find(merchantNo)
                 .map(MerchantQueryPort.MerchantBrief::ratingCount).orElse(0);
 
-        return new CompareVO(window, "CNY", rating, ratingCount, rows);
+        return new CompareVO(window, currencies.of(merchantNo), rating, ratingCount, rows);
     }
 
     // ---------------------------------------------------------------- 内部

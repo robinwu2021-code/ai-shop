@@ -26,7 +26,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * </ul>
  *
  * <p>第一种更糟：它是<b>凭空多出来的钱</b>，而删账不可逆，只能人工判断。
- * 第二种可以自动补（{@code generateForOrder} 幂等），资金巡检 I1 每小时兜一次。
+ * 第二种可以由业务自己的补做任务事后补上（那个动作必须幂等）。
  *
  * <p>所以规矩是：<b>跨域写一律推迟到提交之后</b>。这样第一种在物理上就不会发生 ——
  * 业务回滚时这个动作根本没被执行过。

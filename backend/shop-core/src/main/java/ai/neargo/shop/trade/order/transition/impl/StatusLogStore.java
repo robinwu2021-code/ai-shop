@@ -41,7 +41,7 @@ public class StatusLogStore implements TransitionLog {
 
     /**
      * 操作纪录唯一的造行处：主代码别处不许自己造（{@code StatusLogStoreTest} 守着），代号因此不会漏写。
-     * 不经状态机的留痕从这里拿一行，再补自己的事件名等。
+     * 不经状态机的留痕从这里拿一行，再补自己的事件名等。店里的人做的，操作人在这里统一成员工号（{@link StatusLogOperators}）。
      */
     public static OrdStatusLog row(String subOrderNo, String status, StatusNote note,
                                    String operatorType, String operatorNo) {
@@ -52,7 +52,7 @@ public class StatusLogStore implements TransitionLog {
         row.setActionCode(note.action().name());
         row.setActionParams(note.params().isEmpty() ? null : JSON.writeValueAsString(note.params()));
         row.setOperatorType(operatorType);
-        row.setOperatorNo(operatorNo);
+        row.setOperatorNo(StatusLogOperators.resolve(operatorType, operatorNo));
         row.setAt(System.currentTimeMillis());
         row.setTenantNo(TENANT);
         row.setCreatedAt(LocalDateTime.now());

@@ -1,6 +1,7 @@
 package ai.neargo.shop.scenario;
 
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.message.entity.SysNotifyLog;
 import ai.neargo.shop.message.notify.NotifyLogService;
 import ai.neargo.shop.spi.notify.MailPort;
@@ -11,6 +12,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
+
+import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -78,7 +81,7 @@ class NotifyLogFlowTest {
     @DisplayName("★★ 「今天到今天」查得到今天的 —— 截止日按闭区间写的话这里会是空")
     void todayToTodayIncludesToday() {
         smsPort.sendOtp("13500003333", "123456", NotifyBizType.OTP, null);
-        String today = java.time.LocalDate.now().toString();
+        LocalDate today = BusinessCalendar.current().today();
 
         var rows = notifyLogService.list(null, null, null, null, today, today, "13500003333", 1, 50);
         assertThat(rows.records())
@@ -86,7 +89,7 @@ class NotifyLogFlowTest {
                 .isNotEmpty();
 
         // 昨天以前的窗口里不该有它
-        String yesterday = java.time.LocalDate.now().minusDays(1).toString();
+        LocalDate yesterday = today.minusDays(1);
         var none = notifyLogService.list(null, null, null, null, null, yesterday, "13500003333", 1, 50);
         assertThat(none.records()).isEmpty();
     }

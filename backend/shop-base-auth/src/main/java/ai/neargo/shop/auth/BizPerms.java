@@ -1,9 +1,11 @@
 package ai.neargo.shop.auth;
-import java.util.stream.Collectors;
+
+import ai.neargo.shop.common.Messages;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * B 端权限码与角色定义。
@@ -352,14 +354,21 @@ public final class BizPerms {
             Map.entry(STAFF_PWD_RESET, "重发本店员工临时密码"));
 
     /**
-     * 权限码 → 给人看的一句话；认不出的码原样返回。
+     * 权限码 → 给人看的一句话，按请求语言；认不出的码原样返回。
      *
      * <p>给 70006 的错误消息用：**「这一步需要什么」比「你不能做这件事」有用得多**。
      * 认不出时返回码本身而不是一句兜底文案 —— 前者至少能让人搜到，
      * 后者会让「码写错了」和「他确实没这个权限」长得一模一样。
      */
     public static String labelOf(String code) {
-        return LABELS.getOrDefault(code, code);
+        String key = labelKey(code);
+        String shown = Messages.get(key);
+        return shown.equals(key) ? LABELS.getOrDefault(code, code) : shown;
+    }
+
+    /** 权限名的词条键：{@code biz:order:view} → {@code perm.biz.order.view}。简体词条与 {@link #LABELS} 一字不差 */
+    public static String labelKey(String code) {
+        return "perm." + code.replace(':', '.');
     }
 
     /**

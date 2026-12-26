@@ -10,6 +10,7 @@ import ai.neargo.shop.message.dto.MessageVOs.NotifyQuotaVO;
 import ai.neargo.shop.message.dto.MessageVOs.TemplateVO;
 import ai.neargo.shop.message.dto.MessageVOs.TicketVO;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
@@ -201,7 +202,7 @@ public interface MessageService {
      * @param from/to      起止日 yyyy-MM-dd，含当天
      */
     ai.neargo.shop.common.PageData<InAppLogVO> opsInAppMessages(
-            String receiverType, String receiverNo, String from, String to, long page, long size);
+            String receiverType, String receiverNo, LocalDate from, LocalDate to, long page, long size);
 
     // ---------------------------------------------------------------- 平台侧（P-14.2）
 

@@ -12,6 +12,7 @@ import { Drawer, DrawerSection, Field, FieldGrid } from "@/components/ui/drawer"
 import { Textarea } from "@/components/ui/textarea";
 import { IdCell } from "@/components/ui/misc";
 import type { OrdersCopy } from "./copy";
+import { merchantText } from "./merchant-text";
 
 const BLOCKED_COPY: Record<CancellationBlockedCode, keyof OrdersCopy> = {
   FORBIDDEN: "cancelImpactForbidden",
@@ -52,7 +53,7 @@ export function ProxyCancelDrawer({ order, session, c, onClose, onCancelled }: {
       {order && <>
         <DrawerSection first title={c.secOverview}>
           <FieldGrid>
-            <Field label={c.colMerchant}>{order.merchantName}</Field>
+            <Field label={c.colMerchant}>{merchantText(order)}</Field>
             <Field label={c.colBuyer}>{order.buyerNickname}</Field>
             <Field label={c.colStatus}><OrderStatusBadge value={order.status} /></Field>
           </FieldGrid>

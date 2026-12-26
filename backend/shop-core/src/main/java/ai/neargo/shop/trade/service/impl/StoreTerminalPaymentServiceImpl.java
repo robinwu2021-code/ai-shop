@@ -682,17 +682,22 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
      * （刚迁移过的行等一轮宽限期），按它排序让最久没变的先查。
      */
     @Override
-    public int reconcile(int limit) {
+    public RecoveryBatch.Tally reconcile(int limit) {
         LocalDateTime cutoff = now().minus(RECONCILE_GRACE);
         List<OrdTerminalPayment> due = unscoped(() -> attempts.selectList(new QueryWrapper<OrdTerminalPayment>()
                 .in("status", UNRESOLVED).in("entry", CollectionEntry.TERMINAL).lt("created_at", cutoff)
                 .lt("updated_at", cutoff).orderByAsc("updated_at", "id").last("LIMIT " + Math.max(1, limit))));
         // ADR-071 第 4 条：同一个对账任务也收尾收款码 / 付款链接
-        int collected = collections == null ? 0 : collections.reconcile(limit) + collections.recheckEnded(limit);
-        return collected + RecoveryBatch.run(due,
+        var none = new RecoveryBatch.Tally(0, 0, 0);
+        var collected = collections == null ? none : collections.reconcile(limit);
+        var rechecked = collections == null ? none : collections.recheckEnded(limit);
+        var terminal = RecoveryBatch.run(due,
                 row -> RecoveryBatch.Outcome.of(apply(row.getAttemptNo(), null, null, true) != Outcome.PENDING),
                 (row, e) -> log.warn("[terminal-payment] 补偿回查失败 attempt={} cause={}", row.getAttemptNo(),
-                        e.toString())).done();
+                        e.toString()));
+        return new RecoveryBatch.Tally(collected.done() + rechecked.done() + terminal.done(),
+                collected.pending() + rechecked.pending() + terminal.pending(),
+                collected.failed() + rechecked.failed() + terminal.failed());
     }
 
     @Override

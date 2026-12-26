@@ -57,7 +57,7 @@ public class OpsRiskController {
                                             @RequestParam(required = false) String keyword,
                                             @RequestParam(defaultValue = "1") long page,
                                             @RequestParam(defaultValue = "50") long size) {
-        return riskService.events(type, status, keyword, page, size);
+        return riskService.events(type, status, keyword, page, Math.min(size, 100));
     }
 
     /**
@@ -81,7 +81,7 @@ public class OpsRiskController {
                                             @RequestParam(required = false) String keyword,
                                             @RequestParam(defaultValue = "1") long page,
                                             @RequestParam(defaultValue = "50") long size) {
-        return riskService.blacklists(subjectType, "1".equals(activeOnly), keyword, page, size);
+        return riskService.blacklists(subjectType, "1".equals(activeOnly), keyword, page, Math.min(size, 100));
     }
 
     /**

@@ -92,16 +92,19 @@ async function load(append: boolean) {
   if (!merchant.can("biz:invoice:read")) return;
   const current = ++generation;
   const store = merchant.storeNo;
+  // 页码等这一页真的拿到了再前进：先加后请求的话，失败一次就永远跳过那一页
+  const requestedPage = append ? page.value + 1 : 1;
   failed.value = false;
   try {
     const r = await api.mSiList({
       periodCode: periodCode.value.trim() || undefined,
       status: status.value || undefined,
-      page: page.value,
+      page: requestedPage,
       size: SIZE,
     });
     if (current !== generation || store !== merchant.storeNo) return;
     rows.value = append ? [...rows.value, ...r.records] : r.records;
+    page.value = requestedPage;
     total.value = r.total;
   } catch {
     if (current === generation) failed.value = true;
@@ -111,12 +114,10 @@ async function load(append: boolean) {
 }
 
 function reload() {
-  page.value = 1;
   if (merchant.can("biz:invoice:read")) void loadBacklog();
   return load(false);
 }
 function more() {
-  page.value += 1;
   void load(true);
 }
 function changeStatus(key: string) {

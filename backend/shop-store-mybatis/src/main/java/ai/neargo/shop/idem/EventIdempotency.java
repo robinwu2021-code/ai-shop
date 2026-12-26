@@ -16,7 +16,7 @@ import java.time.LocalDateTime;
  * （{@code OutboxDispatcher} 的类注释里就写着这句）。这里把那件事做成一行调用：
  *
  * <pre>{@code
- * events.once(event.eventNo(), "settle-bill", () -> settleService.generateForOrder(orderNo));
+ * events.once(event.eventNo(), "my-consumer", () -> doOnce(orderNo));
  * }</pre>
  *
  * <h2>与接口级防重 {@code RequestIdempotencyPort} 的区别 —— 刻意不合并</h2>

@@ -13,7 +13,7 @@ import java.util.function.Function;
  * 独立支付形态下的 {@link SettlePort}（TDD-主应用只用独立支付服务 §1.1）。
  *
  * <p>普通订单的<b>发起支付</b>与<b>确认支付</b>走 near-pay（{@link OrdinaryPaymentInitiationPort} /
- * {@link OrdinaryPaymentPort#success}，按「订单号 + 下单人」核对）。其余方法 —— 本地记账、结算单生成、分账回退、
+ * {@link OrdinaryPaymentPort#success}，按「订单号 + 下单人」核对）。其余方法 —— 本地记账、分账回退、
  * 售后退款的准备/确认/派发、退款凭据 —— near-pay 还没有接口，本形态一律报 {@link ErrorCode#PAY_STANDALONE_UNAVAILABLE}，
  * 不回落本地支付库。接口自带默认实现的几项（退款派发/查询等）保持默认：它们本来就回「适配器不可用」。
  */
@@ -56,7 +56,6 @@ public class StandaloneSettlePort implements SettlePort {
 
     @Override public String openPayment(PaymentOpen cmd) { throw NearPayCapability.LOCAL_PAYMENT.unavailable(); }
     @Override public String settlePayment(PaymentSettled cmd) { throw NearPayCapability.LOCAL_PAYMENT.unavailable("本地支付入账"); }
-    @Override public int generateForOrder(String orderNo) { throw NearPayCapability.SETTLEMENT.unavailable(); }
     @Override public boolean reverseSplit(String subOrderNo) { throw NearPayCapability.SETTLEMENT.unavailable("分账回退"); }
     @Override public boolean reverseSplit(SplitReversal cmd) { throw NearPayCapability.SETTLEMENT.unavailable("分账回退"); }
     @Override public boolean reverseCashRefund(SplitReversal cmd) { throw NearPayCapability.SETTLEMENT.unavailable("现金退款分账回退"); }

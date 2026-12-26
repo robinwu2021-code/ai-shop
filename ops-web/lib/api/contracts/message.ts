@@ -49,7 +49,7 @@ export interface MessageApi {
   createPushTask(v: { name: string; audienceType: string; title: string; body: string;
     /** 点开落点，可空 */
     link?: string;
-    /** 定时下发 ISO 本地时刻；空=尽快发 */
+    /** 定时下发，带时区的 ISO 时刻；空=尽快发 */
     scheduledAt?: string }): Promise<NotifyPushTask>;
   /** 取消广播（仅 QUEUED 可取消）。 */
   cancelPushTask(taskNo: string): Promise<NotifyPushTask>;

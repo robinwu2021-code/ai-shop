@@ -336,10 +336,7 @@ describe("公共核心包：换算与校验不再各写一份", () => {
       name: "手机号正则",
       re: /\^(?:1\[3-9\]\\d\{9\}|\\d\{11\})\$/,
       use: "@ai-shop/core/validate 的 isPhone",
-      ok: {
-        "ops-web/app/orders/proxy-create-drawer.tsx": "只查 11 位；换成 isPhone 会挡掉现在能提交的号码，等用户决定",
-        "ops-web/lib/api/mocks/order.ts": "与代客下单页同一口径",
-      },
+      ok: {},
     },
     {
       name: "手写待确认命令（同一文件里既生成键又落盘）",

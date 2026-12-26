@@ -14,6 +14,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 
 /**
  * 发票上传：台湾 B2C 开立后 48 小时内必须上传，每分钟扫一次到期任务。
@@ -70,12 +71,18 @@ public class InvoiceTransmissionJob implements JobHandler {
 
     @Override
     public JobResult run(JobInvocation invocation) {
-        int sent = transmissions.transmitDue(limit);
+        var sent = transmissions.transmitDue(limit);
         int[] r = transmissions.checkRevocations(Instant.now(), Duration.ofMinutes(revokeCheckMinutes),
                 Duration.ofHours(revokePendingAlertHours), Duration.ofDays(reissueAlertDays));
         int[] receipts = transmissions.pollReceipts(Instant.now().minus(Duration.ofHours(receiptLookbackHours)));
-        return JobResult.ok("sent=" + sent + " revoked=" + r[0] + " revokeFailed=" + r[1] + " revokeAlerts=" + r[2]
+        String detail = "sent=" + sent.done() + " revoked=" + r[0] + " revokeFailed=" + r[1] + " revokeAlerts=" + r[2]
                 + " receiptRejected=" + receipts[0] + " receiptConfirmed=" + receipts[1]
-                + " receiptUnmatched=" + receipts[2]);
+                + " receiptUnmatched=" + receipts[2];
+        var missed = new ArrayList<String>();
+        if (sent.failed() > 0) missed.add(sent.failed() + " 条没传成");
+        if (r[3] > 0) missed.add(r[3] + " 张注销没查成");
+        if (receipts[3] > 0) missed.add(receipts[3] + " 个通道的回执没取到");
+        return missed.isEmpty() ? JobResult.ok(detail)
+                : JobResult.failed(String.join("，", missed) + "，下一轮再试；" + detail, "INVOICE_TRANSMISSION_INCOMPLETE");
     }
 }

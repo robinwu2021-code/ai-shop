@@ -1300,6 +1300,12 @@
           "ar": "الشبكة على الأرجح. تحقّق منها ثم أعد المحاولة."
         },
         {
+          "key": "common.loadMore",
+          "zh-CN": "加载更多",
+          "en": "Load more",
+          "ar": "عرض المزيد"
+        },
+        {
           "key": "common.loading",
           "zh-CN": "加载中…",
           "en": "Loading…",
@@ -27182,6 +27188,24 @@
           "ar": "لا توجد أصناف مطابقة"
         },
         {
+          "key": "stockPick.limited",
+          "zh-CN": "只显示前 {n} 条",
+          "en": "Showing the first {n} only",
+          "ar": "عرض أول {n} فقط"
+        },
+        {
+          "key": "stockPick.limitedScan",
+          "zh-CN": "只列出前 {n} 件，其余请扫码添加",
+          "en": "First {n} items only. Scan to add others",
+          "ar": "أول {n} صنف فقط. امسح الرمز لإضافة الباقي"
+        },
+        {
+          "key": "stockPick.limitedSearch",
+          "zh-CN": "只列出前 {n} 件，其余请搜索",
+          "en": "First {n} items only. Search for others",
+          "ar": "أول {n} صنف فقط. ابحث عن الباقي"
+        },
+        {
           "key": "stockPick.picked",
           "zh-CN": "已选 {n} 件",
           "en": "{n} selected",
@@ -37375,6 +37399,522 @@
           "zh-CN": "到店付款",
           "en": "Pay at the store",
           "ar": "الدفع في المتجر"
+        },
+        {
+          "key": "perm.biz.aftersale",
+          "zh-CN": "处理售后",
+          "en": "Handle after-sales requests",
+          "ar": "معالجة طلبات ما بعد البيع"
+        },
+        {
+          "key": "perm.biz.booking.manage",
+          "zh-CN": "创建、调整及取消预约",
+          "en": "Create, change and cancel appointments",
+          "ar": "إنشاء المواعيد وتعديلها وإلغاؤها"
+        },
+        {
+          "key": "perm.biz.booking.view",
+          "zh-CN": "查看预约",
+          "en": "View appointments",
+          "ar": "عرض المواعيد"
+        },
+        {
+          "key": "perm.biz.campaign",
+          "zh-CN": "营销活动与报价",
+          "en": "Promotions and offers",
+          "ar": "العروض الترويجية والأسعار"
+        },
+        {
+          "key": "perm.biz.customer",
+          "zh-CN": "顾客列表与经营数据",
+          "en": "Customer list and business data",
+          "ar": "قائمة العملاء وبيانات النشاط"
+        },
+        {
+          "key": "perm.biz.delivery.self",
+          "zh-CN": "本人配送任务",
+          "en": "Own delivery tasks",
+          "ar": "مهام التوصيل الخاصة به"
+        },
+        {
+          "key": "perm.biz.finance",
+          "zh-CN": "结算账单与收款进件",
+          "en": "Settlement statements and payment applications",
+          "ar": "كشوف التسوية وطلبات تفعيل الدفع"
+        },
+        {
+          "key": "perm.biz.goods",
+          "zh-CN": "建商品、改价、上下架",
+          "en": "Create, price and list products",
+          "ar": "إنشاء المنتجات وتسعيرها وعرضها"
+        },
+        {
+          "key": "perm.biz.invoice.issue",
+          "zh-CN": "开立发票",
+          "en": "Issue invoices",
+          "ar": "إصدار الفواتير"
+        },
+        {
+          "key": "perm.biz.invoice.read",
+          "zh-CN": "查看发票",
+          "en": "View invoices",
+          "ar": "عرض الفواتير"
+        },
+        {
+          "key": "perm.biz.invoice.setup",
+          "zh-CN": "发票设置（税制与号段）",
+          "en": "Invoice settings (tax and number ranges)",
+          "ar": "إعدادات الفواتير (الضريبة ونطاقات الأرقام)"
+        },
+        {
+          "key": "perm.biz.invoice.tax-override",
+          "zh-CN": "自订品项选零税率或免税",
+          "en": "Zero-rated or tax-exempt custom items",
+          "ar": "تعيين الأصناف المخصصة بنسبة صفرية أو معفاة من الضريبة"
+        },
+        {
+          "key": "perm.biz.invoice.void",
+          "zh-CN": "作废发票与开折让",
+          "en": "Void invoices and issue allowances",
+          "ar": "إلغاء الفواتير وإصدار إشعارات الخصم"
+        },
+        {
+          "key": "perm.biz.order.create",
+          "zh-CN": "门店收银建单",
+          "en": "Create store orders",
+          "ar": "إنشاء طلبات المتجر"
+        },
+        {
+          "key": "perm.biz.order.reprice",
+          "zh-CN": "收银时改成交价",
+          "en": "Change prices at checkout",
+          "ar": "تعديل السعر عند الدفع"
+        },
+        {
+          "key": "perm.biz.order.view",
+          "zh-CN": "看订单与金额",
+          "en": "View orders and amounts",
+          "ar": "عرض الطلبات والمبالغ"
+        },
+        {
+          "key": "perm.biz.pricing.config.publish",
+          "zh-CN": "发布门店结账规则",
+          "en": "Publish store checkout rules",
+          "ar": "نشر قواعد الدفع في المتجر"
+        },
+        {
+          "key": "perm.biz.pricing.config.read",
+          "zh-CN": "查看门店结账规则",
+          "en": "View store checkout rules",
+          "ar": "عرض قواعد الدفع في المتجر"
+        },
+        {
+          "key": "perm.biz.pricing.config.update",
+          "zh-CN": "编辑门店结账规则草稿",
+          "en": "Edit store checkout rule drafts",
+          "ar": "تعديل مسودات قواعد الدفع في المتجر"
+        },
+        {
+          "key": "perm.biz.pricing.tax.read",
+          "zh-CN": "查看商家税配置",
+          "en": "View business tax settings",
+          "ar": "عرض إعدادات ضريبة النشاط"
+        },
+        {
+          "key": "perm.biz.pricing.tax.update",
+          "zh-CN": "维护商家税配置（仅主体属主）",
+          "en": "Edit business tax settings (business owner only)",
+          "ar": "تعديل إعدادات ضريبة النشاط (لمالك النشاط فقط)"
+        },
+        {
+          "key": "perm.biz.print.config",
+          "zh-CN": "配置打印模板与路由",
+          "en": "Set up print templates and routing",
+          "ar": "إعداد قوالب الطباعة وتوجيهها"
+        },
+        {
+          "key": "perm.biz.print.device",
+          "zh-CN": "管理打印设备",
+          "en": "Manage printers",
+          "ar": "إدارة الطابعات"
+        },
+        {
+          "key": "perm.biz.print.export",
+          "zh-CN": "导出打印PDF",
+          "en": "Export print PDFs",
+          "ar": "تصدير ملفات PDF للطباعة"
+        },
+        {
+          "key": "perm.biz.print.extra",
+          "zh-CN": "加印小票",
+          "en": "Print extra receipts",
+          "ar": "طباعة نسخ إضافية من الإيصالات"
+        },
+        {
+          "key": "perm.biz.print.read",
+          "zh-CN": "查看打印任务",
+          "en": "View print jobs",
+          "ar": "عرض مهام الطباعة"
+        },
+        {
+          "key": "perm.biz.print.reprint",
+          "zh-CN": "补打小票",
+          "en": "Reprint receipts",
+          "ar": "إعادة طباعة الإيصالات"
+        },
+        {
+          "key": "perm.biz.print.resolve",
+          "zh-CN": "核实打印异常",
+          "en": "Resolve print problems",
+          "ar": "معالجة مشكلات الطباعة"
+        },
+        {
+          "key": "perm.biz.print.simulate",
+          "zh-CN": "模拟打印",
+          "en": "Simulate printing",
+          "ar": "محاكاة الطباعة"
+        },
+        {
+          "key": "perm.biz.print.submit",
+          "zh-CN": "提交打印",
+          "en": "Submit print jobs",
+          "ar": "إرسال مهام الطباعة"
+        },
+        {
+          "key": "perm.biz.receive",
+          "zh-CN": "到货登记与分拣",
+          "en": "Receive and sort goods",
+          "ar": "تسجيل البضائع الواردة وفرزها"
+        },
+        {
+          "key": "perm.biz.report.export",
+          "zh-CN": "导出经营报表",
+          "en": "Export business reports",
+          "ar": "تصدير تقارير النشاط"
+        },
+        {
+          "key": "perm.biz.review",
+          "zh-CN": "回评价、差评申诉",
+          "en": "Reply to and dispute reviews",
+          "ar": "الرد على التقييمات والاعتراض عليها"
+        },
+        {
+          "key": "perm.biz.service.task.approve",
+          "zh-CN": "审核服务调整",
+          "en": "Approve service adjustments",
+          "ar": "الموافقة على تعديلات الخدمة"
+        },
+        {
+          "key": "perm.biz.service.task.close",
+          "zh-CN": "关闭已结清服务工单",
+          "en": "Close settled service orders",
+          "ar": "إغلاق أوامر الخدمة المسدَّدة"
+        },
+        {
+          "key": "perm.biz.service.task.coordinate",
+          "zh-CN": "协调服务任务",
+          "en": "Coordinate service tasks",
+          "ar": "تنسيق مهام الخدمة"
+        },
+        {
+          "key": "perm.biz.service.task.self",
+          "zh-CN": "操作本人服务任务",
+          "en": "Handle own service tasks",
+          "ar": "تنفيذ مهام الخدمة الخاصة به"
+        },
+        {
+          "key": "perm.biz.service.task.view",
+          "zh-CN": "查看门店服务任务",
+          "en": "View store service tasks",
+          "ar": "عرض مهام الخدمة في المتجر"
+        },
+        {
+          "key": "perm.biz.ship",
+          "zh-CN": "发货与标记送达",
+          "en": "Ship orders and mark as delivered",
+          "ar": "شحن الطلبات وتأكيد التوصيل"
+        },
+        {
+          "key": "perm.biz.staff.pwd-reset",
+          "zh-CN": "重发本店员工临时密码",
+          "en": "Reissue temporary staff passwords",
+          "ar": "إعادة إصدار كلمات مرور مؤقتة للموظفين"
+        },
+        {
+          "key": "perm.biz.stock",
+          "zh-CN": "看商品、改库存",
+          "en": "View products and change stock",
+          "ar": "عرض المنتجات وتعديل المخزون"
+        },
+        {
+          "key": "perm.biz.stock.align",
+          "zh-CN": "盘点后对齐全店可售量",
+          "en": "Align sellable stock after a stocktake",
+          "ar": "مطابقة الكميات القابلة للبيع بعد الجرد"
+        },
+        {
+          "key": "perm.biz.store",
+          "zh-CN": "店铺装修与配送规则",
+          "en": "Store page and delivery rules",
+          "ar": "صفحة المتجر وقواعد التوصيل"
+        },
+        {
+          "key": "perm.biz.store.admin",
+          "zh-CN": "建店、停用、挂收款号、管员工",
+          "en": "Open and close stores, link payment accounts, manage staff",
+          "ar": "فتح المتاجر وإيقافها وربط حسابات الدفع وإدارة الموظفين"
+        },
+        {
+          "key": "perm.biz.sv.refund",
+          "zh-CN": "储值退款",
+          "en": "Stored-value refunds",
+          "ar": "استرداد الرصيد المخزَّن"
+        },
+        {
+          "key": "perm.biz.verify",
+          "zh-CN": "核销取货",
+          "en": "Verify pickups",
+          "ar": "التحقق من الاستلام"
+        },
+        {
+          "key": "perm.mch.pay.app-grant",
+          "zh-CN": "授权第三方代本店收款或退款",
+          "en": "Authorize third parties to collect or refund",
+          "ar": "تفويض جهات خارجية بالتحصيل أو الاسترداد"
+        },
+        {
+          "key": "perm.mch.pay.cash.refund",
+          "zh-CN": "原现金单退款",
+          "en": "Refund cash orders",
+          "ar": "استرداد الطلبات المدفوعة نقدًا"
+        },
+        {
+          "key": "perm.mch.pay.collect",
+          "zh-CN": "代客收款（出动态收款码）",
+          "en": "Collect payments (dynamic payment code)",
+          "ar": "تحصيل المدفوعات (رمز دفع ديناميكي)"
+        },
+        {
+          "key": "perm.mch.pay.external.refund",
+          "zh-CN": "线下收款退款（非现金）",
+          "en": "Refund offline payments (non-cash)",
+          "ar": "استرداد المدفوعات خارج التطبيق (غير النقدية)"
+        },
+        {
+          "key": "perm.mch.pay.offline.manage",
+          "zh-CN": "更正与作废 App 外收款",
+          "en": "Correct and void payments taken outside the app",
+          "ar": "تصحيح المدفوعات المستلمة خارج التطبيق وإلغاؤها"
+        },
+        {
+          "key": "perm.mch.pay.offline.record",
+          "zh-CN": "记录 App 外收款",
+          "en": "Record payments taken outside the app",
+          "ar": "تسجيل المدفوعات المستلمة خارج التطبيق"
+        },
+        {
+          "key": "perm.mch.pay.order.view",
+          "zh-CN": "查看本店收款记录（列表与详情）",
+          "en": "View store payments (list and details)",
+          "ar": "عرض مدفوعات المتجر (القائمة والتفاصيل)"
+        },
+        {
+          "key": "perm.mch.pay.qr",
+          "zh-CN": "生成与停用本店收款码",
+          "en": "Create and disable store payment codes",
+          "ar": "إنشاء رموز دفع المتجر وإيقافها"
+        },
+        {
+          "key": "perm.mch.pay.refund",
+          "zh-CN": "发起原路退款",
+          "en": "Refund to the original payment method",
+          "ar": "الاسترداد إلى وسيلة الدفع الأصلية"
+        },
+        {
+          "key": "perm.mch.pay.statement",
+          "zh-CN": "看本店收款流水",
+          "en": "View store payment records",
+          "ar": "عرض سجل مدفوعات المتجر"
+        },
+        {
+          "key": "perm.pay.cash.receive",
+          "zh-CN": "确认线下实收",
+          "en": "Confirm offline payments received",
+          "ar": "تأكيد المبالغ المستلمة خارج التطبيق"
+        },
+        {
+          "key": "perm.pay.ent.issue",
+          "zh-CN": "定向发放权益",
+          "en": "Issue benefits to customers",
+          "ar": "منح المزايا للعملاء"
+        },
+        {
+          "key": "perm.pay.ent.issue.manage",
+          "zh-CN": "管理权益发行规则",
+          "en": "Manage benefit issuing rules",
+          "ar": "إدارة قواعد إصدار المزايا"
+        },
+        {
+          "key": "perm.pay.ent.read",
+          "zh-CN": "查看权益与核销记录",
+          "en": "View benefits and redemptions",
+          "ar": "عرض المزايا وسجل استخدامها"
+        },
+        {
+          "key": "perm.pay.ent.template.publish",
+          "zh-CN": "发布与停用权益模板",
+          "en": "Publish and disable benefit templates",
+          "ar": "نشر قوالب المزايا وإيقافها"
+        },
+        {
+          "key": "perm.pay.ent.template.read",
+          "zh-CN": "查看权益模板",
+          "en": "View benefit templates",
+          "ar": "عرض قوالب المزايا"
+        },
+        {
+          "key": "perm.pay.ent.template.write",
+          "zh-CN": "编辑权益模板",
+          "en": "Edit benefit templates",
+          "ar": "تعديل قوالب المزايا"
+        },
+        {
+          "key": "perm.pay.ent.use",
+          "zh-CN": "核销权益",
+          "en": "Redeem benefits",
+          "ar": "استخدام المزايا"
+        },
+        {
+          "key": "perm.pay.sv.account.read",
+          "zh-CN": "查看顾客储值可用余额",
+          "en": "View customer stored-value balances",
+          "ar": "عرض أرصدة العملاء المخزَّنة"
+        },
+        {
+          "key": "perm.pay.sv.consume.create",
+          "zh-CN": "使用储值核销服务",
+          "en": "Pay for services with stored value",
+          "ar": "الدفع مقابل الخدمات من الرصيد المخزَّن"
+        },
+        {
+          "key": "perm.pay.sv.plan.manage",
+          "zh-CN": "管理门店储值方案",
+          "en": "Manage stored-value plans",
+          "ar": "إدارة خطط الرصيد المخزَّن"
+        },
+        {
+          "key": "perm.pay.sv.plan.read",
+          "zh-CN": "查看门店储值方案",
+          "en": "View stored-value plans",
+          "ar": "عرض خطط الرصيد المخزَّن"
+        },
+        {
+          "key": "perm.pay.sv.recharge.create",
+          "zh-CN": "办理与取消未实收储值",
+          "en": "Create top-ups and cancel unpaid ones",
+          "ar": "إنشاء عمليات الشحن وإلغاء غير المدفوع منها"
+        },
+        {
+          "key": "perm.pay.sv.recharge.read",
+          "zh-CN": "查看储值办理进度",
+          "en": "View top-up progress",
+          "ar": "عرض حالة عمليات الشحن"
+        },
+        {
+          "key": "perm.pay.sv.recharge.receive",
+          "zh-CN": "核验储值实收",
+          "en": "Confirm top-up payments",
+          "ar": "تأكيد مدفوعات الشحن"
+        },
+        {
+          "key": "perm.pos.cash.drawer",
+          "zh-CN": "开钱箱（不收款）",
+          "en": "Open the cash drawer (no sale)",
+          "ar": "فتح درج النقود (بدون بيع)"
+        },
+        {
+          "key": "perm.pos.cash.out",
+          "zh-CN": "从钱箱取出现金、现金进出",
+          "en": "Take cash from the drawer, cash in and out",
+          "ar": "سحب النقد من الدرج وحركات النقد"
+        },
+        {
+          "key": "perm.pos.device",
+          "zh-CN": "装置管理",
+          "en": "Manage devices",
+          "ar": "إدارة الأجهزة"
+        },
+        {
+          "key": "perm.pos.device.update",
+          "zh-CN": "装置软件更新",
+          "en": "Update device software",
+          "ar": "تحديث برامج الأجهزة"
+        },
+        {
+          "key": "perm.pos.dine.gift",
+          "zh-CN": "赠送（餐饮）",
+          "en": "Give free dishes (dining)",
+          "ar": "تقديم أطباق مجانية (المطاعم)"
+        },
+        {
+          "key": "perm.pos.dine.merge",
+          "zh-CN": "并台拆单（餐饮）",
+          "en": "Merge tables and split bills (dining)",
+          "ar": "دمج الطاولات وتقسيم الفواتير (المطاعم)"
+        },
+        {
+          "key": "perm.pos.dine.void",
+          "zh-CN": "退菜（餐饮）",
+          "en": "Void dishes (dining)",
+          "ar": "إلغاء الأطباق (المطاعم)"
+        },
+        {
+          "key": "perm.pos.offline.large",
+          "zh-CN": "离线大额收款",
+          "en": "Large offline payments",
+          "ar": "المدفوعات الكبيرة دون اتصال"
+        },
+        {
+          "key": "perm.pos.refund.noreceipt",
+          "zh-CN": "无单据退货",
+          "en": "Returns without a receipt",
+          "ar": "الإرجاع بدون إيصال"
+        },
+        {
+          "key": "perm.pos.shift.dayend",
+          "zh-CN": "日结",
+          "en": "Day-end closing",
+          "ar": "الإغلاق اليومي"
+        },
+        {
+          "key": "perm.pos.shift.others",
+          "zh-CN": "看别人的班次",
+          "en": "View other staff shifts",
+          "ar": "عرض ورديات الموظفين الآخرين"
+        },
+        {
+          "key": "perm.pos.shift.own",
+          "zh-CN": "开班、交自己的班",
+          "en": "Open and close own shifts",
+          "ar": "فتح ورديته وإغلاقها"
+        },
+        {
+          "key": "perm.pos.terminal.activate",
+          "zh-CN": "启用刷卡终端",
+          "en": "Activate the card terminal",
+          "ar": "تفعيل جهاز البطاقات"
+        },
+        {
+          "key": "perm.trade.checkout.prepare",
+          "zh-CN": "准备服务购买报价",
+          "en": "Prepare service quotes",
+          "ar": "إعداد عروض أسعار الخدمات"
+        },
+        {
+          "key": "perm.trade.manual-service.confirm",
+          "zh-CN": "人工确认服务收款",
+          "en": "Manually confirm service payments",
+          "ar": "تأكيد مدفوعات الخدمة يدويًا"
         },
         {
           "key": "points.attention.body",

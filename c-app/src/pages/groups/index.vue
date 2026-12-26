@@ -63,9 +63,41 @@ const creating = ref(false);
 const groupable = ref<Goods[]>([]);
 const form = ref({ goodsNo: "", toMyHome: false, address: "", timeSlot: "" });
 
+let goodsPage = 0;
+let goodsSeen = 0;
+const moreGoods = ref(false);
+const loadingGoods = ref(false);
+
+/**
+ * 再找一批能开团的货。接口不能按「能开团」筛，只能翻页挑 ——
+ * 某一页可能一件都没有，所以翻到至少多出一件、或翻完为止，不让人点了没反应。
+ */
+async function loadGroupable() {
+  if (loadingGoods.value) return;
+  loadingGoods.value = true;
+  try {
+    for (;;) {
+      const res = await api.goodsList({ page: goodsPage + 1, size: 50 });
+      goodsPage += 1;
+      goodsSeen += res.records.length;
+      moreGoods.value = res.records.length > 0 && goodsSeen < res.total;
+      const hit = res.records.filter((g) => g.groupBuy);
+      groupable.value = [...groupable.value, ...hit];
+      if (hit.length || !moreGoods.value) return;
+    }
+  } catch (e) {
+    uni.showToast({ title: (e as Error).message, icon: "none" });
+  } finally {
+    loadingGoods.value = false;
+  }
+}
+
 async function openCreate() {
-  const res = await api.goodsList({ size: 100 });
-  groupable.value = res.records.filter((g) => g.groupBuy);
+  if (loadingGoods.value) return;
+  goodsPage = goodsSeen = 0;
+  groupable.value = [];
+  moreGoods.value = true;
+  await loadGroupable();
   form.value = { goodsNo: groupable.value[0]?.goodsNo ?? "", toMyHome: false, address: "", timeSlot: "" };
   creating.value = true;
 }
@@ -136,6 +168,7 @@ onShow(() => {
           >
             {{ g.title }}
           </text>
+          <text v-if="moreGoods" class="sh-link" @tap="loadGroupable">{{ $t("common.loadMore") }}</text>
         </view>
 
         <view class="toggle" @tap="form.toMyHome = !form.toMyHome">

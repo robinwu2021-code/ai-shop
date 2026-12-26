@@ -26,6 +26,7 @@ import { PagedTable } from "@/components/ui/paged-table";
 import { IdCell } from "@/components/ui/misc";
 import { InterveneDialog } from "./intervene-dialog";
 import type { OrdersCopy } from "./copy";
+import { merchantText } from "./merchant-text";
 
 /** 异常成因 → 徽标。两类的处置方式不同：一类推状态，一类去查关单任务。 */
 const useKindMap = (c: OrdersCopy): StatusMap<ExceptionKind> => ({
@@ -61,7 +62,7 @@ export function ExceptionTab({ c, canModify }: { c: OrdersCopy; canModify: boole
       cell: (e) => <Badge tone="danger">{fill(c.stuckValue, { n: e.stuckMinutes })}</Badge>,
     },
     { header: c.colThreshold, cell: (e) => fill(c.stuckValue, { n: e.thresholdMinutes }), numeric: true },
-    { header: c.colMerchant, cell: (e) => e.order.merchantName },
+    { header: c.colMerchant, cell: (e) => merchantText(e.order) },
     { header: c.colBuyer, cell: (e) => e.order.buyerNickname },
     { header: c.colPaid, cell: (e) => orderMoney(e.order.payAmount, e.order.currency), numeric: true },
     {
@@ -108,7 +109,7 @@ export function ExceptionTab({ c, canModify }: { c: OrdersCopy; canModify: boole
               <FieldGrid>
                 <Field label={c.colStatus}><OrderStatusBadge value={current.order.status} /></Field>
                 <Field label={c.colStuck}>{fill(c.stuckValue, { n: current.stuckMinutes })}</Field>
-                <Field label={c.colMerchant}>{current.order.merchantName}</Field>
+                <Field label={c.colMerchant}>{merchantText(current.order)}</Field>
                 <Field label={c.colBuyer}>{current.order.buyerNickname}</Field>
                 <Field label={c.colPaid}>{orderMoney(current.order.payAmount, current.order.currency)}</Field>
                 <Field label={c.colCreatedAt}>{fmtTime(current.order.createdAt)}</Field>

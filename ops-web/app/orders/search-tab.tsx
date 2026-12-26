@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { PagedTable } from "@/components/ui/paged-table";
 import { IdCell } from "@/components/ui/misc";
 import type { OrdersCopy } from "./copy";
+import { merchantText } from "./merchant-text";
 
 export function SearchTab({ c }: { c: OrdersCopy }) {
   const statusMap = useOrderStatusMap();
@@ -59,17 +60,18 @@ export function SearchTab({ c }: { c: OrdersCopy }) {
   // 兄弟单：同一次结算按商家拆出的其它子订单（E3）。详情打开才查，不预取。
   const siblings = useQuery({
     queryKey: ["orders", "siblings", current?.parentNo],
-    queryFn: () => api.listSiblingOrders(current!.parentNo),
-    enabled: !!current,
+    queryFn: () => api.listSiblingOrders(current!.parentNo!),
+    // 门店单没有父单号，也就没有兄弟单可查
+    enabled: !!current?.parentNo,
   });
 
   const columns: Column<Order>[] = [
     { header: c.colSubOrderNo, cell: (o) => <IdCell value={o.orderNo} />, numeric: true, align: "start" },
-    { header: c.colMerchant, cell: (o) => o.merchantName },
-    { header: c.colCommunity, cell: (o) => o.communityName },
+    { header: c.colMerchant, cell: merchantText },
+    { header: c.colCommunity, cell: (o) => o.communityName || "—" },
     { header: c.colFulfill, cell: (o) => <StatusBadge map={fulfillMap} value={o.fulfillType} /> },
     { header: c.colTraffic, cell: (o) => <StatusBadge map={trafficMap} value={o.trafficSource} /> },
-    { header: c.colBuyer, cell: (o) => o.buyerNickname },
+    { header: c.colBuyer, cell: (o) => o.buyerNickname || "—" },
     { header: c.colPaid, cell: (o) => orderMoney(o.payAmount, o.currency), numeric: true },
     { header: c.colStatus, cell: (o) => <OrderStatusBadge value={o.status} /> },
     { header: c.colCreatedAt, cell: (o) => fmtTime(o.createdAt) },
@@ -95,7 +97,7 @@ export function SearchTab({ c }: { c: OrdersCopy }) {
             [
               { header: c.colSubOrderNo, value: (o: Order) => o.orderNo },
               { header: c.exportParentNo, value: (o: Order) => o.parentNo },
-              { header: c.colMerchant, value: (o: Order) => o.merchantName },
+              { header: c.colMerchant, value: merchantText },
               { header: c.colCommunity, value: (o: Order) => o.communityName },
               { header: c.colStatus, value: (o: Order) => statusMap[o.status].label },
               // 导出给财务对账用：给金额本身，不给带货币符号的展示串
@@ -142,7 +144,7 @@ export function SearchTab({ c }: { c: OrdersCopy }) {
         open={!!current}
         onOpenChange={(o) => !o && setCurrent(null)}
         title={current?.orderNo ?? ""}
-        desc={current ? fill(c.drawerParent, { no: current.parentNo }) : undefined}
+        desc={current?.parentNo ? fill(c.drawerParent, { no: current.parentNo }) : undefined}
         width="w-[520px]"
       >
         {current && (
@@ -151,8 +153,8 @@ export function SearchTab({ c }: { c: OrdersCopy }) {
             <FieldGrid>
               <Field className="mb-3" label={c.colStatus}><OrderStatusBadge value={current.status} /></Field>
               <Field className="mb-3" label={c.colPaid}><span className="tabular-nums">{orderMoney(current.payAmount, current.currency)}</span></Field>
-              <Field className="mb-3" label={c.colMerchant}>{current.merchantName}</Field>
-              <Field className="mb-3" label={c.colCommunity}>{current.communityName}</Field>
+              <Field className="mb-3" label={c.colMerchant}>{merchantText(current)}</Field>
+              <Field className="mb-3" label={c.colCommunity}>{current.communityName || "—"}</Field>
               <Field className="mb-3" label={c.colFulfill}><StatusBadge map={fulfillMap} value={current.fulfillType} /></Field>
               <Field className="mb-3" label={c.fieldPickup}>{current.pickupNo || "-"}</Field>
               <Field className="mb-3" label={c.colTraffic}><StatusBadge map={trafficMap} value={current.trafficSource} /></Field>
@@ -185,7 +187,7 @@ export function SearchTab({ c }: { c: OrdersCopy }) {
                       onClick={() => setCurrent(s)}
                       className="focus-ring flex w-full items-center justify-between gap-3 rounded-field px-2 py-1 text-start transition-colors hover:bg-accent"
                     >
-                      <span className="truncate">{s.merchantName}</span>
+                      <span className="truncate">{merchantText(s)}</span>
                       <span className="shrink-0 tabular-nums text-muted-foreground">{s.orderNo}</span>
                     </button>
                   ))}

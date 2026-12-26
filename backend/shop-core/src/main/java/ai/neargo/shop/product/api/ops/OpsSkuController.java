@@ -61,7 +61,7 @@ public class OpsSkuController {
                                          @RequestParam(defaultValue = "1") long page,
                                          @RequestParam(defaultValue = "20") long size) {
         return platformProductService.listSkus(merchantNo, categoryNo, keyword, status,
-                presaleOnly, page, size);
+                presaleOnly, page, Math.min(size, 100));
     }
 
     /**

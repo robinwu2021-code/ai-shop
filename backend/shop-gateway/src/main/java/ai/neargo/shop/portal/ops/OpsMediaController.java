@@ -83,7 +83,7 @@ public class OpsMediaController {
             @RequestParam(required = false) Long size) {
         return usageService.reclaimable(
                 new MediaPurgeService.Filter(entityNo, storeNo, includeQual, neverUsed),
-                page, size == null ? DEFAULT_SIZE : size);
+                page, size == null ? DEFAULT_SIZE : Math.min(size, 100));
     }
 
     @GetMapping("/ops/media/batches")

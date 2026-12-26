@@ -80,7 +80,7 @@ public class OpsMerchantApplyController {
     public PageData<MerchantApplyVO> search(@RequestParam(required=false) String status,
             @RequestParam(required=false) String keyword, @RequestParam(defaultValue="1") long page,
             @RequestParam(defaultValue="20") long size) {
-        return opsService.searchApplies(status,keyword,page,size,true);
+        return opsService.searchApplies(status,keyword,page,Math.min(size, 100),true);
     }
 
     /**

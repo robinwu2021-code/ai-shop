@@ -4,7 +4,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
-/** 门店设置临时停售与限量（TDD-限量与临时停售 §2.6）。商品不在这家店的回 NOT_FOUND。 */
+/**
+ * 门店设置临时停售与限量（TDD-限量与临时停售 §2.6）。商品不在这家店的回 NOT_FOUND。
+ * 只管对所有来源与履约都生效的规则；只对某渠道生效的（餐饮会设）不列出、不改动、不解除。
+ */
 public interface SaleRestrictionService {
 
     /** 本店没过期的停售与限量，含之后几天的限量 */

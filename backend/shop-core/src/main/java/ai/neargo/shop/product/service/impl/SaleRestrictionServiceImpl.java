@@ -47,6 +47,8 @@ public class SaleRestrictionServiceImpl implements SaleRestrictionService {
                 .eq(PrdSalesQuota::getEntityNo, entityNo).eq(PrdSalesQuota::getStoreNo, storeNo)
                 .eq(PrdSalesQuota::getStatus, SaleRestrictions.ACTIVE)
                 .in(PrdSalesQuota::getMode, SaleRestrictions.SOLD_OUT, SaleRestrictions.QUOTA)
+                // 只对某来源、某履约生效的规则由设它的那一方管：这里解除不了，列出来会让人以为能解除
+                .isNull(PrdSalesQuota::getOrderSource).isNull(PrdSalesQuota::getFulfillment)
                 .and(w -> w.isNull(PrdSalesQuota::getExpiresAt).or().gt(PrdSalesQuota::getExpiresAt, now))
                 .orderByAsc(PrdSalesQuota::getStartsAt).orderByAsc(PrdSalesQuota::getId)));
         if (rows.isEmpty()) {
@@ -128,10 +130,12 @@ public class SaleRestrictionServiceImpl implements SaleRestrictionService {
                 .set(PrdSalesQuota::getStatus, SaleRestrictions.CLEARED).setSql("version = version + 1")));
     }
 
+    /** 生效中、对所有来源与履约都算的那一行；带范围的（如餐饮只停外送）不归这里改 */
     private static LambdaUpdateWrapper<PrdSalesQuota> active(String storeNo, String skuNo, PrdSalesQuota which) {
         return Wrappers.<PrdSalesQuota>lambdaUpdate()
                 .eq(PrdSalesQuota::getStoreNo, storeNo).eq(PrdSalesQuota::getSkuNo, skuNo)
                 .eq(PrdSalesQuota::getMode, which.getMode()).eq(PrdSalesQuota::getStatus, SaleRestrictions.ACTIVE)
+                .isNull(PrdSalesQuota::getOrderSource).isNull(PrdSalesQuota::getFulfillment)
                 .eq(which.getBusinessDate() != null, PrdSalesQuota::getBusinessDate, which.getBusinessDate());
     }
 

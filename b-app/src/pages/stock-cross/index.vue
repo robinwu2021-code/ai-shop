@@ -30,6 +30,7 @@ import { computed, ref } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { api } from "@/api";
+import { STOCK_LIST_MAX } from "@/shared/stock-pick";
 import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
 import type { StockCrossStoreRow } from "@shared/types";
@@ -45,6 +46,7 @@ const TABS = [
 const tab = ref<(typeof TABS)[number]["key"]>("shortage");
 const rows = ref<StockCrossStoreRow[]>([]);
 const loading = ref(false);
+let requestSerial = 0;
 /** 展开的那一行。**一次只展开一个** —— 全展开之后这一屏就退回成了原来那张长列表 */
 const openedId = ref("");
 
@@ -55,16 +57,22 @@ const loaded = ref(false);
 const failed = ref(false);
 
 async function load() {
+  const serial = ++requestSerial;
   loading.value = true;
   try {
-    rows.value = await api.mStockCrossStore({ filter: tab.value, size: 50 });
+    const res = await api.mStockCrossStore({ filter: tab.value, size: STOCK_LIST_MAX });
+    if (serial !== requestSerial) return;
+    rows.value = res;
     failed.value = false;
   } catch (e) {
+    if (serial !== requestSerial) return;
     uni.showToast({ title: (e as Error).message, icon: "none" });
     failed.value = true;
   } finally {
-    loading.value = false;
-    loaded.value = true;
+    if (serial === requestSerial) {
+      loading.value = false;
+      loaded.value = true;
+    }
   }
 }
 
@@ -144,6 +152,7 @@ onShow(load);
         </view>
       </template>
     </view>
+    <text v-if="rows.length >= STOCK_LIST_MAX" class="sh-hint">{{ $t("stockPick.limited", { n: STOCK_LIST_MAX }) }}</text>
   </sh-scaffold>
 </template>
 
