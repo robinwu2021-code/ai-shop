@@ -1539,3 +1539,10 @@ table.spec.hm-cmp td.same{color:var(--muted)}
 .bk-ck{display:flex;gap:10px;font-size:14px;color:var(--b-ink2)}.bk-ck span{width:20px;height:20px;border-radius:5px;background:var(--b-ink);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}.bk-ck svg{width:14px;height:14px}
 .bk-sk{background:var(--b-well);border-radius:12px;display:block}
 .bk-tabs{display:flex;gap:8px}
+/* 第二版（28 起）：账单行右侧金额加状态、成功提示、要顾客处理的卡、居中一组；.bk-vars 在手机外，列同一屏的其他文案 */
+.bk-amt{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}.bk-amt .bk-tag{align-self:flex-end}
+.bk-strip.ok{background:var(--b-ok-s);color:var(--b-ok)}
+.bk-card.on{box-shadow:inset 0 0 0 2px var(--b-ink)}
+.bk-ctr{align-items:center;text-align:center}
+.bk-vars{list-style:none;margin:8px 0 0;padding:8px 0 0;border-top:1px dashed var(--rule);font-size:12.5px;line-height:1.55}
+.bk-vars li+li{margin-top:6px}.bk-vars b{display:block;font-weight:600}
