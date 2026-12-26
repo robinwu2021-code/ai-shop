@@ -16,3 +16,27 @@ export function scrollToY(top: number, duration = 200): void {
   document.querySelector(".sh-frame > .sh-scaffold")?.scrollTo({ top, behavior: "smooth" });
   // #endif
 }
+
+declare const UniViewJSBridge: { publishHandler(name: string, args: object): void };
+
+/** 与 uni 的默认触底距离一致 */
+const BOTTOM_DISTANCE = 50;
+
+/**
+ * 宽屏 H5 的触底。uni 只听 document 的滚动，而宽屏下滚的是内层 —— `onReachBottom` 永远不来。
+ * 这里替它派发同一个事件，页面照常写 `onReachBottom`。窄屏时内层不滚，这里一次都不会触发。
+ *
+ * 停在底部时只派一次，列表变长（多出不止一行字）或离开再回来才再派：否则取失败后每滚一下就重发一次请求。
+ */
+export function relayInnerReachBottom(el: HTMLElement): void {
+  let firedAt = 0;
+  el.addEventListener("scroll", () => {
+    if (el.scrollTop + el.clientHeight + BOTTOM_DISTANCE < el.scrollHeight) {
+      firedAt = 0;
+    } else if (Math.abs(el.scrollHeight - firedAt) > BOTTOM_DISTANCE) {
+      firedAt = el.scrollHeight;
+      // 不带页面编号，uni 就派给当前页。别带：从网址直接进页签页时，它会与首页同号，事件跑到首页去
+      UniViewJSBridge.publishHandler("onReachBottom", {});
+    }
+  }, { passive: true });
+}

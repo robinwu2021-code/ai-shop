@@ -4,9 +4,10 @@ import BizLoginPanel from "@/components/biz/biz-login-panel.vue";
 // 用户关心的是「我要去付钱 / 我要去取货」，不是 PAID 和 ARRIVED 的区别。
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { onShow } from "@dcloudio/uni-app";
+import { onReachBottom, onShow } from "@dcloudio/uni-app";
 import { useUserStore } from "@/stores/user";
 import { api } from "@/api";
+import { usePagePager } from "@ai-shop/ui/pager";
 import { ROUTES } from "@shared/utils/constants";
 import { countdown } from "@ai-shop/core/datetime";
 import { datetime, money } from "@shared/utils/format";
@@ -60,39 +61,51 @@ const TABS: OrderTabSpec[] = [
   { key: "afterSale" },
 ];
 
-/**
- * 后端 `Math.min(size, 50)`。**端上写 100 是自欺**：要 100 拿 50，
- * 而前端还在这 50 条上做筛选 —— 老用户的订单会静默缺失，且不报错。
- * 写成与后端一致的 50，超出部分由 `hiddenCount` 明说。
- */
+/** 与后端封顶一致（`Math.min(size, 50)`），多要也不给 */
 const PAGE_SIZE = 50;
 
 const user = useUserStore();
 const { t } = useI18n();
 const tab = ref("all");
-const orders = ref<Order[]>([]);
+/** 登录身份换了，路上那批就不是他的了 */
+const owner = () => (user.isPhoneLogin ? user.token : "");
 /**
- * 有售后单的**子订单**号。「售后」页签靠它筛，而不是靠订单状态。
+ * 状态页签由**后端**筛完了，端上不再二次过滤。
+ * 「售后」是例外：它按另一张单的存在与否筛，后端的 status 参数管不着 ——
+ * 不带筛选地翻，端上挑出挂了售后单的那些。
+ */
+const isAfterSale = () => tab.value === "afterSale";
+/**
+ * 有售后单的**子订单**号。
  * ⚠️ 用 subOrderNo 不是 orderNo —— 列表一行是一张子订单，
  * 而售后单上的 orderNo 是主单号，两个字段同名不同物（见 AfterSale 的注释）
  */
-const afterSaleOrderNos = ref<Set<string>>(new Set());
-const loaded = ref(false);
-/**
- * 这一页拉挂了。
- *
- * ⚠️ **此前没有这个状态**：`orderList` 不接异常（同一个 `Promise.all` 里的
- * `afterSaleList` 反倒接了），而传输层只集中处理 401、其余错误不弹 ——
- * 于是一次网络抖动的表现是**一页空白，没有提示也没有重试**，
- * 而空白与「你还没有订单」在屏幕上长得一模一样。
+let afterSaleOrderNos = new Set<string>();
+const pager = usePagePager(PAGE_SIZE, async (page) => {
+  const spec = isAfterSale() ? undefined : TABS.find((x) => x.key === tab.value);
+  const [res, afterSales] = await Promise.all([
+    api.orderList({ page, size: PAGE_SIZE, ...(spec ? tabQuery(spec) : {}) }),
+    isAfterSale() && page === 1 ? api.afterSaleList() : null,
+  ]);
+  return { ...res, afterSales };
+}, {
+  scope: owner,
+  onPage(res) {
+    if (res.afterSales) afterSaleOrderNos = new Set(res.afterSales.map((a) => a.subOrderNo));
+  },
+  keep: (o) => !isAfterSale() || afterSaleOrderNos.has(o.orderNo),
+});
+/*
+ * **失败要与「没有订单」分开**。两者在屏幕上都是「什么都没有」，
+ * 而用户该做的事完全相反：一个是重试，一个是去逛逛。
  */
-const failed = ref(false);
+const { rows: shown, hasMore, loading, loaded, failed, moreFailed, more } = pager;
 /**
  * 后端说的那句话。**有就显示它，没有才回落到「多半是网络不通」** ——
  * 「订单不存在」这种情况下告诉用户去检查网络，是一句**错的**解释，
  * 而错的解释比没有解释更费时间。
  */
-const failReason = ref("");
+const failReason = computed(() => (pager.error.value as Error | null)?.message ?? "");
 
 /**
  * 秒表。**待付款那几单要显示还剩多久**（原型 k09）——
@@ -112,54 +125,15 @@ function payLeft(o: Order): string {
   return left > 0 ? countdown(left) : "";
 }
 
-/**
- * 状态页签由**后端**筛完了，端上不再二次过滤。
- * 「售后」是例外：它按另一张单的存在与否筛，后端的 status 参数管不着。
- */
-const shown = computed(() =>
-  tab.value === "afterSale"
-    ? orders.value.filter((o) => afterSaleOrderNos.value.has(o.orderNo))
-    : orders.value,
-);
-
-/** 后端还有、这一页没拿到的条数。**说出来**，不要让它悄悄消失 */
-const hiddenCount = ref(0);
-
 async function load() {
-  if (!user.isPhoneLogin) return;
-  const token = user.token;
-  // 售后页签要在全量里找挂了售后单的那些，不能带筛选
-  const spec = tab.value === "afterSale"
-    ? undefined
-    : TABS.find((x) => x.key === tab.value);
-
-  failed.value = false;
-  failReason.value = "";
-  try {
-    const [res, afterSales] = await Promise.all([
-      api.orderList({ size: PAGE_SIZE, ...(spec ? tabQuery(spec) : {}) }),
-      // 售后单独取。失败不该拖垮整个订单列表 —— 主列表是这一页的正事
-      api.afterSaleList().catch(() => []),
-    ]);
-    if (user.token !== token || !user.isPhoneLogin) return;
-    orders.value = res.records;
-    hiddenCount.value = Math.max(0, res.total - res.records.length);
-    afterSaleOrderNos.value = new Set(afterSales.map((a) => a.subOrderNo));
-    loaded.value = true;
-  } catch (e) {
-    if (user.token !== token || !user.isPhoneLogin) return;
-    /*
-     * **失败要与「没有订单」分开**。两者在屏幕上都是「什么都没有」，
-     * 而用户该做的事完全相反：一个是重试，一个是去逛逛。
-     * 不清空 `orders` —— 重试失败时留着上一次的结果比清成空白强。
-     */
-    failed.value = true;
-    failReason.value = (e as Error).message || "";
-  }
+  if (user.isPhoneLogin) await pager.load();
 }
 
-/** 换页签要重新取数 —— 筛选在后端，不换数据就还是上一个页签的结果 */
-watch(tab, load);
+/** 换页签要重新取数 —— 筛选在后端，上一个页签的单子先撤下来 */
+watch(tab, () => {
+  pager.clear();
+  void load();
+});
 
 /** 状态文案：`(状态 × 履约 × 信息)`。预约单要把时间带进文案，没时间的「待服务」等于没说 */
 function statusText(o: Order): string {
@@ -183,10 +157,10 @@ function goShopping() {
 }
 
 onShow(load);
+onReachBottom(more);
 // Covers both a native phone login and a known phone account restored silently after first onShow.
-watch(() => user.isPhoneLogin ? user.token : "", () => {
-  orders.value = []; afterSaleOrderNos.value = new Set(); hiddenCount.value = 0;
-  loaded.value = false; failed.value = false;
+watch(owner, () => {
+  pager.clear();
   void load();
 });
 </script>
@@ -269,13 +243,7 @@ watch(() => user.isPhoneLogin ? user.token : "", () => {
       </view>
     </view>
 
-    <!--
-      后端还有、这一页没拿到的。**宁可难看也要说** ——
-      不说的表现是「我上个月那单不见了」，而用户会以为订单丢了。
-    -->
-    <text v-if="hiddenCount > 0" class="txt-caption hidden-note">
-      {{ $t("orders.hiddenCount", { n: hiddenCount }) }}
-    </text>
+    <sh-more :has-more="hasMore" :loading="loading" :failed="moreFailed" @more="more"></sh-more>
 
     <!-- 拉挂了：说清楚，并给一条出路。与下面的空态是两件事 -->
     <sh-empty
@@ -358,10 +326,5 @@ watch(() => user.isPhoneLogin ? user.token : "", () => {
 }
 .codeline__v {
   letter-spacing: 3rpx;
-}
-.hidden-note {
-  display: block;
-  text-align: center;
-  padding: 24rpx 32rpx;
 }
 </style>

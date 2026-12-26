@@ -99,7 +99,7 @@ public final class ShopMallPrivateEvidenceAdapter implements PrivateEvidencePort
         if (asset(key) != null) throw new IllegalStateException("EVIDENCE_UPLOAD_PENDING");
         ImageProbe.InputStreamSource source = () -> upload.content().get();
         String ext = "image/png".equals(upload.contentType()) ? "png" : "jpg";
-        if (!ImageProbe.looksLikeImage(source, ext))
+        if (!ImageProbe.looksLikeImage(source, ext) || ImageProbe.tooManyPixels(source))
             throw new IllegalArgumentException("EVIDENCE_NOT_IMAGE");
         try {
             uploads.store(

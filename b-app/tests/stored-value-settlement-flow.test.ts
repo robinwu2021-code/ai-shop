@@ -59,18 +59,18 @@ it('clears prior audit records and blocks event pagination after audit permissio
  m.actions.mockResolvedValue({payerActions:['sv.settlement.audit'],payeeActions:[]});
  m.events.mockResolvedValue({records:[{eventNo:'EV1',type:'ADJUSTED',reason:'AUDIT-ONLY-REASON',occurredAt:'2026-10-25T00:00:00Z'}],nextCursor:'EVENT-CURSOR',hasMore:true});
  const w=mount(Page,{global:{mocks:{$t:(key:string)=>key}}});m.load({m:'M1',bill:'B1'});await flushPromises();
- const vm=w.vm as unknown as {tab:string;events:unknown[];eventNext:string|null;load:()=>Promise<void>;more:(section:'events')=>Promise<void>};
+ const vm=w.vm as unknown as {tab:string;events:unknown[];eventMore:boolean;load:()=>Promise<void>;more:(section:'events')=>Promise<void>};
  vm.tab='events';await flushPromises();expect(w.text()).toContain('AUDIT-ONLY-REASON');
  m.actions.mockResolvedValue({payerActions:[],payeeActions:[]});await vm.load();await flushPromises();
- expect(vm.events).toEqual([]);expect(vm.eventNext).toBeNull();expect(vm.tab).toBe('items');expect(w.text()).not.toContain('AUDIT-ONLY-REASON');
+ expect(vm.events).toEqual([]);expect(vm.eventMore).toBe(false);expect(vm.tab).toBe('items');expect(w.text()).not.toContain('AUDIT-ONLY-REASON');
  await vm.more('events');expect(m.events).toHaveBeenCalledOnce();w.unmount();
 });
 it('discards cached audit data when refreshing current authority fails',async()=>{
  m.actions.mockResolvedValue({payerActions:['sv.settlement.audit'],payeeActions:[]});
  m.events.mockResolvedValue({records:[{eventNo:'EV1',type:'ADJUSTED',reason:'AUDIT-ONLY-REASON',occurredAt:'2026-10-25T00:00:00Z'}],nextCursor:'EVENT-CURSOR',hasMore:true});
  const w=mount(Page,{global:{mocks:{$t:(key:string)=>key}}});m.load({m:'M1',bill:'B1'});await flushPromises();
- const vm=w.vm as unknown as {tab:string;events:unknown[];eventNext:string|null;load:()=>Promise<void>;more:(section:'events')=>Promise<void>};
+ const vm=w.vm as unknown as {tab:string;events:unknown[];eventMore:boolean;load:()=>Promise<void>;more:(section:'events')=>Promise<void>};
  vm.tab='events';m.actions.mockRejectedValue(new Error('authority unavailable'));await vm.load();await flushPromises();
- expect(vm.events).toEqual([]);expect(vm.eventNext).toBeNull();expect(w.text()).not.toContain('AUDIT-ONLY-REASON');
+ expect(vm.events).toEqual([]);expect(vm.eventMore).toBe(false);expect(w.text()).not.toContain('AUDIT-ONLY-REASON');
  await vm.more('events');expect(m.events).toHaveBeenCalledOnce();w.unmount();
 });

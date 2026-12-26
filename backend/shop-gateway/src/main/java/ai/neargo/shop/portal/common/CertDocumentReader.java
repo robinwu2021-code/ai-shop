@@ -2,6 +2,7 @@ package ai.neargo.shop.portal.common;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.media.ImageProbe;
 import org.apache.pdfbox.Loader;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -20,11 +21,6 @@ import java.util.Iterator;
 public final class CertDocumentReader {
     private static final long MAX_BYTES = 12L * 1024 * 1024;
     private static final int MAX_EDGE = 1600;
-    /**
-     * 解码前按文件头里的宽高拒绝：几十 KB 的图也能声明出几亿像素，全图解码每像素占 3～4 字节。
-     * 1.2 亿放得下 1.08 亿像素的手机直出照片；两亿像素的直出文件远超 {@link #MAX_BYTES}，到不了这里。
-     */
-    private static final long MAX_PIXELS = 120_000_000L;
     private CertDocumentReader() { }
 
     public record Input(byte[] bytes, String contentType) { }
@@ -69,7 +65,7 @@ public final class CertDocumentReader {
                 reader.setInput(in, true, true);
                 int width = reader.getWidth(0);
                 int height = reader.getHeight(0);
-                if ((long) width * height > MAX_PIXELS) {
+                if ((long) width * height > ImageProbe.MAX_PIXELS) {
                     throw BizException.of(ErrorCode.BAD_REQUEST);
                 }
                 int step = Math.max(1, Math.max(width, height) / (MAX_EDGE * 2));

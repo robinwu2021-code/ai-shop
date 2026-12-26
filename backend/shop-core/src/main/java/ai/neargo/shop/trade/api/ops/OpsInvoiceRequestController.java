@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.api.ops;
 
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.trade.service.InvoiceRequestService;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -55,7 +56,7 @@ public class OpsInvoiceRequestController {
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return service.list(status, page, Math.min(size, 100));
+        return service.list(status, page, PageBounds.size(size, 100));
     }
 
     @PostMapping("/ops/invoice-requests/{requestNo}/issued")

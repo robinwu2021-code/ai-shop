@@ -1,6 +1,7 @@
 package ai.neargo.shop.product.api.ops;
 
 import ai.neargo.shop.auth.Perms;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.product.service.ContentSlotService;
 import ai.neargo.shop.product.dto.SlotVOs.ContentSlotVO;
@@ -55,7 +56,8 @@ public class OpsContentSlotController {
                                         @RequestParam(defaultValue = "1") long page,
                                         @RequestParam(defaultValue = "50") long size) {
         // 运营端列表页按 {records,total} 渲染 —— 返回裸数组会被当成空页
-        return PageData.ofAll(slotService.opsSlots(kind, enabled, keyword, showArchived), page, size);
+        return PageData.ofAll(slotService.opsSlots(kind, enabled, keyword, showArchived), page,
+                PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     /** 建 / 改。{@code slotNo} 为空 = 新建（与建券同一个约定）。 */

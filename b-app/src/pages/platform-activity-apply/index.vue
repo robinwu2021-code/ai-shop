@@ -27,7 +27,8 @@ const a = ref<PlatformActivity | null>(null);
 /** 只有在售的报得了名 */
 const {
   keyword: goodsKeyword, rows: goods, loaded: goodsLoaded,
-  failed: goodsFailed, hasMore: goodsMore, load: loadGoods,
+  failed: goodsFailed, hasMore: goodsHasMore, loading: goodsLoading,
+  moreFailed: goodsMoreFailed, load: loadGoods, more: moreGoods,
 } = useGoodsSearch("ON_SALE");
 const picked = ref<string[]>([]);
 const quota = ref("");
@@ -219,7 +220,7 @@ onLoad((q) => {
             <sh-icon v-if="picked.includes(g.goodsNo)" name="check" :size="26" color="var(--sh-primary-text)"></sh-icon>
           </view>
         </view>
-        <text v-if="goodsMore" class="sh-link more" @tap="loadGoods(true)">{{ $t("common.loadMore") }}</text>
+        <sh-more :has-more="goodsHasMore" :loading="goodsLoading" :failed="goodsMoreFailed" @more="moreGoods"></sh-more>
         <sh-empty
           v-if="!goods.length"
           :pending="!goodsLoaded"
@@ -234,11 +235,6 @@ onLoad((q) => {
 </template>
 
 <style scoped>
-.more {
-  display: block;
-  padding: 24rpx 0;
-  text-align: center;
-}
 .grp {
   display: block;
   padding: 0 8rpx;

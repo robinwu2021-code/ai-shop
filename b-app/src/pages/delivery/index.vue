@@ -10,6 +10,7 @@ import { computed, ref } from "vue";
 import { onReachBottom, onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { api } from "@/api";
+import { usePagePager } from "@ai-shop/ui/pager";
 import { money, toMajor, toMinor } from "@shared/utils/money";
 import { FULFILLMENT } from "@shared/utils/constants";
 import type { DeliveryRule, Order } from "@shared/types";
@@ -28,14 +29,7 @@ const rule = ref<DeliveryRule | null>(null);
 const canRule = computed(() => merchant.can("biz:store"));
 /** 表单用主单位（元），保存时换回最小单位 —— 店主输 20，存 2000 */
 const form = ref({ radius: "3000", minOrder: "0", fee: "0", freeThreshold: "0" });
-const orders = ref<Order[]>([]);
 const busy = ref("");
-
-/** 待送的总单数（后端数的），不是已加载的条数 */
-const total = ref(0);
-const page = ref(1);
-const loading = ref(false);
-let requestSerial = 0;
 
 /*
  * 两件事各自取，**不用裸 Promise.all**。
@@ -46,35 +40,19 @@ let requestSerial = 0;
  *
  * 而工作台「待配送」格子的权限正是 `biz:ship`，它每天都在把配送员往这儿送。
  */
-/** 首屏到过没有。**不是 `loading`** —— 那个含下拉刷新，刷新时把列表换成空态是另一个 bug */
-const loaded = ref(false);
-/** 这次没取到。**与「确定为空」是两件事** —— 网络不通时不该显示「还没有…」 */
-const failed = ref(false);
 
 /**
  * 待送的单。**状态与履约方式交给后端筛**，触底接着翻：
  * 端上筛的话，最近 50 单里没有自送单时这一页是空的，而更早的单还等着送。
  */
-async function loadOrders(next = false) {
-  if (next && (loading.value || orders.value.length >= total.value)) return;
-  const serial = ++requestSerial;
-  loading.value = true;
-  try {
-    const requestedPage = next ? page.value + 1 : 1;
-    const res = await api.mOrderList({
-      status: "PAID", fulfillments: [FULFILLMENT.DELIVERY], page: requestedPage, size: 50,
-    });
-    if (serial !== requestSerial) return;
-    orders.value = next ? [...orders.value, ...res.records] : res.records;
-    total.value = res.total;
-    page.value = requestedPage;
-    failed.value = false;
-  } catch {
-    if (serial === requestSerial) failed.value = true;
-  } finally {
-    if (serial === requestSerial) loading.value = false;
-  }
-}
+const pager = usePagePager(50, (page) => api.mOrderList({
+  status: "PAID", fulfillments: [FULFILLMENT.DELIVERY], page, size: 50,
+}));
+/** `total` 是待送的总单数（后端数的），不是已加载的条数 */
+const { rows: orders, total, loading, hasMore, moreFailed, more } = pager;
+/** 权限、规则、单子都问过了。规则没取到也算没取到 —— 所以这两个是整页的，不是列表自己的 */
+const loaded = ref(false);
+const failed = ref(false);
 
 async function load() {
   try {
@@ -87,8 +65,9 @@ async function load() {
     await merchant.ensureScope();
     const [r] = await Promise.all([
       canRule.value ? api.mDeliveryRule() : Promise.resolve(null),
-      loadOrders(),
+      pager.load(),
     ]);
+    failed.value = pager.failed.value;
     rule.value = r;
     if (r) {
       form.value = {
@@ -139,7 +118,7 @@ async function delivered(o: Order) {
 }
 
 onShow(load);
-onReachBottom(() => { void loadOrders(true); });
+onReachBottom(more);
 </script>
 
 <template>
@@ -214,18 +193,13 @@ onReachBottom(() => { void loadOrders(true); });
       <text class="sh-btn sh-btn--sm btn" @tap="delivered(o)">{{ $t("order.delivered") }}</text>
     </view>
 
-    <text v-if="orders.length && orders.length < total" class="sh-link more" @tap="loadOrders(true)">{{ $t("common.loadMore") }}</text>
+    <sh-more :has-more="hasMore" :loading="loading" :failed="moreFailed" @more="more"></sh-more>
 
     <text class="tip sh-hint">{{ $t("delivery.noRiderHint") }}</text>
   </sh-scaffold>
 </template>
 
 <style scoped>
-.more {
-  display: block;
-  padding: 24rpx 0;
-  text-align: center;
-}
 .save {
   margin-top: 24rpx;
 }

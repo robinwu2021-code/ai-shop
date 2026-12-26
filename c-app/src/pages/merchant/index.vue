@@ -9,6 +9,7 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { onLoad, onReachBottom, onShareAppMessage, onShareTimeline } from "@dcloudio/uni-app";
 import { api } from "@/api";
+import { usePagePager } from "@ai-shop/ui/pager";
 import { useCartStore } from "@/stores/cart";
 import { useUserStore } from "@/stores/user";
 import { ROUTES } from "@shared/utils/constants";
@@ -21,17 +22,19 @@ const { t } = useI18n();
 const cart = useCartStore();
 const user = useUserStore();
 const merchant = ref<Merchant | null>(null);
-const goods = ref<Goods[]>([]);
-const reviews = ref<Review[]>([]);
+const currentNo = ref("");
 /** 商品有总数；评价接口不给，一页给满了就当还有 */
 const PAGE = 20;
-const goodsTotal = ref(0);
-const goodsPage = ref(1);
-const reviewsPage = ref(1);
-const reviewsMore = ref(false);
-const loadingMore = ref(false);
-const hasMore = computed(() => (tab.value === "goods" ? goods.value.length < goodsTotal.value : reviewsMore.value));
+const goodsPager = usePagePager(PAGE, (page) => api.goodsList({ merchantNo: currentNo.value, page, size: PAGE }));
+const reviewsPager = usePagePager(PAGE, (page) => api.reviewList({ merchantNo: currentNo.value, page, size: PAGE }));
+const { rows: goods, total: goodsTotal } = goodsPager;
+const { rows: reviews, hasMore: reviewsMore } = reviewsPager;
 const tab = ref<"goods" | "reviews">("goods");
+const pagerOf = () => (tab.value === "goods" ? goodsPager : reviewsPager);
+const foot = computed(() => {
+  const { hasMore, loading, moreFailed } = pagerOf();
+  return { hasMore: hasMore.value, loading: loading.value, failed: moreFailed.value };
+});
 
 /** 首屏到过没有。**不是 `loading`** —— 那个含下拉刷新，刷新时把列表换成空态是另一个 bug */
 const loaded = ref(false);
@@ -40,17 +43,9 @@ const failed = ref(false);
 
 async function load(merchantNo: string) {
   try {
-    const [m, g, r] = await Promise.all([
-      api.merchantDetail(merchantNo),
-      api.goodsList({ merchantNo, page: 1, size: PAGE }),
-      api.reviewList({ merchantNo, page: 1, size: PAGE }),
-    ]);
+    const [m] = await Promise.all([api.merchantDetail(merchantNo), goodsPager.load(), reviewsPager.load()]);
+    if (goodsPager.failed.value || reviewsPager.failed.value) throw new Error("merchant");
     merchant.value = m;
-    goods.value = g.records;
-    reviews.value = r;
-    goodsTotal.value = g.total;
-    goodsPage.value = reviewsPage.value = 1;
-    reviewsMore.value = r.length >= PAGE;
     uni.setNavigationBarTitle({ title: m.name });
     failed.value = false;
   } catch {
@@ -59,29 +54,10 @@ async function load(merchantNo: string) {
   loaded.value = true;
 }
 
-async function more() {
-  if (loadingMore.value || !hasMore.value) return;
-  loadingMore.value = true;
-  const merchantNo = currentNo.value;
-  try {
-    if (tab.value === "goods") {
-      const res = await api.goodsList({ merchantNo, page: goodsPage.value + 1, size: PAGE });
-      goods.value = [...goods.value, ...res.records];
-      goodsTotal.value = res.total;
-      goodsPage.value += 1;
-    } else {
-      const res = await api.reviewList({ merchantNo, page: reviewsPage.value + 1, size: PAGE });
-      reviews.value = [...reviews.value, ...res];
-      reviewsPage.value += 1;
-      reviewsMore.value = res.length >= PAGE;
-    }
-  } catch (e) {
-    uni.showToast({ title: (e as Error).message, icon: "none" });
-  } finally {
-    loadingMore.value = false;
-  }
+function more() {
+  void pagerOf().more();
 }
-onReachBottom(() => { void more(); });
+onReachBottom(more);
 
 /**
  * 标签去掉与「自营」标重复的那条 —— 库里有店把「平台自营」也写进了标签，
@@ -156,8 +132,6 @@ async function like(r: Review) {
   const i = reviews.value.findIndex((x) => x.reviewNo === r.reviewNo);
   if (i >= 0) reviews.value[i] = updated;
 }
-
-const currentNo = ref("");
 
 onLoad((q) => {
   const no = (q?.merchantNo as string) || "";
@@ -297,7 +271,7 @@ onShareTimeline(() =>
           :text="$t('common.empty')"
         ></sh-empty>
       </template>
-      <text v-if="hasMore" class="sh-link more" @tap="more">{{ $t("common.loadMore") }}</text>
+      <sh-more :has-more="foot.hasMore" :loading="foot.loading" :failed="foot.failed" @more="more"></sh-more>
     </view>
     <!--
       悬浮购物车入口。**这三页此前加完购就没有下文** —— 不是 tab 页、没有操作条，
@@ -308,11 +282,6 @@ onShareTimeline(() =>
 </template>
 
 <style scoped>
-.more {
-  display: block;
-  padding: 24rpx 0;
-  text-align: center;
-}
 .head__top {
   gap: 24rpx;
 }

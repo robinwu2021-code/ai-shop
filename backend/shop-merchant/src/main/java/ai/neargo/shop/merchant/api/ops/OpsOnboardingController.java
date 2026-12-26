@@ -3,6 +3,7 @@ package ai.neargo.shop.merchant.api.ops;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.merchant.dto.PaymentApplymentVO;
 import ai.neargo.shop.merchant.paymerchant.CollectingMerchants;
@@ -68,7 +69,7 @@ public class OpsOnboardingController {
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
-        return governService.onboardingBoard(status, payChannel, keyword, page, Math.min(size, 100));
+        return governService.onboardingBoard(status, payChannel, keyword, page, PageBounds.size(size, 100));
     }
 
     /**

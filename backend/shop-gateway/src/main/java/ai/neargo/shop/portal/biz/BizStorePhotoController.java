@@ -4,6 +4,7 @@ import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.media.ImageProbe;
 import ai.neargo.shop.merchant.paysync.StoreSyncProperties;
 import ai.neargo.shop.payclient.EntityProfileRemoteCalls;
 import ai.neargo.shop.payclient.PayStoreOnboardingApi;
@@ -16,6 +17,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.io.ByteArrayResource;
@@ -47,6 +49,7 @@ import org.springframework.web.multipart.MultipartFile;
 @ConditionalOnProperty(name = "shop.pay.entity-profiles.enabled", havingValue = "true")
 public class BizStorePhotoController {
   static final long MAX_BYTES = 5L * 1024 * 1024;
+  static final Set<String> FORMATS = Set.of("jpg", "png");
   static final String PURPOSES = "STORE_FRONT|STORE_INSIDE|STORE_SIGN";
   static final String NO = "[A-Za-z0-9_-]{1,64}";
   static final String PREVIEW = "/biz/store/photo/preview?photoNo=";
@@ -73,12 +76,13 @@ public class BizStorePhotoController {
     if (file.isEmpty() || file.getSize() > MAX_BYTES) throw invalid("file", "SIZE");
     byte[] bytes = file.getBytes();
     try {
-      if (bytes.length > MAX_BYTES || !image(bytes)) throw invalid("file", "TYPE");
+      String format = ImageProbe.formatOf(bytes);
+      if (bytes.length > MAX_BYTES || !FORMATS.contains(format)) throw invalid("file", "TYPE");
       var resource =
           new ByteArrayResource(bytes) {
             @Override
             public String getFilename() {
-              return purpose.toLowerCase() + (png(bytes) ? ".png" : ".jpg");
+              return purpose.toLowerCase() + "." + format;
             }
           };
       var result =
@@ -121,7 +125,7 @@ public class BizStorePhotoController {
     if (body == null || body.length == 0) throw BizException.of(ErrorCode.NOT_FOUND);
     return ResponseEntity.ok()
         .cacheControl(CacheControl.noStore())
-        .contentType(png(body) ? MediaType.IMAGE_PNG : MediaType.IMAGE_JPEG)
+        .contentType("png".equals(ImageProbe.formatOf(body)) ? MediaType.IMAGE_PNG : MediaType.IMAGE_JPEG)
         .body(body);
   }
 
@@ -143,16 +147,6 @@ public class BizStorePhotoController {
       out.put("previewUrl", PREVIEW + no);
     else out.remove("previewUrl");
     return out;
-  }
-
-  static boolean image(byte[] b) {
-    return png(b) || b.length > 3 && (b[0] & 0xff) == 0xFF && (b[1] & 0xff) == 0xD8 && (b[2] & 0xff) == 0xFF;
-  }
-
-  static boolean png(byte[] b) {
-    return b.length > 8
-        && (b[0] & 0xff) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G'
-        && b[4] == 0x0D && b[5] == 0x0A && b[6] == 0x1A && b[7] == 0x0A;
   }
 
   private static BizDetailedException invalid(String field, String reason) {

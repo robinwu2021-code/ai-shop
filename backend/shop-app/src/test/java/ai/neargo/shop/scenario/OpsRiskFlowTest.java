@@ -247,6 +247,8 @@ class OpsRiskFlowTest {
         assertThat(codeOf(addBlacklist(ops, "USER", subject, "薅羊毛", null))).isEqualTo(60005);
         // 无期限拉黑没有申诉出口 —— 过去的时间同样不行，那等于「拉了个寂寞」
         assertThat(codeOf(addBlacklist(ops, "USER", subject, "薅羊毛", plusDays(-1)))).isEqualTo(60005);
+        // 填了但读不懂，与没填分开报
+        assertThat(codeOf(addBlacklist(ops, "USER", subject, "薅羊毛", "下周三"))).isEqualTo(10400);
         assertThat(codeOf(addBlacklist(ops, "USER", "", "薅羊毛", plusDays(3)))).isEqualTo(10400);
 
         assertThat(codeOf(addBlacklist(ops, "USER", subject, "薅羊毛", plusDays(3)))).isZero();

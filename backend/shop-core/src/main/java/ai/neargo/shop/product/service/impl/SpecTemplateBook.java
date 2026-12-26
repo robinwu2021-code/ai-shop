@@ -1,5 +1,6 @@
 package ai.neargo.shop.product.service.impl;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.product.policy.SpecDimRules;
 import ai.neargo.shop.product.policy.SpecUsages;
@@ -102,7 +103,7 @@ public class SpecTemplateBook {
             }
             all.add(toOpsVO(h, d));
         }
-        long p = Math.max(page, 1);
+        long p = PageBounds.page(page);
         List<OpsSpecTemplateVO> slice = all.stream().skip((p - 1) * size).limit(size).toList();
         return PageData.of(slice, all.size(), page, size);
     }

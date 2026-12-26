@@ -1,7 +1,9 @@
 package ai.neargo.shop.report.support;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
+import ai.neargo.shop.common.codec.Csv;
 import ai.neargo.shop.spi.report.ReportExportPort.Snapshot;
 
 /** Bounded, precision-preserving CSV; text cells cannot become spreadsheet formulas. */
@@ -9,7 +11,7 @@ public final class ReportCsvWriter {
     public static final int MAX_BYTES=1048576;
     private ReportCsvWriter() {}
     public static byte[] write(Snapshot snapshot) {
-        StringBuilder out=new StringBuilder("\uFEFF");
+        StringBuilder out=new StringBuilder(Csv.BOM);
         line(out,List.of("rowType","storeNo","businessDate","metricCode","aggregationSet","attribution",
                 "dimensions","value","currency","unit","coverage","knownSubtotal","reason"));
         line(out,List.of("METADATA","","","","","",ReportEvidenceCodec.json(snapshot.query()),"","","",
@@ -36,13 +38,9 @@ public final class ReportCsvWriter {
         return result;
     }
     private static void line(StringBuilder target,List<String> cells) {
-        for (int i=0;i<cells.size();i++) {
-            if (i>0) target.append(',');
-            String value=cells.get(i);
-            String stripped=value.stripLeading();
-            if (i!=7 && i!=11 && !stripped.isEmpty() && "=+-@".indexOf(stripped.charAt(0))>=0) value="'"+value;
-            target.append('"').append(value.replace("\"","\"\"")).append('"');
-        }
-        target.append("\r\n");
+        List<String> safe=new ArrayList<>(cells);
+        // value 与 knownSubtotal 两列是数字，负数不能变成文字
+        for (int i=0;i<cells.size();i++) if (i!=7 && i!=11) safe.set(i,Csv.text(cells.get(i)));
+        Csv.line(target,safe);
     }
 }

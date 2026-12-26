@@ -4192,12 +4192,6 @@
           "ar": "لا توجد طلبات بعد"
         },
         {
-          "key": "orders.hiddenCount",
-          "zh-CN": "还有 {n} 笔更早的订单未显示",
-          "en": "{n} older orders not shown",
-          "ar": "{n} طلبات أقدم غير معروضة"
-        },
-        {
           "key": "orders.moreItems",
           "zh-CN": "等共 {n} 件其他商品",
           "en": "and {n} more items",
@@ -4874,18 +4868,6 @@
           "zh-CN": "连续 {n} 天无积分变动后到期",
           "en": "Expires after {n} days without points activity",
           "ar": "تنتهي بعد {n} يومًا دون نشاط نقاط"
-        },
-        {
-          "key": "points.loadMore",
-          "zh-CN": "加载更多",
-          "en": "Load more",
-          "ar": "عرض المزيد"
-        },
-        {
-          "key": "points.loadingMore",
-          "zh-CN": "加载中…",
-          "en": "Loading…",
-          "ar": "جارٍ التحميل…"
         },
         {
           "key": "points.nameLoadFailed",
@@ -15570,12 +15552,6 @@
           "zh-CN": "收款配置",
           "en": "Payment configuration",
           "ar": "إعدادات التحصيل"
-        },
-        {
-          "key": "management.more",
-          "zh-CN": "加载更多",
-          "en": "Load more",
-          "ar": "تحميل المزيد"
         },
         {
           "key": "management.noAccess",
@@ -26624,12 +26600,6 @@
           "ar": "اضغط سطراً لفتح مستنده"
         },
         {
-          "key": "stockDetail.more",
-          "zh-CN": "再读一页",
-          "en": "Load more",
-          "ar": "تحميل المزيد"
-        },
-        {
           "key": "stockDetail.reasonHint",
           "zh-CN": "差异 {n}。请选择原因；自由文本无法汇总「本月报损总量」。",
           "en": "Difference {n}. Select a reason; free text cannot be totalled into monthly write-offs.",
@@ -31014,12 +30984,6 @@
           "zh-CN": "请填写有效的管控规则",
           "en": "Enter valid policy limits",
           "ar": "أدخل حدودا صحيحة"
-        },
-        {
-          "key": "svGov.more",
-          "zh-CN": "加载更多",
-          "en": "Load more",
-          "ar": "تحميل المزيد"
         },
         {
           "key": "svGov.name",
@@ -58624,6 +58588,14 @@
       "module": "shop-base"
     },
     {
+      "host": "PageBounds",
+      "name": "LIST_MAX",
+      "type": "int",
+      "value": "200",
+      "zh": "原先没有上限的后台列表统一用这个数：三端与 pocket 现有调用最多传 200",
+      "module": "shop-base"
+    },
+    {
       "host": "PayChannels",
       "name": "NO_CHANNEL_ACCOUNT",
       "type": "Set<String>",
@@ -58696,6 +58668,22 @@
       "module": "shop-base"
     },
     {
+      "host": "Phones",
+      "name": "TW_LOCAL_MOBILE",
+      "type": "String",
+      "value": "\"09[0-9]{8}\"",
+      "zh": "台湾手机号的本地写法。",
+      "module": "shop-base"
+    },
+    {
+      "host": "Phones",
+      "name": "E164",
+      "type": "String",
+      "value": "\"\\\\+[1-9]\\\\d{6,14}\"",
+      "zh": "带区号的完整写法（E.164，最多 15 位）。",
+      "module": "shop-base"
+    },
+    {
       "host": "Provinces",
       "name": "NAME_BY_CODE",
       "type": "Map<String, String>",
@@ -58749,6 +58737,14 @@
       "type": "int",
       "value": "4",
       "zh": "用户自提",
+      "module": "shop-base"
+    },
+    {
+      "host": "Csv",
+      "name": "BOM",
+      "type": "String",
+      "value": "\"\\uFEFF\"",
+      "zh": "",
       "module": "shop-base"
     },
     {
@@ -64525,6 +64521,14 @@
       "type": "Set<String>",
       "value": "Set.of(\"jpg\", \"jpeg\", \"png\", \"webp\", \"gif\")",
       "zh": "允许的后缀。",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ImageProbe",
+      "name": "MAX_PIXELS",
+      "type": "long",
+      "value": "120_000_000L",
+      "zh": "像素上限：几十 KB 的图也能声明出几亿像素，全图解码每像素占 3～4 字节。",
       "module": "shop-store-mybatis"
     },
     {

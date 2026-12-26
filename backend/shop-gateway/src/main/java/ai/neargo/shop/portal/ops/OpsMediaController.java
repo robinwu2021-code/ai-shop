@@ -2,6 +2,7 @@ package ai.neargo.shop.portal.ops;
 
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.media.MediaBackfillService;
 import ai.neargo.shop.media.MediaPurgeService;
@@ -83,7 +84,7 @@ public class OpsMediaController {
             @RequestParam(required = false) Long size) {
         return usageService.reclaimable(
                 new MediaPurgeService.Filter(entityNo, storeNo, includeQual, neverUsed),
-                page, size == null ? DEFAULT_SIZE : Math.min(size, 100));
+                page, PageBounds.size(size, DEFAULT_SIZE, 100));
     }
 
     @GetMapping("/ops/media/batches")

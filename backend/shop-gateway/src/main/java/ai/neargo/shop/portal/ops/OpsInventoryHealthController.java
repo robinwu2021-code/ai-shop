@@ -1,6 +1,7 @@
 package ai.neargo.shop.portal.ops;
 
 import ai.neargo.shop.auth.Perms;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.invbridge.InventoryHealthService;
 import ai.neargo.shop.invbridge.MerchantStockDigestService;
 import ai.neargo.shop.invbridge.MerchantStockDigestService.Digest;
@@ -68,6 +69,6 @@ public class OpsInventoryHealthController {
     @GetMapping("/ops/inventory/health")
     public List<HealthRow> health(@RequestParam(required = false) String kind,
                                   @RequestParam(defaultValue = "200") int limit) {
-        return health.scan(kind, Math.min(Math.max(limit, 1), LIMIT_MAX));
+        return health.scan(kind, PageBounds.size(limit, LIMIT_MAX));
     }
 }

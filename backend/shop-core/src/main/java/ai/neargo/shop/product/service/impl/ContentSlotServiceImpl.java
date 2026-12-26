@@ -6,6 +6,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.IsoTime;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.TimeInputs;
 import ai.neargo.shop.product.dto.SlotVOs.ContentSlotVO;
 import ai.neargo.shop.product.dto.SlotVOs.SlotSaveCmd;
 import ai.neargo.shop.product.mapper.TopicGoodsSqlMapper;
@@ -221,7 +222,7 @@ public class ContentSlotServiceImpl implements ContentSlotService {
     }
 
     private static LocalDateTime requireTime(String iso) {
-        LocalDateTime at = IsoTime.parse(iso);
+        LocalDateTime at = TimeInputs.jvmLocal(iso);
         if (at == null) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }

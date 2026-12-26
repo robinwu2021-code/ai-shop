@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.api.mp;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.trade.dto.AfterSaleVO;
 import ai.neargo.shop.trade.dto.CartItemVO;
@@ -146,7 +147,7 @@ public class MpTradeController {
                                        @RequestParam(required = false) java.util.List<String> fulfillments,
                                        @RequestParam(defaultValue = "1") long page,
                                        @RequestParam(defaultValue = "10") long size) {
-        return orderService.list(status, fulfillments, page, Math.min(size, 50));
+        return orderService.list(status, fulfillments, page, PageBounds.size(size, 50));
     }
 
     /**

@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.job.RecoveryBatch;
 import ai.neargo.shop.numbering.BizNumber;
@@ -526,7 +527,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
     public List<ExceptionCase> exceptions(String status, int limit) {
         String wanted = status == null || status.isBlank() ? CollectionAttemptStatus.EXCEPTION : status;
         if (!CASE_STATUSES.contains(wanted)) throw BizException.of(ErrorCode.BAD_REQUEST);
-        int size = Math.min(Math.max(1, limit), 200);
+        int size = PageBounds.size(limit, 200);
         // 集合很小（只有核对不过的收款），按状态走 idx_otp_reconcile(status, created_at)
         List<OrdTerminalPayment> rows = unscoped(() -> payments.selectList(new QueryWrapper<OrdTerminalPayment>()
                 .eq("tenant_no", TENANT).eq("status", wanted).orderByDesc("created_at", "id").last("LIMIT " + size)));

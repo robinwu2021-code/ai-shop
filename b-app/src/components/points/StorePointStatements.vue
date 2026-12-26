@@ -5,17 +5,14 @@ import { useI18n } from "vue-i18n";
 import { confirm as confirmDialog } from "@ai-shop/ui/prompt";
 import { useMerchantStore } from "@/stores/merchant";
 import { api } from "@/api";
+import { useCursorPager } from "@ai-shop/ui/pager";
 import type { StorePointStatement, StorePointStatementChange, StorePointStatementLinePage } from "@shared/types";
 import { isoDate } from "@shared/utils/datetime";
 const props = defineProps<{ typeCode: string; typeName?: string; storeNo: string; targetStatement?: string }>();
 const merchant = useMerchantStore();
 const { t } = useI18n();
-const rows = ref<StorePointStatement[]>([]);
 const failed = ref(false);
 const busy = ref(false);
-const loading = ref(false);
-const hasMore = ref(false);
-const next = ref(0);
 const reasons = ref<Record<string, string>>({});
 const details = ref<Record<string, StorePointStatementLinePage & { revision: number; loading: boolean; failed: boolean }>>({});
 const pending = new Map<string, StorePointStatementChange>();
@@ -23,25 +20,21 @@ let epoch = 0;
 function active(token: number) {
   return token === epoch && merchant.storeNo === props.storeNo && merchant.can("biz:finance");
 }
-async function load(more = false) {
-  const token = epoch;
-  if (!props.typeCode || !props.storeNo || !active(token)) return;
-  loading.value = true;
-  try {
-    const page = props.targetStatement
-      ? { rows: [await api.mStorePointStatement(props.typeCode, props.targetStatement)], next: 0, hasMore: false }
-      : await api.mStorePointStatements(props.typeCode, more ? next.value : 0, 20);
-    if (!active(token)) return;
-    rows.value = more ? [...rows.value, ...page.rows] : page.rows;
-    next.value = page.next;
-    hasMore.value = page.hasMore;
-    failed.value = false;
-  } catch { if (active(token)) failed.value = true; }
-  finally { if (token === epoch) loading.value = false; }
+const list = useCursorPager(async (next?: number) => {
+  if (props.targetStatement) {
+    return { records: [await api.mStorePointStatement(props.typeCode, props.targetStatement)], nextCursor: null };
+  }
+  const page = await api.mStorePointStatements(props.typeCode, next ?? 0, 20);
+  return { records: page.rows, nextCursor: page.hasMore ? page.next : null };
+}, { scope: () => active(epoch) && epoch });
+const { rows, hasMore, loading, moreFailed, more: moreStatements } = list;
+async function load() {
+  if (!props.typeCode || !props.storeNo || !active(epoch)) return;
+  await list.load();
+  failed.value = list.failed.value;
 }
 watch(() => [props.typeCode, props.storeNo, props.targetStatement], () => {
-  epoch++; rows.value = []; reasons.value = {}; details.value = {}; pending.clear(); next.value = 0;
-  hasMore.value = false; failed.value = false; loading.value = false;
+  epoch++; list.clear(); reasons.value = {}; details.value = {}; pending.clear(); failed.value = false;
   void load();
 }, { immediate: true });
 async function decide(row: StorePointStatement, dispute: boolean) {
@@ -144,6 +137,6 @@ function date(at: number) {
         </view>
       </template>
     </view>
-    <view v-if="hasMore && !loading" class="sh-btn sh-btn--muted" @click="load(true)">{{ t("common.loadMore") }}</view>
+    <sh-more :has-more="hasMore" :loading="loading" :failed="moreFailed" @more="moreStatements"></sh-more>
   </view>
 </template>

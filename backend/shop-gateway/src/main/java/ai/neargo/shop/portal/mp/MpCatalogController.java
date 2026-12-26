@@ -1,5 +1,6 @@
 package ai.neargo.shop.portal.mp;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.product.dto.CategoryVO;
 import ai.neargo.shop.product.dto.GoodsVO;
@@ -231,7 +232,7 @@ public class MpCatalogController {
          * 没落到任何小区」时按省市区匹配。不给就退回按 communityNo/regionCode 判，与改造前逐字相同。
          */
         return goodsService.list(new GoodsService.GoodsQuery(
-                communityNo, regionCode, merchantNo, type, categoryNo, keyword, page, Math.min(size, 50),
+                communityNo, regionCode, merchantNo, type, categoryNo, keyword, page, PageBounds.size(size, 50),
                 null, latE6, lngE6));
     }
 
@@ -286,14 +287,14 @@ public class MpCatalogController {
                                        @RequestParam(required = false) Integer size,
                                        @RequestParam(required = false) Integer latE6,
                                        @RequestParam(required = false) Integer lngE6) {
-        return goodsService.promoted(communityNo, regionCode, size == null ? null : Math.min(size, 50), latE6, lngE6);
+        return goodsService.promoted(communityNo, regionCode, size == null ? null : PageBounds.size(size, 50), latE6, lngE6);
     }
 
     /** 推荐门店（运营位）。用途是新店冷启动，刻意不看历史成绩 */
     @GetMapping("/mp/merchant/promoted")
     public List<MerchantVO> promotedMerchants(@RequestParam(required = false) String communityNo,
                                               @RequestParam(required = false) Integer size) {
-        return merchantService.promoted(communityNo, size == null ? null : Math.min(size, 50));
+        return merchantService.promoted(communityNo, size == null ? null : PageBounds.size(size, 50));
     }
 
     @GetMapping("/mp/merchant/{merchantNo}/score")
@@ -306,7 +307,7 @@ public class MpCatalogController {
                                              @RequestParam(required = false) String communityNo,
                                              @RequestParam(defaultValue = "1") long page,
                                              @RequestParam(defaultValue = "10") long size) {
-        return merchantService.search(keyword, communityNo, page, Math.min(size, 50));
+        return merchantService.search(keyword, communityNo, page, PageBounds.size(size, 50));
     }
 
     /**

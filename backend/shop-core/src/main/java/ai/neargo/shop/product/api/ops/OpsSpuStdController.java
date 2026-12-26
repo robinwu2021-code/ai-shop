@@ -1,6 +1,7 @@
 package ai.neargo.shop.product.api.ops;
 
 import ai.neargo.shop.auth.Perms;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.product.dto.SpuStdVO;
 import ai.neargo.shop.product.service.MerchantGoodsService;
@@ -50,7 +51,7 @@ public class OpsSpuStdController {
                                    @RequestParam(defaultValue = "false") boolean showArchived,
                                    @RequestParam(defaultValue = "1") long page,
                                    @RequestParam(defaultValue = "20") long size) {
-        return service.list(keyword, categoryNo, source, showArchived, page, Math.min(size, 50));
+        return service.list(keyword, categoryNo, source, showArchived, page, PageBounds.size(size, 50));
     }
 
     /**

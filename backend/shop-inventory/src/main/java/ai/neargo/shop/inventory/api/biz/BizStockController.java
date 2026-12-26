@@ -1,5 +1,6 @@
 package ai.neargo.shop.inventory.api.biz;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.inventory.api.console.InventoryVOs.BalanceVO;
@@ -66,7 +67,8 @@ public class BizStockController {
                                     @RequestParam(required = false) String locationId,
                                     @RequestParam(defaultValue = "50") int size) {
         return route.console(c -> c.get("/stock/balances", params("filter", filter,
-                "locationId", locationId, "storeRef", route.store(), "size", size), new TypeReference<List<BalanceVO>>() { }));
+                "locationId", locationId, "storeRef", route.store(),
+                "size", PageBounds.size(size, PageBounds.LIST_MAX)), new TypeReference<List<BalanceVO>>() { }));
     }
 
     /**
@@ -83,7 +85,8 @@ public class BizStockController {
     @GetMapping("/biz/inventory/cross-store")
     public List<CrossStoreVO> crossStore(@RequestParam(required = false) String filter,
                                          @RequestParam(defaultValue = "50") int size) {
-        return route.console(c -> c.get("/stock/cross-store", params("filter", filter, "size", size),
+        return route.console(c -> c.get("/stock/cross-store", params("filter", filter,
+                "size", PageBounds.size(size, PageBounds.LIST_MAX)),
                 new TypeReference<List<CrossStoreVO>>() { }));
     }
 
@@ -99,7 +102,7 @@ public class BizStockController {
     public List<BalanceVO> pickable(@RequestParam(required = false) String q,
                                     @RequestParam(defaultValue = "200") int size) {
         return route.console(c -> c.get("/stock/pickable", params("q", q, "storeRef", route.store(),
-                "size", size), new TypeReference<List<BalanceVO>>() { }));
+                "size", PageBounds.size(size, PageBounds.LIST_MAX)), new TypeReference<List<BalanceVO>>() { }));
     }
 
     /**
@@ -157,7 +160,8 @@ public class BizStockController {
                                @RequestParam(required = false) Long cursor,
                                @RequestParam(defaultValue = "20") int size) {
         return route.console(c -> c.get("/stock/ledger", params("itemId", itemId, "docNo", docNo,
-                "cursor", cursor, "storeRef", route.store(), "size", size), LedgerPageVO.class));
+                "cursor", cursor, "storeRef", route.store(),
+                "size", PageBounds.size(size, PageBounds.LIST_MAX)), LedgerPageVO.class));
     }
 
     /** 单件「改数」。界面上是一个按钮，底下是**开单 → 录一行 → 过账**。 */

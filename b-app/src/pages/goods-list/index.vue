@@ -5,6 +5,7 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { onReachBottom, onShow } from "@dcloudio/uni-app";
 import { api } from "@/api";
+import { usePagePager } from "@ai-shop/ui/pager";
 import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
 import { takeGoodsCategory } from "@/shared/handoff";
@@ -97,17 +98,15 @@ const TABS: { key: GoodsStatus | "OUT_OF_STOCK" | ""; labelKey: string }[] = [
 ];
 
 const tab = ref<GoodsStatus | "">("");
-const list = ref<Goods[]>([]);
 /**
- * 翻页。**后端一页最多 50 条**（`Math.min(size, 50)`），而这里原先写死
+ * 一页的条数。**后端一页最多 50 条**（`Math.min(size, 50)`），而这里原先写死
  * `size: 50` 且从不翻页 —— 商品超过 50 个的商家**永远只能看到 50 个**，
  * 且界面上没有任何迹象表明还有别的：没有页码、没有「加载更多」、拉到底就没了。
  *
  * 实测：194 条商品的账号，列表停在第 50 条，剩下 144 条在 B 端不存在。
  * 这个缺陷只有在真实数据量下才看得见 —— 四条种子数据时它完全正常。
  */
-const page = ref(1);
-const hasMore = ref(false);
+const PAGE_SIZE = 50;
 
 /**
  * 按标题搜。**服务层一直支持，端点此前写死传 null**，所以这一页从来没有搜索 ——
@@ -127,9 +126,7 @@ function clearSearch() {
   keyword.value = "";
   void load();
 }
-const loading = ref(false);
 
-const empty = computed(() => !loading.value && !list.value.length);
 
 /**
  * 这一行到底是什么状态。
@@ -264,70 +261,42 @@ function switchCategory(no: string) {
   void load();
 }
 
-/** 首屏到过没有。**不是 `loading`** —— 那个含下拉刷新，刷新时把列表换成空态是另一个 bug */
-const loaded = ref(false);
-/** 这次没取到。**与「确定为空」是两件事** —— 网络不通时不该显示「还没有…」 */
-const failed = ref(false);
-
 /**
  * 不记库存的商品（TDD-商品纳入进销存开关，原型 s07）。单独一次批量取，不塞进商品列表的 VO ——
  * 那份 VO 被好几端共用。取不到就当都记：少一个标签，比给在记的货标错「不记」要好。
  */
 const invOff = ref<Set<string>>(new Set());
 
-async function loadInvModes(goodsNos: string[], more: boolean, serial: number) {
-  if (!goodsNos.length) {
-    if (!more) invOff.value = new Set();
-    return;
-  }
+async function loadInvModes(goodsNos: string[]) {
+  if (!goodsNos.length) return;
   const rows = await api.mGoodsInvModes(goodsNos).catch(() => []);
-  if (serial !== requestSerial) return;
-  const next = more ? new Set(invOff.value) : new Set<string>();
-  for (const r of rows) if (!r.managed) next.add(r.goodsNo);
+  // 记不记是货自己的属性，与筛选无关：按货号改，早到晚到都对
+  const next = new Set(invOff.value);
+  for (const r of rows) {
+    if (r.managed) next.delete(r.goodsNo);
+    else next.add(r.goodsNo);
+  }
   invOff.value = next;
 }
 
-/** 请求序号：连着搜两次时先发的可能后到，只认最后发出的那一次 */
-let requestSerial = 0;
+/*
+ * 只把 records 交出去、不给总数：拿满一页就认为还有下一页，比信任 total 稳 ——
+ * total 与 records 的口径在按门店裁剪的场景下会分岔，而「这一页满了」是端上能自己看见的事实。
+ */
+const pager = usePagePager(PAGE_SIZE, async (page) => (await api.mGoodsList({
+  status: tab.value || undefined,
+  keyword: keyword.value.trim() || undefined,
+  categoryNo: categoryNo.value || undefined,
+  page,
+  size: PAGE_SIZE,
+})).records, { onPage: (records) => void loadInvModes(records.map((r) => r.goodsNo)) });
+const { rows: list, loading, loaded, failed, hasMore, moreFailed, more } = pager;
 
-async function load(more = false) {
-  if (!merchant.canOperate) return;
-  if (more && (!hasMore.value || loading.value)) return;
-  const serial = ++requestSerial;
-  loading.value = true;
-  try {
-    const next = more ? page.value + 1 : 1;
-    const res = await api.mGoodsList({
-      status: tab.value || undefined,
-      keyword: keyword.value.trim() || undefined,
-      categoryNo: categoryNo.value || undefined,
-      page: next,
-      size: PAGE_SIZE,
-    });
-    if (serial !== requestSerial) return;
-    list.value = more ? [...list.value, ...res.records] : res.records;
-    void loadInvModes(res.records.map((r) => r.goodsNo), more, serial);
-    page.value = next;
-    // 拿满一页就认为还有下一页 —— 比信任 total 稳：total 与 records 的口径
-    // 在按门店裁剪的场景下会分岔，而「这一页满了」是端上能自己看见的事实
-    hasMore.value = res.records.length >= PAGE_SIZE;
-    failed.value = false;
-  } catch {
-    // 此前这里只有 finally：请求挂了是一个没人接的 Promise 拒绝，
-    // 界面上一个字都不说，列表停在空的 —— 与「这一档真的没有商品」一模一样
-    if (serial === requestSerial) failed.value = true;
-  } finally {
-    if (serial === requestSerial) {
-      loading.value = false;
-      loaded.value = true;
-    }
-  }
+async function load() {
+  if (merchant.canOperate) await pager.load();
 }
 
-/** 与后端上限同一个数。写 100 也只会拿回 50，而端上会以为「没有下一页了」 */
-const PAGE_SIZE = 50;
-
-onReachBottom(() => void load(true));
+onReachBottom(more);
 
 function switchTab(key: GoodsStatus | "") {
   tab.value = key;
@@ -844,7 +813,7 @@ onShow(() => {
       右下角那个常驻悬浮按钮已经是新建入口，同一屏两个一模一样的主色按钮
       只会让人怀疑它们做的不是同一件事。
     -->
-    <sh-empty v-if="empty" :pending="!loaded" :failed="failed" @retry='() => load()' :text='$t("goods.empty")'></sh-empty>
+    <sh-empty v-if="!list.length" :pending="!loaded" :failed="failed" @retry='() => load()' :text='$t("goods.empty")'></sh-empty>
 
     <!--
       **一行商品分成上下两段，不再是「左信息 / 右操作」两栏。**
@@ -967,8 +936,10 @@ onShow(() => {
       翻页反馈。**没有它，滚到底会以为「就这些了」** —— 而下一页可能正在路上。
       到底了也要说一声：194 条里滚到最后却什么提示都没有，人会怀疑是不是卡住了。
     -->
-    <text v-if="loading && list.length" class="txt-caption more">{{ $t("common.loading") }}</text>
-    <text v-else-if="list.length && !hasMore" class="txt-caption more">{{ $t("goods.noMore") }}</text>
+    <sh-more
+      :has-more="hasMore" :loading="loading" :failed="moreFailed"
+      :end="list.length ? String($t('goods.noMore')) : ''" @more="more"
+    ></sh-more>
 
     <!--
       新建商品。**建商品/改价属于 biz:goods**；店员只有 biz:stock，不显示这个入口。
@@ -1016,12 +987,6 @@ onShow(() => {
   color: var(--sh-ink);
 }
 
-/* 翻页反馈：弱化到底，它是状态不是内容 */
-.more {
-  display: block;
-  padding: 24rpx 0 8rpx;
-  text-align: center;
-}
 .reason {
   display: block;
   margin-top: 12rpx;

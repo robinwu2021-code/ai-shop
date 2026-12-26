@@ -6,6 +6,7 @@
 import { computed, ref } from "vue";
 import { onShow, onReachBottom } from "@dcloudio/uni-app";
 import { api } from "@/api";
+import { usePagePager } from "@ai-shop/ui/pager";
 import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
 import { useI18n } from "vue-i18n";
@@ -110,74 +111,49 @@ const ALL_TABS: (OrderTabSpec & { labelKey: string; perm?: string })[] = [
 const TABS = computed(() => ALL_TABS.filter((t) => !t.perm || merchant.can(t.perm)));
 
 const tab = ref("todo");
-const list = ref<Order[]>([]);
-const afterSaleByOrder = ref(new Map<string, AfterSale>());
-type WorkItem = Awaited<ReturnType<typeof api.mOrderWorklist>>["records"][number];
-const workByOrder = ref<Record<string, WorkItem>>({});
-const loading = ref(false);
-const page = ref(1);
-const total = ref(0);
 const pendingRefunds = ref(0);
-let requestSerial = 0;
 
-const empty = computed(() => !loading.value && !list.value.length);
+type WorkItem = Awaited<ReturnType<typeof api.mOrderWorklist>>["records"][number];
+/** 三种页签取的是三张单，列出来的都是订单；待办项 / 售后单跟着自己那一行走 */
+interface Row {
+  order: Order;
+  work?: WorkItem;
+  sale?: AfterSale;
+}
 
-/** 首屏到过没有。**不是 `loading`** —— 那个含下拉刷新，刷新时把列表换成空态是另一个 bug */
-const loaded = ref(false);
-/** 这次没取到。**与「确定为空」是两件事** —— 网络不通时不该显示「还没有…」 */
-const failed = ref(false);
-
-async function load(next = false) {
-  if (!merchant.canOperate) return;
-  if (next && (loading.value || list.value.length >= total.value)) return;
-  const serial = ++requestSerial;
-  loading.value = true;
-  try {
-    const requestedPage = next ? page.value + 1 : 1;
-    const scope = { page: requestedPage, size: 20 };
-    let result: { records: Order[]; total: number };
-    if (tab.value === "todo") {
-      const res = await api.mOrderWorklist(scope);
-      if (serial !== requestSerial) return;
-      workByOrder.value = next ? { ...workByOrder.value } : {};
-      for (const row of res.records) workByOrder.value[row.order.orderNo] = row;
-      result = { records: res.records.map((r) => r.order), total: res.total };
-    } else if (tab.value === "afterSale") {
-      const res = await api.mAfterSaleWorklist({ pending: true, ...scope });
-      if (serial !== requestSerial) return;
-      const sales = next ? new Map(afterSaleByOrder.value) : new Map<string, AfterSale>();
-      for (const row of res.records) sales.set(row.order.orderNo, row.afterSale);
-      afterSaleByOrder.value = sales;
-      result = { records: res.records.map((r) => r.order), total: res.total };
-    } else {
-      const spec = ALL_TABS.find((t) => t.key === tab.value);
-      const res = await api.mOrderList({ ...scope, ...(spec ? tabQuery(spec) : {}) });
-      result = res;
-    }
-    if (serial !== requestSerial) return;
-    list.value = next ? [...list.value, ...result.records] : result.records;
-    page.value = requestedPage;
-    total.value = result.total;
-    failed.value = false;
-  } catch {
-    if (serial !== requestSerial) return;
-    // 此前只有 finally，请求挂了没人接：单子列表空着，而商家以为今天没单
-    failed.value = true;
-  } finally {
-    if (serial === requestSerial) {
-      loading.value = false;
-      loaded.value = true;
-    }
+const PAGE_SIZE = 20;
+async function fetchPage(page: number): Promise<{ records: Row[]; total: number }> {
+  const scope = { page, size: PAGE_SIZE };
+  if (tab.value === "todo") {
+    const res = await api.mOrderWorklist(scope);
+    return { records: res.records.map((work) => ({ order: work.order, work })), total: res.total };
   }
+  if (tab.value === "afterSale") {
+    const res = await api.mAfterSaleWorklist({ pending: true, ...scope });
+    return { records: res.records.map((r) => ({ order: r.order, sale: r.afterSale })), total: res.total };
+  }
+  const spec = ALL_TABS.find((t) => t.key === tab.value);
+  const res = await api.mOrderList({ ...scope, ...(spec ? tabQuery(spec) : {}) });
+  return { records: res.records.map((order) => ({ order })), total: res.total };
+}
+
+const pager = usePagePager(PAGE_SIZE, fetchPage);
+const { rows, loading, loaded, failed, hasMore, moreFailed, more } = pager;
+const list = computed(() => rows.value.map((r) => r.order));
+const workByOrder = computed(() => Object.fromEntries(rows.value.map((r) => [r.order.orderNo, r.work])));
+const afterSaleByOrder = computed(() => new Map(rows.value.map((r) => [r.order.orderNo, r.sale])));
+
+async function load() {
+  if (merchant.canOperate) await pager.load();
 }
 
 function switchTab(key: string) {
-  list.value = [];
+  pager.clear();
   tab.value = key;
   void load();
 }
 
-onReachBottom(() => { void load(true); });
+onReachBottom(more);
 
 function open(o: Order) {
   const work = tab.value === "todo" ? workByOrder.value[o.orderNo] : null;
@@ -234,7 +210,7 @@ onShow(async () => {
       @change="switchTab"
     ></sh-tabs>
 
-    <sh-empty v-if="empty" :pending="!loaded" :failed="failed" @retry='load' :text='$t("order.empty")'></sh-empty>
+    <sh-empty v-if="!list.length" :pending="!loaded" :failed="failed" @retry='load' :text='$t("order.empty")'></sh-empty>
 
     <view v-for="o in list" :key="o.orderNo" class="sh-card sh-mb-sm" @tap="open(o)">
       <view class="row__head sh-row sh-row--between">
@@ -262,6 +238,7 @@ onShow(async () => {
         <text class="txt-price sh-num">{{ money(o.amount.payableMinor, o.amount.currency) }}</text>
       </view>
     </view>
+    <sh-more :has-more="hasMore" :loading="loading" :failed="moreFailed" @more="more"></sh-more>
   </sh-scaffold>
 </template>
 

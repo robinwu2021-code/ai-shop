@@ -133,6 +133,11 @@ class ContentSlotFlowTest {
                 .andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.not(0)));
         saveRaw(ops, body("★测试 排期反了", List.of("G0004"), List.of(), "2026-10-01T00:00:00Z", "2026-09-01T00:00:00Z"))
                 .andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.not(0)));
+        // 不带时区按业务时区（+8）：与带 +08:00 的同一钟点是同一刻，不算晚于上线
+        saveRaw(ops, body("★测试 同一刻", List.of("G0004"), List.of(), "2026-09-01T10:00:00+08:00", "2026-09-01T10:00"))
+                .andExpect(jsonPath("$.code").value(10400));
+        saveRaw(ops, body("★测试 时间填错", List.of("G0004"), List.of(), "明天", "2026-09-01T00:00:00Z"))
+                .andExpect(jsonPath("$.code").value(10400));
 
         assertThat(topicMapper.selectCount(Wrappers.emptyWrapper()))
                 .as("★ 被拒的配置却落库了 —— 首页上那一格会静默变空")

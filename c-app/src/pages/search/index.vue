@@ -6,6 +6,7 @@
 import { computed, ref } from "vue";
 import { onLoad, onReachBottom } from "@dcloudio/uni-app";
 import { api } from "@/api";
+import { usePagePager } from "@ai-shop/ui/pager";
 import { useCartStore } from "@/stores/cart";
 import { useLocationStore } from "@/stores/location";
 import { useUserStore } from "@/stores/user";
@@ -21,22 +22,26 @@ const user = useUserStore();
 
 const keyword = ref("");
 const tab = ref<"goods" | "merchants">("goods");
-const goods = ref<Goods[]>([]);
-const merchants = ref<StoreCard[]>([]);
-/** 两个域各翻各的页。页签上的数用总数，不是已加载的条数 */
-const PAGE = 20;
-const goodsTotal = ref(0);
-const goodsPage = ref(1);
-const storesTotal = ref(0);
-const storesPage = ref(1);
-/** 命中的里有几家是「我的店」（一次给全），附近的店从它后面接着排 */
-const mineHits = ref(0);
-const loadingMore = ref(false);
-const hasMore = computed(() => (tab.value === "goods"
-  ? goods.value.length < goodsTotal.value
-  : merchants.value.length - mineHits.value < storesTotal.value));
 /** 当前这批结果是按哪个词搜的。输入框里可能已经改了字、还没按搜索 */
 let searchedFor = "";
+/** 两个域各翻各的页。页签上的数用总数，不是已加载的条数 */
+const PAGE = 20;
+const goodsPager = usePagePager(PAGE, (page) => api.goodsList({ keyword: searchedFor, page, size: PAGE }));
+// 距离按「现在在哪儿逛」算（主动切的位置 > 生效地址 > 定位，见 browsePointE6）——
+// 原来只读 active，临时切了位置搜门店还按旧地址排距离
+const storesPager = usePagePager(PAGE, (page) => api.storeNearby({
+  ...(location.browsePointE6 ?? {}), keyword: searchedFor, page, size: PAGE,
+}));
+const { rows: goods, total: goodsTotal } = goodsPager;
+const { total: storesTotal } = storesPager;
+/** 「我的店」里命中的（一次给全），排在附近的店前面 */
+const mineHits = ref<StoreCard[]>([]);
+const merchants = computed(() => [...mineHits.value, ...storesPager.rows.value]);
+const pagerOf = () => (tab.value === "goods" ? goodsPager : storesPager);
+const foot = computed(() => {
+  const { hasMore, loading, moreFailed } = pagerOf();
+  return { hasMore: hasMore.value, loading: loading.value, failed: moreFailed.value };
+});
 const searched = ref(false);
 const loaded = ref(false);
 let searchGeneration = 0;
@@ -76,84 +81,44 @@ async function search(k = keyword.value) {
   loaded.value = false;
   failed.value = false;
   searched.value = true;
-  goods.value = [];
-  merchants.value = [];
-  goodsTotal.value = storesTotal.value = mineHits.value = 0;
-  loadingMore.value = false;
+  goodsPager.clear();
+  storesPager.clear();
+  mineHits.value = [];
   searchedFor = q;
   keyword.value = q;
   pushHistory(q);
-  // 两个域并行查，切 tab 时不用再等
-  let g, m;
-  // 距离按「现在在哪儿逛」算（主动切的位置 > 生效地址 > 定位，见 browsePointE6）——
-  // 原来只读 active，临时切了位置搜门店还按旧地址排距离
-  const point = location.browsePointE6 ?? {};
   try {
     /*
      * 门店两段合起来搜：「附近」接口会去掉「我的店」已有的（那是店铺页去重用的），
      * 只查它的话，他常去的那家店恰恰搜不到。所以我的店按名字在端上筛一遍，排在前面。
+     * 两个域并行查，切 tab 时不用再等。
      */
-    const [gr, mine, near] = await Promise.all([
-      api.goodsList({ keyword: q, page: 1, size: PAGE }),
-      user.isLogin ? api.myStores(point) : Promise.resolve([] as StoreCard[]),
-      api.storeNearby({ ...point, keyword: q, page: 1, size: PAGE }),
+    const [mine] = await Promise.all([
+      user.isLogin ? api.myStores(location.browsePointE6 ?? {}) : Promise.resolve([] as StoreCard[]),
+      goodsPager.load(),
+      storesPager.load(),
     ]);
     if (generation !== searchGeneration) return;
-    const k2 = q.toLowerCase();
-    g = gr;
-    const hits = mine.filter((s) => s.storeName.toLowerCase().includes(k2));
-    m = [...hits, ...near.records];
-    mineHits.value = hits.length;
-    goodsTotal.value = gr.total;
-    storesTotal.value = near.total;
-    goodsPage.value = storesPage.value = 1;
-    failed.value = false;
+    if (goodsPager.failed.value || storesPager.failed.value) throw new Error("search");
+    mineHits.value = mine.filter((s) => s.storeName.toLowerCase().includes(q.toLowerCase()));
+    // 哪边有结果就默认停在哪边，避免用户搜到了却看见一个空 tab
+    tab.value = !goods.value.length && merchants.value.length ? "merchants" : "goods";
   } catch {
     if (generation !== searchGeneration) return;
     // 搜挂了与「这个词搜不到东西」是两件事：后者该换个词，前者该重试。
     // 此前两者都显示「没有找到相关商品」，而用户会以为自己搜错了
+    goodsPager.clear();
+    storesPager.clear();
     failed.value = true;
-    searched.value = true;
-    loaded.value = true;
-    return;
   }
-  goods.value = g.records;
-  merchants.value = m;
-  searched.value = true;
   loaded.value = true;
-  // 哪边有结果就默认停在哪边，避免用户搜到了却看见一个空 tab
-  if (!g.records.length && m.length) tab.value = "merchants";
-  else tab.value = "goods";
 }
 
 /** 触底接着翻当前页签那一域 */
-async function more() {
-  if (!loaded.value || loadingMore.value || !hasMore.value) return;
-  const generation = searchGeneration;
-  loadingMore.value = true;
-  try {
-    if (tab.value === "goods") {
-      const res = await api.goodsList({ keyword: searchedFor, page: goodsPage.value + 1, size: PAGE });
-      if (generation !== searchGeneration) return;
-      goods.value = [...goods.value, ...res.records];
-      goodsTotal.value = res.total;
-      goodsPage.value += 1;
-    } else {
-      const res = await api.storeNearby({
-        ...(location.browsePointE6 ?? {}), keyword: searchedFor, page: storesPage.value + 1, size: PAGE,
-      });
-      if (generation !== searchGeneration) return;
-      merchants.value = [...merchants.value, ...res.records];
-      storesTotal.value = res.total;
-      storesPage.value += 1;
-    }
-  } catch (e) {
-    if (generation === searchGeneration) uni.showToast({ title: (e as Error).message, icon: "none" });
-  } finally {
-    if (generation === searchGeneration) loadingMore.value = false;
-  }
+function more() {
+  if (loaded.value) void pagerOf().more();
 }
-onReachBottom(() => { void more(); });
+onReachBottom(more);
 
 function openGoods(g: Goods) {
   uni.navigateTo({ url: goodsUrl(g) });
@@ -227,7 +192,7 @@ onLoad((q) => {
             },
             {
               key: 'merchants',
-              label: String($t('search.merchantTab', { n: mineHits + storesTotal })),
+              label: String($t('search.merchantTab', { n: mineHits.length + storesTotal })),
             },
           ]"
           :active="tab"
@@ -264,7 +229,7 @@ onLoad((q) => {
         ></sh-empty>
       </template>
 
-      <text v-if="loaded && !failed && hasMore" class="sh-link more" @tap="more">{{ $t("common.loadMore") }}</text>
+      <sh-more v-if="loaded" :has-more="foot.hasMore" :loading="foot.loading" :failed="foot.failed" @more="more"></sh-more>
 
       <sh-empty
         bare
@@ -284,11 +249,6 @@ onLoad((q) => {
 </template>
 
 <style scoped>
-.more {
-  display: block;
-  padding: 24rpx 0;
-  text-align: center;
-}
 .searchbar__input {
   background: var(--sh-surface);
   border-radius: 9999px;

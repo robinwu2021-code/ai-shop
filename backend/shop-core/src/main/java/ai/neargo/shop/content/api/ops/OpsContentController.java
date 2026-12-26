@@ -2,6 +2,7 @@ package ai.neargo.shop.content.api.ops;
 
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.content.ContentService;
 import ai.neargo.shop.content.ContentService.MaterialVO;
@@ -49,7 +50,7 @@ public class OpsContentController {
                                   @RequestParam(defaultValue = "1") long page,
                                   @RequestParam(defaultValue = "20") long size) {
         Boolean risk = hasRisk == null || hasRisk.isBlank() ? null : Boolean.valueOf(hasRisk);
-        return contentService.posts(status, risk, page, size);
+        return contentService.posts(status, risk, page, PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     @PostMapping("/ops/contents/posts/{postNo}/decide")
@@ -73,7 +74,7 @@ public class OpsContentController {
     public PageData<QuestionVO> questions(@RequestParam(required = false) String status,
                                           @RequestParam(defaultValue = "1") long page,
                                           @RequestParam(defaultValue = "20") long size) {
-        return contentService.questions(status, page, size);
+        return contentService.questions(status, page, PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     @PostMapping("/ops/contents/questions/{questionNo}/answer")
@@ -121,7 +122,7 @@ public class OpsContentController {
                                           @RequestParam(required = false) String keyword,
                                           @RequestParam(defaultValue = "1") long page,
                                           @RequestParam(defaultValue = "20") long size) {
-        return contentService.materials(kind, keyword, page, size);
+        return contentService.materials(kind, keyword, page, PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     @PostMapping("/ops/materials")

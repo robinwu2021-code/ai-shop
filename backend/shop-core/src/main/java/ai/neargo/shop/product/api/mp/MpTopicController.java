@@ -1,5 +1,6 @@
 package ai.neargo.shop.product.api.mp;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.product.dto.GoodsVO;
 import ai.neargo.shop.product.service.TopicService;
@@ -43,6 +44,6 @@ public class MpTopicController {
     public PageData<GoodsVO> goods(@PathVariable String topicNo,
                                    @RequestParam(defaultValue = "1") long page,
                                    @RequestParam(defaultValue = "20") long size) {
-        return service.goods(topicNo, page, Math.min(size, 50));
+        return service.goods(topicNo, page, PageBounds.size(size, 50));
     }
 }

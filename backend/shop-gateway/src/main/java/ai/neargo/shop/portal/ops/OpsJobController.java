@@ -10,6 +10,7 @@ import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageBounds;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.support.CronExpression;
@@ -95,8 +96,8 @@ public class OpsJobController {
     @PreAuthorize("@perm.can('" + Perms.SYSTEM_JOB_READ + "')")
     public List<JobLogRow> logs(@PathVariable String name,
                                 @RequestParam(defaultValue = "1") int page,
-                                @RequestParam(defaultValue = "0") int size) {
-        int limit = size > 0 ? Math.min(size, 200) : DEFAULT_LOG_SIZE;
+                                @RequestParam(required = false) Integer size) {
+        int limit = PageBounds.size(size, DEFAULT_LOG_SIZE, 200);
         return logs.findByJob(name, limit, Math.max(0, page - 1) * limit);
     }
 

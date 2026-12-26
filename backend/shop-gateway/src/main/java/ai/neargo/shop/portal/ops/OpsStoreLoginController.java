@@ -5,6 +5,7 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Masks;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
 import ai.neargo.shop.merchant.service.DeviceBindingService;
@@ -63,8 +64,8 @@ public class OpsStoreLoginController {
         String storeNo = q.storeNo();
         String method = q.method();
         Boolean success = q.success();
-        long p = Math.max(q.page() == null ? 1 : q.page(), 1);
-        long n = Math.min(Math.max(q.size() == null ? 20 : q.size(), 1), 100);
+        long p = PageBounds.page(q.page() == null ? 1 : q.page());
+        long n = PageBounds.size(q.size(), 20, 100);
         var where = new StringBuilder(" WHERE login_method IS NOT NULL");
         var args = new ArrayList<Object>();
         if (storeNo != null && !storeNo.isBlank()) {

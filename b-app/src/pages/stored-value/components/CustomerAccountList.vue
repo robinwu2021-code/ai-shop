@@ -1,17 +1,17 @@
 <script setup lang="ts">
-import {ref,watch,onMounted,onUnmounted} from 'vue';
+import {computed,ref,watch,onMounted,onUnmounted} from 'vue';
 import {useI18n} from 'vue-i18n';
 import {api} from '@/api';
 import {useMerchantStore} from '@/stores/merchant';
-import {useStoredValueList} from '@/shared/use-stored-value-list';
+import {useCursorPager} from '@ai-shop/ui/pager';
 import {money} from '@shared/utils/money';
 import {datetime} from '@shared/utils/datetime';
-import type {SvCandidate,SvSelectionSource} from '@/api/stored-value-types';
+import type {SvCandidate,SvPage,SvSelectionSource} from '@/api/stored-value-types';
 const pending=ref(false),typing=ref(false),identityConflicts=ref(0);
 const props=defineProps<{planNo?:string}>();
 const {t}=useI18n();const merchant=useMerchantStore();const keyword=ref(''),query=ref(''),validation=ref('');
 interface CustomerRow {key:string;source:SvSelectionSource;name:string;phone:string;account:SvCandidate['account'];lastRechargeAt?:string|null;sourceStoreName?:string|null}
-const {records,cursor,loading,error,load,invalidate}=useStoredValueList<CustomerRow>(()=>merchant.storeNo,async c=>{
+const {rows:records,hasMore,loading,failed,moreFailed,error:cause,clear:invalidate,reset,more}=useCursorPager(async(c):Promise<SvPage<CustomerRow>>=>{
  if(query.value||merchant.can('biz:customer')){
   const page=await api.mScopeCandidates(merchant.storeNo,{...(query.value?{keyword:query.value}:{}),cursor:c});identityConflicts.value=page.identityConflictCount;
   return {records:page.items.flatMap<CustomerRow>(a=>a.memberNo?[{key:a.memberNo,source:{type:'MEMBER',memberNo:a.memberNo,memberScope:'OPERATING'} as SvSelectionSource,name:a.displayName,phone:a.phoneMasked,account:a.account,sourceStoreName:a.sourceStoreName,lastRechargeAt:a.lastRechargeAt}]:a.account?[{key:a.account.accountRef,source:{type:'ACCOUNT',accountRef:a.account.accountRef} as SvSelectionSource,name:a.displayName,phone:a.phoneMasked,account:a.account,lastRechargeAt:a.lastRechargeAt}]:[]),nextCursor:page.nextCursor,hasMore:!!page.nextCursor};
@@ -20,7 +20,11 @@ const {records,cursor,loading,error,load,invalidate}=useStoredValueList<Customer
  if(!merchant.can('pay:sv:account:read'))return {records:[],nextCursor:null,hasMore:false};
  const page=await api.mSvAccounts({storeNo:merchant.storeNo,cursor:c});
  return {...page,records:page.records.map(a=>({key:a.accountRef,source:{type:'ACCOUNT',accountRef:a.accountRef} as SvSelectionSource,name:a.maskedName,phone:a.maskedPhone,account:a,lastRechargeAt:a.lastRechargeAt}))};
-});
+},{scope:()=>merchant.storeNo});
+const error=computed(()=>failed.value?(cause.value as Error).message:'');
+async function load(){if(merchant.storeNo)await reset();}
+// 切店：下面那个 flush:'sync' 的先把搜索词清掉，这里再取
+watch(()=>merchant.storeNo,()=>{invalidate();void load();});
 function search(){
  clearTimeout(suggestTimer);typing.value=false;const phone=String(keyword.value).trim();validation.value='';
  if(phone&&(phone.length<(/^[0-9]+$/.test(phone)?3:2)||phone.length>100)){validation.value=t('storedValue.suggestHint');return;}
@@ -54,7 +58,7 @@ onMounted(()=>void refresh());defineExpose({refresh});
   <sh-kv v-if="a.account" :label="t('storedValue.balance')" between><text class="txt-price sh-num">{{money(a.account.availableMinor,a.account.currency)}}</text></sh-kv>
   <text v-if="a.lastRechargeAt" class="sh-muted">{{t('storedValue.lastRecharge')}} {{datetime(Date.parse(a.lastRechargeAt))}}</text>
  </view>
- <sh-empty v-if="!loading&&!typing&&!error&&!records.length" :text="t(query?'storedValue.noMember':'storedValue.empty')"/><text v-if="loading||typing" class="sh-muted">{{t('storedValue.loading')}}</text>
- <view v-else-if="cursor" role="button" class="sh-btn sh-btn--muted" @tap="load(true)">{{t('storedValue.more')}}</view>
+ <sh-empty v-if="!loading&&!typing&&!error&&!records.length" :text="t(query?'storedValue.noMember':'storedValue.empty')"/><text v-if="typing||loading&&!records.length" class="sh-muted">{{t('storedValue.loading')}}</text>
+ <sh-more :has-more="hasMore" :loading="loading" :failed="moreFailed" @more="more"/>
 </view></template>
 <style scoped>.sv-list{display:flex;flex-direction:column;gap:var(--sh-gap-block)}</style>

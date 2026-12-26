@@ -2,6 +2,7 @@ package ai.neargo.shop.message.api.ops;
 
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.message.MessageService;
 import ai.neargo.shop.message.dto.MessageVOs.FaqVO;
@@ -71,7 +72,7 @@ public class OpsMessageController {
     @PreAuthorize("@perm.can('" + Perms.MESSAGE_TICKET_HANDLE + "')")
     public PageData<FaqVO> faqs(@RequestParam(defaultValue = "1") long page,
                                 @RequestParam(defaultValue = "50") long size) {
-        return messageService.opsFaqs(page, size);
+        return messageService.opsFaqs(page, PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     /**

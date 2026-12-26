@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Value;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.codec.Csv;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.store.entity.PrdGoods;
@@ -28,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * 身份三列的批量导入导出。口径与失败模式见 {@link SkuIdentityService} 的接口注释。
@@ -73,23 +75,12 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
         List<PrdSku> skus = skusOf(merchantNo);
         Map<String, PrdGoods> goods = goodsOf(skus);
 
-        StringBuilder sb = new StringBuilder();
-        /*
-         * **BOM 不是可选项。** 没有它，Excel 会按本地代码页（简中是 GBK）读这个文件，
-         * 表头「条码」「货号」直接是乱码 —— 而商家看到乱码的第一反应是「导出坏了」，
-         * 不会想到是编码。多三个字节换掉一整类支持工单。
-         */
-        sb.append('﻿');
-        sb.append(String.join(",", COL_SKU_NO, COL_GOODS, COL_SPEC, COL_BARCODE, COL_CODE, COL_UNIT))
-                .append('\n');
+        // BOM 不能省：没有它 Excel 按本地代码页读，表头「条码」「货号」是乱码
+        StringBuilder sb = new StringBuilder(Csv.BOM);
+        Csv.line(sb, List.of(COL_SKU_NO, COL_GOODS, COL_SPEC, COL_BARCODE, COL_CODE, COL_UNIT));
         for (PrdSku s : skus) {
-            sb.append(String.join(",",
-                    q(s.getSkuNo()),
-                    q(titleOf(goods, s.getGoodsNo())),
-                    q(s.getOptionValues()),
-                    q(s.getBarcode()),
-                    q(s.getMerchantSkuCode()),
-                    q(s.getSaleUnit()))).append('\n');
+            Csv.line(sb, Stream.of(s.getSkuNo(), titleOf(goods, s.getGoodsNo()), s.getOptionValues(),
+                    s.getBarcode(), s.getMerchantSkuCode(), s.getSaleUnit()).map(Csv::reversibleText).toList());
         }
         return sb.toString();
     }
@@ -114,7 +105,7 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
      * 而那会让试算这一步失去全部意义 —— 他下次就直接跳过它了。
      */
     private ImportReport run(String merchantNo, String csv, boolean write) {
-        List<String[]> rows = parseCsv(csv);
+        List<String[]> rows = Csv.parse(csv);
         List<Problem> problems = new ArrayList<>();
         List<Change> samples = new ArrayList<>();
         if (rows.isEmpty()) {
@@ -178,7 +169,10 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
                  * 认得出就认，认不出明说 —— 这一条正是「按货号导入会把条码清空」
                  * 那个坑的解法：先把货号解析成行，再谈写什么。
                  */
-                sku = byCode.get(code.trim());
+                sku = byCode.get(Csv.restore(code.trim()).trim());
+                if (sku == null) {
+                    sku = byCode.get(code.trim());  // 旧文件：货号本来就以 ' 开头，那时没有加过
+                }
                 if (sku == null) {
                     problems.add(new Problem(line, "货号 " + code.trim() + " 在本店找不到对应的规格行"));
                     continue;
@@ -419,7 +413,8 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
     /** 文件里出现的条码（转大写）各被谁用着，整份只查一次 */
     private Map<String, List<Holder>> holdersOf(String merchantNo, List<String[]> rows, Map<String, Integer> col) {
         List<String> codes = rows.stream().skip(1).map(r -> cell(r, col, COL_BARCODE))
-                .filter(c -> c != null && !c.isBlank() && !CLEAR.equals(c.trim())).map(String::trim).distinct().toList();
+                .filter(c -> c != null && !c.isBlank() && !CLEAR.equals(c.trim()))
+                .map(c -> Csv.restore(c.trim()).trim()).distinct().toList();
         return barcodes.holders(merchantNo, codes).stream()
                 .collect(Collectors.groupingBy(h -> h.barcode().toUpperCase(Locale.ROOT)));
     }
@@ -462,6 +457,9 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
      *   <li>格子是空的 → 原值（ERP 导出的表天生有空列）</li>
      *   <li>格子写着 {@code -} → {@code null}（显式清空）</li>
      * </ul>
+     *
+     * <p>导出时给公式开头的内容加过 {@code '}，这里还原。先比原文再还原：旧文件没有加过，
+     * 里面的 {@code '=1} 就是现值本身，照着还原会改坏它。
      */
     private static String merge(String cell, String current, boolean columnPresent) {
         if (!columnPresent || cell == null) {
@@ -471,7 +469,13 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
         if (v.isEmpty()) {
             return current;
         }
-        return CLEAR.equals(v) ? null : v;
+        if (CLEAR.equals(v)) {
+            return null;
+        }
+        if (cell.equals(current) || v.equals(current) || Csv.restore(cell).equals(current)) {
+            return current;
+        }
+        return Csv.restore(v).trim();
     }
 
     private static boolean eq(String a, String b) {
@@ -507,71 +511,5 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
             }
         }
         return out;
-    }
-
-    /**
-     * 够用的 CSV 解析：双引号包裹、引号内的逗号与换行、{@code ""} 转义。
-     *
-     * <p>不引第三方库：这里要读的是六列纯文本，而 commons-csv 会把一个
-     * 「导入个商品编码」的功能变成一次依赖评审。
-     */
-    static List<String[]> parseCsv(String text) {
-        List<String[]> rows = new ArrayList<>();
-        if (text == null || text.isEmpty()) {
-            return rows;
-        }
-        if (text.charAt(0) == '﻿') {
-            text = text.substring(1);       // 他导出去改完再传回来，BOM 还在
-        }
-        List<String> cur = new ArrayList<>();
-        StringBuilder sb = new StringBuilder();
-        boolean inQuote = false;
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (inQuote) {
-                if (c == '"') {
-                    if (i + 1 < text.length() && text.charAt(i + 1) == '"') {
-                        sb.append('"');
-                        i++;
-                    } else {
-                        inQuote = false;
-                    }
-                } else {
-                    sb.append(c);
-                }
-                continue;
-            }
-            switch (c) {
-                case '"' -> inQuote = true;
-                case ',' -> {
-                    cur.add(sb.toString());
-                    sb.setLength(0);
-                }
-                case '\r' -> { /* \r\n 与 \n 都收 */ }
-                case '\n' -> {
-                    cur.add(sb.toString());
-                    sb.setLength(0);
-                    rows.add(cur.toArray(new String[0]));
-                    cur = new ArrayList<>();
-                }
-                default -> sb.append(c);
-            }
-        }
-        if (sb.length() > 0 || !cur.isEmpty()) {
-            cur.add(sb.toString());
-            rows.add(cur.toArray(new String[0]));
-        }
-        return rows;
-    }
-
-    /** 写一个格子：含逗号/引号/换行就包起来 */
-    private static String q(String v) {
-        if (v == null) {
-            return "";
-        }
-        if (v.indexOf(',') < 0 && v.indexOf('"') < 0 && v.indexOf('\n') < 0) {
-            return v;
-        }
-        return '"' + v.replace("\"", "\"\"") + '"';
     }
 }

@@ -4,6 +4,7 @@ import ai.neargo.inventory.api.InventoryError;
 import ai.neargo.inventory.api.InventoryException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.inventory.api.console.InventoryVOs.BalanceVO;
 import ai.neargo.inventory.api.console.InventoryVOs.LedgerPageVO;
@@ -75,7 +76,7 @@ public class OpenInventoryController {
                                  @RequestParam(defaultValue = "100") int size) {
         String entity = entityOf(key, secret, SCOPE_READ);
         return route.consoleFor(entity, "OPENAPI", c -> c.get("/platform/balances",
-                params("type", "all", "locationId", locationId, "size", size),
+                params("type", "all", "locationId", locationId, "size", PageBounds.size(size, PageBounds.LIST_MAX)),
                 new tools.jackson.core.type.TypeReference<List<BalanceVO>>() { }));
     }
 
@@ -92,7 +93,7 @@ public class OpenInventoryController {
                                @RequestParam(defaultValue = "100") int size) {
         String entity = entityOf(key, secret, SCOPE_READ);
         return route.consoleFor(entity, "OPENAPI", c -> c.get("/platform/ledger",
-                params("cursor", since, "size", size), LedgerPageVO.class));
+                params("cursor", since, "size", PageBounds.size(size, PageBounds.LIST_MAX)), LedgerPageVO.class));
     }
 
     /**

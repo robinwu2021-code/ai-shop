@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.visit.port;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.trade.VisitPort;
@@ -105,7 +106,7 @@ public class VisitPortImpl implements VisitPort {
                 .in(q.statuses() != null && !q.statuses().isEmpty(), OrdVisit::getStatus, q.statuses())
                 .eq(q.resourceNo() != null, OrdVisit::getResourceNo, q.resourceNo())
                 .orderByDesc(OrdVisit::getId)
-                .last("LIMIT " + Math.max(0, q.offset()) + "," + Math.min(Math.max(1, q.limit()), 200));
+                .last("LIMIT " + Math.max(0, q.offset()) + "," + PageBounds.size(q.limit(), 200));
         return visits.selectList(w).stream().map(v -> view(v, false)).toList();
     }
 

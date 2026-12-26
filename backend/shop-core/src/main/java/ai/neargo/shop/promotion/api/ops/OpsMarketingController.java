@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.api.ops;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.promotion.service.OpsCouponService;
 import ai.neargo.shop.promotion.dto.CouponIssueVO;
@@ -60,7 +61,8 @@ public class OpsMarketingController {
                                       @RequestParam(defaultValue = "1") long page,
                                       @RequestParam(defaultValue = "50") long size) {
         // 运营端列表页按 {records,total} 渲染 —— 返回裸数组会被当成空页
-        return PageData.ofAll(couponService.list(status, showArchived), page, size);
+        return PageData.ofAll(couponService.list(status, showArchived), page,
+                PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     /**
@@ -123,7 +125,7 @@ public class OpsMarketingController {
     public PageData<CouponIssueVO> couponIssues(@RequestParam(required = false) String couponNo,
                                                 @RequestParam(defaultValue = "1") long page,
                                                 @RequestParam(defaultValue = "50") long size) {
-        return PageData.ofAll(couponService.issues(couponNo), page, size);
+        return PageData.ofAll(couponService.issues(couponNo), page, PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     private static String nz(String s) {

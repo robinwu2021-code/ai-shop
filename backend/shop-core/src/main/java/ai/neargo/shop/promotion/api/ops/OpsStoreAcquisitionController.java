@@ -1,6 +1,7 @@
 package ai.neargo.shop.promotion.api.ops;
 
 import ai.neargo.shop.auth.Perms;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.promotion.service.StoreVisitService;
 import org.springframework.context.annotation.Profile;
@@ -60,6 +61,6 @@ public class OpsStoreAcquisitionController {
             @RequestParam(defaultValue = "20") long size) {
         long end = to == null ? System.currentTimeMillis() : to;
         long start = from == null ? end - DEFAULT_WINDOW_MS : from;
-        return visitService.acquisition(start, end, keyword, page, Math.min(size, 100));
+        return visitService.acquisition(start, end, keyword, page, PageBounds.size(size, 100));
     }
 }

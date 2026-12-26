@@ -1,5 +1,6 @@
 package ai.neargo.shop.member.service.impl;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.mapper.MemberRows;
@@ -114,7 +115,7 @@ public class MemberReachServiceImpl implements MemberReachService {
 
     @Override
     public List<ReachTaskVO> tasks(String entityNo, long page, long size) {
-        List<MbrReachTask> rows = taskMapper.selectPage(new Page<>(Math.max(page, 1), size <= 0 ? 20 : Math.min(size, 100)),
+        List<MbrReachTask> rows = taskMapper.selectPage(new Page<>(PageBounds.page(page), PageBounds.size(size, 100)),
                         Wrappers.<MbrReachTask>lambdaQuery()
                                 .eq(MbrReachTask::getEntityNo, entityNo)
                                 .last("ORDER BY COALESCE(scheduled_at, sent_at) DESC, id DESC"))

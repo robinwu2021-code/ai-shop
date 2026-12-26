@@ -1,0 +1,29 @@
+# 裸调 LocalDate / LocalDateTime / OffsetDateTime / ZonedDateTime.parse 的主代码 —— **只准变短，不准变长**。
+#
+# 闸门：ArchitectureTest.timeTextGoesThroughTimeInputs。格式：<相对仓库根的路径> <处数>。
+# 请求里的时刻用 ai.neargo.shop.common.time.TimeInputs；纯日期参数声明成 @DateTimeFormat LocalDate。
+#
+# 剩下的都不是「请求里的时刻」，或口径本来就不同，**长期保留**：
+#      - DispatchServiceImpl、InvoiceApplicationServiceImpl、ReceivableSummaryServiceImpl：读自己存的或上游给的数据。
+#      - FeedbackDiagnostics：端上诊断信息，不带时区的原样留着，不猜时区。
+#      - Kuaidi100TraceProvider、YtoTraceProvider：承运商自己的格式，固定北京时间。
+#      - SnapshotCursor：不透明游标，读不懂已报参数有误。
+#      - JobTargetEndpoint：调度内部契约，业务日填坏当没填。
+#      - DocumentNumberFormatter、PricingSeedValidator：解单号、校验种子数据，用各自的固定格式。
+#      - 餐饮菜单排期、门店日历：严格的 yyyy-MM-dd 契约，不接受带时刻的写法。
+#
+backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/StoreCalendarSourceContracts.java 1
+backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/policy/MenuScheduleDefinitions.java 1
+backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/policy/MenuSchedulePolicy.java 2
+backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/policy/MenuConflictPolicy.java 3
+backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/MenuServiceImpl.java 2
+backend/invoice/invoice-domain/src/main/java/ai/neargo/shop/invoice/service/impl/InvoiceApplicationServiceImpl.java 1
+backend/logistics/logistics-channel/src/main/java/ai/neargo/shop/logistics/channel/kuaidi100/Kuaidi100TraceProvider.java 1
+backend/logistics/logistics-channel/src/main/java/ai/neargo/shop/logistics/channel/yto/YtoTraceProvider.java 1
+backend/shop-base/src/main/java/ai/neargo/shop/common/pricing/PricingSeedValidator.java 3
+backend/shop-base/src/main/java/ai/neargo/shop/job/JobTargetEndpoint.java 1
+backend/shop-base/src/main/java/ai/neargo/shop/numbering/DocumentNumberFormatter.java 2
+backend/shop-base/src/main/java/ai/neargo/shop/spi/store/SnapshotCursor.java 1
+backend/shop-core/src/main/java/ai/neargo/shop/fulfillment/service/impl/DispatchServiceImpl.java 1
+backend/shop-core/src/main/java/ai/neargo/shop/message/FeedbackDiagnostics.java 2
+backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/impl/ReceivableSummaryServiceImpl.java 1

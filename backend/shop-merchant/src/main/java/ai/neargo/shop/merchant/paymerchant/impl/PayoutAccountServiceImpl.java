@@ -6,6 +6,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.MaskScope;
 import ai.neargo.shop.common.Masks;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.merchant.entity.MchEntity;
 import ai.neargo.shop.merchant.paymerchant.entity.MchPayoutAccount;
 import ai.neargo.shop.merchant.mapper.MerchantMappers;
@@ -139,8 +140,8 @@ public class PayoutAccountServiceImpl implements PayoutAccountService {
     @Override
     public ai.neargo.shop.common.PageData<PayoutAccountVO> list(String status, String entityNo,
                                                                 long page, long size) {
-        long p = page < 1 ? 1 : page;
-        long s = size < 1 || size > 100 ? 20 : size;
+        long p = PageBounds.page(page);
+        long s = PageBounds.size(size, 100);
         var w = Wrappers.<MchPayoutAccount>lambdaQuery()
                 .eq(status != null && !status.isBlank(), MchPayoutAccount::getStatus, status)
                 .eq(entityNo != null && !entityNo.isBlank(), MchPayoutAccount::getEntityNo, entityNo)

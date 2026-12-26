@@ -1,5 +1,6 @@
 package ai.neargo.shop.community.service.impl;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.platform.MasterDataPort;
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -569,7 +570,7 @@ public class CommunityAdminServiceImpl implements CommunityAdminService {
             q.ge(ai.neargo.shop.community.entity.GeoPlace::getHitCount, minHits);
         }
         java.util.List<ai.neargo.shop.community.entity.GeoPlace> all = placeMapper.selectList(q);
-        java.util.List<GeoPlaceVO> rows = all.stream().limit(Math.max(1, limit))
+        java.util.List<GeoPlaceVO> rows = all.stream().limit(limit)
                 .map(p -> new GeoPlaceVO(p.getGeoKey(), p.getName(), p.getKind(), p.getAddress(),
                         p.getLatE6(), p.getLngE6(), p.getHitCount(), p.getVerifiedAt(),
                         p.getPromotedNo()))
@@ -895,8 +896,8 @@ public class CommunityAdminServiceImpl implements CommunityAdminService {
     @Override
     public ai.neargo.shop.common.PageData<DistributionVO.DistributionRow> communitiesInRegion(
             String regionCode, int page, int size) {
-        int p = page < 1 ? 1 : page;
-        int s = size < 1 ? 200 : Math.min(size, DRILL_MAX_SIZE);
+        long p = PageBounds.page(page);
+        int s = PageBounds.size(size, DRILL_MAX_SIZE);
         if (regionCode == null || regionCode.isBlank()) {
             return ai.neargo.shop.common.PageData.empty(p, s);
         }
@@ -915,9 +916,7 @@ public class CommunityAdminServiceImpl implements CommunityAdminService {
                         .comparingInt((CmtCommunity c) -> buyers.getOrDefault(c.getCommunityNo(), 0)).reversed()
                         .thenComparing(CmtCommunity::getCommunityNo))
                 .toList();
-        int from = Math.min((p - 1) * s, sorted.size());
-        int to = Math.min(from + s, sorted.size());
-        List<CmtCommunity> pageList = sorted.subList(from, to);
+        List<CmtCommunity> pageList = ai.neargo.shop.common.PageData.ofAll(sorted, p, s).records();
         var supply = supplyStatsPort.byCommunity();
         Map<String, String> regionPaths = masterDataPort.regionPathNames(
                 pageList.stream().map(CmtCommunity::getRegionCode)
@@ -991,7 +990,7 @@ public class CommunityAdminServiceImpl implements CommunityAdminService {
 
     @Override
     public List<DuplicateVO> duplicates(int limit) {
-        int cap = Math.max(1, Math.min(limit, 200));
+        int cap = PageBounds.size(limit, 200);
         List<CmtCommunity> open = DataScopeContext.executeWithoutScope(() -> communityMapper.selectList(
                 Wrappers.<CmtCommunity>lambdaQuery()
                         .eq(CmtCommunity::getStatus, OPEN)
