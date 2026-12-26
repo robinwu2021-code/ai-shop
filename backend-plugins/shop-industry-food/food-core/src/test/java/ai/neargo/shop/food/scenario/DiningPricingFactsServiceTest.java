@@ -233,6 +233,30 @@ class DiningPricingFactsServiceTest {
                 "CNY", "KNOWN", 3, "KNOWN", true)));
         assertThatThrownBy(() -> service.staff("E", "A", "C", 4)).isInstanceOf(BizException.class);
     }
+    /** 下单先读这份事实再核销店长授权：售罄、余量不够、门店停止收单都要在这里就拒（TDD-餐饮设定保存假成功 §7） */
+    @Test void soldOutShortQuotaAndAClosedStoreAreRefusedHere() {
+        prepare();
+        var remaining = new BigDecimal[] {new BigDecimal("2")};
+        when(limits.evaluate(anyString(), anyString(), anyString(), anyString(), anyString())).thenAnswer(a ->
+                new SalesRestrictionEvaluationVO(false, remaining[0], true, Instant.now(), List.of()));
+        assertThat(service.staff("E", "A", "C", 4).payload().amountMinor()).as("刚好够").isEqualTo(202);
+        remaining[0] = BigDecimal.ONE;
+        assertRefused();
+        when(limits.evaluate(anyString(), anyString(), anyString(), anyString(), anyString())).thenAnswer(a ->
+                new SalesRestrictionEvaluationVO(true, null, true, Instant.now(), List.of()));
+        assertRefused();
+
+        when(limits.evaluate(anyString(), anyString(), anyString(), anyString(), anyString())).thenAnswer(x ->
+                new SalesRestrictionEvaluationVO(false, null, true, Instant.now(), List.of()));
+        assertThat(service.staff("E", "A", "C", 4)).as("限量解除就恢复").isNotNull();
+        when(stores.cards(List.of("A"))).thenReturn(Map.of("A", new StoreCard("A", "Store", "E", null,
+                "READONLY", true, "00:00-23:59", null, null, null, 0, 0)));
+        assertRefused();
+    }
+    private void assertRefused() {
+        assertThatThrownBy(() -> service.staff("E", "A", "C", 4)).isInstanceOfSatisfying(BizException.class,
+                e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED));
+    }
     @Test void missingQuotaPriceAndFrozenGoodsReparentNeverBecomeUsableFacts() {
         prepare();
         when(limits.evaluate(anyString(), anyString(), anyString(), anyString(), anyString())).thenReturn(null);

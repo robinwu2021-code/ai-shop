@@ -3573,6 +3573,32 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 限量售罄、停止收单在核销之前就挡下，恢复后同一张授权单换个请求照样能用（TDD-餐饮设定保存假成功 §7） */
+    @Test
+    void aSoldOutDishOrAClosedStoreDoesNotUseUpTheGrant() {
+        run(false, true, c -> {
+            var grants = discounts(c);
+            var granted = new DiningPlaceAuthority(false, "G1", "CLERK");
+            var evidence = c.facts.staff("E", "A", "C", 0);
+            var refused = new AtomicBoolean(true);
+            // 取价时查限量与门店状态，见 DiningPricingFactsServiceTest#soldOutShortQuotaAndAClosedStoreAreRefusedHere
+            doAnswer(call -> {
+                if (refused.get()) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+                return evidence;
+            }).when(c.facts).staff("E", "A", "C", 0);
+            refusedBeforeAnyBatch(c, ErrorCode.PRICING_OWNER_UNSUPPORTED, () -> c.service.staffPlace("E", "A",
+                    "STAFF", staffPrepay(null), "OFF-9", granted));
+            verify(grants, never()).consume(any(), any(), any(), any(), any(), any());
+            assertThat(c.fixture.sql().queryForObject("SELECT status FROM fnb_check_cart", String.class))
+                    .isEqualTo("OPEN");
+
+            refused.set(false);
+            assertThat(c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "OFF-10", granted).status())
+                    .isEqualTo("BOUND");
+            verify(grants, times(1)).consume(any(), any(), any(), any(), any(), any());
+        });
+    }
+
     @Test
     void staffWhoMayRepriceDiscountWithoutAGrant() {
         run(false, true, c -> {
