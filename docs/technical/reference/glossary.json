@@ -58752,6 +58752,14 @@
       "module": "shop-base"
     },
     {
+      "host": "Csv",
+      "name": "BOM",
+      "type": "String",
+      "value": "\"\\uFEFF\"",
+      "zh": "",
+      "module": "shop-base"
+    },
+    {
       "host": "OtpScenes",
       "name": "ALL",
       "type": "Set<String>",
@@ -64525,6 +64533,14 @@
       "type": "Set<String>",
       "value": "Set.of(\"jpg\", \"jpeg\", \"png\", \"webp\", \"gif\")",
       "zh": "允许的后缀。",
+      "module": "shop-store-mybatis"
+    },
+    {
+      "host": "ImageProbe",
+      "name": "MAX_PIXELS",
+      "type": "long",
+      "value": "120_000_000L",
+      "zh": "像素上限：几十 KB 的图也能声明出几亿像素，全图解码每像素占 3～4 字节。",
       "module": "shop-store-mybatis"
     },
     {
