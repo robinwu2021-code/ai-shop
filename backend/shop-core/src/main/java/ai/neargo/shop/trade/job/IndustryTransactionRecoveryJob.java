@@ -24,7 +24,7 @@ public class IndustryTransactionRecoveryJob implements JobHandler {
     }
     @Scheduled(cron="${shop.job.industry-transaction-recovery.cron:0 */2 * * * *}")
     @SchedulerLock(name=NAME,lockAtLeastFor="PT10S",lockAtMostFor="PT110S")
-    public void scan() { jobs.run(NAME,()->run(null).detail()); }
+    public void scan() { jobs.run(this); }
     @Override public String name() { return NAME; }
     @Override public JobResult run(JobInvocation invocation) {
         var result=recovery.recoverDue(System.currentTimeMillis(),200);

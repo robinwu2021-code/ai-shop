@@ -95,7 +95,7 @@ public class RefundRetryJob implements JobHandler {
     // 10 分钟一次。锁 9 分钟（小于间隔）：真卡死时下一轮能接手，不至于整条退款重试停摆
     @SchedulerLock(name = "refund-retry", lockAtLeastFor = "PT30S", lockAtMostFor = "PT9M")
     public void scan() {
-        jobs.run("refund-retry", () -> run(null).detail());
+        jobs.run(this);
     }
 
     @Override

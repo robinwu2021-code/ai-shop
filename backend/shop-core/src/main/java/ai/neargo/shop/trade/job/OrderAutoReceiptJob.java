@@ -89,7 +89,7 @@ public class OrderAutoReceiptJob implements JobHandler {
     // lockAtMostFor 给 10 分钟：它扫的是 FULFILLING 全表，比关单那个大
     @SchedulerLock(name = "order-auto-receipt", lockAtLeastFor = "PT1M", lockAtMostFor = "PT10M")
     public void confirm() {
-        jobs.run("order-auto-receipt", () -> run(null).detail());
+        jobs.run(this);
     }
 
     @Override

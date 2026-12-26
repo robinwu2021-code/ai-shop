@@ -70,7 +70,7 @@ public class AfterSaleTimeoutJob implements JobHandler {
     // 同一批仍会白跑一遍并抢同一批行锁 —— 而这批行正是商家此刻可能在点「同意」的那些
     @SchedulerLock(name = "after-sale-timeout", lockAtLeastFor = "PT1M", lockAtMostFor = "PT10M")
     public void sweep() {
-        jobs.run("after-sale-timeout", () -> run(null).detail());
+        jobs.run(this);
     }
 
     @Override

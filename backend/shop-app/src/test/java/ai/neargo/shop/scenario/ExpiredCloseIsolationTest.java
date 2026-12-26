@@ -317,7 +317,7 @@ class ExpiredCloseIsolationTest {
     /** 任务的两个入口：独立调度器拿返回值，{@code @Scheduled} 只留下运行记录 */
     enum Entry { INVOKED, TIMER }
 
-    /** 一轮任务留下的结果。定时入口失败时说明记在 error 里 */
+    /** 一轮任务留下的结果 */
     private record Report(boolean failed, String text) { }
 
     private Report runJob(Entry entry) {
@@ -326,12 +326,9 @@ class ExpiredCloseIsolationTest {
             JobResult r = job.run(null);
             return new Report(r.status() == JobStatus.FAILED, r.detail());
         }
-        // 记录表更新时不写 null，上一轮的文字会留着：先清掉，读到的才是这一轮写的
-        jdbc.update("update sys_job_run set detail = null, error = null where job_name = 'order-auto-close'");
         job.close();
         SysJobRun row = lastRun();
-        boolean failed = SysJobRun.FAILED.equals(row.getStatus());
-        return new Report(failed, failed ? row.getError().replace("java.lang.IllegalStateException: ", "") : row.getDetail());
+        return new Report(SysJobRun.FAILED.equals(row.getStatus()), row.getDetail());
     }
 
     private SysJobRun lastRun() {

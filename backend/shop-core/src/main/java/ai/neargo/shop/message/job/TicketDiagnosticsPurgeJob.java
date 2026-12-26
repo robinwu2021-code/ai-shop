@@ -34,7 +34,7 @@ public class TicketDiagnosticsPurgeJob implements JobHandler {
     @Scheduled(cron = "${shop.job.ticket-diagnostics-purge.cron:0 40 3 * * *}")
     @SchedulerLock(name = "ticket-diagnostics-purge", lockAtLeastFor = "PT30S", lockAtMostFor = "PT5M")
     public void tick() {
-        jobs.run(name(), () -> run(null).detail());
+        jobs.run(this);
     }
 
     @Override

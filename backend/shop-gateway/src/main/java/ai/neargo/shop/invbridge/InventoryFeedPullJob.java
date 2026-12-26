@@ -66,7 +66,7 @@ public class InventoryFeedPullJob implements JobHandler {
     @Scheduled(cron = "${shop.job.inventory-feed-pull.cron:0 * * * * *}")
     @SchedulerLock(name = NAME, lockAtLeastFor = "PT5S", lockAtMostFor = "PT5M")
     public void scan() {
-        jobs.run(NAME, () -> run(null).detail());
+        jobs.run(this);
     }
 
     @Override

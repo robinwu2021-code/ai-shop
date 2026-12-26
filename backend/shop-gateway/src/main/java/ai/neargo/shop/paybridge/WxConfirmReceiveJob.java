@@ -41,7 +41,7 @@ public class WxConfirmReceiveJob implements JobHandler {
     @Scheduled(cron = "${shop.job.wx-confirm-receive.cron:0 10,40 * * * *}")
     @SchedulerLock(name = "wx-confirm-receive", lockAtLeastFor = "PT1M", lockAtMostFor = "PT9M")
     public void poll() {
-        jobs.run("wx-confirm-receive", () -> run(null).detail());
+        jobs.run(this);
     }
 
     @Override

@@ -1307,6 +1307,31 @@ class ArchitectureTest {
     private static final Path DIRECT_JOB_GUARD_BASELINE = Path.of("..", "known-direct-job-guard.txt");
 
     /**
+     * 只取 {@code run(null).detail()} 会丢掉失败状态：任务报了失败，运行记录却写成功、连续失败次数清零。
+     * 曾经有 25 个定时入口这样写。
+     */
+    @Test
+    @DisplayName("定时入口不得只取任务结果的说明而丢掉失败状态，用 jobs.run(this)")
+    void scheduledEntriesKeepTheFailureStatus() throws IOException {
+        Path repo = Path.of("..", "..").toAbsolutePath().normalize();
+        Pattern dropped = Pattern.compile("\\brun\\(\\s*null\\s*\\)\\s*\\.\\s*detail\\(\\)");
+        List<String> offenders = new ArrayList<>();
+        for (String root : List.of("backend", "backend-plugins")) {
+            try (var paths = Files.walk(repo.resolve(root))) {
+                for (Path f : paths.filter(x -> x.toString().endsWith(".java"))
+                        .filter(x -> x.toString().contains("/src/main/"))
+                        // 说明写法的那段注释在它自己身上
+                        .filter(x -> !x.endsWith("ai/neargo/shop/job/JobSupport.java")).toList()) {
+                    if (dropped.matcher(Files.readString(f, StandardCharsets.UTF_8)).find()) {
+                        offenders.add(repo.relativize(f).toString());
+                    }
+                }
+            }
+        }
+        assertThat(offenders).as("改用 ai.neargo.shop.job.JobSupport.run(JobHandler)").isEmpty();
+    }
+
+    /**
      * 「某个业务日从哪一刻开始」只从 {@code BusinessCalendar} 走：时区用 {@code in}，不在零点切日用 {@code cutover}
      * （TDD-公共组件提取 B4）。各写一份的后果是有的漏了切日点，凌晨的单两张报表归到两天。
      */

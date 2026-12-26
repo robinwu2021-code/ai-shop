@@ -56,7 +56,7 @@ public class LogisticsTracePollingJob implements JobHandler {
     @Scheduled(cron = "${shop.job.logistics-trace.cron:0 */30 * * * *}")
     @SchedulerLock(name = "logistics-trace", lockAtLeastFor = "PT1M", lockAtMostFor = "PT9M")
     public void poll() {
-        jobs.run("logistics-trace", () -> run(null).detail());
+        jobs.run(this);
     }
 
     @Override

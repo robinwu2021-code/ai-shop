@@ -1,6 +1,8 @@
 package ai.neargo.shop.job;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
@@ -31,8 +33,11 @@ public class SysJobRun {
     private String status;
 
     /** 这一轮做了什么。**空着比写「成功」有用得多** —— 「投出 12 条」才回答得了问题 */
+    // 默认策略更新时跳过 null，上一轮的文字会留在这一行里
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String detail;
 
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String error;
 
     /** 连续失败次数。成功即清零 */
