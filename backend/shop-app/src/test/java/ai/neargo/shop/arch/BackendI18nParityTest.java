@@ -2,6 +2,7 @@ package ai.neargo.shop.arch;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.ErrorCode;
 
 import org.junit.jupiter.api.DisplayName;
@@ -219,6 +220,16 @@ class BackendI18nParityTest {
         }
         assertThat(roleNames).hasSizeGreaterThan(10).allSatisfy((key, name) -> assertThat(base.getProperty(key)).as(key).isEqualTo(name));
         referenced.addAll(roleNames.keySet());
+
+        // 权限名：键由权限码拼出来（BizPerms.labelOf），简体与 LABELS 是同一句话，两边要对得上
+        Set<String> permKeys = new LinkedHashSet<>();
+        BizPerms.LABELS.forEach((code, label) -> {
+            String key = BizPerms.labelKey(code);
+            assertThat(base.getProperty(key)).as(key).isEqualTo(label);
+            permKeys.add(key);
+        });
+        assertThat(keysOf("i18n/messages_zh_TW.properties")).as("70006 的繁体里不能嵌一个简体权限名").containsAll(permKeys);
+        referenced.addAll(permKeys);
 
         List<String> orphans = new ArrayList<>();
         for (String key : keysOf(BASE)) {
