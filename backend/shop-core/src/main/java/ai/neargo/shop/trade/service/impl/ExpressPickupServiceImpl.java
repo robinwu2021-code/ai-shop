@@ -20,6 +20,7 @@ import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.service.ExpressPickupService;
 import ai.neargo.shop.trade.service.MerchantOrderService;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,6 +32,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Comparator;
@@ -41,6 +43,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
 @Service
 public class ExpressPickupServiceImpl implements ExpressPickupService {
@@ -50,6 +53,11 @@ public class ExpressPickupServiceImpl implements ExpressPickupService {
     /** 申报重量上下限（克）。上限跟着快递大件口径（德邦大件 30kg），再重的走快运，不是这条路 */
     static final int MIN_WEIGHT_G = 100;
     static final int MAX_WEIGHT_G = 30_000;
+    /**
+     * 同一张取件单两次提交至少隔这么久（TDD §10）：上一次请求最多还会等 15 秒（连接 5 + 应答 10），
+     * 隔开它，对方就不会同时收到两个相同单号。
+     */
+    private static final Duration RESUBMIT_AFTER = Duration.ofSeconds(60);
     /** 物品名给快递员看，京东、圆通必填。太长的商品名截短 */
     private static final int CARGO_MAX = 20;
 
@@ -129,15 +137,14 @@ public class ExpressPickupServiceImpl implements ExpressPickupService {
         }
         int weightG = grams(weightKg);
         OrdSubOrder sub = requireShippable(merchantNo, storeNo, subOrderNo);
-        if (open(sub.getStoreOrderNo()).isPresent()) {
-            throw BizException.of(ErrorCode.EXPRESS_PICKUP_EXISTS);
-        }
+        requireNoneBooked(open(sub.getStoreOrderNo()));
         ExpressPickupPort.Party sender = sender(sub);
         ExpressPickupPort.Party receiver = receiver(sub);
 
         /*
          * **先落行、再下单**。反过来的话，通道那边已经派了快递员，而我们这边一行都没有 ——
-         * 回调来了认不出、运费也记不上。先落的这行在下单失败时改成 FAILED 留着，排查用。
+         * 回调来了认不出、运费也记不上。先落的这行在对方拒单时改成 FAILED 留着，排查用；
+         * 结果未知时原样留着（进行中、没有通道单号），再点一次就用同一个单号确认，见 {@link #claimResubmit}。
          *
          * **落行与「有没有进行中的取件单」在同一个短事务里、先锁子单行**（上面那句 open() 只是快路径）。此前它
          * 与 insert 之间没有串行点：商家连点两下（或两个店员同时点），两个请求都查到「没有」，
@@ -146,33 +153,73 @@ public class ExpressPickupServiceImpl implements ExpressPickupService {
          * 事务只包落行这一小段、<b>不包通道调用</b>：网络调用期间持着子单行锁，
          * 同单的其它写（发货、售后占位）会被一个第三方接口的延迟拖住。
          */
-        OrdExpressPickup p = tx.execute(status -> {
-            DataScopeContext.executeWithoutScope(() -> subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                    .eq(OrdSubOrder::getStoreOrderNo, sub.getStoreOrderNo()).last("FOR UPDATE")));
-            if (open(sub.getStoreOrderNo()).isPresent()) {
-                throw BizException.of(ErrorCode.EXPRESS_PICKUP_EXISTS);
-            }
-            return book(sub, carrier, weightG);
+        Submission s = tx.execute(status -> {
+            lockSubOrder(sub);
+            Optional<OrdExpressPickup> cur = open(sub.getStoreOrderNo());
+            requireNoneBooked(cur);
+            return cur.map(c -> new Submission(claimResubmit(c, carrier, weightG), true))
+                    .orElseGet(() -> new Submission(book(sub, carrier, weightG), false));
         });
+        OrdExpressPickup p = s.pickup();
 
         ExpressPickupPort.Booked b = port.create(new ExpressPickupPort.CreateCmd(
                 p.getPickupNo(), carrier, weightG, cargo(sub), sender, receiver, Boolean.TRUE.equals(p.getSandbox())));
+        /*
+         * 下面只更新各自那几列、不整行写回：回调可能已经先一步认上这张单并推进了状态，
+         * 拿手上这份旧的整行写回去会把它拉回「已下单」。
+         */
+        if (b.unknown()) {
+            log.warn("[express] {} 叫件结果未知 sub={}：{}", p.getPickupNo(), sub.getStoreOrderNo(), b.message());
+            throw BizException.of(ErrorCode.EXPRESS_RESULT_UNKNOWN);
+        }
         if (!b.ok()) {
-            p.setStatus(OrdExpressPickup.FAILED);
-            p.setFailReason(truncate(b.message(), 255));
-            save(p);
+            if (s.resubmit()) {
+                // 这次被拒（余额不足、签名等）说明不了第一次有没有下单，不能据此改成失败
+                log.warn("[express] {} 确认叫件时被拒，结果仍未知：{}", p.getPickupNo(), b.message());
+                throw BizException.of(ErrorCode.EXPRESS_VERIFY_FIRST, p.getPickupNo());
+            }
+            closeUnconfirmed(p, OrdExpressPickup.FAILED, b.message());
             throw BizException.of(ErrorCode.EXPRESS_PROVIDER_REJECTED, nz(b.message()));
         }
-        p.setTaskId(b.taskId());
-        p.setProviderOrderId(b.orderId());
-        if (b.trackingNo() != null) {
-            // 下单即出单号的快递（电子面单先出）：先记着，**取件后才回填到子单** —— 取件前还可能取消
-            p.setTrackingNo(b.trackingNo());
-        }
-        save(p);
+        // 下单即出单号的快递（电子面单先出）：先记着，**取件后才回填到子单** —— 取件前还可能取消
+        update(p, w -> w.set(OrdExpressPickup::getTaskId, b.taskId())
+                .set(OrdExpressPickup::getProviderOrderId, b.orderId())
+                .set(b.trackingNo() != null, OrdExpressPickup::getTrackingNo, b.trackingNo()));
         log.info("[express] 代下单 {} sub={} carrier={} weight={}g taskId={}",
                 p.getPickupNo(), sub.getStoreOrderNo(), carrier, weightG, b.taskId());
-        return toVO(p);
+        return toVO(byId(p));
+    }
+
+    private record Submission(OrdExpressPickup pickup, boolean resubmit) {
+    }
+
+    /** 有一张通道已经认了的取件单就不能再叫；结果未知的那张不拦，走 {@link #claimResubmit} */
+    private static void requireNoneBooked(Optional<OrdExpressPickup> cur) {
+        if (cur.isPresent() && !cur.get().unconfirmed()) {
+            throw BizException.of(ErrorCode.EXPRESS_PICKUP_EXISTS);
+        }
+    }
+
+    /**
+     * 上一张结果未知：用同一个单号再提交一次（TDD §10 AC31）。通道在去重期限内返回第一次的下单内容，
+     * 不会重新下单。换了快递或重量就不是同一次叫件，过了期限通道会当新单 —— 两种都要先人工核实。
+     * 调用方持着子单行锁。
+     */
+    private OrdExpressPickup claimResubmit(OrdExpressPickup p, String carrier, int weightG) {
+        requireSettled(p);
+        if (!carrier.equals(p.getCarrier()) || !Objects.equals(weightG, p.getWeightG())
+                || p.getCreatedAt().isBefore(LocalDateTime.now().minus(ExpressPickupPort.DEDUPE_WINDOW))) {
+            throw BizException.of(ErrorCode.EXPRESS_VERIFY_FIRST, p.getPickupNo());
+        }
+        update(p, w -> { });   // 记下这次提交的时刻
+        return p;
+    }
+
+    /** 上一次提交还可能在途中：既不能再提交，也不能关闭 */
+    private static void requireSettled(OrdExpressPickup p) {
+        if (p.getUpdatedAt().isAfter(LocalDateTime.now().minus(RESUBMIT_AFTER))) {
+            throw BizException.of(ErrorCode.EXPRESS_RESULT_UNKNOWN);
+        }
     }
 
     /** 落一行 CREATED 的取件单。调用方持着子单行锁。 */
@@ -207,11 +254,14 @@ public class ExpressPickupServiceImpl implements ExpressPickupService {
     }
 
     @Override
-    public PickupVO cancel(String merchantNo, String storeNo, String subOrderNo) {
+    public PickupVO cancel(String merchantNo, String storeNo, String subOrderNo, boolean verifiedNotBooked) {
         OrdSubOrder sub = requireOwned(merchantNo, storeNo, subOrderNo);
         OrdExpressPickup p = open(sub.getStoreOrderNo()).orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
         if (OrdExpressPickup.PICKED.equals(p.getStatus())) {
             throw BizException.of(ErrorCode.EXPRESS_NOT_CANCELLABLE);
+        }
+        if (p.unconfirmed()) {
+            return closeAfterVerified(sub, p, verifiedNotBooked);
         }
         if (p.getTaskId() != null) {
             ExpressPickupPort.Booked b = port.cancel(p.getTaskId(), p.getProviderOrderId(), "商家取消",
@@ -225,6 +275,24 @@ public class ExpressPickupServiceImpl implements ExpressPickupService {
         save(p);
         log.info("[express] 商家取消 {} sub={}", p.getPickupNo(), sub.getStoreOrderNo());
         return toVO(p);
+    }
+
+    /**
+     * 关闭一张结果未知的取件单（TDD §10 AC33）。没有通道单号就没法替店员去取消，
+     * 所以必须由人先核实对方没有这一单 —— 不核实就放行，等于允许叫来第二个快递员。
+     */
+    private PickupVO closeAfterVerified(OrdSubOrder sub, OrdExpressPickup p, boolean verifiedNotBooked) {
+        if (!verifiedNotBooked) {
+            throw BizException.of(ErrorCode.EXPRESS_VERIFY_FIRST, p.getPickupNo());
+        }
+        tx.executeWithoutResult(status -> {
+            lockSubOrder(sub);
+            requireSettled(byId(p));
+            closeUnconfirmed(p, OrdExpressPickup.CANCELLED, "商家核实未叫到，已关闭");
+        });
+        OrdExpressPickup now = byId(p);   // 核实期间回调已认上的话没有关掉，如实返回它现在的样子
+        log.info("[express] 商家核实后关闭 {} sub={} → {}", p.getPickupNo(), sub.getStoreOrderNo(), now.getStatus());
+        return toVO(now);
     }
 
     // ── 回调 ─────────────────────────────────────────────────────────────
@@ -258,7 +326,10 @@ public class ExpressPickupServiceImpl implements ExpressPickupService {
                         .eq(cb.orderId() == null, OrdExpressPickup::getTaskId, cb.taskId())
                         .last("limit 1")));
         if (p == null) {
-            // 下单那一侧还没写回 orderId / taskId（回调比下单返回还快）：回失败让通道重推，不丢这条
+            p = adopt(cb, taskId);
+        }
+        if (p == null) {
+            // 报文没带我方单号、又对不上通道单号：回失败让通道重推，不丢这条
             log.warn("[express] 回调认不出取件单 orderId={} taskId={} status={}",
                     cb.orderId(), cb.taskId(), cb.providerStatus());
             return false;
@@ -305,6 +376,34 @@ public class ExpressPickupServiceImpl implements ExpressPickupService {
         }
         save(p);
         return true;
+    }
+
+    /**
+     * 叫件时没拿到通道单号的取件单：用签名报文里的我方单号认上，补回通道单号（TDD §10 AC32）。
+     *
+     * <p>表单 taskId 不在签名里，照旧不拿它选行；这里只在行已由签名内容选定之后记下它 ——
+     * 之后取消要用，而快递100 的签名报文里没有这个字段。
+     *
+     * <p>已经关闭或记成失败的也认：回调本身就证明对方收了单，当成没有的话，快递员上门了而我们这边看不见、运费也记不上。
+     */
+    private OrdExpressPickup adopt(ExpressPickupPort.Callback cb, String formTaskId) {
+        String providerTaskId = cb.taskId() != null ? cb.taskId() : formTaskId == null ? "" : formTaskId.trim();
+        if (cb.thirdOrderNo() == null || cb.orderId() == null || providerTaskId.isEmpty()) {
+            return null;
+        }
+        OrdExpressPickup p = DataScopeContext.executeWithoutScope(() ->
+                pickupMapper.selectOne(Wrappers.<OrdExpressPickup>lambdaQuery()
+                        .eq(OrdExpressPickup::getPickupNo, cb.thirdOrderNo())
+                        .isNull(OrdExpressPickup::getTaskId)
+                        .isNull(OrdExpressPickup::getProviderOrderId)));
+        if (p == null) {
+            return null;
+        }
+        log.warn("[express] {} 叫件结果由回调补上（原状态 {}）orderId={}", p.getPickupNo(), p.getStatus(), cb.orderId());
+        p.setTaskId(providerTaskId);
+        p.setProviderOrderId(cb.orderId());
+        p.setStatus(OrdExpressPickup.CREATED);
+        return p;
     }
 
     /**
@@ -481,6 +580,31 @@ public class ExpressPickupServiceImpl implements ExpressPickupService {
         return g;
     }
 
+    private void lockSubOrder(OrdSubOrder sub) {
+        DataScopeContext.executeWithoutScope(() -> subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
+                .eq(OrdSubOrder::getStoreOrderNo, sub.getStoreOrderNo()).last("FOR UPDATE")));
+    }
+
+    private OrdExpressPickup byId(OrdExpressPickup p) {
+        return DataScopeContext.executeWithoutScope(() -> pickupMapper.selectById(p.getId()));
+    }
+
+    /** 结束一张还没有通道单号的取件单。回调已经认上的不动 */
+    private void closeUnconfirmed(OrdExpressPickup p, String status, String reason) {
+        update(p, w -> w.set(OrdExpressPickup::getStatus, status)
+                .set(OrdExpressPickup::getFailReason, truncate(reason, 255))
+                .isNull(OrdExpressPickup::getTaskId).isNull(OrdExpressPickup::getProviderOrderId));
+    }
+
+    /** 只更新给定的几列 */
+    private void update(OrdExpressPickup p, Consumer<LambdaUpdateWrapper<OrdExpressPickup>> change) {
+        LambdaUpdateWrapper<OrdExpressPickup> w = Wrappers.<OrdExpressPickup>lambdaUpdate()
+                .eq(OrdExpressPickup::getId, p.getId())
+                .set(OrdExpressPickup::getUpdatedAt, LocalDateTime.now());
+        change.accept(w);
+        DataScopeContext.executeWithoutScope(() -> pickupMapper.update(null, w));
+    }
+
     private void save(OrdExpressPickup p) {
         stamp(p, false);
         DataScopeContext.executeWithoutScope(() -> pickupMapper.updateById(p));
@@ -505,7 +629,7 @@ public class ExpressPickupServiceImpl implements ExpressPickupService {
         return new PickupVO(p.getPickupNo(), p.getCarrier(), ExpressCompanies.nameOf(p.getCarrier()),
                 p.getStatus(), p.getTrackingNo(), Objects.requireNonNullElse(p.getWeightG(), 0),
                 p.getChargedWeightG(), p.getFreightMinor(), p.getCourierName(), p.getCourierMobile(),
-                p.getFailReason(), created, Boolean.TRUE.equals(p.getSandbox()));
+                p.getFailReason(), created, Boolean.TRUE.equals(p.getSandbox()), p.unconfirmed());
     }
 
     private static boolean isBlank(String s) {

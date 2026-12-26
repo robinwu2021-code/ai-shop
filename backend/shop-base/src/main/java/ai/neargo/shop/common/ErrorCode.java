@@ -1206,6 +1206,10 @@ public enum ErrorCode {
     EXPRESS_SENDER_INCOMPLETE(70072, "err.express.sender_incomplete"),
     EXPRESS_PROVIDER_REJECTED(70073, "err.express.provider_rejected"),
     EXPRESS_NOT_CANCELLABLE(70074, "err.express.not_cancellable"),
+    /** 叫件还没有明确答复，对方可能已收单：过一会儿用原单确认，不会重复叫件 */
+    EXPRESS_RESULT_UNKNOWN(70209, "err.express.result_unknown"),
+    /** 叫件结果未知且系统无法自动确认：要人工核实。参数 {0} = 取件单号 */
+    EXPRESS_VERIFY_FIRST(70210, "err.express.verify_first"),
 
     /**
      * 这个支付通道还没接通 —— <b>不是他填错了什么</b>。

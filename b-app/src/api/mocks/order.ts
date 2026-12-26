@@ -318,6 +318,7 @@ export const orderMock: Pick<MerchantApi,
       failReason: null,
       createdAt: Date.now(),
       sandbox: false,
+      unconfirmed: false,
     };
     pickups.set(orderNo, p);
     return delay({ ...p });

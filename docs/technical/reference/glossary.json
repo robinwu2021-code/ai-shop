@@ -18014,6 +18014,36 @@
           "ar": "إلغاء هذا الاستلام؟"
         },
         {
+          "key": "order.expressClose",
+          "zh-CN": "已核实没叫到，关闭",
+          "en": "Verified not booked, close",
+          "ar": "تم التحقق من عدم الحجز، إغلاق"
+        },
+        {
+          "key": "order.expressCloseAsk",
+          "zh-CN": "确认快递没有叫到？",
+          "en": "Was the courier really not booked?",
+          "ar": "هل تأكدت أن الاستلام لم يُحجز؟"
+        },
+        {
+          "key": "order.expressCloseHint",
+          "zh-CN": "请先联系平台核实取件单 {no}。没核实就关闭再叫一次，可能来两个快递员、付两笔运费。",
+          "en": "Ask the platform to check pickup {no} first. Closing without checking and booking again may bring two couriers and two shipping charges.",
+          "ar": "اطلب من المنصة التحقق من الاستلام {no} أولًا. الإغلاق دون تحقق ثم الحجز مجددًا قد يجلب مندوبين ورسوم شحن مرتين."
+        },
+        {
+          "key": "order.expressCloseOk",
+          "zh-CN": "已核实，关闭",
+          "en": "Verified, close",
+          "ar": "تم التحقق، إغلاق"
+        },
+        {
+          "key": "order.expressConfirm",
+          "zh-CN": "再次确认",
+          "en": "Confirm again",
+          "ar": "تأكيد مرة أخرى"
+        },
+        {
           "key": "order.expressCourier",
           "zh-CN": "快递员",
           "en": "Courier",
@@ -18078,6 +18108,18 @@
           "zh-CN": "已取件",
           "en": "Picked up",
           "ar": "تم الاستلام"
+        },
+        {
+          "key": "order.expressUnconfirmed",
+          "zh-CN": "待核实",
+          "en": "To verify",
+          "ar": "بانتظار التحقق"
+        },
+        {
+          "key": "order.expressUnconfirmedHint",
+          "zh-CN": "没收到快递公司的回复，快递可能已经叫上了。先点「再次确认」，不会重复叫件。仍没有结果，请联系平台核实取件单 {no}。",
+          "en": "No reply from the courier, so a pickup may already be booked. Tap Confirm again first; it will not book twice. If there is still no result, ask the platform to check pickup {no}.",
+          "ar": "لم يصل رد من شركة الشحن، وقد يكون الاستلام محجوزًا بالفعل. اضغط «تأكيد مرة أخرى» أولًا، ولن يتكرر الحجز. إذا لم تظهر نتيجة، اطلب من المنصة التحقق من الاستلام {no}."
         },
         {
           "key": "order.expressWeight",
@@ -34767,10 +34809,22 @@
           "ar": "رفضت شركة الشحن هذا الطلب: {0}"
         },
         {
+          "key": "err.express.result_unknown",
+          "zh-CN": "还没收到快递公司的回复，快递可能已经叫上了。请过 1 分钟再确认一次，不会重复叫件；先不要另外叫快递",
+          "en": "No reply from the courier yet, so a pickup may already be booked. Wait 1 minute and confirm again; this will not book twice. Do not book another courier",
+          "ar": "لم يصل رد من شركة الشحن بعد، وقد يكون الاستلام محجوزًا بالفعل. انتظر دقيقة ثم أكّد مرة أخرى، ولن يتكرر الحجز. لا تحجز شركة أخرى الآن"
+        },
+        {
           "key": "err.express.sender_incomplete",
           "zh-CN": "门店寄件信息不全：请在店铺设置里填好门店地址，并确认店主账号绑定了手机号",
           "en": "Store sender details are incomplete: set the store address in shop settings and make sure the owner account has a phone number",
           "ar": "بيانات المرسل غير مكتملة: أدخل عنوان المتجر في الإعدادات وتأكد من ربط رقم هاتف بحساب المالك"
+        },
+        {
+          "key": "err.express.verify_first",
+          "zh-CN": "这次叫件结果不明。请先联系平台核实取件单 {0} 有没有下单成功，确认没有后关闭它，再重新叫快递",
+          "en": "The result of this booking is unclear. Ask the platform whether pickup {0} was booked. If it was not, close it and book again",
+          "ar": "نتيجة هذا الحجز غير واضحة. اسأل المنصة هل تم حجز الاستلام {0}. إذا لم يتم، أغلقه ثم احجز من جديد"
         },
         {
           "key": "err.food.adjust_approver_invalid",
@@ -50479,6 +50533,8 @@
           "EXPRESS_SENDER_INCOMPLETE",
           "EXPRESS_PROVIDER_REJECTED",
           "EXPRESS_NOT_CANCELLABLE",
+          "EXPRESS_RESULT_UNKNOWN",
+          "EXPRESS_VERIFY_FIRST",
           "PAY_CHANNEL_UNAVAILABLE",
           "PROXY_ORDER_AMOUNT_LIMIT",
           "PROXY_ORDER_DAILY_LIMIT",
