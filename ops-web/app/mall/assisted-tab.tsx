@@ -4,16 +4,18 @@
 // 后端从可信会话取运营身份，页面不传任何 actor 字段。
 //
 // 报价由服务器冻结（15 分钟有效），金额以报价回执为准；这里不做任何前端算价。
-// 下单幂等键在报价那一刻生成并保持不变：网络抖动重点一次不会下两单。
+// 下单请求号先存进浏览器再发，结果没弄清之前一直用它；刷新后按报价号查订单，查不到再用原报价、原号提交。
+// 收货地址（姓名、电话、住址）是个人信息，不存：刷新后要重提的话，由运营再填一次。
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { REJECTED_CODES } from "@ai-shop/core/pending-command";
+import { REJECTED_CODES, rejectedWith } from "@ai-shop/core/pending-command";
 import {useFinancialLock} from "@/components/offline/financial-lock";
-import {isApiError} from "@/lib/api/error";
 import { api } from "@/lib/api";
 import { describeError } from "@/lib/commerce-reason";
+import { useI18n } from "@/lib/i18n";
 import { notify } from "@/lib/notify";
+import { usePendingCommand, usePendingKey } from "@/lib/pending-command";
 import { fill } from "@/lib/use-copy";
 import type { MallOfflineInstructionsView, MallOrderView, MallQuoteComponent, MallQuoteView, MallShippingAddress } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -26,10 +28,27 @@ import { Notice } from "@/components/ui/notice";
 import { Money, StoreBar, fmtAt, newOpNo, showErr, type MallCopy } from "./shared";
 import { OrderDrawer } from "./order-drawer";
 
-export function AssistedTab({ c, canReadSubscription }: { c: MallCopy; canReadSubscription: boolean }) {
+interface PendingPlacement {
+  storeNo: string; quoteNo: string; idempotencyKey: string;
+  /** 含硬件，重提时要带收货地址 */
+  needsAddress: boolean;
+  /** 服务端回过明确的拒绝：再查不到订单就可以清掉重来 */
+  refused?: boolean;
+}
+type Props = { c: MallCopy; canReadSubscription: boolean };
+
+export function AssistedTab(props: Props) {
+  const storageKey = usePendingKey("mall-assisted");
+  return <AssistedForm key={storageKey} storageKey={storageKey} {...props} />;
+}
+
+function AssistedForm({ c, canReadSubscription, storageKey }: Props & { storageKey: string }) {
+  const { t } = useI18n();
+  const [pending, command] = usePendingCommand<PendingPlacement>(storageKey);
+  const [notSaved, setNotSaved] = React.useState(false);
   const catalog = useQuery({ queryKey: ["mall-catalog"], queryFn: () => api.mallCatalog() });
   const sp = useSearchParams();
-  const [storeNo, setStoreNo] = React.useState(() => sp.get("store") ?? "");
+  const [storeNo, setStoreNo] = React.useState(() => pending?.storeNo ?? sp.get("store") ?? "");
   const context = useQuery({ queryKey: ["mall-subscription", storeNo], queryFn: () => api.mallSubscription(storeNo), enabled: !!storeNo && canReadSubscription });
   const [address, setAddress] = React.useState<MallShippingAddress>({ recipient: "", phone: "", countryCode: "", region: "", city: "", addressLine: "", postalCode: "" });
   const [frozenAddress, setFrozenAddress] = React.useState<MallShippingAddress | null>(null);
@@ -38,13 +57,10 @@ export function AssistedTab({ c, canReadSubscription }: { c: MallCopy; canReadSu
   const [sku, setSku] = React.useState("");
   const [qty, setQty] = React.useState("1");
   const [quote, setQuote] = React.useState<MallQuoteView | null>(null);
-  const [idem, setIdem] = React.useState("");
   const [order, setOrder] = React.useState<MallOrderView | null>(null);
   const [ins, setIns] = React.useState<MallOfflineInstructionsView | null>(null);
-  const [pending,setPending]=React.useState<{storeNo:string;quoteNo:string;idempotencyKey:string;shippingAddress:MallShippingAddress|null}|null>(null);
   const [absent,setAbsent]=React.useState(false);
   const [checking,setChecking]=React.useState(false);
-  const definiteRefusal=React.useRef(false);
   const [lookupError,setLookupError]=React.useState(false);
   const [open, setOpen] = React.useState<string | null>(null);
 
@@ -61,43 +77,62 @@ export function AssistedTab({ c, canReadSubscription }: { c: MallCopy; canReadSu
   const reset = () => { setQuote(null); setOrder(null); setIns(null); setOpen(null); setFrozenAddress(null); place.reset(); doQuote.reset(); };
   const doQuote = useMutation({
     mutationFn: () => api.offlineAssistedQuote(storeNo, { lines: [{ skuVersionNo: sku, quantity: Number(qty) }], currency, collectionMethod:method }),
-    onSuccess: (q) => { setQuote(q); setIdem(newOpNo("IDEM")); setOrder(null); setIns(null); setFrozenAddress(null); place.reset(); },
+    onSuccess: (q) => { setQuote(q); setOrder(null); setIns(null); setFrozenAddress(null); place.reset(); },
   });
   const place = useMutation({
-    mutationFn: async (shippingAddress: MallShippingAddress | null = null) => {
-      const intent = pending ?? { storeNo, quoteNo: quote!.quoteNo!, idempotencyKey: idem, shippingAddress };
-      setPending(intent); setAbsent(false);
-      return api.offlineAssistedPlace(intent.storeNo, { quoteNo: intent.quoteNo, idempotencyKey: intent.idempotencyKey, shippingAddress: intent.shippingAddress });
+    mutationFn: ({ sent, address }: { sent: PendingPlacement; address: MallShippingAddress | null }) =>
+      api.offlineAssistedPlace(sent.storeNo, { quoteNo: sent.quoteNo, idempotencyKey: sent.idempotencyKey, shippingAddress: address }),
+    onError: async (err, { sent }) => {
+      if (!rejectedWith(REJECTED_CODES)(err)) return;
+      // 同号改了地址也会被拒，而那时原单已经成了：查过没有才清
+      const refused = { ...sent, refused: true };
+      command.replace(refused);
+      await find(refused);
     },
-    onError: (err) => { definiteRefusal.current = isApiError(err) && REJECTED_CODES.includes(err.code); },
-    onSuccess: (o) => { setPending(null); setAbsent(false); setOrder(o); notify.success(fill(c.toastPlaced, { no: o.orderNo ?? "" })); },
+    onSuccess: (o) => { command.clear(); setAbsent(false); setOrder(o); notify.success(fill(c.toastPlaced, { no: o.orderNo ?? "" })); },
   });
+  function submit(address: MallShippingAddress | null) {
+    setNotSaved(false); setAbsent(false);
+    let sent: PendingPlacement;
+    try {
+      const mine = pending?.idempotencyKey;
+      const saved = command.restore();
+      // 另一个标签页下过、还没弄清的那一单：先处理它
+      if (saved && saved.idempotencyKey !== mine) { setStoreNo(saved.storeNo); setQuote(null); setFrozenAddress(null); return; }
+      sent = command.begin(() => ({ storeNo, quoteNo: quote!.quoteNo!, idempotencyKey: newOpNo("IDEM"), needsAddress: !!address }));
+    } catch { setNotSaved(true); return; }
+    setFrozenAddress(address);
+    place.mutate({ sent, address });
+  }
   const issue = useMutation({
     mutationFn: () => api.issueOfflineInstructions(storeNo, order!.orderNo!),
     onSuccess: (i) => { setIns(i); notify.success(c.toastIssued); },
   });
 
-  useFinancialLock("mall-assisted",!!pending||place.isPending);
+  // 请求号已经存下，离开再进来还能接着查，所以只在请求进行中锁住
+  useFinancialLock("mall-assisted",place.isPending);
   const locked=!!pending||checking||doQuote.isPending||place.isPending||issue.isPending;
-  async function lookup(){
-    if(!pending)return;setChecking(true);setLookupError(false);
+  async function find(target: PendingPlacement) {
+    setChecking(true);setLookupError(false);
     try{
       // Read through every page; a partial first page cannot prove absence.
       let afterOrderNo:string|undefined;
       let found: MallOrderView|undefined;
       do {
-        const rows=await api.mallOrders(pending.storeNo,{afterOrderNo,limit:100});
+        const rows=await api.mallOrders(target.storeNo,{afterOrderNo,limit:100});
         for(const row of rows){
           if(!row.order?.orderNo)throw new Error("INCOMPLETE_LOOKUP");
-          const detail=await api.mallOrder(pending.storeNo,row.order.orderNo);
-          if(detail.quote?.quoteNo===pending.quoteNo){found=row.order;break;}
+          const detail=await api.mallOrder(target.storeNo,row.order.orderNo);
+          if(detail.quote?.quoteNo===target.quoteNo){found=row.order;break;}
         }
         if(found||rows.length<100){afterOrderNo=undefined;break;}
         const next=rows.at(-1)?.order?.orderNo;
         if(!next||next===afterOrderNo)throw new Error("INCOMPLETE_LOOKUP");
         afterOrderNo=next;
       }while(afterOrderNo);
-      if(found){setOrder(found);setPending(null);}else if(definiteRefusal.current)setPending(null);else setAbsent(true);
+      if(found){setOrder(found);command.clear();setAbsent(false);}
+      else if(target.refused){command.clear();setFrozenAddress(null);setAbsent(false);}
+      else setAbsent(true);
     }catch{setLookupError(true);}finally{setChecking(false);}
   }
 
@@ -107,6 +142,16 @@ export function AssistedTab({ c, canReadSubscription }: { c: MallCopy; canReadSu
     ["recipient", c.shippingRecipient, true], ["phone", c.shippingPhone, true], ["countryCode", c.shippingCountry, true],
     ["region", c.shippingRegion, false], ["city", c.shippingCity, false], ["addressLine", c.shippingAddress, true], ["postalCode", c.shippingPostal, false],
   ] as const;
+  const typedAddress = () => Object.fromEntries(Object.entries(address).map(([k, v]) => [k, v?.trim() ?? ""])) as unknown as MallShippingAddress;
+  const shippingFields = (
+    <div className="grid gap-3 md:grid-cols-2">
+      {addressFields.map(([key, label, required]) => <div key={key} className="space-y-1">
+        <Label htmlFor={`as-${key}`} required={required}>{label}</Label>
+        <Input id={`as-${key}`} value={address[key] ?? ""} disabled={!!frozenAddress} maxLength={key === "countryCode" ? 8 : key === "addressLine" ? 512 : 128}
+          onChange={(e) => setAddress((a) => ({ ...a, [key]: e.target.value }))} />
+      </div>)}
+    </div>
+  );
   const compColumns: Column<MallQuoteComponent>[] = [
     { header: c.colKind, cell: (x) => x.kind },
     { header: c.colQty, numeric: true, cell: (x) => x.quantity },
@@ -160,7 +205,15 @@ export function AssistedTab({ c, canReadSubscription }: { c: MallCopy; canReadSu
           <Button disabled={locked || !sku || !Number.isInteger(Number(qty)) || Number(qty) < 1 || (canReadSubscription && (!context.data?.currency || context.isFetching))} loading={doQuote.isPending} onClick={() => doQuote.mutate()}>{c.btnQuote}</Button>
           {!!doQuote.error && <Notice tone="danger">{describeError(doQuote.error)}</Notice>}
 
-          {pending&&<Notice tone="warning"><p>{c.reviewUnknown}</p><p>{pending.storeNo} · {pending.quoteNo} · {pending.idempotencyKey}</p><Button disabled={checking||place.isPending} onClick={()=>void lookup()}>{c.reviewLookup}</Button>{absent&&<Button disabled={checking||place.isPending} onClick={()=>place.mutate(pending?.shippingAddress ?? null)}>{c.reviewRetry}</Button>}{lookupError&&<p role="alert">{c.reviewUnknown}</p>}</Notice>}
+          {notSaved && <Notice tone="danger">{t("pending.notSaved")}</Notice>}
+          {pending && !place.isPending && <Notice tone="warning">
+            <p>{c.reviewUnknown}</p><p>{pending.storeNo} · {pending.quoteNo} · {pending.idempotencyKey}</p>
+            <Button disabled={checking || place.isPending} onClick={() => void find(pending)}>{c.reviewLookup}</Button>
+            {absent && pending.needsAddress && !frozenAddress && <div className="my-3 space-y-2"><p>{c.assistedRefillAddress}</p>{shippingFields}</div>}
+            {absent && <Button disabled={checking || place.isPending || (pending.needsAddress && !frozenAddress && !addressReady)}
+              onClick={() => submit(pending.needsAddress ? frozenAddress ?? typedAddress() : null)}>{c.reviewRetry}</Button>}
+            {lookupError && <p role="alert">{c.reviewUnknown}</p>}
+          </Notice>}
           {quote && (
             <div className="space-y-3 rounded-card border border-border p-4">
               <FieldGrid>
@@ -172,21 +225,12 @@ export function AssistedTab({ c, canReadSubscription }: { c: MallCopy; canReadSu
               <DataTable columns={compColumns} rows={quote.components} error={showErr(doQuote.error)} onRetry={() => doQuote.mutate()} rowKey={(x) => x.componentNo ?? ""} empty={c.componentsEmpty} />
               {hasHardware && <section className="space-y-2">
                 <h3 className="txt-strong">{c.assistedShipping}</h3>
-                <div className="grid gap-3 md:grid-cols-2">
-                  {addressFields.map(([key, label, required]) => <div key={key} className="space-y-1">
-                    <Label htmlFor={`as-${key}`} required={required}>{label}</Label>
-                    <Input id={`as-${key}`} value={address[key] ?? ""} disabled={!!frozenAddress} maxLength={key === "countryCode" ? 8 : key === "addressLine" ? 512 : 128}
-                      onChange={(e) => setAddress((a) => ({ ...a, [key]: e.target.value }))} />
-                  </div>)}
-                </div>
+                {shippingFields}
                 {frozenAddress && <Notice tone="muted">{c.assistedAddressFrozen}</Notice>}
               </section>}
               {place.error && <Notice tone="danger">{describeError(place.error)}</Notice>}
-              {!order && <Button disabled={locked || (hasHardware && !addressReady)} loading={place.isPending} onClick={() => {
-                const shipping = hasHardware ? frozenAddress ?? Object.fromEntries(Object.entries(address).map(([k, v]) => [k, v?.trim() ?? ""])) : null;
-                if (shipping) setFrozenAddress(shipping);
-                place.mutate(shipping);
-              }}>{c.btnPlace}</Button>}
+              {!order && <Button disabled={locked || (hasHardware && !addressReady)} loading={place.isPending}
+                onClick={() => submit(hasHardware ? frozenAddress ?? typedAddress() : null)}>{c.btnPlace}</Button>}
             </div>
           )}
 

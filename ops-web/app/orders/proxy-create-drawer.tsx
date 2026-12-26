@@ -2,14 +2,19 @@
 
 // 代客下单的表单抽屉。字段多且嵌商品行，所以是抽屉不是弹窗。
 //
-// ⚠️ **本组件要一直挂着，只用 open 控制显隐**：幂等键与已填内容都存在这里，
-// 提交超时后关掉再打开还是同一把钥匙 —— 重挂会换钥匙，同一单就可能下两次。
+// 本组件一直挂着，只用 open 控制显隐：关掉再打开，填到一半的内容还在。
+//
+// 请求号先存进浏览器再发：换一个号重发就是第二单，后端没有别的兜底，也没有按号查的接口。
+// 结果不明时只能用原号原内容再提交。顾客手机号是个人信息，不存；刷新之后要重填一次。
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { serverAnswered } from "@ai-shop/core/pending-command";
 import { api } from "@/lib/api";
+import type { ApiError } from "@/lib/api/error";
 import { notify } from "@/lib/notify";
 import { merchantSource, proxySkuSource } from "@/lib/option-sources";
 import { useI18n } from "@/lib/i18n";
+import { usePendingKey, useResendCommand } from "@/lib/pending-command";
 import { fill } from "@/lib/use-copy";
 import { money } from "@/lib/utils";
 import { isCustomerPhone } from "@/lib/customer-phone";
@@ -18,7 +23,9 @@ import { useFulfillmentTypeMap } from "@/components/status";
 import { Drawer, FieldGrid } from "@/components/ui/drawer";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Label } from "@/components/ui/label";
+import { Notice } from "@/components/ui/notice";
 import { RemoteSelect } from "@/components/ui/remote-select";
 import { Textarea } from "@/components/ui/textarea";
 import type { OrdersCopy } from "./copy";
@@ -36,9 +43,27 @@ const ACTIVE_MERCHANTS = merchantSource({ status: "ACTIVE" });
  */
 const PROXY_FULFILLMENTS: FulfillmentType[] = ["STORE_PICKUP", "NEIGHBOR_PICKUP", "STORE_VERIFY"];
 
-export function ProxyCreateDrawer({ c, open, limitText, onClose }: {
-  c: OrdersCopy; open: boolean; limitText: string; onClose: () => void;
-}) {
+interface ProxyCommand {
+  idempotencyKey: string;
+  userNo?: string;
+  merchantNo: string;
+  fulfillType: FulfillmentType;
+  payMode: "OFFLINE" | "ONLINE";
+  reason: string;
+  items: { skuNo: string; qty: number }[];
+}
+
+/** 处理中、服务器出错、依赖不可用：不知道下没下成 */
+const UNKNOWN_CODES = [10410, 10500, 10503];
+
+interface Props { c: OrdersCopy; open: boolean; limitText: string; onClose: () => void }
+
+export function ProxyCreateDrawer(props: Props) {
+  const storageKey = usePendingKey("proxy-order");
+  return <ProxyForm key={storageKey} storageKey={storageKey} {...props} />;
+}
+
+function ProxyForm({ c, open, limitText, onClose, storageKey }: Props & { storageKey: string }) {
   const qc = useQueryClient();
   const { t } = useI18n();
   const fulfillMap = useFulfillmentTypeMap();
@@ -55,11 +80,7 @@ export function ProxyCreateDrawer({ c, open, limitText, onClose }: {
    * 他日后用同一个号登录就能看到这张单。人档里找得到人时不用它。
    */
   const [fullPhone, setFullPhone] = useState("");
-  /*
-   * 幂等键跟着这份表单走，**提交成功后**才换一把（关掉抽屉不换）。
-   * 连点两下 = 同一把钥匙 = 一单；顾客真要再来一单 = 新表单 = 新钥匙。
-   */
-  const [idemKey, setIdemKey] = useState(() => crypto.randomUUID());
+  const { confirm, dialog } = useConfirm();
 
   // 与后端同一条规矩：手机尾号要恰好四位才查（三位能查出人是 mock 放宽出来的假象）
   const candidates = useQuery({
@@ -83,28 +104,28 @@ export function ProxyCreateDrawer({ c, open, limitText, onClose }: {
     setForm({ merchantNo: "", fulfillType: "STORE_PICKUP", payMode: "OFFLINE", reason: "" });
     setLines([EMPTY_LINE]);
     setPhoneTail(""); setPicked(null); setFullPhone("");
-    setIdemKey(crypto.randomUUID());
   };
 
-  const create = useMutation({
-    mutationFn: () =>
-      api.createProxyOrder({
-        userNo: customerUserNo || undefined,
-        phone: customerUserNo ? undefined : fullPhone.trim(),
-        merchantNo: form.merchantNo,
-        fulfillType: form.fulfillType,
-        payMode: form.payMode,
-        reason: form.reason,
-        idempotencyKey: idemKey,
-        items: lines.filter((l) => l.skuNo).map((l) => ({ skuNo: l.skuNo, qty: Number(l.qty) })),
-      }),
-    onSuccess: (o) => {
+  const create = useResendCommand<ProxyCommand, Awaited<ReturnType<typeof api.createProxyOrder>>>(storageKey, {
+    send: (command) => api.createProxyOrder({ ...command, phone: command.userNo ? undefined : fullPhone.trim() }),
+    // 第一次发就有业务码：没下成。重发时不行 —— 每日额度在认号之前就判，原单可能已经成了
+    rejected: (e, resent) => !resent && serverAnswered(e) && !UNKNOWN_CODES.includes((e as ApiError).code),
+    onDone: (o) => {
       qc.invalidateQueries({ queryKey: ["orders"] });
       reset();
       onClose();
       notify.success(fill(c.toastProxyCreated, { no: o.orderNo }));
     },
   });
+  const { pending } = create;
+  /** 重发也被拒：后端说不清原单成没成，只能由人去订单列表核对 */
+  const mustCheck = !!pending && serverAnswered(create.error) && !UNKNOWN_CODES.includes((create.error as ApiError).code);
+  const submit = () => (pending ? create.resend() : create.submit(() => ({
+    idempotencyKey: crypto.randomUUID(),
+    userNo: customerUserNo || undefined,
+    merchantNo: form.merchantNo, fulfillType: form.fulfillType, payMode: form.payMode, reason: form.reason,
+    items: lines.filter((l) => l.skuNo).map((l) => ({ skuNo: l.skuNo, qty: Number(l.qty) })),
+  })));
 
   const total = lines.reduce((s, l) => s + l.price * (Number(l.qty) || 0), 0);
 
@@ -116,14 +137,40 @@ export function ProxyCreateDrawer({ c, open, limitText, onClose }: {
       width="w-[720px]"
       footer={
         <>
-          <span className="me-auto self-center txt-body">{fill(c.proxyTotal, { amount: money(total) })}</span>
+          {!pending && <span className="me-auto self-center txt-body">{fill(c.proxyTotal, { amount: money(total) })}</span>}
           <Button variant="outline" onClick={onClose}>{t("common.cancel")}</Button>
-          <Button loading={create.isPending} disabled={!canSubmitCustomer} onClick={() => create.mutate()}>
-            {c.btnProxyCreate}
+          <Button loading={create.sending} disabled={pending ? !pending.userNo && !isCustomerPhone(fullPhone) : !canSubmitCustomer} onClick={submit}>
+            {pending ? t("pending.resend") : c.btnProxyCreate}
           </Button>
         </>
       }
     >
+      {create.notSaved && <Notice tone="danger" className="mb-4">{t("pending.notSaved")}</Notice>}
+      {pending ? (
+        <div className="space-y-4">
+          <Notice tone="warning">
+            <p>{t("pending.unknown")}</p>
+            <p>{[pending.merchantNo, ...pending.items.map((x) => `${x.skuNo} × ${x.qty}`), pending.reason].join(" · ")}</p>
+          </Notice>
+          {!pending.userNo && (
+            <div className="space-y-1">
+              <Label htmlFor="px-resendphone" required>{c.fieldFullPhone}</Label>
+              <Input id="px-resendphone" className="w-56" value={fullPhone} placeholder={c.fullPhonePlaceholder} maxLength={24}
+                onChange={(e) => setFullPhone(e.target.value.replace(/[^\d+]/g, ""))} />
+              <p className="txt-caption text-muted-foreground">{c.proxyResendPhoneHint}</p>
+            </div>
+          )}
+          {mustCheck && (
+            <Notice tone="warning">
+              <p>{c.proxyMustCheck}</p>
+              <Button className="mt-2" size="sm" variant="outline" onClick={() => void confirm({
+                title: c.proxyDiscardTitle, desc: c.proxyDiscardDesc, danger: true, confirmText: c.proxyDiscard,
+                action: async () => { create.clear(); },
+              })}>{c.proxyDiscard}</Button>
+            </Notice>
+          )}
+        </div>
+      ) : (
       <div className="space-y-4">
         {/* 限额是这张表的边界条件，摆在最上面：放下面等于让人填完才知道自己超了 */}
         <p className="txt-caption text-muted-foreground">{limitText}</p>
@@ -230,6 +277,8 @@ export function ProxyCreateDrawer({ c, open, limitText, onClose }: {
           <p className="txt-caption text-muted-foreground">{c.proxyReasonHint}</p>
         </div>
       </div>
+      )}
+      {dialog}
     </Drawer>
   );
 }
