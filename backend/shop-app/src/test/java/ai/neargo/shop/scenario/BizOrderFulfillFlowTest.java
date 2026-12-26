@@ -7,8 +7,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -33,6 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest
 @ActiveProfiles("test")
+@ExtendWith(OutputCaptureExtension.class)
 class BizOrderFulfillFlowTest {
 
     @Autowired
@@ -231,7 +235,7 @@ class BizOrderFulfillFlowTest {
 
     @Test
     @DisplayName("★ 标记送达：履约中 → 已完成")
-    void deliveredCompletesOrder() throws Exception {
+    void deliveredCompletesOrder(CapturedOutput output) throws Exception {
         Ctx c = prepare("18600129007", "送达测试店", "18600129008");
         mvc().perform(post("/biz/order/" + c.subOrderNo + "/ship")
                 .header("Authorization", "Bearer " + c.merchantToken)
@@ -240,6 +244,7 @@ class BizOrderFulfillFlowTest {
         mvc().perform(post("/biz/order/" + c.subOrderNo + "/delivered")
                         .header("Authorization", "Bearer " + c.merchantToken))
                 .andExpect(jsonPath("$.data.status").value("COMPLETED"));
+        assertThat(output.getAll()).as("微信发货上报已下线，没有上报实现是正常状态").doesNotContain("[wxship]");
     }
 
     @Test

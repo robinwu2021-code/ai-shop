@@ -61,7 +61,7 @@ public class ShipmentRegistrar implements OutboxConsumer {
     public String handlerId() { return "logistics-register"; }
 
     /**
-     * 与微信发货上传入队（{@code ShippingUploadPortImpl}）同组（ADR-067）：上传成功要回写这里登记的运单，
+     * 与微信发货上传入队同组（ADR-067；上传已下线，恢复时入队消费者仍要用这个组）：上传成功要回写这里登记的运单，
      * 原来两者同一事务提交、上传事件提交后才发；分两条队列会让上传先于登记完成，运单“已上传”就补不上。
      */
     @Override

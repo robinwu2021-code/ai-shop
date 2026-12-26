@@ -425,8 +425,8 @@ public class OrderServiceImpl implements OrderService {
 
     /**
      * 微信发货信息录入。setter 注入，理由同 {@link #groupJoinPort}：
-     * {@code shop-core} 单独跑测试时没有 paybridge。**缺了就不会上报**，
-     * 所以 {@link #notifyShippingOnPaid} 里要喊一声，不能静默。
+     * {@code shop-core} 单独跑测试时没有 paybridge。上报已下线，
+     * 现在没有实现是正常状态（TDD-Outbox统一投递与封装 §6）。
      */
     private ai.neargo.shop.spi.trade.ShippingUploadPort shippingUploadPort;
 
@@ -488,9 +488,7 @@ public class OrderServiceImpl implements OrderService {
             return;   // 实物类等商家发货 / 等到自提点，各自有迁移点
         }
         if (shippingUploadPort == null) {
-            log.error("[wxship] 装配里没有 ShippingUploadPort，服务类子单 {} 不会上报 —— 这笔钱会结不出来",
-                    sub.getStoreOrderNo());
-            return;
+            return;   // 上报已下线，没有实现是正常状态
         }
         shippingUploadPort.enqueue(sub.getPayGroupNo(), sub.getStoreOrderNo(), sub.getFulfillment());
     }

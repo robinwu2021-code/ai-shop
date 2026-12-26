@@ -243,7 +243,7 @@ public class NotificationConsumer implements OutboxConsumer {
                 }
                 /*
                  * 微信订阅消息**只发商家配送的「开始配送」**（TDD-微信订阅消息优先 AC5）：
-                 * 快递发货那条微信支付单由微信「发货信息录入」推、线下单由物流「揽收」推，再发就重复；
+                 * 快递发货那条微信支付单由微信「发货信息录入」推（上报已下线，现在没有这条）、线下单由物流「揽收」推，再发就重复；
                  * 商家配送的单微信只在「已送达」上报时推，出发那一刻没人告诉买家。
                  */
                 if (!byExpress && customer.on(MsgSceneChannel.CH_WXSUB)) {

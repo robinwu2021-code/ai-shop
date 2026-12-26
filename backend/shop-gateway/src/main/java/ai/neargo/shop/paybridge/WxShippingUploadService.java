@@ -22,7 +22,12 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.Objects;
 
-/** The original payment row owns an exact frozen package set and a conditional response revision. */
+/**
+ * The original payment row owns an exact frozen package set and a conditional response revision.
+ *
+ * <p>微信发货上报已于 2026-12-03 下线：{@link #enqueue} 与 {@link #upload} 现在没有调用方，留着供恢复时用
+ * （TDD-Outbox统一投递与封装 §6）。{@link #retry} 只把行改回待上报，之后没有程序去发。
+ */
 @Service
 public class WxShippingUploadService {
     private static final Logger log = LoggerFactory.getLogger(WxShippingUploadService.class);

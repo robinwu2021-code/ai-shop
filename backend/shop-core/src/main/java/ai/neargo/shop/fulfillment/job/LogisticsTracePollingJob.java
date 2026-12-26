@@ -31,7 +31,7 @@ import org.springframework.stereotype.Component;
  * <h2>缺凭据不是「跑成功了」</h2>
  * 默认 provider 是圆通，但凭据在服务器 env、要 IP 白名单。缺凭据时每一单都查不到
  * （{@code queried=0}），本任务<b>如实报「本轮一条都没查到」</b> —— 否则运营看到一行绿色
- * 会以为轨迹在动，而实际一条都没拉到（与 {@code WxShippingUploadJob} 的桩模式同一条教训）。
+ * 会以为轨迹在动，而实际一条都没拉到。
  */
 @Component
 @ConditionalOnProperty(name = "shop.job.enabled", havingValue = "true")

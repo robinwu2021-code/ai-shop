@@ -6,8 +6,11 @@ import ai.neargo.shop.merchant.mapper.MerchantMappers.MchEntityMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -32,6 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest
 @ActiveProfiles("test")
+@ExtendWith(OutputCaptureExtension.class)
 class M4FulfillmentFlowTest {
 
     private static final String STUB_SECRET = "stub-secret";
@@ -364,7 +368,7 @@ class M4FulfillmentFlowTest {
 
     @Test
     @DisplayName("★ 标记到货：买家侧变「已到自提点」，重复点静默跳过（不报错也不重复计数）")
-    void markArrivedIsIdempotent() throws Exception {
+    void markArrivedIsIdempotent(CapturedOutput output) throws Exception {
         Ordered o = placeAndPay("13300134001", "G0002", "SK0003");
         String biz = loginAsOwnerOf("M0001", "13300134002");
 
@@ -412,6 +416,7 @@ class M4FulfillmentFlowTest {
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(again).get("data")).isEmpty();
+        assertThat(output.getAll()).as("微信发货上报已下线，没有上报实现是正常状态").doesNotContain("[wxship]");
     }
 
     @Test
