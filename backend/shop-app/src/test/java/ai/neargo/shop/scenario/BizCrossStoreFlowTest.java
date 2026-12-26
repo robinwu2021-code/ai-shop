@@ -344,6 +344,26 @@ class BizCrossStoreFlowTest {
                 .as("总量管理品不该有任何店级库存行，否则上面那条断言测的不是它").isZero();
     }
 
+    // ---------------------------------------------------------------- 币种
+
+    @Test
+    @DisplayName("工作台与跨店两页的币种跟主体市场走：大陆 CNY、台湾 TWD，没填市场按部署默认")
+    void currencyFollowsTheMarketOfTheEntity() throws Exception {
+        String biz = merchant("18601000070", "跨店·币种店");
+        String entityNo = merchantNoOf(biz);
+        TestPlan.grantPro(planMapper, entityNo);
+
+        for (String[] c : new String[][] {{"CN", "CNY"}, {"TW", "TWD"}, {"", "CNY"}}) {
+            stockJdbc.update("update mch_entity set market = ? where entity_no = ?", c[0], entityNo);
+            assertThat(overview(biz).at("/data/currency").asString()).as("总览 市场=%s", c[0]).isEqualTo(c[1]);
+            assertThat(compare(biz, 30).at("/data/currency").asString()).as("对比 市场=%s", c[0]).isEqualTo(c[1]);
+            JsonNode stats = json.readTree(mvc().perform(get("/biz/dashboard/stats")
+                            .header("Authorization", "Bearer " + biz))
+                    .andReturn().getResponse().getContentAsString());
+            assertThat(stats.at("/data/currency").asString()).as("工作台 市场=%s", c[0]).isEqualTo(c[1]);
+        }
+    }
+
     // ---------------------------------------------------------------- 子账号作用域
 
     @Test

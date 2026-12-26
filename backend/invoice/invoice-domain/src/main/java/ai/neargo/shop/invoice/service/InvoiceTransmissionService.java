@@ -6,6 +6,7 @@ import java.util.List;
 
 import ai.neargo.shop.invoice.dto.InvoiceDtos.ProviderCheckVO;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.UploadBacklogVO;
+import ai.neargo.shop.job.RecoveryBatch;
 import ai.neargo.shop.spi.invoice.InvoicePort.Scope;
 import java.time.Duration;
 import java.time.Instant;
@@ -13,8 +14,8 @@ import java.time.Instant;
 /** 把到期的上传任务送到开票通道；失败按种类分级处理，不改发票号码与金额（TDD-发票模块 §12）。 */
 public interface InvoiceTransmissionService {
 
-    /** @return 本轮成功送达的条数 */
-    int transmitDue(int limit);
+    /** 送达的算完成；没传成的（含被拒、账号有问题）算失败；主体已暂停、别处正在发的不计 */
+    RecoveryBatch.Tally transmitDue(int limit);
 
     /** 账号核验通过后解除主体的上传暂停，把 HELD 任务放回待发。@return 放回的条数 */
     int releaseHeld(String tenantNo, String entityNo, String regimeCode);
@@ -54,7 +55,7 @@ public interface InvoiceTransmissionService {
      * 注销进度巡检（TDD-发票-注销与同号重开 §3.2）：注销中且注销报文已送达的发票，每隔 {@code interval} 向服务商查一次；
      * 完成 → REVOKED（释放号码与来源单），失败 → 回到 ISSUED；超过 {@code pendingAlert} 仍未结束告警一次；
      * 已注销未重开且距期末不足 {@code reissueAlertBefore} 时提醒一次。
-     * @return [完成数, 失败数, 告警数]
+     * @return [完成数, 服务商回注销失败数, 告警数, 没查成数]；一张没查成不影响其余
      */
     int[] checkRevocations(Instant now, Duration interval, Duration pendingAlert,
             Duration reissueAlertBefore);
@@ -70,6 +71,6 @@ public interface InvoiceTransmissionService {
      */
     int[] applyReceipts(String gatewayCode, List<ReceiptCapability.Receipt> receipts);
 
-    /** 向每个能拉回执的供应商取 {@code since} 之后的回执并处理。@return 各项合计，同 {@link #applyReceipts} */
+    /** 向每个能拉回执的供应商取 {@code since} 之后的回执并处理。@return 前三项同 {@link #applyReceipts} 的合计，第四项是没取到的供应商数 */
     int[] pollReceipts(Instant since);
 }

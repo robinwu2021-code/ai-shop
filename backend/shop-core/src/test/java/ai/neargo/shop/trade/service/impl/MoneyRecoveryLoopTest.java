@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -16,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.job.RecoveryBatch.Tally;
 import ai.neargo.shop.spi.pay.CollectionStatusPort;
 import ai.neargo.shop.spi.settle.StoreTerminalPaymentPort;
 import ai.neargo.shop.spi.settle.StoreTerminalRefundPort;
@@ -107,7 +107,7 @@ class MoneyRecoveryLoopTest {
 
         var service = new CollectionAttemptsImpl(attempts, null, null, provider(port),
                 mock(PlatformTransactionManager.class), CLOCK);
-        assertThat(service.reconcile(3)).as("查不到结果的与失败的都不算收尾").isEqualTo(1);
+        assertThat(service.reconcile(3)).as("查不到结果的接着等，查不成的算失败").isEqualTo(new Tally(1, 1, 1));
         verify(port, times(3)).status(any(), any(), any());
     }
 
@@ -127,7 +127,7 @@ class MoneyRecoveryLoopTest {
 
         var service = new StoreTerminalPaymentServiceImpl(attempts, null, null, null, null, provider(port), null,
                 mock(PlatformTransactionManager.class), CLOCK, Duration.ofMinutes(10));
-        assertThat(service.reconcile(3)).as("仍待刷卡的与失败的都不算收尾").isEqualTo(1);
+        assertThat(service.reconcile(3)).as("仍待刷卡的接着等，查不成的算失败").isEqualTo(new Tally(1, 1, 1));
         verify(port, times(3)).query(any(), any(), any(), any(), eq(true));
     }
 
@@ -149,21 +149,29 @@ class MoneyRecoveryLoopTest {
     // ---- 终端退款 ----
 
     @Test
-    void terminalRefundsCountRejectionsButNotFailuresOrUntouchedRows() {
+    void terminalRefundsTellRejectionsFromFailures() {
         var refunds = mock(TerminalRefundMapper.class);
         var due = List.of(refund("T1", NOW.minusMinutes(5)), refund("T2", NOW.minusMinutes(5)),
-                refund("T3", NOW.plusMinutes(5)), refund("T4", NOW.minusMinutes(5)));
+                refund("T3", NOW.plusMinutes(5)), refund("T4", NOW.minusMinutes(5)), refund("T5", NOW.minusMinutes(5)),
+                refund("T6", NOW.minusMinutes(5)));
+        due.get(1).setStatus("UNKNOWN");
+        due.get(4).setStatus("UNKNOWN");
         when(refunds.selectList(any())).thenReturn(due);
-        when(refunds.selectOne(any())).thenReturn(due.getLast());
+        when(refunds.selectOne(any())).thenReturn(due.get(3), due.get(4));
         when(refunds.update(any(), any())).thenReturn(1);
         var port = mock(StoreTerminalRefundPort.class);
         when(port.query(any(), any(), eq("T1"))).thenThrow(new IllegalStateException("near-pay 不可达"));
-        doThrow(BizException.of(ErrorCode.CONFLICT)).when(port).query(any(), any(), eq("T2"));
+        when(port.query(any(), any(), eq("T6"))).thenThrow(BizException.of(ErrorCode.PAY_CHANNEL_UNAVAILABLE));
+        when(port.prepare(any())).thenAnswer(call -> {
+            boolean second = "T2".equals(call.<StoreTerminalRefundPort.Prepare>getArgument(0).outRefundNo());
+            throw second ? BizException.of(ErrorCode.CONFLICT) : new IllegalStateException("near-pay 不可达");
+        });
         when(port.query(any(), any(), eq("T4"))).thenReturn(Optional.empty());
 
         var service = new StoreTerminalRefundServiceImpl(refunds, null, null, provider(port), null, null, null,
                 mock(PlatformTransactionManager.class), CLOCK);
-        assertThat(service.reconcile(4)).as("明确被拒的与过期释放的算，失败的与没到时限的不算").isEqualTo(2);
+        assertThat(service.reconcile(6)).as("预建被拒的（T2）与过期释放的（T4）算完成；查不成的（T1、T6）与重发仍不通的（T5）算失败；没到时限的不计")
+                .isEqualTo(new Tally(2, 0, 3));
         verify(port, times(3)).query(any(), any(), any());
     }
 

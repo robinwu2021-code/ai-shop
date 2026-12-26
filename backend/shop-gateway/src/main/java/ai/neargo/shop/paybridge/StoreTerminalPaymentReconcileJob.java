@@ -125,12 +125,16 @@ public class StoreTerminalPaymentReconcileJob implements JobHandler {
     }
 
     private int reconcile() {
-        return CallSources.asJob(NAME, () -> payments.reconcile(limit));
+        return CallSources.asJob(NAME, () -> payments.reconcile(limit)).done();
     }
 
     @Override
     public JobResult run(JobInvocation invocation) {
         // LockedJobs 已以 NAME 持锁，这里不再加锁（ShedLock 不可重入）
-        return JobResult.ok("本次收尾 %d 笔".formatted(payments.reconcile(limit)));
+        var round = payments.reconcile(limit);
+        String settled = "本次收尾 %d 笔".formatted(round.done());
+        // 还在等顾客付款、等渠道退完的不算；只写数量，单号在逐笔的日志里
+        return round.failed() == 0 ? JobResult.ok(settled)
+                : JobResult.failed(settled + "，" + round.failed() + " 笔没处理成，下一轮再试", "STORE_TERMINAL_RECON_INCOMPLETE");
     }
 }

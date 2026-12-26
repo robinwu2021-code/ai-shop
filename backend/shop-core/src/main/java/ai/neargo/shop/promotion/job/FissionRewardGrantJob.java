@@ -35,7 +35,8 @@ public class FissionRewardGrantJob implements JobHandler {
     @Override
     public JobResult run(JobInvocation invocation) {
         FissionRewardService.Result r = rewards.grantDue(BATCH);
-        return JobResult.ok(r.granted() + r.failed() == 0 ? null
-                : "发出 " + r.granted() + " 条邀请的奖励，" + r.failed() + " 条没发成、过后重试");
+        if (r.granted() + r.failed() == 0) return JobResult.ok(null);
+        String detail = "发出 " + r.granted() + " 条邀请的奖励，" + r.failed() + " 条没发成、过后重试";
+        return r.failed() > 0 ? JobResult.failed(detail, "FISSION_REWARD_GRANT_INCOMPLETE") : JobResult.ok(detail);
     }
 }

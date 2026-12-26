@@ -112,7 +112,8 @@ class OrderAutoReceiptTransactionFlowTest {
                 .when(logs).insert(argThat((OrdStatusLog row) -> bad.equals(row.getSubOrderNo())
                         && "RECEIPT_AUTO_CONFIRMED".equals(row.getEvent())));
 
-        Throwable failure = catchThrowable(() -> new OrderAutoReceiptJob(orders, jobs, 15, 0).run(null));
+        var result = new java.util.concurrent.atomic.AtomicReference<ai.neargo.job.api.JobResult>();
+        Throwable failure = catchThrowable(() -> result.set(new OrderAutoReceiptJob(orders, jobs, 15, 0).run(null)));
 
         assertThat(status(bad)).as("状态与流水必须在同一单事务中回滚").isEqualTo("FULFILLING");
         assertThat(jdbc.queryForObject("select completed_at from ord_store_order where store_order_no = ?",
@@ -120,6 +121,8 @@ class OrderAutoReceiptTransactionFlowTest {
         assertThat(jdbc.queryForObject("select count(*) from ord_status_log where sub_order_no = ? "
                 + "and event = 'RECEIPT_AUTO_CONFIRMED'", Integer.class, bad)).isZero();
         assertThat(failure).as("单笔失败不得中断整轮扫描").isNull();
+        assertThat(result.get().status()).as("有一单没确认成").isEqualTo(ai.neargo.job.api.JobStatus.FAILED);
+        assertThat(result.get().detail()).contains("1 笔没确认成");
         assertThat(status(good)).isEqualTo("COMPLETED");
         assertThat(jdbc.queryForObject("select completed_at from ord_store_order where store_order_no = ?",
                 Long.class, good)).isPositive();

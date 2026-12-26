@@ -145,9 +145,9 @@ public interface OrderService {
      *
      * @param now      判定基准（毫秒）—— 参数化是为了让测试不必真等 15 天
      * @param shippedDays 发货后多少天自动确认
-     * @return 自动确认的子单数
+     * @return 确认了的算完成，还没到期的算待办，确认时出错的算失败
      */
-    int autoConfirmReceipt(long now, int shippedDays);
+    RecoveryBatch.Tally autoConfirmReceipt(long now, int shippedDays);
 
     /**
      * 同上，但同时启用<b>签收判据</b>：「签收后 {@code signedDays} 天」与
@@ -159,7 +159,7 @@ public interface OrderService {
      *
      * @param signedDays 0 = 不启用签收判据，行为与 {@link #autoConfirmReceipt(long, int)} 逐字相同
      */
-    int autoConfirmReceipt(long now, int shippedDays, int signedDays);
+    RecoveryBatch.Tally autoConfirmReceipt(long now, int shippedDays, int signedDays);
 
     /**
      * 关掉指定的一笔待支付单（对账自查用：通道明确回「没有这笔」）。

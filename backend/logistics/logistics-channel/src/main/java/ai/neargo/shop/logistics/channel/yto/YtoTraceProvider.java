@@ -42,6 +42,8 @@ public class YtoTraceProvider implements TraceProvider {
 
     private static final Logger log = LoggerFactory.getLogger(YtoTraceProvider.class);
     private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    /** 圆通给的是不带时区的北京时间，与服务器在哪个时区无关 */
+    private static final ZoneId CN = ZoneId.of("Asia/Shanghai");
 
     private final String appKey;   // 客户编码
     private final String secret;   // 客户密钥
@@ -222,7 +224,7 @@ public class YtoTraceProvider implements TraceProvider {
             return 0L;
         }
         try {
-            return LocalDateTime.parse(s.trim(), TS).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+            return LocalDateTime.parse(s.trim(), TS).atZone(CN).toInstant().toEpochMilli();
         } catch (RuntimeException e) {
             return 0L;   // 解不动就当 0，不让一条时间格式把整单轨迹搞挂
         }

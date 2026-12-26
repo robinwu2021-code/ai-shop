@@ -1471,7 +1471,7 @@ class StoreOrderMysqlTest {
         var r = refund(view, 400L, "D1-RECON-0001");
         collectionRefunds.pending = "MANUAL_CONFIRM";
         refundDue(r.refundNo());
-        assertTrue(refunds.reconcile(50) > 0);
+        assertTrue(refunds.reconcile(50).pending() > 0, "待人工确认：查到了，还没退完");
         assertEquals("PROCESSING|MANUAL_CONFIRM", jdbc.queryForObject("SELECT CONCAT_WS('|',state,error_code) "
                 + "FROM ord_refund_obligation WHERE execution_no=?", String.class, r.refundNo()));
         assertEquals("MANUAL_CONFIRM", refunds.get(REFUND_SCOPE, view.storeOrderNo(), r.refundNo()).legs().getFirst()
@@ -3807,14 +3807,84 @@ class StoreOrderMysqlTest {
     void terminalReconcileExpiresClosedAttemptsAndLeavesFreshOnes() {
         var view = sale("POS-TP-RECON");
         var a = charge(view, "TP-RECON", null);
-        assertEquals(0, terminal.reconcile(50), "60 秒宽限期内不扫");
+        assertEquals(0, terminal.reconcile(50).done(), "60 秒宽限期内不扫");
         age(a.attemptNo());
         terminalPay.expire(a.attemptNo());
         assertFalse(terminalPay.refreshed.contains(a.attemptNo()), "过期推送不带 refresh");
-        assertTrue(terminal.reconcile(50) >= 1);
+        assertTrue(terminal.reconcile(50).done() >= 1);
         assertTrue(terminalPay.refreshed.contains(a.attemptNo()), "补偿对账让支付服务先补查渠道（AS-5）");
         assertEquals("EXPIRED|", attemptStatus(a.attemptNo()));
         assertFalse(terminal.hasActive(view.storeOrderNo()));
+    }
+
+    /** 补查任务的结果：真的没查成要报失败，还在等顾客刷卡、等渠道退完的不算 */
+    private ai.neargo.job.api.JobResult reconJob() {
+        @SuppressWarnings("unchecked")
+        org.springframework.beans.factory.ObjectProvider<net.javacrumbs.shedlock.core.LockingTaskExecutor> noLock =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        return new ai.neargo.shop.paybridge.StoreTerminalPaymentReconcileJob(
+                new StoreTerminalPaymentResultPortImpl(terminal, terminalRefunds, refunds), noLock, 200, 30, false).run(null);
+    }
+
+    private void assertRecon(ai.neargo.job.api.JobStatus status, String detail) {
+        var result = reconJob();
+        assertEquals(detail, result.detail());
+        assertEquals(status, result.status());
+    }
+
+    @Test
+    void reconJobReportsPaymentsItCouldNotQueryAndStillSettlesTheOthers() {
+        var broken = charge(sale("POS-TP-JOB-1"), "TP-JOB-1", null);
+        var paid = charge(sale("POS-TP-JOB-2"), "TP-JOB-2", null);
+        var waiting = charge(sale("POS-TP-JOB-3"), "TP-JOB-3", null);
+        for (var a : List.of(broken, paid, waiting)) age(a.attemptNo());
+        terminalPay.pay(paid.attemptNo(), 1000);
+        terminalPay.queryFails = broken.attemptNo();
+
+        assertRecon(ai.neargo.job.api.JobStatus.FAILED, "本次收尾 1 笔，1 笔没处理成，下一轮再试");
+        assertEquals("SUCCEEDED|", attemptStatus(paid.attemptNo()));
+
+        terminalPay.queryFails = null;
+        assertRecon(ai.neargo.job.api.JobStatus.SUCCESS, "本次收尾 0 笔");
+
+        // 两笔收尾掉，不占后面用例的批次名额
+        for (var a : List.of(broken, waiting)) {
+            age(a.attemptNo());
+            terminalPay.expire(a.attemptNo());
+        }
+        assertRecon(ai.neargo.job.api.JobStatus.SUCCESS, "本次收尾 2 笔");
+    }
+
+    @Test
+    void reconJobReportsTerminalRefundsItCouldNotQuery() {
+        var a = paidCharge("POS-TR-JOB");
+        var r = refund(REFUNDER, a, "TR-JOB-1", 400, null);
+        backdate(r.refundAttemptNo(), 60);
+        refundPay.queryFails = BizException.of(ErrorCode.PAY_CHANNEL_UNAVAILABLE);
+        assertRecon(ai.neargo.job.api.JobStatus.FAILED, "本次收尾 0 笔，1 笔没处理成，下一轮再试");
+        assertEquals("PREPARED|", refundStatus(r.refundAttemptNo()));
+
+        refundPay.queryFails = null;
+        refundPay.remote.put(r.refundNo(), new StoreTerminalRefundPort.Status(r.refundNo(), "PROCESSING"));
+        assertRecon(ai.neargo.job.api.JobStatus.SUCCESS, "本次收尾 0 笔");
+    }
+
+    @Test
+    void reconJobReportsStoreRefundsItCouldNotQuery() {
+        var view = sale("POS-RF-JOB");
+        assertTrue(settlements.attachCollection(collection("PYO-RF-JOB", "S1", view.storeOrderNo(), "TWD", 1000)));
+        var r = refund(view, 400L, "RF-JOB-00001");
+        collectionRefunds.fails = new IllegalStateException("near-pay 不可达");
+        refundDue(r.refundNo());
+        assertRecon(ai.neargo.job.api.JobStatus.FAILED, "本次收尾 0 笔，1 笔没处理成，下一轮再试");
+
+        collectionRefunds.fails = null;
+        refundDue(r.refundNo());
+        assertRecon(ai.neargo.job.api.JobStatus.SUCCESS, "本次收尾 0 笔");
+
+        collectionRefunds.status = "SUCCEEDED";
+        refundDue(r.refundNo());
+        assertRecon(ai.neargo.job.api.JobStatus.SUCCESS, "本次收尾 1 笔");
     }
 
     private String expired(StoreSaleView view, String key) {
@@ -4022,10 +4092,10 @@ class StoreOrderMysqlTest {
         collectionStatuses.byPayOrder.put("PYO-SOCRECON000000000000000000000002",
                 new ai.neargo.shop.spi.pay.CollectionStatusPort.Status("EXPIRED", null));
 
-        assertEquals(0, collectionAttempts.reconcile(50), "60 秒宽限期内不扫");
+        assertEquals(0, collectionAttempts.reconcile(50).done(), "60 秒宽限期内不扫");
         age("SOCRECON000000000000000000000001");
         age("SOCRECON000000000000000000000002");
-        assertTrue(terminal.reconcile(200) >= 2, "终端收款的对账任务一并收尾收款码");
+        assertTrue(terminal.reconcile(200).done() >= 2, "终端收款的对账任务一并收尾收款码");
         assertEquals("SUCCEEDED|", attemptStatus("SOCRECON000000000000000000000001"));
         assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE pay_order_no='PYO-SOCRECON000000000000000000000001'"));
         assertEquals("LINE_PAY", jdbc.queryForObject("SELECT payment_method FROM ord_terminal_payment WHERE "
@@ -4165,7 +4235,7 @@ class StoreOrderMysqlTest {
         assertEquals(Outcome.PENDING, terminal.apply(a.attemptNo(), null));
         // 过了建单宽限期（2 分钟）：补偿任务回查仍查无此单 → CANCELLED，释放子单
         age(a.attemptNo());
-        assertEquals(1, terminal.reconcile(200));
+        assertEquals(1, terminal.reconcile(200).done());
         assertEquals("CANCELLED|NOT_CREATED", attemptStatus(a.attemptNo()));
         assertFalse(terminal.hasActive(view.storeOrderNo()));
         assertEquals("PENDING", charge(view, "TP-CX-UNKNOWN-2", null).status());
@@ -4192,7 +4262,7 @@ class StoreOrderMysqlTest {
         assertEquals("CLOSING", terminal.cancel(TILL, view.storeOrderNo(), a.attemptNo()).status());
         terminalPay.closeFails = null;
         age(a.attemptNo());
-        assertEquals(1, terminal.reconcile(200), "补偿任务回查到单还开着：补一次关单");
+        assertEquals(1, terminal.reconcile(200).done(), "补偿任务回查到单还开着：补一次关单");
         assertEquals("CANCELLED|", attemptStatus(a.attemptNo()));
     }
 
@@ -4205,7 +4275,7 @@ class StoreOrderMysqlTest {
         terminalPay.closeUnknown = false;
         terminalPay.pay(a.attemptNo(), 1000);
         age(a.attemptNo());
-        assertEquals(1, terminal.reconcile(200));
+        assertEquals(1, terminal.reconcile(200).done());
         assertEquals("SUCCEEDED|", attemptStatus(a.attemptNo()));
         assertEquals("PAID", orders.get(CLERK, view.storeOrderNo()).status());
     }
@@ -4465,7 +4535,7 @@ class StoreOrderMysqlTest {
         var fresh = refund(REFUNDER, a, "TRR-4", 100, null);
         backdate(later.refundAttemptNo(), 2);
         backdate(resent.refundAttemptNo(), 2);
-        assertEquals(2, terminalRefunds.reconcile(10));
+        assertEquals(2, terminalRefunds.reconcile(10).done());
         assertEquals("PREPARED|", refundStatus(later.refundAttemptNo()));
         assertEquals("EXPIRED|", refundStatus(resent.refundAttemptNo()));
         assertEquals("PREPARED|", refundStatus(fresh.refundAttemptNo()));
@@ -4493,7 +4563,7 @@ class StoreOrderMysqlTest {
         backdate(lost.refundAttemptNo(), 60);
         backdate(landed.refundAttemptNo(), 60);
         int sent = refundPay.prepares.size();
-        assertEquals(2, terminalRefunds.reconcile(10));
+        assertEquals(2, terminalRefunds.reconcile(10).done());
         assertEquals(sent, refundPay.prepares.size(), "超过上限不再重发");
         assertEquals("FAILED|PREPARE_ABANDONED", refundStatus(lost.refundAttemptNo()));
         assertEquals("PREPARED|", refundStatus(landed.refundAttemptNo()));
@@ -4532,7 +4602,7 @@ class StoreOrderMysqlTest {
                 refundFacts(a, rest.refundNo(), 600, 1000)));
         refundPay.remote.put(rest.refundNo(), new StoreTerminalRefundPort.Status(rest.refundNo(), "SUCCEEDED"));
         backdate(rest.refundAttemptNo(), 40);
-        assertEquals(1, terminalRefunds.reconcile(10));
+        assertEquals(1, terminalRefunds.reconcile(10).done());
         assertEquals("SUCCEEDED|", refundStatus(rest.refundAttemptNo()));
         assertEquals(1000, terminal.get(TILL, a.storeOrderNo(), a.attemptNo(), false).refundedMinor());
         assertEquals(List.of(r.refundNo() + "|-400", rest.refundNo() + "|-600"), jdbc.queryForList(
@@ -4553,14 +4623,14 @@ class StoreOrderMysqlTest {
         refundPay.remote.put("RF-" + u.refundAttemptNo(),
                 new StoreTerminalRefundPort.Status("RF-" + u.refundAttemptNo(), "PREPARED"));
         backdate(u.refundAttemptNo(), 60);
-        assertEquals(1, terminalRefunds.reconcile(10));
+        assertEquals(1, terminalRefunds.reconcile(10).done());
         assertEquals("PREPARED|", refundStatus(u.refundAttemptNo()));
         assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM ord_terminal_refund WHERE refund_attempt_no=? "
                 + "AND expire_at = DATE_ADD(created_at, INTERVAL 30 MINUTE)", Long.class, u.refundAttemptNo()));
         // 时限已过、near-pay 仍是 PREPARED：下一轮收尾为 EXPIRED，释放可退额
         jdbc.update("UPDATE ord_terminal_refund SET updated_at=? WHERE refund_attempt_no=?",
                 java.time.LocalDateTime.now().minusMinutes(5), u.refundAttemptNo());
-        assertEquals(1, terminalRefunds.reconcile(10));
+        assertEquals(1, terminalRefunds.reconcile(10).done());
         assertEquals("EXPIRED|", refundStatus(u.refundAttemptNo()));
         assertEquals("PREPARED", refund(REFUNDER, a, "TRB4-2", 1000, null).status());
     }
@@ -5227,13 +5297,13 @@ class StoreOrderMysqlTest {
         var waiting = charge(waitingSale, "TP-RC-WAIT", null);
         for (var a : List.of(paid, closing, waiting)) age(a.attemptNo());
 
-        assertEquals(2, terminal.reconcile(2), "每批上限：只取最久没变的两笔");
+        assertEquals(2, terminal.reconcile(2).done(), "每批上限：只取最久没变的两笔");
         assertEquals("SUCCEEDED|", attemptStatus(paid.attemptNo()));
         assertEquals("PAID", orders.get(CLERK, paidSale.storeOrderNo()).status());
         assertEquals("CANCELLED|", attemptStatus(closing.attemptNo()));
         assertFalse(terminal.hasActive(closingSale.storeOrderNo()));
         assertEquals("PENDING|", attemptStatus(waiting.attemptNo()), "超出本批，下一轮再查");
-        assertEquals(0, terminal.reconcile(200), "仍待刷卡：查了但没收尾");
+        assertEquals(0, terminal.reconcile(200).done(), "仍待刷卡：查了但没收尾");
         assertEquals("PENDING|", attemptStatus(waiting.attemptNo()));
         // 扫描条件命中 idx_otp_reconcile(status, created_at)，不为补偿另加索引
         var plan = jdbc.queryForMap("EXPLAIN FORMAT=TRADITIONAL SELECT id FROM ord_terminal_payment WHERE status IN "
@@ -5776,8 +5846,11 @@ class StoreOrderMysqlTest {
         volatile RuntimeException createFails;
         volatile boolean closeUnknown;
         volatile RuntimeException closeFails;
+        /** 查这一笔时支付服务不可达 */
+        volatile String queryFails;
 
         void clear() {
+            queryFails = null;
             byAttempt.clear();
             creates.clear();
             rejectCode = null;
@@ -5835,6 +5908,7 @@ class StoreOrderMysqlTest {
 
         @Override
         public Optional<Payment> query(String entityNo, String storeNo, String payOrderNo, String attemptNo) {
+            if (attemptNo.equals(queryFails)) throw new IllegalStateException("near-pay 不可达");
             return Optional.ofNullable(byAttempt.get(attemptNo));
         }
 
@@ -5866,6 +5940,7 @@ class StoreOrderMysqlTest {
         final Map<String, Status> remote = new ConcurrentHashMap<>();
         volatile BizException reject;
         volatile RuntimeException fails;
+        volatile RuntimeException queryFails;
         /** near-pay 说不用刷卡（钱包单、CARD_WEB，06 号契约 §7.4）；空 = 按 kind（REFUND 要刷卡） */
         volatile Boolean needCard;
 
@@ -5875,6 +5950,7 @@ class StoreOrderMysqlTest {
             remote.clear();
             reject = null;
             fails = null;
+            queryFails = null;
             needCard = null;
         }
 
@@ -5891,6 +5967,7 @@ class StoreOrderMysqlTest {
 
         @Override
         public Optional<Status> query(String entityNo, String refundNo, String outRefundNo) {
+            if (queryFails != null) throw queryFails;
             return Optional.ofNullable(remote.get(refundNo != null ? refundNo : "RF-" + outRefundNo));
         }
     }

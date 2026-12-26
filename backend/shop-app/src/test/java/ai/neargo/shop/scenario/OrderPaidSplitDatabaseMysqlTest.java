@@ -30,9 +30,12 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.support.EncodedResource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -127,11 +130,13 @@ class OrderPaidSplitDatabaseMysqlTest {
     }
 
     @Test
-    void repeatedCallbackPaysTheOrderAndCountsTheQuotaOnce() {
+    @ExtendWith(OutputCaptureExtension.class)
+    void repeatedCallbackPaysTheOrderAndCountsTheQuotaOnce(CapturedOutput logs) {
         orders.markPaid(order, "NEWEBPAY", "T1");
         orders.markPaid(order, "NEWEBPAY", "T1");
 
         assertPaidOnce();
+        assertThat(logs.getAll()).as("付款成功不该留下提交后动作失败的错误日志").doesNotContain("[after-commit]");
     }
 
     /** 最后几步失败时一样都不留；渠道重推后补得上，额度不会加两次。 */

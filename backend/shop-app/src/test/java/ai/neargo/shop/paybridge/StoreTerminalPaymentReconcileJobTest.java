@@ -3,6 +3,7 @@ package ai.neargo.shop.paybridge;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.job.api.JobStatus;
+import ai.neargo.shop.job.RecoveryBatch.Tally;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,9 +38,9 @@ class StoreTerminalPaymentReconcileJobTest {
         }
 
         @Override
-        public int reconcile(int limit) {
+        public Tally reconcile(int limit) {
             limits.add(limit);
-            return 3;
+            return new Tally(3, 1, 0);
         }
     }
 

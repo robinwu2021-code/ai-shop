@@ -26,7 +26,7 @@
 
 - 金额已经有了：下单时子单记 `discount_platform`（平台活动按出资比例向下取整的那份，加平台券）。只有线上下单会有；柜台单、行业单恒为 0。
 - 哪个活动出的也有：`ent_usage` 里 `funder = PLATFORM` 的行。
-- **没有补给商家**：付清时调的 `StandaloneSettlePort#generateForOrder` 直接报「能力未接通」；`SettleSourcePort` 能给出补贴金额，但没有人读。
+- **没有补给商家**：付清时没有生成结算单（原来调的 `generateForOrder` 从未接通，2026-12-26 已删）；`SettleSourcePort` 能给出补贴金额，但没有人读。
 - **商家现在能报名**：`POST /biz/platform-activity/{activityNo}/enrollment` 没有任何开关，Pocket 没页面但接口是通的。
 - near-pay 的清算项按 `(source_type, source_no)` 防重，`source_type` 预留了调整类，还没实现。
 
