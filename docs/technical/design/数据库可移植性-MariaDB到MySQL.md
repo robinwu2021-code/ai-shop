@@ -1,6 +1,11 @@
 # 数据库可移植性：MariaDB → MySQL
 
-状态：生效中（2026-08-28 拍板「将来一定会切到 MySQL」后建立）
+状态：已切换。线上（2026-09-16 起）、测试库、本机都是 MySQL 9，MariaDB 已停用；下文是切换前的记录。
+
+> 2026-12-26 起闸门 `scripts/check-sql-portability.mjs` 只按 MySQL 9 判断：MariaDB 独有的写法照拦，
+> `utf8mb4_0900_*`、`MEMBER OF`、多值索引放行。H2 建表脚本与 `src/test/java` 不看（原因见脚本开头）。
+> §2 里「两个方向都查」和表中「MariaDB 没有」的那几行不再适用。
+
 关联：[商品规格参数-模型与查询性能](./商品规格参数-模型与查询性能.md)、`scripts/check-sql-portability.mjs`
 
 ---
