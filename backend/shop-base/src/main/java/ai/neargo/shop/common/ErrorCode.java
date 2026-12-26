@@ -1626,6 +1626,8 @@ public enum ErrorCode {
     NOTIFY_WX_QUOTA_EMPTY(80101, "err.notify.wx_quota_empty"),
     /** 该用户没有绑定 App 设备：没装、没登录过 App，或已登出解绑 */
     NOTIFY_NO_DEVICE(80102, "err.notify.no_device"),
+    /** 群机器人地址格式不对。文案不能带上他填的内容：那可能就是密钥 */
+    NOTIFY_WEBHOOK_INVALID(80152, "err.notify.webhook_invalid"),
 
     /**
      * 看件：登录手机号与收货号不一致（非本人，TDD-收件人物流触达 §3）。

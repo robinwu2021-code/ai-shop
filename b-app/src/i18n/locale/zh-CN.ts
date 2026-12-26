@@ -1773,7 +1773,6 @@ export default {
     wecomTitle: "填写群机器人地址",
     wecomHint: "在企业微信群里添加「群机器人」，复制它的 Webhook 地址",
     wecomPlaceholder: "群机器人地址",
-    wecomBad: "地址不对，要以 https://qyapi.weixin.qq.com/ 开头",
     ready: "已配置",
     notReady: "未配置",
     test: "发一条测试消息",

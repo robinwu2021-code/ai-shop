@@ -17726,12 +17726,6 @@
           "ar": "عنوان روبوت المجموعة"
         },
         {
-          "key": "notifySetting.wecomBad",
-          "zh-CN": "地址不对，要以 https://qyapi.weixin.qq.com/ 开头",
-          "en": "Address must start with https://qyapi.weixin.qq.com/",
-          "ar": "يجب أن يبدأ العنوان بـ https://qyapi.weixin.qq.com/"
-        },
-        {
           "key": "notifySetting.wecomHint",
           "zh-CN": "在企业微信群里添加「群机器人」，复制它的 Webhook 地址",
           "en": "Add a group bot in your WeCom group and copy its webhook address",
@@ -35961,6 +35955,12 @@
           "ar": "لا يوجد جهاز مرتبط بهذا المستخدم: التطبيق غير مثبّت، أو لم يسجّل الدخول، أو أُلغي الربط عند الخروج"
         },
         {
+          "key": "err.notify.webhook_invalid",
+          "zh-CN": "地址格式不对。请在群机器人里重新复制完整地址：以 https://qyapi.weixin.qq.com/ 开头，中间没有空格，结尾是 key= 加一串字符",
+          "en": "The address format is wrong. Copy the full address from the group bot again: it starts with https://qyapi.weixin.qq.com/, has no spaces, and ends with key= and a string",
+          "ar": "صيغة العنوان غير صحيحة. انسخ العنوان الكامل من روبوت المجموعة مرة أخرى: يبدأ بـ https://qyapi.weixin.qq.com/ وبلا مسافات وينتهي بـ key= يليها رمز"
+        },
+        {
           "key": "err.notify.wx_quota_empty",
           "zh-CN": "该用户没有可用的订阅额度，这条测试会白发。请改用有额度的测试账号",
           "en": "This user has no subscribe-message quota left, so the test would go nowhere. Use a test account that still has quota",
@@ -50604,6 +50604,7 @@
           "SPEC_VALUE_NEEDS_QUANTITY",
           "NOTIFY_WX_QUOTA_EMPTY",
           "NOTIFY_NO_DEVICE",
+          "NOTIFY_WEBHOOK_INVALID",
           "TRACK_NOT_RECIPIENT",
           "BEAUTY_SEARCH_INCOMPLETE",
           "BEAUTY_ARRIVAL_REQUIRES_RESCHEDULE",
@@ -58419,6 +58420,22 @@
       "type": "List<IndustrySourceDeclaration>",
       "value": "List.of(FOOD)",
       "zh": "插件还没有自己声明的行业",
+      "module": "shop-base"
+    },
+    {
+      "host": "Result",
+      "name": "LOCAL_REJECTED",
+      "type": "int",
+      "value": "-1001",
+      "zh": "本地就拦下了，没有请求微信。",
+      "module": "shop-base"
+    },
+    {
+      "host": "Result",
+      "name": "NO_ANSWER",
+      "type": "int",
+      "value": "-1002",
+      "zh": "没拿到微信的有效答复：断网、超时、HTTP 5xx / 429、回应里没有 errcode",
       "module": "shop-base"
     },
     {

@@ -87,8 +87,9 @@ async function editWecom() {
   try {
     setting.value = await api.mSaveNotifyWecom(url.trim());
     uni.showToast({ title: String(t("common.saved")), icon: "none" });
-  } catch {
-    uni.showToast({ title: String(t("notifySetting.wecomBad")), icon: "none" });
+  } catch (e) {
+    // 后端会说清是哪里不对；断网也不该说成「地址不对」
+    uni.showToast({ title: (e as Error).message, icon: "none" });
   } finally {
     busy.value = false;
   }
