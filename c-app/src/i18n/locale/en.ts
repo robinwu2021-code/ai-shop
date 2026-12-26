@@ -93,6 +93,7 @@ export default {
     notRecipientTip: "The phone you signed in with differs from the recipient. Sign in with the recipient\u2019s phone to view.",
   },
   common: {
+    loadMore: "Load more",
     loadFailed: "Could not load",
     loadFailedTip: "Most likely the network. Check it and try again.",
     retry: "Retry",

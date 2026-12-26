@@ -663,7 +663,7 @@ export const httpApi: MerchantApi = {
       note: payload.desc,
     } satisfies QuoteReq),
 
-  mReviewList: () => http.get<Review[]>(E.mReviewList.path),
+  mReviewList: (q) => http.get<Review[]>(E.mReviewList.path, q),
   mReplyReview: (reviewNo, reply) =>
     http.post<Review>(buildPath(E.mReplyReview.path, { reviewNo }), { reply } satisfies ReplyReviewReq),
   mAppealReview: (reviewNo, reason, images) =>

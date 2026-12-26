@@ -12,6 +12,7 @@ import { onLoad, onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { wallMonthDayTime } from "@ai-shop/core/datetime";
 import { api } from "@/api";
+import { STOCK_LIST_MAX } from "@/shared/stock-pick";
 import { useMerchantStore } from "@/stores/merchant";
 import type { Carrier, StockBalance, StockLocation, StockTransfer, TransferStatus } from "@shared/types";
 import { confirm, pick, prompt } from "@ai-shop/ui/prompt";
@@ -37,6 +38,7 @@ const fromId = ref("");
 const toId = ref("");
 const lines = ref<Line[]>([]);
 const pickable = ref<StockBalance[]>([]);
+const pickLimited = ref(false);
 const showPick = ref(false);
 /**
  * 开挑货弹层的同时直接开相机（2026-09-18 店主：「扫码考虑放到外层，减少点击」）。
@@ -108,9 +110,10 @@ async function load() {
 async function loadBalances() {
   if (!fromId.value) return;
   const bal = await api.mStockBalances({
-    filter: "all", locationId: fromId.value, size: 200,
+    filter: "all", locationId: fromId.value, size: STOCK_LIST_MAX,
   });
   pickable.value = bal.filter((b) => b.available > 0);
+  pickLimited.value = bal.length >= STOCK_LIST_MAX;
 }
 
 /*
@@ -545,6 +548,7 @@ onShow(load);
       :auto-scan="autoScan"
         :title="String($t('transfer.addItem'))"
         :items="pickable"
+        :limited="pickLimited"
         :picked="lines.map((l) => l.itemId)"
         :qty-label="pickQty"
         @pick="addLine"

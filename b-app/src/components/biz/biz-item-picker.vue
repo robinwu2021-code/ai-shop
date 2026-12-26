@@ -7,8 +7,10 @@
  * 刚加了搜索，于是同一个动作在四个地方是四种操作。重复的行数很少（七八行），
  * 真正的问题是**同一件事长得不一样**。
  *
- * **搜索在端上做，不发请求。** 挑货的候选一次取 200 条已经在手里，
- * 每敲一个字发一趟的话，弱网下商家看到的是列表跳来跳去。
+ * **给了 `search` 就由后端搜。** 候选一次最多 100 件（进销存接口封顶、没有下一页），
+ * 只在端上搜的话第 101 件怎么搜都没有，而界面说的是「没有匹配的商品」。
+ * 停手 300ms 才发；结果回来前先列手里匹配的，不闪空。
+ * 没给 `search` 的（按库位取余额，接口不认关键字）只在端上搜，靠 `limited` 把话说清楚。
  *
  * 盘点页不用这个件：它是整页勾选（先选一批再开单），形态不同 ——
  * 硬塞进弹层反而把「一次盘一批」压回「一次挑一件」。
@@ -17,6 +19,7 @@ import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { api } from "@/api";
 import { scanCode } from "@shared/ports/scan";
+import { STOCK_LIST_MAX, type StockPick } from "@/shared/stock-pick";
 import type { StockBalance } from "@shared/types";
 
 const props = withDefaults(
@@ -34,6 +37,10 @@ const props = withDefaults(
      * 而这两句话在界面上一模一样、该给的东西正相反（建货 vs 重试）。
      */
     failed?: boolean;
+    /** `items` 没列全 */
+    limited?: boolean;
+    /** 按关键词去后端搜 */
+    search?: (q: string) => Promise<StockPick>;
     /**
      * 打开的同时直接开相机（2026-09-18）。
      *
@@ -50,7 +57,7 @@ const props = withDefaults(
      */
     autoScan?: boolean;
   }>(),
-  { picked: () => [], qtyLabel: undefined, failed: false },
+  { picked: () => [], qtyLabel: undefined, failed: false, limited: false, search: undefined },
 );
 
 const emit = defineEmits<{
@@ -74,9 +81,49 @@ watch(() => props.visible, (v) => {
   }
 });
 
+/** 后端搜到的。null = 没在搜，或这次还没回来 */
+const found = ref<StockPick | null>(null);
+const searching = ref(false);
+const searchFailed = ref(false);
+let searchSerial = 0;
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+async function runSearch() {
+  const q = keyword.value.trim();
+  if (!q || !props.search) return;
+  const serial = ++searchSerial;
+  searching.value = true;
+  searchFailed.value = false;
+  try {
+    const res = await props.search(q);
+    if (serial === searchSerial) found.value = res;
+  } catch {
+    if (serial === searchSerial) searchFailed.value = true;
+  } finally {
+    if (serial === searchSerial) searching.value = false;
+  }
+}
+
+watch(keyword, (k) => {
+  clearTimeout(timer);
+  searchSerial++;
+  found.value = null;
+  searchFailed.value = false;
+  searching.value = !!k.trim() && !!props.search;
+  if (searching.value) timer = setTimeout(() => void runSearch(), 300);
+});
+
+const more = computed(() => (found.value ? found.value.limited : props.limited));
+
+function retry() {
+  if (keyword.value.trim() && props.search) void runSearch();
+  else emit("retry");
+}
+
 const shown = computed(() => {
   const k = keyword.value.trim().toLowerCase();
   if (!k) return props.items;
+  if (found.value) return found.value.rows;
   return props.items.filter(
     (b) => b.name.toLowerCase().includes(k) || (b.specText ?? "").toLowerCase().includes(k),
   );
@@ -225,8 +272,9 @@ async function choose(b: StockBalance) {
     <sh-empty
       v-if="!shown.length"
       compact
-      :failed="failed"
-      @retry="emit('retry')"
+      :pending="searching"
+      :failed="failed || searchFailed"
+      @retry="retry"
       :text="String($t('stockPick.empty'))"
     ></sh-empty>
 
@@ -250,12 +298,20 @@ async function choose(b: StockBalance) {
         {{ qtyLabel ? qtyLabel(b) : b.onHand }}
       </text>
     </view>
+
+    <text v-if="more" class="sh-hint pick__more">
+      {{ search ? $t("stockPick.limitedSearch", { n: STOCK_LIST_MAX }) : $t("stockPick.limitedScan", { n: STOCK_LIST_MAX }) }}
+    </text>
   </sh-sheet>
 </template>
 
 <style scoped>
 .pick__search {
   margin-bottom: 12rpx;
+}
+.pick__more {
+  display: block;
+  padding: 16rpx 0;
 }
 .pick__count {
   display: block;

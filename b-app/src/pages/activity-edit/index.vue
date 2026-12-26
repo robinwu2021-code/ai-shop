@@ -18,11 +18,12 @@ import { useI18n } from "vue-i18n";
 import { wallMonthDay } from "@ai-shop/core/datetime";
 import { api } from "@/api";
 import { ROUTES } from "@/shared/nav";
+import { useGoodsSearch } from "@/shared/goods-search";
 import { confirm } from "@ai-shop/ui/prompt";
 import { useMerchantStore } from "@/stores/merchant";
 import { money, toMajor, toMinor } from "@shared/utils/money";
 import { PLAY_TEMPLATES, playOf, playOfActivity, type PlayTemplate } from "@shared/utils/play-templates";
-import type { ActivityConflict, ActivityRuleItem, AudienceItem, Goods, StoreActivity, StoreActivityDraft } from "@shared/types";
+import type { ActivityConflict, ActivityRuleItem, AudienceItem, StoreActivity, StoreActivityDraft } from "@shared/types";
 import { ApiError } from "@shared/net/http-client";
 import { loadAudienceLabel } from "@/shared/audience";
 import { isoDate, localTimestamp } from "@shared/utils/datetime";
@@ -165,16 +166,15 @@ function pickPlay(key: string) {
   showPlay.value = false;
 }
 
-const goods = ref<Goods[]>([]);
-const goodsLoaded = ref(false);
-async function loadGoods() {
-  try {
-    goods.value = (await api.mGoodsList({ size: 100 })).records;
-  } catch {
-    // 拉不到就让它空着：选不了货保存会被拦，比在这儿弹一个错更清楚
-  } finally {
-    goodsLoaded.value = true;
-  }
+const {
+  keyword: goodsKeyword, rows: goods, titles: goodsTitles, loaded: goodsLoaded,
+  failed: goodsFailed, hasMore: goodsMore, load: loadGoods,
+} = useGoodsSearch();
+
+function closeGoods() {
+  showGoods.value = false;
+  // 留着关键词的话，下次打开是上一次的筛选结果，看着却像全部
+  goodsKeyword.value = "";
 }
 
 function toggleGoods(no: string) {
@@ -190,7 +190,7 @@ function toggleWeekday(d: number) {
 const goodsText = computed(() => {
   const n = form.value.goodsNos.length;
   if (!n) return String(t("activityEdit.goodsNone"));
-  if (n === 1) return goods.value.find((g) => g.goodsNo === form.value.goodsNos[0])?.title
+  if (n === 1) return goodsTitles.value[form.value.goodsNos[0]!]
     ?? String(t("activityEdit.goodsN", { n }));
   return String(t("activityEdit.goodsN", { n }));
 });
@@ -1022,7 +1022,14 @@ onLoad(async (q) => {
       @confirm="onAudience"
     ></biz-audience-picker>
 
-    <sh-sheet :visible="showGoods" :title="String($t('activityEdit.goodsPick'))" @close="showGoods = false">
+    <sh-sheet :visible="showGoods" :title="String($t('activityEdit.goodsPick'))" @close="closeGoods">
+      <input
+        v-model="goodsKeyword"
+        class="field__input pick__search"
+        maxlength="32"
+        :placeholder="String($t('goods.searchPh'))"
+        confirm-type="search"
+      />
       <view class="sh-cells">
         <view v-for="g in goods" :key="g.goodsNo" class="sh-cell sh-row sh-row--between" @tap="toggleGoods(g.goodsNo)">
           <!-- 仅活动的货就是为活动准备的：在这里标出来，商家最需要一眼找到它们（TDD-商品仅活动可售 §5） -->
@@ -1033,12 +1040,25 @@ onLoad(async (q) => {
           <sh-icon v-if="form.goodsNos.includes(g.goodsNo)" name="check" :size="26" color="var(--sh-primary-text)"></sh-icon>
         </view>
       </view>
-      <sh-empty v-if="!goods.length" :pending="!goodsLoaded" line :text="String($t('activityEdit.goodsEmpty'))"></sh-empty>
+      <text v-if="goodsMore" class="sh-link more" @tap="loadGoods(true)">{{ $t("common.loadMore") }}</text>
+      <sh-empty
+        v-if="!goods.length"
+        :pending="!goodsLoaded"
+        :failed="goodsFailed"
+        line
+        :text="String($t(goodsKeyword.trim() ? 'stockPick.empty' : 'activityEdit.goodsEmpty'))"
+        @retry="loadGoods()"
+      ></sh-empty>
     </sh-sheet>
   </sh-scaffold>
 </template>
 
 <style scoped>
+.more {
+  display: block;
+  padding: 24rpx 0;
+  text-align: center;
+}
 .prog {
   padding: 0 8rpx;
 }

@@ -4,7 +4,7 @@
 // 混排会让两类结果互相挤掉，分开各自完整展示更好用。
 // 店铺结果的单位是**门店**（TDD-C端门店化与门店门户）：同一主体的几家店各一行、叫门店名。
 import { computed, ref } from "vue";
-import { onLoad } from "@dcloudio/uni-app";
+import { onLoad, onReachBottom } from "@dcloudio/uni-app";
 import { api } from "@/api";
 import { useCartStore } from "@/stores/cart";
 import { useLocationStore } from "@/stores/location";
@@ -23,6 +23,20 @@ const keyword = ref("");
 const tab = ref<"goods" | "merchants">("goods");
 const goods = ref<Goods[]>([]);
 const merchants = ref<StoreCard[]>([]);
+/** 两个域各翻各的页。页签上的数用总数，不是已加载的条数 */
+const PAGE = 20;
+const goodsTotal = ref(0);
+const goodsPage = ref(1);
+const storesTotal = ref(0);
+const storesPage = ref(1);
+/** 命中的里有几家是「我的店」（一次给全），附近的店从它后面接着排 */
+const mineHits = ref(0);
+const loadingMore = ref(false);
+const hasMore = computed(() => (tab.value === "goods"
+  ? goods.value.length < goodsTotal.value
+  : merchants.value.length - mineHits.value < storesTotal.value));
+/** 当前这批结果是按哪个词搜的。输入框里可能已经改了字、还没按搜索 */
+let searchedFor = "";
 const searched = ref(false);
 const loaded = ref(false);
 let searchGeneration = 0;
@@ -64,6 +78,9 @@ async function search(k = keyword.value) {
   searched.value = true;
   goods.value = [];
   merchants.value = [];
+  goodsTotal.value = storesTotal.value = mineHits.value = 0;
+  loadingMore.value = false;
+  searchedFor = q;
   keyword.value = q;
   pushHistory(q);
   // 两个域并行查，切 tab 时不用再等
@@ -77,14 +94,19 @@ async function search(k = keyword.value) {
      * 只查它的话，他常去的那家店恰恰搜不到。所以我的店按名字在端上筛一遍，排在前面。
      */
     const [gr, mine, near] = await Promise.all([
-      api.goodsList({ keyword: q, size: 50 }),
+      api.goodsList({ keyword: q, page: 1, size: PAGE }),
       user.isLogin ? api.myStores(point) : Promise.resolve([] as StoreCard[]),
-      api.storeNearby({ ...point, keyword: q, size: 50 }),
+      api.storeNearby({ ...point, keyword: q, page: 1, size: PAGE }),
     ]);
     if (generation !== searchGeneration) return;
     const k2 = q.toLowerCase();
     g = gr;
-    m = [...mine.filter((s) => s.storeName.toLowerCase().includes(k2)), ...near.records];
+    const hits = mine.filter((s) => s.storeName.toLowerCase().includes(k2));
+    m = [...hits, ...near.records];
+    mineHits.value = hits.length;
+    goodsTotal.value = gr.total;
+    storesTotal.value = near.total;
+    goodsPage.value = storesPage.value = 1;
     failed.value = false;
   } catch {
     if (generation !== searchGeneration) return;
@@ -103,6 +125,35 @@ async function search(k = keyword.value) {
   if (!g.records.length && m.length) tab.value = "merchants";
   else tab.value = "goods";
 }
+
+/** 触底接着翻当前页签那一域 */
+async function more() {
+  if (!loaded.value || loadingMore.value || !hasMore.value) return;
+  const generation = searchGeneration;
+  loadingMore.value = true;
+  try {
+    if (tab.value === "goods") {
+      const res = await api.goodsList({ keyword: searchedFor, page: goodsPage.value + 1, size: PAGE });
+      if (generation !== searchGeneration) return;
+      goods.value = [...goods.value, ...res.records];
+      goodsTotal.value = res.total;
+      goodsPage.value += 1;
+    } else {
+      const res = await api.storeNearby({
+        ...(location.browsePointE6 ?? {}), keyword: searchedFor, page: storesPage.value + 1, size: PAGE,
+      });
+      if (generation !== searchGeneration) return;
+      merchants.value = [...merchants.value, ...res.records];
+      storesTotal.value = res.total;
+      storesPage.value += 1;
+    }
+  } catch (e) {
+    if (generation === searchGeneration) uni.showToast({ title: (e as Error).message, icon: "none" });
+  } finally {
+    if (generation === searchGeneration) loadingMore.value = false;
+  }
+}
+onReachBottom(() => { void more(); });
 
 function openGoods(g: Goods) {
   uni.navigateTo({ url: goodsUrl(g) });
@@ -172,11 +223,11 @@ onLoad((q) => {
           :items="[
             {
               key: 'goods',
-              label: String($t('search.goodsTab', { n: goods.length })),
+              label: String($t('search.goodsTab', { n: goodsTotal })),
             },
             {
               key: 'merchants',
-              label: String($t('search.merchantTab', { n: merchants.length })),
+              label: String($t('search.merchantTab', { n: mineHits + storesTotal })),
             },
           ]"
           :active="tab"
@@ -213,6 +264,8 @@ onLoad((q) => {
         ></sh-empty>
       </template>
 
+      <text v-if="loaded && !failed && hasMore" class="sh-link more" @tap="more">{{ $t("common.loadMore") }}</text>
+
       <sh-empty
         bare
         v-if="!loaded || empty || failed"
@@ -231,6 +284,11 @@ onLoad((q) => {
 </template>
 
 <style scoped>
+.more {
+  display: block;
+  padding: 24rpx 0;
+  text-align: center;
+}
 .searchbar__input {
   background: var(--sh-surface);
   border-radius: 9999px;
