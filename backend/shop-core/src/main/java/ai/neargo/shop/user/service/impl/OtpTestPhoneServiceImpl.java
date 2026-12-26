@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.MaskScope;
 import ai.neargo.shop.common.Masks;
+import ai.neargo.shop.common.Phones;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 import ai.neargo.shop.spi.user.StaffLoginPhonePort;
 import ai.neargo.shop.user.IdentityType;
@@ -127,7 +128,7 @@ public class OtpTestPhoneServiceImpl implements OtpTestPhoneService {
     public List<TestPhoneVO> save(String phone, String code, String remark) {
         String p = phone == null ? "" : phone.strip();
         String c = code == null ? "" : code.strip();
-        if (!p.matches("1\\d{10}")) {
+        if (!Phones.isCnShaped(p)) {
             throw BizException.of(ErrorCode.OTP_TEST_PHONE_FORMAT);
         }
         if (c.length() < CODE_MIN_LEN) {

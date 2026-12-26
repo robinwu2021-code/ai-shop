@@ -4,6 +4,5 @@ import java.util.*;
 public interface MemberIdentityFactsPort {
  record Identity(String customerNo,String userNo,String phoneMasked,boolean consistent){}
  Optional<Identity> find(String tenant,String customer);
- Identity resolvePhone(String tenant,String phone);
  List<Identity> match(String tenant,List<String> allowedCustomers,String keyword);
 }

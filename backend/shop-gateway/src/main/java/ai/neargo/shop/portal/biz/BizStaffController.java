@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
+import ai.neargo.shop.common.Phones;
 import ai.neargo.shop.merchant.dto.RoleVO;
 import ai.neargo.shop.merchant.dto.StaffLogVO;
 import ai.neargo.shop.merchant.dto.StaffVO;
@@ -135,7 +136,7 @@ public class BizStaffController {
         }
         // A1（表结构方案 §11.2）：一条路；不传密码用预设密码并要求首登改密，没配预设密码拒绝
         String merchantNo = BizContext.requireMerchantNo();
-        return staffService.create(merchantNo, phoneOf(req.loginPhone()), emailOf(req.loginEmail()), req.displayName(),
+        return staffService.create(merchantNo, Phones.withoutCnPrefix(req.loginPhone()), emailOf(req.loginEmail()), req.displayName(),
                 req.employeeCode(), req.storeNo(), req.role(), req.password(), actorAccountNo(merchantNo));
     }
 
@@ -187,7 +188,7 @@ public class BizStaffController {
     public ContactResp changeOwnContact(@RequestBody @jakarta.validation.Valid OwnContactReq req, java.util.Locale locale) {
         var user = staffSelf();
         if (storeOnly == null) throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.BAD_REQUEST);
-        String phone = phoneOf(req.loginPhone());
+        String phone = Phones.withoutCnPrefix(req.loginPhone());
         String email = req.loginEmail() == null ? null : emailOf(req.loginEmail());
         if (req.otp() == null) {
             storeOnly.startOwnContact(user.userNo(), phone, email, locale == null ? null : locale.toLanguageTag());
@@ -253,7 +254,7 @@ public class BizStaffController {
     public ContactResp addContact(@RequestBody @jakarta.validation.Valid ContactReq req, java.util.Locale locale) {
         if (storeOnly == null) throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.BAD_REQUEST);
         String merchantNo = BizContext.requireMerchantNo();
-        String phone = phoneOf(req.loginPhone());
+        String phone = Phones.withoutCnPrefix(req.loginPhone());
         String email = req.loginEmail() == null ? null : emailOf(req.loginEmail());
         if (req.otp() == null) {
             storeOnly.startContact(merchantNo, req.mchAccountNo(), phone, email, actorAccountNo(merchantNo),
@@ -327,7 +328,7 @@ public class BizStaffController {
         // 空字符串与不传同义：不改这一项
         String code = blankToNull(req.employeeCode());
         StaffVO staff = staffService.updateLogin(BizContext.requireMerchantNo(), req.mchAccountNo(),
-                phoneOf(blankToNull(req.loginPhone())), emailOf(blankToNull(req.loginEmail())), code,
+                Phones.withoutCnPrefix(blankToNull(req.loginPhone())), emailOf(blankToNull(req.loginEmail())), code,
                 ctx.owner(), ctx.currentStoreNo());
         // 改了员工编号：门店代码登录要用新编号（19 号方案 A8）
         return new StaffLoginVO(staff, code == null ? null : EMPLOYEE_CODE_CHANGED);
@@ -337,12 +338,6 @@ public class BizStaffController {
 
     /** 员工资料原样平铺，再加一句提示；没改编号时 {@code notice} 为空 */
     public record StaffLoginVO(@com.fasterxml.jackson.annotation.JsonUnwrapped StaffVO staff, String notice) {}
-
-    /** 中国大陆号带 +86 时去掉区号，与加员工同一口径 */
-    private static String phoneOf(String phone) {
-        return phone != null && phone.matches("[+]86" + ai.neargo.shop.common.Phones.CN_MOBILE.substring(1))
-                ? phone.substring(3) : phone;
-    }
 
     private static String blankToNull(String v) {
         return v == null || v.isBlank() ? null : v;

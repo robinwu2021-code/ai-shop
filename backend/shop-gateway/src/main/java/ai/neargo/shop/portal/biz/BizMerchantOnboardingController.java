@@ -2,6 +2,7 @@ package ai.neargo.shop.portal.biz;
 
 import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.Phones;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -21,7 +22,7 @@ public class BizMerchantOnboardingController {
             @NotBlank @Pattern(regexp="COMPANY|SOLE|PERSONAL") String subject,
             @NotBlank @Size(max=128) String name, @Size(max=8) String taxNo,
             @NotBlank @Size(max=64) String owner,
-            @NotBlank @Pattern(regexp="\\+[1-9]\\d{6,14}") String ownerPhone,
+            @NotBlank @Pattern(regexp=Phones.E164) String ownerPhone,
             @NotBlank @Size(max=32) String industry, @Size(max=64) String industryNote) {
         @AssertTrue public boolean isRegistrationValid() {
             return "PERSONAL".equals(subject) || taxNo != null && taxNo.matches("[0-9]{8}");

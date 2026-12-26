@@ -1,5 +1,6 @@
 package ai.neargo.shop.user.service;
 
+import ai.neargo.shop.common.Phones;
 import java.util.List;
 
 /**
@@ -41,7 +42,7 @@ public interface TestIdentityService {
         if (value == null) return null;
         if (PHONE.equals(type)) {
             String v = value.replaceAll("[\\s-]", "");
-            return v.matches("\\+?\\d{6,20}") ? v : null;
+            return Phones.loginAcceptable(v) ? v : null;
         }
         if (EMAIL.equals(type)) {
             String v = value.trim().toLowerCase(java.util.Locale.ROOT);

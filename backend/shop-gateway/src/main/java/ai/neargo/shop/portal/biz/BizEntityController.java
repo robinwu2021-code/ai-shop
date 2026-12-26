@@ -3,6 +3,7 @@ package ai.neargo.shop.portal.biz;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.Phones;
 import ai.neargo.shop.merchant.dto.EntityStoresVO;
 import ai.neargo.shop.merchant.dto.EntityVO;
 import ai.neargo.shop.merchant.dto.LegalForms;
@@ -64,7 +65,7 @@ public class BizEntityController {
 
     /** taxNo is required except for a natural person, who has none (checked in {@link #create}). */
     public record InitialProfile(@Pattern(regexp="[0-9]{8}")String taxNo,
-        @NotBlank @Size(max=64)String contactName,@NotBlank @Pattern(regexp="09[0-9]{8}")String contactMobile,
+        @NotBlank @Size(max=64)String contactName,@NotBlank @Pattern(regexp=Phones.TW_LOCAL_MOBILE)String contactMobile,
         @NotBlank @Email @Size(max=128)String contactEmail) {
         public Map<String,String> fields(){
             var f=new java.util.LinkedHashMap<String,String>();

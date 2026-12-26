@@ -601,7 +601,7 @@ public class AuthServiceImpl implements AuthService {
 
     /** 客服填的号 → 登录存凭证的那种写法：大陆 11 位不带区号，其他市场 {@code +区号}。认不出是手机号的拒绝 */
     private static String loginSpelling(String phone) {
-        if (phone != null && phone.matches("\\d{11}")) {
+        if (Phones.isElevenDigits(phone)) {
             return phone;
         }
         return PhoneRegions.e164(phone)

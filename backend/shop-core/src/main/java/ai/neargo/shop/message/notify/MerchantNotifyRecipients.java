@@ -4,6 +4,7 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.Phones;
 import ai.neargo.shop.message.entity.MchNotifyRecipient;
 import ai.neargo.shop.message.mapper.MessageMappers.MchNotifyRecipientMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -29,8 +30,6 @@ public class MerchantNotifyRecipients {
 
     private static final Logger log = LoggerFactory.getLogger(MerchantNotifyRecipients.class);
 
-    /** 大陆手机号。**不放宽到国际号**：短信通道走的是阿里云国内模板，别的号发不出去 */
-    private static final Pattern PHONE = Pattern.compile("^1[3-9]\\d{9}$");
     /** 够用的邮箱形状判断。严格校验靠发信本身 —— 这里拦的是「明显填错」 */
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s.]+\\.[^@\\s]+$");
     /** 企微群机器人地址：固定主机，{@code key} 后面是机器人密钥 */
@@ -97,7 +96,8 @@ public class MerchantNotifyRecipients {
         List<String> clean = phones == null ? List.of()
                 : phones.stream().map(String::trim).filter(p -> !p.isEmpty()).distinct().toList();
         if (clean.size() > MchNotifyRecipient.MAX_EXTRA_PHONES
-                || !clean.stream().allMatch(p -> PHONE.matcher(p).matches())) {
+                // 不放宽到国际号：短信通道走的是阿里云国内模板，别的号发不出去
+                || !clean.stream().allMatch(Phones::isCnMobile)) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         upsert(storeNo, operator, r -> r.setSmsPhones(clean.isEmpty() ? null : String.join(",", clean)));

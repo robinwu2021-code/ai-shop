@@ -3,6 +3,7 @@ package ai.neargo.shop.portal.biz;
 import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.Phones;
 import ai.neargo.shop.merchant.paysync.StoreSnapshotReader;
 import ai.neargo.shop.merchant.paysync.StoreSyncProperties;
 import ai.neargo.shop.merchant.service.EntityRegistrationProjection;
@@ -126,7 +127,7 @@ public class BizEntityProfileController {
       @NotBlank @Size(max = 32) String schemaVersion,
       @NotBlank @Pattern(regexp = "ACCOUNT|REPRESENTATIVE|OTHER") String contactSource,
       @Size(max = 64) String contactName,
-      @Pattern(regexp = "09[0-9]{8}") String contactMobile,
+      @Pattern(regexp = Phones.TW_LOCAL_MOBILE) String contactMobile,
       @Email @Size(max = 128) String contactEmail,
       @Email @Size(max = 128) String disputeEmail,
       Boolean contactSameAddress,
@@ -143,7 +144,7 @@ public class BizEntityProfileController {
   public static String localMobile(String phone) {
     if (phone == null) return null;
     String digits = phone.replaceAll("[\\s-]", "");
-    if (digits.matches("09[0-9]{8}")) return digits;
+    if (digits.matches(Phones.TW_LOCAL_MOBILE)) return digits;
     var intl = java.util.regex.Pattern.compile("^(?:\\+|00)886(9[0-9]{8})$").matcher(digits);
     return intl.matches() ? "0" + intl.group(1) : null;
   }
