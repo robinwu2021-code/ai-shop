@@ -7,6 +7,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.IsoTime;
 import ai.neargo.shop.common.MybatisPages;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.TimeInputs;
 import ai.neargo.shop.risk.RiskService;
 import ai.neargo.shop.risk.dto.BlacklistVO;
 import ai.neargo.shop.risk.dto.RiskEventVO;
@@ -129,7 +130,7 @@ public class RiskServiceImpl implements RiskService {
             throw BizException.of(ErrorCode.BLACKLIST_REASON_REQUIRED);
         }
         // 无期限拉黑没有申诉出口，是产品事故不是风控严格
-        LocalDateTime untilAt = IsoTime.parse(until);
+        LocalDateTime untilAt = TimeInputs.jvmLocal(until);
         if (untilAt == null || !untilAt.isAfter(LocalDateTime.now())) {
             throw BizException.of(ErrorCode.BLACKLIST_UNTIL_REQUIRED);
         }
