@@ -6,10 +6,13 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchantbridge.impl.ManagerGrantService;
 import ai.neargo.shop.merchantbridge.impl.ManagerGrantService.Method;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import org.springframework.context.annotation.Profile;
@@ -38,7 +41,18 @@ public class BizManagerGrantController {
                             @NotNull Method method,
                             /** PASSWORD：店长手机号或邮箱；PIN：店长员工号（mch_account_no） */
                             @NotBlank @Size(max = 191) String principal,
-                            @NotBlank @Size(max = 72) String credential) {}
+                            @NotBlank @Size(max = 72) String credential,
+                            /** 打折用：绑定的单号（帐单、批次或购物车号），与 {@code amountMinor} 要么都带、要么都不带 */
+                            @Size(max = 32) @Pattern(regexp = "\\S+") String orderNo,
+                            /** 批准的减额上限，最小货币单位；实际减得比它少可以，多了不行 */
+                            @Positive Long amountMinor) {
+
+        @AssertTrue
+        @JsonIgnore
+        public boolean isBindingComplete() {
+            return (orderNo == null) == (amountMinor == null);
+        }
+    }
 
     public record OfflineBody(@NotBlank @Size(max = 32) String storeNo,
                               @NotBlank @Size(max = 64) @Pattern(regexp = "[A-Za-z0-9_.:-]{1,64}") String grantLocalId,
@@ -54,7 +68,7 @@ public class BizManagerGrantController {
         var user = SecurityUtils.requireUser();
         return grants.issue(new ManagerGrantService.Issue(user.tenantNo(), BizContext.requireMerchantNo(),
                 store(body.storeNo()), user, body.perm(), body.requesterNo(), body.method(), body.principal(),
-                body.credential()));
+                body.credential(), body.orderNo(), body.amountMinor()));
     }
 
     @PreAuthorize("@perm.memberOfSelectedStore(#body.storeNo())")

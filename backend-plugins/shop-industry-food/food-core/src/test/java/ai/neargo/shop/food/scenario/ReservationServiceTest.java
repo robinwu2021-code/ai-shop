@@ -39,7 +39,7 @@ class ReservationServiceTest extends FoodWriteGuardFixture {
         f.sql().execute("CREATE TABLE fnb_reservation(id BIGINT AUTO_INCREMENT PRIMARY KEY,tenant_no VARCHAR(32) DEFAULT 'MAIN',"
                 +"entity_no VARCHAR(32),created_at DATETIME(3),created_by VARCHAR(32),updated_at DATETIME(3),updated_by VARCHAR(32),"
                 +"version BIGINT DEFAULT 0,deleted INT DEFAULT 0,request_key VARCHAR(64),request_hash VARCHAR(64),reservation_no VARCHAR(32) UNIQUE,store_no VARCHAR(32),"
-                +"resource_hold_no VARCHAR(32),buyer_no VARCHAR(32),contact_ref VARCHAR(64),party_size INT,start_at DATETIME(3),"
+                +"resource_hold_no VARCHAR(32),buyer_no VARCHAR(32),contact_ref VARCHAR(64),contact_phone VARCHAR(32),party_size INT,start_at DATETIME(3),"
                 +"end_at DATETIME(3),status VARCHAR(24),deposit_ref VARCHAR(64),check_no VARCHAR(32))");
         f.sql().update("INSERT INTO fnb_reservation(entity_no,store_no,reservation_no,party_size,start_at,end_at,status,buyer_no,contact_ref) VALUES"
                 +"('E','A','R1',2,'2026-10-21 11:00:00','2026-10-21 13:00:00','CONFIRMED','real-buyer','secret-contact'),"
@@ -60,13 +60,30 @@ class ReservationServiceTest extends FoodWriteGuardFixture {
             assertThat(s.listReservations("E","A",new ListReservationsQuery(null,null,FROM,TO,"CONFIRMED")).total()).isEqualTo(1);
         });
     }
-    @Test void ownerStoreAndPrivateContactNeverLeak() {
+    /** 列表带姓名电话；真表上电话清得掉 */
+    @Test void listCarriesTheContactAndThePhoneCanBeCleared() {
+        run(c -> {
+            var f=fixture(c);var service=c.getBean(ReservationService.class);
+            f.sql().update("UPDATE fnb_reservation SET contact_phone='0912-345-678' WHERE reservation_no='R1'");
+            var query=new ListReservationsQuery(1,1,FROM,TO,null);
+            var row=service.listReservations("E","A",query).records().getFirst();
+            assertThat(row.contactRef()).isEqualTo("secret-contact");
+            assertThat(row.contactPhone()).isEqualTo("0912-345-678");
+            assertThat(row.noShowFrom()).isEqualTo(Instant.parse("2026-10-21T11:15:00Z"));
+            var mapper=c.getBean(ReservationMapper.class);
+            var saved=mapper.selectList(null).stream().filter(r -> "R1".equals(r.getReservationNo())).findFirst().orElseThrow();
+            saved.setContactPhone(null);
+            assertThat(mapper.updateById(saved)).isOne();
+            assertThat(service.listReservations("E","A",query).records().getFirst().contactPhone()).isNull();
+        });
+    }
+    @Test void ownerStoreAndBuyerNeverLeak() {
         run(c -> {
             var f=fixture(c);var service=c.getBean(ReservationService.class);var query=new ListReservationsQuery(null,null,FROM,TO,null);
             assertThat(service.listReservations("E","B",query).records()).extracting(ReservationVO::reservationNo).containsExactly("RB");
             assertThat(service.listReservations("OTHER","A",query).records()).extracting(ReservationVO::reservationNo).containsExactly("RX");
             assertThat(c.getBean(ObjectMapper.class).writeValueAsString(service.listReservations("E","A",query)))
-                    .doesNotContain("secret-contact").doesNotContain("real-buyer");
+                    .doesNotContain("real-buyer");
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_reservation",Integer.class)).isEqualTo(6);
         });
     }

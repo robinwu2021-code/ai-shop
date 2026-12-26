@@ -244,7 +244,7 @@ class FoodMenuPricePostpayNativeIT extends FoodBenefitNativeSupport {
 
         var clerk = colleague(clerkRole(), STORE);
         var boss = manager(STORE);
-        String grant = grant(STORE, clerk, boss);
+        String grant = grant(STORE, clerk, boss, check, 1100);
 
         var choice = new java.util.HashMap<String, Object>(Map.of("checkNo", check, "activityMode", "AUTO",
                 "manual", manual));
@@ -368,16 +368,18 @@ class FoodMenuPricePostpayNativeIT extends FoodBenefitNativeSupport {
         String check = openCheck();
         toKitchen(staffPlace(Map.of("checkNo", check), Map.of("buyerNo", buyer().userNo())).path("batchNo").asString());
 
-        String expired = grant(STORE, clerk, boss);
+        String expired = grant(STORE, clerk, boss, check, 1600);
         platform.update("UPDATE mch_manager_grant SET expires_at_ms=1 WHERE grant_no=?", expired);
         refused(discount(check, clerk, expired), "EXPIRED");
-        refused(discount(check, clerk, grant(other, clerk, boss)), "MISMATCH");
+        refused(discount(check, clerk, grant(other, clerk, boss, check, 1600)), "MISMATCH");
+        refused(discount(check, clerk, grant(STORE, clerk, boss, "CK-OTHER", 1600)), "ORDER_MISMATCH");
+        refused(discount(check, clerk, grant(STORE, clerk, boss, check, 1599)), "AMOUNT_EXCEEDED");
         assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_settlement WHERE quote_ref=?", Long.class,
                 "CHECK:" + check)).as("被拒的不留结帐单").isZero();
         assertThat(sql.queryForObject("SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", String.class,
                 check)).isEqualTo("OPEN");
 
-        String good = grant(STORE, clerk, boss);
+        String good = grant(STORE, clerk, boss, check, 1600);
         var settled = discount(check, clerk, good);
         assertThat(settled.path("code").asInt()).as(settled.toString()).isZero();
         assertThat(settled.path("data").path("dueMinor").asLong()).isEqualTo(6400);
@@ -387,7 +389,7 @@ class FoodMenuPricePostpayNativeIT extends FoodBenefitNativeSupport {
         host.post("/biz/store-orders/" + settled.path("data").path("storeOrderNo").asString() + "/cancel",
                 Map.of("reason", "重结"), staff, host.key());
         refused(discount(check, clerk, good), "USED");
-        assertThat(discount(check, clerk, grant(STORE, clerk, boss)).path("code").asInt()).as("重新授权就行").isZero();
+        assertThat(discount(check, clerk, grant(STORE, clerk, boss, check, 1600)).path("code").asInt()).as("重新授权就行").isZero();
     }
 
     /** 客人走了、放台关帐之后才回来付：与桌边结帐一样自动带出收款当时的活动，补收与零售实收都是活动后的数 */
@@ -462,10 +464,11 @@ class FoodMenuPricePostpayNativeIT extends FoodBenefitNativeSupport {
         return boss;
     }
 
-    /** 店员在这家店的机子上请店长输 PIN */
-    private String grant(String store, Colleague clerk, Colleague boss) throws Exception {
+    /** 店员在这家店的机子上请店长输 PIN：只给这张帐单打折，最多减这么多 */
+    private String grant(String store, Colleague clerk, Colleague boss, String check, long off) throws Exception {
         var issued = at(store, "POST", "/biz/auth/manager-grants", Map.of("storeNo", store, "perm", "biz:order:reprice",
-                "requesterNo", clerk.no(), "method", "PIN", "principal", boss.no(), "credential", PIN), clerk.token());
+                "requesterNo", clerk.no(), "method", "PIN", "principal", boss.no(), "credential", PIN,
+                "orderNo", check, "amountMinor", off), clerk.token());
         assertThat(issued.path("approverNo").asString()).isEqualTo(boss.no());
         return issued.path("grantNo").asString();
     }

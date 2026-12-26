@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
@@ -120,6 +121,7 @@ import java.util.function.Predicate;
 import org.h2.util.DateTimeUtils;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.stubbing.Answer;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.ObjectMapper;
@@ -985,12 +987,15 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         }
         var used = new AtomicReference<String>();
         var grants = mock(ManagerGrantPort.class);
-        when(grants.consume(any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+        Answer<ManagerGrantPort.Approval> once = call -> {
             String by = call.getArgument(5);
             if (!"G1".equals(call.getArgument(2)) || !used.compareAndSet(null, by) && !by.equals(used.get()))
                 throw BizException.of(ErrorCode.MANAGER_GRANT_INVALID);
             return new ManagerGrantPort.Approval("G1", "BOSS");
-        });
+        };
+        // 赠菜用不绑金额的那种，打折用绑了单号与减额的
+        when(grants.consume(any(), any(), any(), any(), any(), any())).thenAnswer(once);
+        when(grants.consumeFor(any(), any(), any(), any(), any(), any(), any(), anyLong())).thenAnswer(once);
         c.service().withManualDiscounts(new ManualDiscounts(() -> grants, sql.getMapper(OperationReceiptMapper.class),
                 new ObjectMapper(), Clock.systemUTC()));
         return grants;
@@ -1096,14 +1101,15 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             c.service().quote("E", "A", "STAFF", "C1", off(500));
             assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1", off(500),
                     new DiningCheckoutConfirm(3999L, "G1", "CLERK")))).isEqualTo(ErrorCode.PRICE_CHANGED);
-            verify(grants, never()).consume(any(), any(), any(), any(), any(), any());
+            verify(grants, never()).consumeFor(any(), any(), any(), any(), any(), any(), any(), anyLong());
             assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1", off(500),
                     new DiningCheckoutConfirm(null, "G2", "CLERK")))).isEqualTo(ErrorCode.MANAGER_GRANT_INVALID);
             assertThat(checkStatus(c)).isEqualTo("OPEN");
 
             var confirm = new DiningCheckoutConfirm(4000L, "G1", "CLERK");
             var view = c.service().checkout("E", "A", "STAFF", "C1", "k1", off(500), confirm);
-            verify(grants).consume(eq("E"), eq("A"), eq("G1"), eq("biz:order:reprice"), eq("CLERK"), anyString());
+            verify(grants).consumeFor(eq("E"), eq("A"), eq("G1"), eq("biz:order:reprice"), eq("CLERK"), anyString(),
+                    eq("C1"), eq(500L));
             assertThat(row(c, view.settlementNo()).getRequestSnapshot()).contains("BOSS", "G1", "等太久");
             assertThat(c.f().sql().queryForObject("SELECT result_json FROM fnb_operation_receipt", String.class))
                     .contains("BOSS");
@@ -1131,7 +1137,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             assertThat(view.status()).isEqualTo("COLLECTING");
             assertThat(view.dueMinor()).isEqualTo(4050);
             c.service().recover(row(c, view.settlementNo()));
-            verify(grants, times(1)).consume(any(), any(), any(), any(), any(), any());
+            verify(grants, times(1)).consumeFor(any(), any(), any(), any(), any(), any(), any(), anyLong());
             assertThat(c.f().sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Long.class)).isOne();
         });
     }
@@ -1145,6 +1151,20 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             assertThat(c.service().checkout("E", "A", "STAFF", "C1", "a", rate(8000), null).dueMinor()).isEqualTo(2800);
             assertThat(c.service().quote("E", "A", "STAFF", "C2", null).dueMinor()).isEqualTo(1000);
             assertThat(c.service().checkout("E", "A", "STAFF", "C2", "b", off(100), null).dueMinor()).isEqualTo(900);
+        });
+    }
+
+    /** 外带没有帐单号，授权单绑的是批次号；减额是活动之后人工那一笔，不含活动减的 */
+    @Test void aTakeawayGrantIsBoundToTheBatchAndTheManualPart() {
+        takeaway(t -> {
+            var grants = discounts(t.c());
+            quoted(t.c(), 2600, ACTIVITY);
+            var chosen = new DiningCheckoutBenefit("M1", null, List.of("A1"), null,
+                    new DiningManualDiscount("PERCENT", null, 9000, "熟客"));
+            assertThat(t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", chosen,
+                    new DiningCheckoutConfirm(2340L, "G1", "CLERK")).dueMinor()).isEqualTo(2340);
+            verify(grants).consumeFor(eq("E"), eq("A"), eq("G1"), eq("biz:order:reprice"), eq("CLERK"), anyString(),
+                    eq("B1"), eq(260L));
         });
     }
 
@@ -1174,7 +1194,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             assertThat(c.f().sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Long.class)).isZero();
             assertThat(t.batch().getVersion()).isZero();
             verify(c.storeOrders(), never()).create(any());
-            verify(grants, never()).consume(any(), any(), any(), any(), any(), any());
+            verify(grants, never()).consumeFor(any(), any(), any(), any(), any(), any(), any(), anyLong());
 
             var view = t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", chosen,
                     DiningCheckoutConfirm.due(trial.dueMinor()));

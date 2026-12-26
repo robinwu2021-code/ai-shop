@@ -132,6 +132,48 @@ class ReservationLifecycleTest {
         code(() -> service.noShow("E","S","staff",number,new TransitionReq(0L,"missing"),"missing"),ErrorCode.CONFLICT);
         assertThat(saved.get().getStatus()).isEqualTo("CONFIRMED");
     }
+    /** 过预约时间 15 分钟才能标未到；时段更短的，结束就能标 */
+    @Test void noShowOpensFifteenMinutesAfterTheAppointedTime() {
+        create(); var row=saved.get(); var missing=new TransitionReq(0L,"missing");
+        var now=LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
+        row.setStartAt(now.minusMinutes(15).plusSeconds(20)); row.setEndAt(now.plusHours(2));
+        assertThat(service.get("E","S",row.getReservationNo()).reservation().noShowFrom())
+                .isEqualTo(row.getStartAt().plusMinutes(15).toInstant(ZoneOffset.UTC));
+        code(() -> service.noShow("E","S","staff",row.getReservationNo(),missing,"early"),ErrorCode.CONFLICT);
+        row.setStartAt(now.minusMinutes(5)); row.setEndAt(now.plusSeconds(20));
+        assertThat(service.get("E","S",row.getReservationNo()).reservation().noShowFrom())
+                .isEqualTo(row.getEndAt().toInstant(ZoneOffset.UTC));
+        code(() -> service.noShow("E","S","staff",row.getReservationNo(),missing,"short"),ErrorCode.CONFLICT);
+        row.setStartAt(now.minusMinutes(15)); row.setEndAt(now.plusHours(2));
+        assertThat(service.noShow("E","S","staff",row.getReservationNo(),missing,"late").reservation().status())
+                .isEqualTo("NO_SHOW");
+    }
+
+    /** 姓名电话只有查询回；写接口的回应会存进防重记录，不能带。改期没带电话不抹掉，空字符串才清 */
+    @Test void contactIsReturnedByReadsOnlyAndSurvivesAnOldAppsChange() {
+        var asked=request(); var tables=asked.tables();
+        var created=service.create("E","S","staff",new CreateReq(2,asked.startAt(),asked.endAt()," 王小明 ",tables,
+                "02-2345 6789#12"),"create-key").reservation();
+        assertThat(created.contactRef()).isNull(); assertThat(created.contactPhone()).isNull();
+        String number=created.reservationNo();
+        var read=service.get("E","S",number).reservation();
+        assertThat(read.contactRef()).isEqualTo("王小明"); assertThat(read.contactPhone()).isEqualTo("02-2345 6789#12");
+        var changed=service.change("E","S","staff",number,new ai.neargo.shop.food.dto.ReservationContracts.ChangeReq(0L,
+                new CreateReq(3,asked.startAt(),asked.endAt(),"王小明",tables),"多一人"),"change-1").reservation();
+        assertThat(changed.contactRef()).isNull(); assertThat(changed.contactPhone()).isNull();
+        assertThat(service.get("E","S",number).reservation().contactPhone()).isEqualTo("02-2345 6789#12");
+        service.change("E","S","staff",number,new ai.neargo.shop.food.dto.ReservationContracts.ChangeReq(1L,
+                new CreateReq(3,asked.startAt(),asked.endAt(),"王小明",tables,""),"不留电话"),"change-2");
+        assertThat(service.get("E","S",number).reservation().contactPhone()).isNull();
+    }
+
+    /** 不带电话的请求，摘要的内容与加这一项之前一样：换包前后同一个请求键重送仍认得 */
+    @Test void aRequestWithoutAPhoneSerializesAsBefore() {
+        var at=Instant.parse("2026-12-26T10:00:00Z");
+        assertThat(new ObjectMapper().writeValueAsString(new CreateReq(2,at,at.plusSeconds(60),"A",
+                List.of(new TableVersionReq("T",3L))))).doesNotContain("contactPhone");
+    }
+
     @Test void cancellationEndsLocalHoldThroughOwnerStateAndEmitsAudit() {
         create(); var row=saved.get();
         var result=service.cancel("E","S","staff",row.getReservationNo(),new TransitionReq(0L,"guest cancelled"),"cancel");

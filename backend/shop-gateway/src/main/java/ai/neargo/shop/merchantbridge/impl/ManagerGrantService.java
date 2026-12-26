@@ -48,8 +48,10 @@ public class ManagerGrantService {
 
     public enum Method { PASSWORD, PIN }
 
+    /** {@code orderNo}、{@code amountMinor}：打折时绑定的单号与批准的减额，要么都有、要么都空 */
     public record Issue(String tenantNo, String merchantNo, String storeNo, LoginUser caller, String perm,
-                        String requesterNo, Method method, String principal, String credential) {}
+                        String requesterNo, Method method, String principal, String credential, String orderNo,
+                        Long amountMinor) {}
 
     public record Issued(String grantNo, String approverNo, String approverName, String perm, Instant expiresAt) {}
 
@@ -103,10 +105,10 @@ public class ManagerGrantService {
         String grantNo = newGrantNo();
         db.update("""
                 INSERT INTO mch_manager_grant(tenant_no,grant_no,entity_no,store_no,perm,requester_no,approver_no,method,
-                                              approved_at_ms,expires_at_ms)
-                VALUES(?,?,?,?,?,?,?,?,?,?)
+                                              order_no,amount_minor,approved_at_ms,expires_at_ms)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
                 """, r.tenantNo(), grantNo, r.merchantNo(), r.storeNo(), r.perm(), r.requesterNo(), approver,
-                r.method().name(), now, expires);
+                r.method().name(), r.orderNo(), r.amountMinor(), now, expires);
         return new Issued(grantNo, approver, staff.displayNameOf(approver), r.perm(), Instant.ofEpochMilli(expires));
     }
 
@@ -162,32 +164,59 @@ public class ManagerGrantService {
         });
     }
 
+    /** 绑了单号与减额的只能走 {@link #consumeFor}：打折批的授权不能拿去退款、赠菜 */
     public Approval consume(String merchantNo, String storeNo, String grantNo, String perm, String requesterNo,
                             String usedBy) {
-        long now = clock.millis();
-        int used = db.update("""
-                UPDATE mch_manager_grant SET consumed_at_ms=?, consumed_by=?
-                WHERE grant_no=? AND entity_no=? AND store_no=? AND perm=? AND requester_no=? AND method<>'OFFLINE'
-                  AND consumed_at_ms IS NULL AND expires_at_ms>?
-                """, now, usedBy, grantNo, merchantNo, storeNo, perm, requesterNo, now);
+        var row = matching(merchantNo, storeNo, grantNo, perm, requesterNo);
+        if (row.get("amount_minor") != null) throw invalid("MISMATCH");
+        return spend(grantNo, usedBy, row);
+    }
+
+    /**
+     * 打折用：单号相同、减得不比批的多才核销；对不上不算用掉。
+     * 同一业务号重试也先比单号与减额，再认「就是它自己用掉的」。
+     */
+    public Approval consumeFor(String merchantNo, String storeNo, String grantNo, String perm, String requesterNo,
+                               String usedBy, String orderNo, long amountMinor) {
+        var row = matching(merchantNo, storeNo, grantNo, perm, requesterNo);
+        if (row.get("amount_minor") == null) throw invalid("UNBOUND");
+        if (!orderNo.equals(row.get("order_no"))) throw invalid("ORDER_MISMATCH");
+        if (amountMinor > ((Number) row.get("amount_minor")).longValue()) throw invalid("AMOUNT_EXCEEDED");
+        return spend(grantNo, usedBy, row);
+    }
+
+    /** 主体、门店、权限、申请人都对得上的授权单；离线补报的不能核销。这些签发后不再变，先查再用没有空档 */
+    private Map<String, Object> matching(String merchantNo, String storeNo, String grantNo, String perm,
+                                         String requesterNo) {
         List<Map<String, Object>> rows = db.queryForList("""
-                SELECT entity_no, store_no, perm, requester_no, approver_no, method, consumed_at_ms, consumed_by, expires_at_ms
+                SELECT entity_no, store_no, perm, requester_no, approver_no, method, order_no, amount_minor
                 FROM mch_manager_grant WHERE grant_no=?
                 """, grantNo);
         if (rows.isEmpty()) throw invalid("NOT_FOUND");
         var row = rows.getFirst();
-        if (used == 1) return new Approval(grantNo, (String) row.get("approver_no"));
         if (!merchantNo.equals(row.get("entity_no")) || !storeNo.equals(row.get("store_no"))
                 || !perm.equals(row.get("perm")) || !requesterNo.equals(row.get("requester_no"))
                 || "OFFLINE".equals(row.get("method"))) {
             throw invalid("MISMATCH");
         }
+        return row;
+    }
+
+    /** 没用过、没过期才用得掉，由这条 UPDATE 的行锁保证只成一个 */
+    private Approval spend(String grantNo, String usedBy, Map<String, Object> grant) {
+        long now = clock.millis();
+        var approval = new Approval(grantNo, (String) grant.get("approver_no"));
+        if (db.update("""
+                UPDATE mch_manager_grant SET consumed_at_ms=?, consumed_by=?
+                WHERE grant_no=? AND consumed_at_ms IS NULL AND expires_at_ms>?
+                """, now, usedBy, grantNo, now) == 1) return approval;
+        // 带锁读：调用方在事务里时，普通读看到的还是别人用掉以前的样子
+        var spent = db.queryForMap("SELECT consumed_at_ms, consumed_by FROM mch_manager_grant WHERE grant_no=? FOR UPDATE",
+                grantNo);
+        if (spent.get("consumed_at_ms") == null) throw invalid("EXPIRED");
         // 同一业务号重试（如储值退款同一单重发）：已被它自己核销过的授权单仍放行，不再改核销时间
-        if (row.get("consumed_at_ms") != null && usedBy != null && usedBy.equals(row.get("consumed_by"))) {
-            return new Approval(grantNo, (String) row.get("approver_no"));
-        }
-        if (row.get("consumed_at_ms") != null) throw invalid("USED");
-        throw invalid("EXPIRED");
+        if (usedBy != null && usedBy.equals(spent.get("consumed_by"))) return approval;
+        throw invalid("USED");
     }
 
     private EmployeeCodeAccounts employeeCodes;

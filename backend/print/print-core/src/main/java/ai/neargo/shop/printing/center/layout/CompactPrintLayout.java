@@ -15,7 +15,7 @@ import java.util.*;
 /**
  * V2 keeps business coordinates immutable; only protected header/footer slots change on copy.
  * 厨房票（文档带 {@code kitchenTicket}）用同一套坐标和槽位，只是票头大一号、数量单独一栏、票尾只有一行编号；
- * 票头槽位里记下这件事，补印时照样画。
+ * 票头槽位里记下这件事，补印时照样画。餐饮预结单、结账单写了繁体的（文档带 {@code traditional}）也记在那里。
  */
 final class CompactPrintLayout {
     private static final BigDecimal MM = new BigDecimal("0.3527777778");
@@ -24,10 +24,22 @@ final class CompactPrintLayout {
     /** 数量栏与菜名之间的空 */
     private static final BigDecimal LEAD_GAP = BigDecimal.valueOf(3);
     private static final Map<String, String> TRADITIONAL =
-            Map.of(
-                    "原票结果待核实", "原票結果待核實",
-                    "原票结果未明，存在重复出纸风险", "原票結果未明，可能重複出紙",
-                    "模拟打印，非真实出票", "模擬列印，非真實出票");
+            Map.ofEntries(
+                    Map.entry("原票结果待核实", "原票結果待核實"),
+                    Map.entry("原票结果未明，存在重复出纸风险", "原票結果未明，可能重複出紙"),
+                    Map.entry("模拟打印，非真实出票", "模擬列印，非真實出票"),
+                    Map.entry("模拟预览，不代表真实出纸", "模擬預覽，不代表真實出紙"),
+                    Map.entry("票据提示见下方", "票據提示見下方"),
+                    Map.entry("补打副本", "補印副本"),
+                    Map.entry("补打 · ", "補印 · "),
+                    Map.entry("冲销 · ", "沖銷 · "),
+                    Map.entry("测试 · ", "測試 · "),
+                    Map.entry("小票号：", "小票號："),
+                    Map.entry("原票号：", "原票號："),
+                    Map.entry("补打时间：", "補印時間："),
+                    Map.entry("加印时间：", "加印時間："),
+                    Map.entry("联", "聯"),
+                    Map.entry("续页 ", "續頁 "));
     private final PrintFontMetricsPort metrics;
     private final PrintJsonCodec json;
 
@@ -41,6 +53,7 @@ final class CompactPrintLayout {
         String zone = json.tree(document.businessData()).path("timezone").asText("UTC");
         JsonNode kitchen = json.tree(document.businessData()).path("kitchenTicket");
         boolean isKitchen = kitchen.isObject();
+        boolean traditional = json.tree(document.businessData()).path("traditional").asBoolean();
         FontRef font = profile.font();
         BigDecimal width = profile.paperWidthMm();
         int headerLines =
@@ -76,6 +89,7 @@ final class CompactPrintLayout {
                                     notice,
                                     zone,
                                     kitchen,
+                                    traditional,
                                     headerLines,
                                     body,
                                     y,
@@ -155,6 +169,7 @@ final class CompactPrintLayout {
                                     notice,
                                     zone,
                                     kitchen,
+                                    traditional,
                                     headerLines,
                                     body,
                                     y,
@@ -204,6 +219,7 @@ final class CompactPrintLayout {
                         notice,
                         zone,
                         kitchen,
+                        traditional,
                         headerLines,
                         body,
                         y,
@@ -224,6 +240,7 @@ final class CompactPrintLayout {
             String notice,
             String zone,
             JsonNode kitchen,
+            boolean traditional,
             int headerLines,
             List<PrintDrawing> body,
             BigDecimal y,
@@ -233,20 +250,14 @@ final class CompactPrintLayout {
             drawings.add(text("", font, 8, BigDecimal.valueOf(4), BigDecimal.valueOf(3 + i * 3.5)));
         drawings.addAll(body);
         BigDecimal anchor = y.add(BigDecimal.valueOf(2));
+        var header = new HashMap<String, Object>(Map.of("lineCount", headerLines, "notice", notice));
+        if (kitchen.isObject()) header.put("kitchenTicket", kitchen);
+        if (traditional) header.put("traditional", true);
         var slots =
                 List.of(
                         new LayoutSlot(
                                 "COMPACT_HEADER",
-                                json.freeze(
-                                        kitchen.isObject()
-                                                ? Map.of(
-                                                        "lineCount",
-                                                        headerLines,
-                                                        "notice",
-                                                        notice,
-                                                        "kitchenTicket",
-                                                        kitchen)
-                                                : Map.of("lineCount", headerLines, "notice", notice)),
+                                json.freeze(header),
                                 json.freeze(Map.of()),
                                 Set.of(notice)),
                         new LayoutSlot(
@@ -300,6 +311,7 @@ final class CompactPrintLayout {
         int count = header.path("lineCount").asInt(), start = footer.path("startIndex").asInt();
         var font = ((PrintDrawing.TextRun) page.drawings().getFirst()).font();
         var available = page.widthMm().subtract(BigDecimal.valueOf(8));
+        boolean traditional = header.path("traditional").asBoolean();
         String kind =
                 switch (marks.jobKind()) {
                     case INITIAL -> "";
@@ -308,7 +320,7 @@ final class CompactPrintLayout {
                     case VOID -> "冲销 · ";
                     case TEST -> "测试 · ";
                 };
-        var titles = wrap(kind + header.path("notice").asText(), font, 8, available);
+        var titles = wrap(word(kind, traditional) + header.path("notice").asText(), font, 8, available);
         if (titles.size() > count) throw new PrintFailure("print.systemMarkLimit");
         var drawings = new ArrayList<PrintDrawing>(page.drawings().subList(0, start));
         for (int i = 0; i < count; i++)
@@ -334,20 +346,23 @@ final class CompactPrintLayout {
                                 : marks.warnings().isEmpty() ? "" : "票据提示见下方";
         drawings.set(
                 count,
-                text(warning, font, 8, BigDecimal.valueOf(4), BigDecimal.valueOf(3 + count * 3.5)));
+                text(word(warning, traditional), font, 8, BigDecimal.valueOf(4), BigDecimal.valueOf(3 + count * 3.5)));
         var lines = new ArrayList<String>();
         lines.add(
-                "小票号："
+                word("小票号：", traditional)
                         + marks.ticketNo()
-                        + (marks.copyIndex() > 1 ? " · 第" + marks.copyIndex() + "联" : ""));
-        if (marks.originalTicketNo() != null) lines.add("原票号：" + marks.originalTicketNo());
+                        + (marks.copyIndex() > 1
+                                ? " · 第" + marks.copyIndex() + word("联", traditional)
+                                : ""));
+        if (marks.originalTicketNo() != null) lines.add(word("原票号：", traditional) + marks.originalTicketNo());
         if (marks.jobKind() != PrintJobKind.INITIAL)
             lines.add(
-                    (marks.jobKind() == PrintJobKind.REPRINT ? "补打时间：" : "加印时间：")
+                    word(marks.jobKind() == PrintJobKind.REPRINT ? "补打时间：" : "加印时间：", traditional)
                             + DateTimeFormatter.ofPattern("MM-dd HH:mm")
                                     .withZone(ZoneId.of(footer.path("zone").asText()))
                                     .format(marks.generatedAt()));
-        for (String w : new TreeSet<>(marks.warnings())) if (!w.equals(warning)) lines.add(w);
+        for (String w : new TreeSet<>(marks.warnings()))
+            if (!w.equals(warning)) lines.add(word(w, traditional));
         if (marks.reason() != null && !marks.reason().isBlank()) lines.add("原因：" + marks.reason());
         var wrapped = new ArrayList<String>();
         for (String line : lines) wrapped.addAll(wrap(line, font, 8, available));
@@ -358,7 +373,7 @@ final class CompactPrintLayout {
             y = y.add(BigDecimal.valueOf(3.5));
         }
         if (page.pageIndex() > 1) {
-            drawings.add(text("续页 " + page.pageIndex(), font, 8, BigDecimal.valueOf(4), y));
+            drawings.add(text(word("续页 ", traditional) + page.pageIndex(), font, 8, BigDecimal.valueOf(4), y));
             y = y.add(BigDecimal.valueOf(3.5));
         }
         BigDecimal height = y.add(BigDecimal.valueOf(3));
@@ -419,7 +434,7 @@ final class CompactPrintLayout {
         for (String warning : new TreeSet<>(marks.warnings()))
             // 补印、加印已经写在第一行
             if (!warning.endsWith("副本"))
-                lines.add(traditional ? TRADITIONAL.getOrDefault(warning, warning) : warning);
+                lines.add(word(warning, traditional));
         if (marks.reason() != null && !marks.reason().isBlank()) lines.add(kind + "原因：" + marks.reason());
         var wrapped = new ArrayList<String>();
         for (String line : lines) wrapped.addAll(wrap(line, font, 8, available, false, true));
@@ -434,6 +449,10 @@ final class CompactPrintLayout {
             throw new PrintFailure("print.systemMarkLimit");
         return new PrintPage(
                 page.pageIndex(), page.widthMm(), height, drawings, page.systemSlots());
+    }
+
+    private static String word(String simplified, boolean traditional) {
+        return traditional ? TRADITIONAL.getOrDefault(simplified, simplified) : simplified;
     }
 
     private PrintDrawing.TextRun text(

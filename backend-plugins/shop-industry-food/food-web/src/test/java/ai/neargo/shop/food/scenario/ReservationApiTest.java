@@ -31,7 +31,7 @@ class ReservationApiTest {
                     ListReservationsQuery query=call.getArgument(2);
                     assertThat(entity).isEqualTo("E");assertThat(store).isEqualTo("A");
                     assertThat(query.from()).isEqualTo(Instant.parse("2026-10-21T12:00:00Z"));
-                    return PageData.of(List.of(new ReservationVO("R1",2,query.from(),query.to(),"CONFIRMED",null,null,0L)),1,1,20);
+                    return PageData.of(List.of(new ReservationVO("R1",2,query.from(),query.to(),"CONFIRMED",null,null,0L,"王","0912",query.to())),1,1,20);
                 });
                 return service;
             }).withPropertyValues("shop.food.enabled=true","spring.profiles.active=api");
@@ -40,7 +40,10 @@ class ReservationApiTest {
             var helper=new CheckApiTest();var mvc=helper.mvc(c);var auth=helper.auth(c,"staff");
             var request=get("/biz/x/food/stores/A/reservations").header("Authorization",auth)
                     .param("from","2026-10-21T12:00:00Z").param("to","2026-10-21T14:00:00Z");
-            mvc.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$.data.records[0].reservationNo").value("R1"));
+            mvc.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$.data.records[0].reservationNo").value("R1"))
+                    .andExpect(jsonPath("$.data.records[0].contactRef").value("王"))
+                    .andExpect(jsonPath("$.data.records[0].contactPhone").value("0912"))
+                    .andExpect(jsonPath("$.data.records[0].noShowFrom").exists());
             mvc.perform(get("/biz/x/food/stores/A/reservations").header("Authorization",auth)).andExpect(jsonPath("$.code").value(10400));
             mvc.perform(get("/biz/x/food/stores/A/reservations").header("Authorization",helper.auth(c,"denied"))
                     .param("from","2026-10-21T12:00:00Z").param("to","2026-10-21T14:00:00Z"))
@@ -49,6 +52,24 @@ class ReservationApiTest {
                     .param("from","2026-10-21T12:00:00Z").param("to","2026-10-21T14:00:00Z"))
                     .andExpect(jsonPath("$.code").value(10403));
         });
+    }
+    /** 电话：市话、分机、国际格式都收，不带也收；字母、不到 3 位数字、太长的回 10400 */
+    @Test void phoneFormatIsCheckedAtTheEdge() {
+        runner.run(c -> {
+            var helper=new CheckApiTest();var mvc=helper.mvc(c);var auth=helper.auth(c,"staff");
+            String body="{\"partySize\":2,\"startAt\":\"2026-12-30T12:00:00Z\",\"endAt\":\"2026-12-30T13:00:00Z\","
+                    +"\"contactRef\":\"王\",\"tables\":[{\"tableNo\":\"T\",\"version\":0}]%s}";
+            for(String phone:List.of("0912345678","+886 912-345-678","(02)2345-6789#12","")) mvc.perform(create(auth,
+                    body.formatted(",\"contactPhone\":\""+phone+"\""))).andExpect(jsonPath("$.code").value(0));
+            mvc.perform(create(auth,body.formatted(""))).andExpect(jsonPath("$.code").value(0));
+            for(String phone:List.of("0912abc678","12","---","1".repeat(33))) mvc.perform(create(auth,
+                    body.formatted(",\"contactPhone\":\""+phone+"\""))).andExpect(jsonPath("$.code").value(10400));
+        });
+    }
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder create(String auth,String body) {
+        return org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/biz/x/food/stores/A/reservations")
+                .header("Authorization",auth).header("Idempotency-Key","K1")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(body);
     }
     @Test void offAndOpsDoNotExposeReservations() {
         for(String setting:List.of("shop.food.migration.mode=off","spring.profiles.active=ops")) runner.withPropertyValues(setting)

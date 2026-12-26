@@ -27,7 +27,8 @@ final class CompactReceiptRows {
                                 .contains(path));
     }
 
-    static List<Map<String, Object>> build(JsonNode data, JsonNode content, String notice) {
+    static List<Map<String, Object>> build(
+            JsonNode data, JsonNode content, String notice, FoodBillWords words) {
         verifyCurrencies(data, data.path("currency").asText());
         var rows = new ArrayList<Map<String, Object>>();
         boolean money = false;
@@ -120,8 +121,8 @@ final class CompactReceiptRows {
             if (type.equals("keyValue"))
                 rows.add(
                         b.path("format").asText().equals("money")
-                                ? moneyRow(b.path("label").asText(), text, emph ? 12 : 10)
-                                : row(b.path("label").asText(), text, emph ? 12 : 10, "left"));
+                                ? moneyRow(words.in(b.path("label").asText()), text, emph ? 12 : 10)
+                                : row(words.in(b.path("label").asText()), text, emph ? 12 : 10, "left"));
             else
                 rows.add(
                         row(
@@ -133,7 +134,8 @@ final class CompactReceiptRows {
         if (money) {
             String currency = data.path("currency").asText();
             if (currency.isBlank()) throw new PrintFailure("print.invalidMoney");
-            rows.add(row("金额单位：" + (currency.equals("CNY") ? "元（人民币）" : currency), "", 8, "left"));
+            String unit = currency.equals("CNY") ? words.in("元（人民币）") : currency;
+            rows.add(row(words.in("金额单位：") + unit, "", 8, "left"));
         }
         return rows;
     }

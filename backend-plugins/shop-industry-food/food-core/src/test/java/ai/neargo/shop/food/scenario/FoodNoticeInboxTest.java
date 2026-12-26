@@ -177,8 +177,10 @@ class FoodNoticeInboxTest extends FoodWriteGuardFixture {
             c.service().ingest(event("X1", "FOOD_ORDER_EXCEPTION", body.formatted("F1", "OPENED"), T0));
             c.service().ingest(event("X2", "FOOD_ORDER_EXCEPTION", body.formatted("F2", "OPENED"), T0));
             c.service().ingest(event("X3", "FOOD_ORDER_EXCEPTION", body.formatted("F1", "HANDLED"), T0));
-            assertThat(c.inbox().statuses()).containsExactly("EXPIRED", "PENDING");
+            // 服务员与收银各一条，处理完两边都收回
+            assertThat(c.inbox().statuses()).containsExactly("EXPIRED", "EXPIRED", "PENDING", "PENDING");
             assertThat(c.old("OS1")).hasSize(1);
+            assertThat(c.old("POS1")).hasSize(1);
         });
     }
 }

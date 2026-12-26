@@ -16,6 +16,7 @@
 | `10-code-gap.sql` | 补代码已在用、.61 从没建过的列：`mch_store_end_grant` 按 `db/n_platform/V3__mall_end_activation.sql` 加 `client_id`（商城开通端会话），并把 5 列放宽到 64；`sys_approval.version`（轻量审批经 common 句柄读写）。不可重复执行；**待用户批准后在 .61 执行**。SHA-256 `86c93bde573174c2e710e2b2cf99998ed1156d484369b70ba380612be135d769` |
 | `08-hq-dispatch.sql` | 总部下发补列（`payload`、`dispatch_scope`、`keep_local_price`、门店行 `kept`、`nudged_at`；操作人列放宽到 64；TDD WP5 连锁部分）；表在 .61 上为空；不可重复执行；回退语句见文件头 |
 | `30-number-range.sql` | **未执行，待用户批准**。发号换 CosId：建 `sys_number_range` 并搬入计数；换新包前必须先跑；可重复执行（[TDD §12](../../../docs/technical/TDD-号码生成换CosId.md)） |
+| `31-manager-grant-amount.sql` | **未执行，待用户批准**（结构已审）。店长授权单加减额一列；换新包前必须先跑，没有它退款、赠菜的授权也签不出来；可重复执行（[审查单](../../../docs/technical/审查单-平台库-店长授权单加减额-2026-12-26.md)） |
 | `09-rollback.sql` | 回到 02 之前（按 `nf_bak_*` 还原数据、删新表新列、表名改回）。04 执行后不可用 |
 | `04-contract.sql` | 观察期后另约窗口：删旧列 `brand_no` 等与快照表 |
 

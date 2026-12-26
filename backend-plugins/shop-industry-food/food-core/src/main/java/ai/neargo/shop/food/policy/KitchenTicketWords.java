@@ -4,13 +4,13 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.regex.Pattern;
 
-/** 厨房票（制作、加菜、退菜、催菜、叫起、换桌）上餐饮写的字，简体、繁体各一份；繁体给台湾、香港、澳门的店。 */
+/** 厨房票（制作、加菜、退菜、催菜、叫起、换桌）与预结单、结账单上餐饮写的字，简体、繁体各一份；繁体给台湾、香港、澳门的店。 */
 public record KitchenTicketWords(boolean traditional, String dineIn, String takeaway, String delivery,
-        String orderNote) {
+        String orderNote, String gift, String storeOrder, String food) {
     private static final KitchenTicketWords SIMPLIFIED =
-            new KitchenTicketWords(false, "堂食", "自取", "外送", "整单：");
+            new KitchenTicketWords(false, "堂食", "自取", "外送", "整单：", "赠送", "门店订单", "餐饮");
     private static final KitchenTicketWords TRADITIONAL =
-            new KitchenTicketWords(true, "內用", "外帶", "外送", "整單：");
+            new KitchenTicketWords(true, "內用", "外帶", "外送", "整單：", "贈送", "門市訂單", "餐飲");
     private static final Pattern NUMBER = Pattern.compile("[0-9+]+");
     private static final Pattern CODE = Pattern.compile("\\p{ASCII}+");
 

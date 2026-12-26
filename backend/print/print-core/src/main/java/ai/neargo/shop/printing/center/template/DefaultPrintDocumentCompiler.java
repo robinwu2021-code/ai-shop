@@ -92,6 +92,7 @@ public final class DefaultPrintDocumentCompiler implements PrintDocumentCompiler
         var content = json.tree(template.content());
         boolean kitchen = KitchenTicketRows.enabled(content);
         boolean compact = kitchen || CompactReceiptRows.enabled(content);
+        var words = FoodBillWords.of(fact.ref().scene(), data);
         var rows = new ArrayList<Map<String, Object>>();
         String notice = scene.definition().path("mandatoryNotice").asText();
         rows.add(Map.of("text", notice, "size", 12));
@@ -158,7 +159,10 @@ public final class DefaultPrintDocumentCompiler implements PrintDocumentCompiler
         if (kitchen) {
             rows = new ArrayList<>(KitchenTicketRows.build(fact.ref().scene(), data));
             notice = KitchenTicketRows.notice(fact.ref().scene(), data);
-        } else if (compact) rows = new ArrayList<>(CompactReceiptRows.build(data, content, notice));
+        } else if (compact) {
+            rows = new ArrayList<>(CompactReceiptRows.build(data, content, notice, words));
+            notice = words.in(notice);
+        }
         var scopes = new HashSet<String>();
         if (!Set.of("SAMPLE", "DEVICE_TEST").contains(fact.triggerType()))
             scopes.addAll(PrintSourceDataScopes.required(fact.ref().sourceType()));
@@ -176,6 +180,7 @@ public final class DefaultPrintDocumentCompiler implements PrintDocumentCompiler
                                 data,
                                 "timezone",
                                 data.path("store").path("timezone").asText()));
+        if (words.traditional()) compactData.put("traditional", true);
         if (kitchen)
             compactData.put(
                     "kitchenTicket",

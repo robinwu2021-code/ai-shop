@@ -414,7 +414,8 @@ public class DiningPostpayCheckout {
         if (confirm != null && confirm.expectedDueMinor() != null && confirm.expectedDueMinor() != priced.dueMinor())
             throw BizException.of(ErrorCode.PRICE_CHANGED);
         if (priced.promotion() == null || priced.promotion().chosen().manual() == null) return priced;
-        var approval = manuals.approve(entity, store, confirm, requestKey);
+        var approval = manuals.approve(entity, store, confirm, requestKey, numberOf(priced),
+                priced.promotion().manualMinor());
         return approval == null ? priced
                 : priced.promoted(priced.dueMinor(), priced.promotion().approved(approval));
     }

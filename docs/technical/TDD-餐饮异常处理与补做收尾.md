@@ -241,7 +241,7 @@
 | `actions[]` | 现在能做的处理；处理过的为空 |
 | `resolution`、`handledBy`、`handledAt`、`reason`、`returnNo` | 处理结果 |
 
-`/biz/x/food/order-exception/resolve`，权限 `biz:aftersale` 或 `biz:verify`（与建退菜相同）
+`/biz/x/food/order-exception/resolve`，权限 `biz:aftersale`（2026-12-26 起；原来 `biz:verify` 也行，见[开业后五项规则](TDD-餐饮开业后五项规则.md) §3）
 
 请求：`exceptionNo`、`version`、`action`、`reason`（`CLOSE` 必填，其余可空，最多 255 字）。返回同一条。
 同一处理重复提交回原结果；别人已用别的方式处理，回 `CONFLICT`。不需要 `Idempotency-Key`。

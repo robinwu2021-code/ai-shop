@@ -240,7 +240,7 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
             boolean traditional = traditional(entity, store);
             fields.put("kindText", NoticeTexts.exception(fields.get("kind"), traditional));
             if (matched.getFirst().getId() == null)
-                matched.getFirst().setTemplate(NoticeTexts.byDefault(event.eventType(), action, traditional));
+                matched.forEach(r -> r.setTemplate(NoticeTexts.byDefault(event.eventType(), action, traditional)));
         }
         if (fields.get("tableLabel").isEmpty()) {
             // 自取、外送没有桌：默认的「请上菜」不用播；其余照播，文案（门店自己写的也一样）去掉桌号
@@ -319,7 +319,7 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
                 + (round == null || "0".equals(round) ? "" : ":" + round);
     }
 
-    /** 门店没为这件事设过规则时的默认提醒；设过又停用的照它的，不提醒。 */
+    /** 门店没为这件事设过规则时的默认提醒，订单异常服务员与收银都提醒；设过又停用的照它的，不提醒。 */
     private List<FnbNoticeRule> defaultRule(String entity, String store, String eventType, String action) {
         if (NoticeTexts.byDefault(eventType, action, false) == null
                 || rules.selectCount(Wrappers.<FnbNoticeRule>lambdaQuery()
@@ -327,11 +327,16 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
                 .eq(FnbNoticeRule::getStoreNo, store)
                 .eq(FnbNoticeRule::getEventType, eventType)
                 .eq(FnbNoticeRule::getAction, action)) > 0) return List.of();
+        return EXCEPTION.equals(eventType) ? List.of(toAnyone("WAITER"), toAnyone("CASHIER"))
+                : List.of(toAnyone("WAITER"));
+    }
+
+    private static FnbNoticeRule toAnyone(String targetKind) {
         var rule = new FnbNoticeRule();
-        rule.setTargetKind("WAITER");
+        rule.setTargetKind(targetKind);
         rule.setTargetRef("");
         rule.setVoice(1);
-        return List.of(rule);
+        return rule;
     }
 
     private boolean traditional(String entity, String store) {
