@@ -144,7 +144,7 @@
 | 事件 | 处数 | 兜底 |
 |---|---|---|
 | `LGS_WAYBILL_REGISTERED`、`LGS_WX_FOLLOW_REQUESTED`、`LGS_KD100_SUBSCRIBE_REQUESTED`、`LGS_WX_BIND_REQUESTED` | 20 | `CompensationSweeper`（扫 PENDING 超 10 分钟的订阅）、`WxWaybillBindJob` |
-| `WX_SHIPPING_UPLOAD_REQUESTED` | 2 | `WxShippingUploadJob` |
+| ~~`WX_SHIPPING_UPLOAD_REQUESTED`~~ | — | 微信发货上报已下线（2026-12-03），见 [TDD-Outbox统一投递与封装](TDD-Outbox统一投递与封装.md) §6 |
 | `CARD_SALE_CANCELLED` | 2 | `CardSaleRecoveryJob` |
 | `ORDER_POINTS_SOURCE_FACT` | 1 | `OrderPointsRecoveryJob` |
 | `APPROVAL_SUBMIT_REQUESTED` | 1 | `OpsKitReconcileJob` |

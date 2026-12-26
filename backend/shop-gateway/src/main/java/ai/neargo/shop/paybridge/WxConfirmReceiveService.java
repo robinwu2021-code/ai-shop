@@ -32,7 +32,6 @@ import java.util.Map;
  *
  * <p><b>为什么放在 paybridge 而不是 fulfillment</b>：这件事要同时看三个域 ——
  * 运单签没签（履约）、这个支付单报没报过（交易台账）、商户号与单号（支付）。
- * 与 {@link WxWaybillBindService} 同一个位置、同一个理由。
  *
  * <p><b>幂等落在支付单这一层</b>：微信规定每个订单仅可调用一次，而一个支付单可能对应
  * 多张子单/运单。所以标记记在 {@code trd_shipping_upload.confirm_notified_at}（本表按

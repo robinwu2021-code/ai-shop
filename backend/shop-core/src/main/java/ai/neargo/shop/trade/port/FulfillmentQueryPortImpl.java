@@ -52,7 +52,7 @@ public class FulfillmentQueryPortImpl implements FulfillmentQueryPort {
 
     /**
      * 微信发货信息录入。setter 注入：{@code shop-core} 单独跑测试时没有 paybridge，
-     * 缺了不该让交易域起不来 —— 但缺了就不会上报，所以 {@link #notifyShipping} 里要喊一声。
+     * 缺了不该让交易域起不来。上报已下线，现在没有实现是正常状态（TDD-Outbox统一投递与封装 §6）。
      */
     private ai.neargo.shop.spi.trade.ShippingUploadPort shippingUploadPort;
 
@@ -64,16 +64,10 @@ public class FulfillmentQueryPortImpl implements FulfillmentQueryPort {
     /** 把「可以向微信报发货了」交给上报台账。不在这里发请求 —— 一次网络抖动不该让到货登记失败 */
     private void notifyShipping(OrdSubOrder sub) {
         if (shippingUploadPort == null) {
-            WXSHIP_LOG.error("[wxship] 装配里没有 ShippingUploadPort，子单 {} 不会上报 —— 这笔钱会结不出来",
-                    sub.getStoreOrderNo());
-            return;
+            return;   // 上报已下线，没有实现是正常状态
         }
         shippingUploadPort.enqueue(sub.getPayGroupNo(), sub.getStoreOrderNo(), sub.getFulfillment());
     }
-
-    private static final org.slf4j.Logger WXSHIP_LOG =
-            org.slf4j.LoggerFactory.getLogger(FulfillmentQueryPortImpl.class);
-
 
     private final StoreOrderMapper subOrderMapper;
     private final OrderItemMapper itemMapper;

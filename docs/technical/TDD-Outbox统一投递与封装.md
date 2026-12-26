@@ -407,11 +407,15 @@ Spring Modulith 官方参考：https://docs.spring.io/spring-modulith/reference/
 |---|---|---|
 | WxFollowExecutor | logistics-wx-follow | 独立微信关注动作台账 |
 | Kd100SubscribeExecutor | logistics-kd100-subscribe | 独立快递100订阅动作台账 |
-| WxShippingUploadImmediateConsumer | wx-shipping-upload-immediate | 微信发货上报动作台账 |
-| ShippingUploadPortImpl | wx-shipping-queue | REQUIRES_NEW上报队列事务；不提前落本地Inbox |
+| ~~WxShippingUploadImmediateConsumer~~ | ~~wx-shipping-upload-immediate~~ | **已下线**（`778f7bc4a5`，2026-12-03），见表下说明 |
+| ~~ShippingUploadPortImpl~~ | ~~wx-shipping-queue~~ | **已下线**（同上） |
 | ShipmentSnapshotConsumer | shipment-snapshot | 平台本地事务+Inbox |
 | OrderPointsPlacementWakeConsumer | order-points-placement | 已有积分下单协调器及恢复台账 |
 | OrderPointsOutboxConsumer | order-points-source | 已有积分事实与协调器台账 |
+
+**微信发货上报已下线**：随内嵌支付域移除（`778f7bc4a5`），用户 2026-12-26 确认保持下线。入队入口、即时消费者、补扫任务都已删除，
+发货不再写 `trd_shipping_upload`，库里原有的待上报行不会被处理。恢复要同时满足：near-pay 有微信支付；near-pay 能按订单查到付款人标识
+和微信侧商户单号；用户打开 `SHOP_WX_ENABLED` 与 `SHOP_WX_SHIPPING_STUB=false`。历史单默认不自动补报。
 
 实际文件与执行计划的差异及取舍：
 

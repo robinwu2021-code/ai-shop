@@ -8,8 +8,11 @@ import ai.neargo.shop.support.TestPlan;
 import ai.neargo.shop.support.TestStoreCategory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
@@ -35,6 +38,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  */
 @SpringBootTest
 @ActiveProfiles("test")
+@ExtendWith(OutputCaptureExtension.class)
 class ServiceOrderVerifyFlowTest {
 
     private static final int OK = 0;
@@ -58,7 +62,7 @@ class ServiceOrderVerifyFlowTest {
 
     @Test
     @DisplayName("★★★ 本店店员能核服务单：订单完成；再扫回「已核销」；记录不挂自提点、时间线不写「已取货」")
-    void clerkOfTheSellingStoreVerifies() throws Exception {
+    void clerkOfTheSellingStoreVerifies(CapturedOutput output) throws Exception {
         String owner = merchant("18600280001", "服务核销·本店");
         String store = defaultStore(owner);
         String clerk = staff(owner, "18600280002", store, "CLERK");
@@ -79,6 +83,7 @@ class ServiceOrderVerifyFlowTest {
 
         assertThat(jdbc.queryForList("SELECT pickup_no FROM ful_verify_log WHERE sub_order_no = ? AND result = 'SUCCESS'",
                 String.class, order.subOrderNo())).containsExactly("");
+        assertThat(output.getAll()).as("微信发货上报已下线，没有上报实现是正常状态").doesNotContain("[wxship]");
     }
 
     @Test

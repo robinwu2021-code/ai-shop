@@ -1275,6 +1275,12 @@ byWechat: "WeChat", byApple: "Sign in with Apple",
 
     pastSlot: "A slot in the past cannot be booked",
 
+    startsAt: "Opens at store local time {when} ({zone})",
+
+    whyNoStoreTime: "Store time unavailable, so slots cannot be opened",
+
+    badInput: "Use whole days, an hour from 0 to 23, and at least 1 for length and capacity",
+
   },
 
   verify: {
