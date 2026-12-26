@@ -417,7 +417,6 @@ describe("公共核心包：日期时间不再各写一份", () => {
     "ops-web/app/marketing/platform-forms.tsx": 6,
     "ops-web/app/merchants/plan-refund-review.tsx": 2,
     "ops-web/app/merchants/plans-tab.tsx": 1,
-    "ops-web/app/merchants/qualification-tab.tsx": 2,
     "ops-web/app/payment-center/data-scopes-tab.tsx": 3,
     "ops-web/app/points/accounts/page.tsx": 1,
     "ops-web/app/points/adjustments.tsx": 2,
