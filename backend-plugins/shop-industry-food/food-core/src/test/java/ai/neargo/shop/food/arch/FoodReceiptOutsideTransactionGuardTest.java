@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
@@ -19,18 +18,13 @@ class FoodReceiptOutsideTransactionGuardTest {
             "(?:execute\\(\\s*\\w+\\s*->|\\b(?:tx|transaction)\\(\\s*\\(\\)\\s*->)\\s*(?:\\{\\s*)?(?:return\\s+)?"
                     + "(?:this\\.)?idem\\w*\\s*\\.execute\\(");
 
-    /** 还没改的，改一个删一个，不许加。 */
-    private static final List<String> PENDING = List.of("BusinessCloseServiceImpl.java",
-            "BusinessShareServiceImpl.java", "CheckCartServiceImpl.java", "DiningSessionServiceImpl.java",
-            "KitchenTaskServiceImpl.java");
-
     @Test
     void receiptsWrapTheTransactionNotTheOtherWayRound() throws IOException {
         var found = new ArrayList<String>();
         for (var file : FoodSources.mainJavaFiles()) {
             if (RECEIPT_INSIDE.matcher(Files.readString(file)).find()) found.add(file.getFileName().toString());
         }
-        assertThat(found).containsExactlyInAnyOrderElementsOf(PENDING);
+        assertThat(found).isEmpty();
     }
 
     @Test

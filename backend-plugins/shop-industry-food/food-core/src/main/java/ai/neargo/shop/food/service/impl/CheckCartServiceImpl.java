@@ -54,6 +54,7 @@ import ai.neargo.shop.food.lifecycle.ServiceSlotLifecycle;
 import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.support.GuestSessionRenewal;
+import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.food.spi.FoodCartChanged;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
@@ -190,7 +191,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         resources = new TableResourceLocks(areas, tables);
         this.tables = tables;
         this.actions = actions;
-        this.idem = idem;
+        this.idem = ReleasingIdempotency.wrap(idem);
         this.catalog = catalog;
         this.stores = stores;
         this.json = json;
@@ -302,9 +303,13 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         CartInputPolicy.key(number);
         scoped(() -> command("LOCK_CART", entity, store, actor, key, List.of(number, version),
                 OperationResultVO.class, () -> {
-                    if (submitting(entity, store, number, version, actor, key) != 1) conflict();
+                    int taken = submitting(entity, store, number, version, actor, key);
                     var row = head(entity, store, number, false);
-                    return new OperationResultVO(new OperationVO(record(row, actor, key, "LOCK_CART"),
+                    // 上一次其实锁成了、只是没等到结果：还是这个请求锁着、版本没动，就认作已锁
+                    if (taken != 1 && !lockedBy(row, version, key)) conflict();
+                    var logged = lockRecord(entity, store, number, key);
+                    return new OperationResultVO(new OperationVO(
+                            logged == null ? record(row, actor, key, "LOCK_CART") : logged.getOperationNo(),
                             "SUCCEEDED", row.getVersion(), number));
                 }));
         // 同键重试拿到的是上次的回执。那次锁车之后如果超时被退回了「开着」，这里再锁一次；
@@ -312,9 +317,23 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         scoped(() -> {
             submitting(entity, store, number, version, actor, key);
             var row = head(entity, store, number, false);
-            if (!"SUBMITTING".equals(row.getStatus()) || row.getVersion() != version) conflict();
+            if (!lockedBy(row, version, key)) conflict();
             return null;
         });
+    }
+
+    /** 这个请求上一次锁车留下的记录：同一请求只能记一条。 */
+    private FnbOperationReceipt lockRecord(String entity, String store, String number, String key) {
+        return actions.selectOne(Wrappers.<FnbOperationReceipt>lambdaQuery()
+                .eq(FnbOperationReceipt::getEntityNo, entity).eq(FnbOperationReceipt::getStoreNo, store)
+                .eq(FnbOperationReceipt::getObjectType, "CHECK_CART").eq(FnbOperationReceipt::getObjectNo, number)
+                .eq(FnbOperationReceipt::getAction, "LOCK_CART")
+                .eq(FnbOperationReceipt::getRequestNo, FoodCommandFingerprint.hash(key)));
+    }
+
+    private static boolean lockedBy(FnbCheckCart row, long version, String key) {
+        return "SUBMITTING".equals(row.getStatus()) && row.getVersion() == version
+                && key.equals(row.getSubmitRequestKey());
     }
 
     private int submitting(String entity, String store, String number, long version, String actor,
@@ -1398,16 +1417,13 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         var replay = receipt(operation, entity, store, actor, key, payload, type);
         if (replay.isPresent()) return replay.get();
         try {
-            return write.execute(
-                    tx ->
-                            idem.execute(
-                                    key,
-                                    FoodCommandFingerprint.scope(operation, entity, store),
-                                    actor,
-                                    FoodCommandFingerprint.hash(
-                                            operation, json.writeValueAsString(payload)),
-                                    type,
-                                    action));
+            return idem.execute(
+                    key,
+                    FoodCommandFingerprint.scope(operation, entity, store),
+                    actor,
+                    FoodCommandFingerprint.hash(operation, json.writeValueAsString(payload)),
+                    type,
+                    () -> write.execute(tx -> action.get()));
         } catch (ConcurrencyFailureException | DuplicateKeyException concurrent) {
             if (again && !TransactionSynchronizationManager.isActualTransactionActive())
                 return command(operation, entity, store, actor, key, payload, type, false, action);

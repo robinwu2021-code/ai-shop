@@ -16,6 +16,7 @@ import ai.neargo.shop.food.dto.ModifierConfigVO;
 import ai.neargo.shop.food.dto.ModifierMutationVO;
 import ai.neargo.shop.food.dto.UpdateModifierReq;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.service.support.CommandBusinessKey;
 import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
@@ -87,7 +88,7 @@ public class ModifierServiceImpl implements ModifierService {
             return idem.execute(key, scope, actor, hash, CreateModifierResultVO.class, () -> write.execute(tx -> {
                 currency.guardTransaction();
                 validateMembers(entity, req);
-                var number = BizKey.next("FMOD");
+                var number = CommandBusinessKey.derive("FMOD", "CREATE_MODIFIER", entity, store, actor, key);
                 modifiers.insert(new ModifierPort.Modifier(entity, number, req.name(), req.kind(), req.salesSkuNo(),
                         req.inventoryMode(), "DRAFT", null, 0L));
                 replaceMembers(entity, number, req.components());

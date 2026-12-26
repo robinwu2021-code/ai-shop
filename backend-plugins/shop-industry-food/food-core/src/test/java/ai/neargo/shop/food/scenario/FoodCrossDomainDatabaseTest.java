@@ -12,7 +12,11 @@ import ai.neargo.shop.food.config.FoodIndustryTables;
 import ai.neargo.shop.food.dto.TableCommands.RecordList;
 import ai.neargo.shop.food.dto.ClearCheckReq;
 import ai.neargo.shop.food.dto.CombineTablesReq;
+import ai.neargo.shop.food.dto.CreateCartReq;
 import ai.neargo.shop.food.dto.CreatePolicyReq;
+import ai.neargo.shop.food.dto.KitchenContracts.CourseReq;
+import ai.neargo.shop.food.dto.RotateTableTokenReq;
+import ai.neargo.shop.food.dto.StartDiningSessionReq;
 import ai.neargo.shop.food.dto.CreateTableAreaReq;
 import ai.neargo.shop.food.dto.CreateTableReq;
 import ai.neargo.shop.food.dto.OpenCheckReq;
@@ -24,7 +28,11 @@ import ai.neargo.shop.food.dto.ServiceSlotContracts.ClaimReq;
 import ai.neargo.shop.food.dto.ServiceSlotContracts.CreateReq;
 import ai.neargo.shop.food.dto.ServiceSlotContracts.SlotVO;
 import ai.neargo.shop.food.dto.PublishConfigReq;
+import ai.neargo.shop.food.service.BusinessCloseService;
+import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.CheckService;
+import ai.neargo.shop.food.service.DiningSessionService;
+import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.ConfigRevisionService;
 import ai.neargo.shop.food.service.RecipeService;
 import ai.neargo.shop.food.service.ServiceSlotService;
@@ -1010,18 +1018,250 @@ class FoodCrossDomainDatabaseTest {
                             new CreateTableAreaReq("LOST", "露台", 0), "lost");
                 }
             };
-            var down = new AtomicBoolean(true);
-            var manager = (org.springframework.transaction.ConfigurableTransactionManager) c.getBean(
-                    industryKind ? ModuleDataSources.INDUSTRY_TX_MANAGER : ModuleDataSources.PRODUCT_TX_MANAGER);
-            manager.addListener(new org.springframework.transaction.TransactionExecutionListener() {
-                @Override public void beforeCommit(org.springframework.transaction.TransactionExecution tx) {
-                    if (!tx.isReadOnly() && down.getAndSet(false)) throw new IllegalStateException("commit lost");
-                }
-            });
+            loseCommit(c, industryKind ? ModuleDataSources.INDUSTRY_TX_MANAGER : ModuleDataSources.PRODUCT_TX_MANAGER,
+                    false);
             assertThatThrownBy(command::run).hasMessage("commit lost");
             assertThat(target.queryForObject(count, Long.class)).as("提交失败后").isZero();
             command.run();
             assertThat(target.queryForObject(count, Long.class)).as("同一请求重试回了成功").isOne();
+            if ("DISH".equals(kind)) {
+                assertThat(new ObjectMapper().readTree(split.queryForObject(
+                        "SELECT industry_ext FROM prd_goods WHERE goods_no='G'", String.class))
+                        .path("profile").path("presentation").path("displayName").asString()).isEqualTo("茶");
+            }
+        });
+    }
+
+    /** 发布时真的断线：Spring 判成「结果不明」，回滚补偿不会跑，留下的修订与记录由重试收拾。 */
+    @Test
+    void aPublicationWhoseConnectionDiesAtCommitIsCancelledByTheSameRequest() {
+        var split = splitTrade();
+        splitRunner().run(c -> {
+            store(c);
+            String addon = modifier(c, "addon");
+            var request = now(0);
+            Runnable command = () -> publish(c.getBean(ConfigRevisionService.class), "MODIFIER", addon, request, "lost");
+            String count = "SELECT COUNT(*) FROM prd_spec_dim WHERE scope='MCH_MODIFIER' AND version>0";
+            killAtCommit(c, ModuleDataSources.PRODUCT_TX_MANAGER, false);
+            assertThatThrownBy(command::run).isNotInstanceOf(ai.neargo.shop.common.BizException.class);
+            assertThat(split.queryForObject(count, Long.class)).as("断线后").isZero();
+            assertThat(revisions("MODIFIER", addon)).as("断线留下的修订").containsExactly("1:EFFECTIVE");
+            command.run();
+            assertThat(split.queryForObject(count, Long.class)).as("重试写上了").isOne();
+            assertThat(revisions("MODIFIER", addon)).containsExactly("1:CANCELLED", "2:EFFECTIVE");
+            assertThat(publishReceipts("MODIFIER", addon)).isOne();
+        });
+    }
+
+    /** 新建时真的断线，两种结果各走一遍：没写成的重试补上，其实写成的重试回冲突；数据与操作记录都只有一条。 */
+    @ParameterizedTest
+    @ValueSource(strings = {"MENU", "OPTION_GROUP", "MODIFIER", "BINDING", "RESTRICTION"})
+    void aCreationWhoseConnectionDiesAtCommitExistsOnce(String kind) {
+        var split = splitTrade();
+        splitRunner().withUserConfiguration(RealQuotas.class).run(c -> {
+            store(c);
+            var menus = c.getBean(MenuService.class);
+            var lunch = new CreateMenuReq("午餐", "TIME", "UTC", 0, null);
+            String menu = "BINDING".equals(kind) ? menus.createMenu("E", "A", "actor", lunch, "menu").configNo() : null;
+            String numbers = switch (kind) {
+                case "MENU" -> "SELECT catalog_no FROM prd_store_catalog";
+                case "OPTION_GROUP" -> "SELECT dim_no FROM prd_spec_dim WHERE scope='MCH_OPTION'";
+                case "MODIFIER" -> "SELECT dim_no FROM prd_spec_dim WHERE scope='MCH_MODIFIER'";
+                case "BINDING" -> "SELECT binding_no FROM fnb_menu_channel_binding";
+                default -> "SELECT restriction_no FROM prd_sales_quota";
+            };
+            String action = switch (kind) {
+                case "BINDING" -> "CREATE_MENU_CHANNEL_BINDING";
+                case "RESTRICTION" -> "CREATE";
+                default -> "CREATE_" + kind;
+            };
+            java.util.function.Consumer<String> command = key -> {
+                switch (kind) {
+                    case "MENU" -> menus.createMenu("E", "A", "actor", lunch, key);
+                    case "OPTION_GROUP" -> c.getBean(OptionGroupService.class).createOptionGroup("E", "A", "actor",
+                            new CreateOptionGroupReq("小料", BigDecimal.ZERO, BigDecimal.ONE), key);
+                    case "MODIFIER" -> modifier(c, key);
+                    case "BINDING" -> c.getBean(ai.neargo.shop.food.service.MenuChannelBindingService.class)
+                            .createBinding("E", "A", "actor", new ai.neargo.shop.food.dto.CreateMenuChannelBindingReq(
+                                    menu, "DELIVEROO", "ACCOUNT", key), key);
+                    default -> c.getBean(ai.neargo.shop.food.service.SalesRestrictionService.class).manage("E", "A",
+                            "actor", new ai.neargo.shop.food.dto.SalesRestrictionReq("TEA", "SOLD_OUT", null, null,
+                                    null, null, null, null, "sold out", null, null), key);
+                }
+            };
+            killAtCommit(c, ModuleDataSources.PRODUCT_TX_MANAGER, false);
+            assertThatThrownBy(() -> command.accept("lost")).isNotInstanceOf(ai.neargo.shop.common.BizException.class);
+            assertThat(split.queryForList(numbers, String.class)).as("断线后").isEmpty();
+            command.accept("lost");
+            var created = split.queryForList(numbers, String.class);
+            assertThat(created).as("重试写上了").hasSize(1);
+            assertThat(created(action)).as("操作记录").isEqualTo(created);
+
+            split.update("DELETE FROM " + switch (kind) {
+                case "MENU" -> "prd_store_catalog";
+                case "OPTION_GROUP", "MODIFIER" -> "prd_spec_dim";
+                case "BINDING" -> "fnb_menu_channel_binding";
+                default -> "prd_sales_quota";
+            });
+            ind.update("DELETE FROM fnb_operation_receipt WHERE action=?", action);
+            killAtCommit(c, ModuleDataSources.PRODUCT_TX_MANAGER, true);
+            assertThatThrownBy(() -> command.accept("kept")).isNotInstanceOf(ai.neargo.shop.common.BizException.class);
+            var kept = split.queryForList(numbers, String.class);
+            assertThat(kept).as("其实写成了").hasSize(1);
+            assertThatThrownBy(() -> command.accept("kept"))
+                    .isInstanceOfSatisfying(ai.neargo.shop.common.BizException.class, failure ->
+                            assertThat(failure.errorCode()).isEqualTo(ai.neargo.shop.common.ErrorCode.CONFLICT));
+            assertThat(split.queryForList(numbers, String.class)).isEqualTo(kept);
+            assertThat(created(action)).as("真的那条记录还在").isEqualTo(kept);
+        });
+    }
+
+    private List<String> created(String action) {
+        return ind.queryForList("SELECT object_no FROM fnb_operation_receipt WHERE action=?", String.class, action);
+    }
+
+    /** 下一次写事务提交前杀掉它那条数据库连接；{@code written} 为真时先真的提交，只是结果回不来。 */
+    private void killAtCommit(AssertableApplicationContext c, String manager, boolean written) {
+        var alive = new AtomicBoolean(true);
+        var transactions = (org.springframework.jdbc.datasource.DataSourceTransactionManager) c.getBean(manager);
+        var source = transactions.getDataSource();
+        transactions.addListener(new org.springframework.transaction.TransactionExecutionListener() {
+            @Override public void beforeCommit(org.springframework.transaction.TransactionExecution tx) {
+                if (tx.isReadOnly() || !alive.getAndSet(false)) return;
+                Long connection = new JdbcTemplate(source).queryForObject("SELECT CONNECTION_ID()", Long.class);
+                if (written) {
+                    try {
+                        org.springframework.jdbc.datasource.DataSourceUtils.getConnection(source).commit();
+                    } catch (java.sql.SQLException failure) {
+                        throw new IllegalStateException(failure);
+                    }
+                }
+                admin.execute("KILL " + connection);
+            }
+        });
+    }
+
+    /** 下一次写事务在提交那一下出事：{@code written} 为真是已经提交、只是没等到结果，为假是没提交成。 */
+    private static void loseCommit(AssertableApplicationContext c, String manager, boolean written) {
+        var down = new AtomicBoolean(true);
+        ((org.springframework.transaction.ConfigurableTransactionManager) c.getBean(manager))
+                .addListener(new org.springframework.transaction.TransactionExecutionListener() {
+                    @Override public void beforeCommit(org.springframework.transaction.TransactionExecution tx) {
+                        if (!written) lose(tx);
+                    }
+
+                    @Override public void afterCommit(org.springframework.transaction.TransactionExecution tx,
+                            Throwable failure) {
+                        if (written) lose(tx);
+                    }
+
+                    private void lose(org.springframework.transaction.TransactionExecution tx) {
+                        if (!tx.isReadOnly() && down.getAndSet(false)) throw new IllegalStateException("commit lost");
+                    }
+                });
+    }
+
+    /** 丙8 第二批：购物车、后厨、扫码入座、日结同样要能补写；分帐见 {@code BusinessShareServiceTest}。 */
+    @ParameterizedTest
+    @ValueSource(strings = {"CART", "COURSE", "TABLE_CODE", "BUSINESS_DAY"})
+    void aServiceCommandLostAtCommitIsWrittenByTheSameRequest(String kind) {
+        runner().withPropertyValues("shop.food.business-close.enabled=true").run(c -> {
+            var s = store(c);
+            org.mockito.Mockito.when(c.getBean(ai.neargo.shop.spi.user.StoreCardQueryPort.class)
+                    .cards(org.mockito.ArgumentMatchers.any())).thenReturn(java.util.Map.of("A",
+                            new ai.neargo.shop.spi.user.StoreDirectoryPort.StoreCard("A", "Store", "E", null, "ACTIVE",
+                                    true, null, null, null, null, 0, 0)));
+            var table = s.table("T1");
+            var check = "COURSE".equals(kind)
+                    ? s.checks().openCheck("E", "A", "actor", s.open(table, 2), "open").check().checkNo() : null;
+            String count = "SELECT COUNT(*) FROM " + switch (kind) {
+                case "CART" -> "fnb_check_cart";
+                case "COURSE" -> "fnb_course";
+                case "TABLE_CODE" -> "fnb_table_token";
+                default -> "fnb_business_day";
+            };
+            Runnable command = () -> {
+                switch (kind) {
+                    case "CART" -> pickupCart(c, "lost");
+                    case "COURSE" -> c.getBean(KitchenTaskService.class).createCourse("E", "A", "actor", check,
+                            new CourseReq("前菜", 1), "lost");
+                    case "TABLE_CODE" -> code(c, table, "lost");
+                    default -> c.getBean(BusinessCloseService.class).open("E", "A", "actor",
+                            java.time.LocalDate.of(2026, 6, 1), "lost");
+                }
+            };
+            loseCommit(c, ModuleDataSources.INDUSTRY_TX_MANAGER, false);
+            assertThatThrownBy(command::run).hasMessage("commit lost");
+            assertThat(ind.queryForObject(count, Long.class)).as("提交失败后").isZero();
+            command.run();
+            assertThat(ind.queryForObject(count, Long.class)).as("同一请求重试回了成功").isOne();
+        });
+    }
+
+    private static String pickupCart(AssertableApplicationContext c, String key) {
+        return c.getBean(CheckCartService.class).createCart("E", "A", "staff",
+                new CreateCartReq(null, null, null, "POS", "PICKUP", null), key).cart().cartNo();
+    }
+
+    private static String code(AssertableApplicationContext c, TableVO table, String key) {
+        return c.getBean(DiningSessionService.class).rotateTableToken("E", "A", table.tableNo(), "actor",
+                new RotateTableTokenReq(Instant.now().plusSeconds(3600), table.version()), key).token();
+    }
+
+    /** 搬人其实提交了、只是没等到结果：同号重做不能把刚搬过去的客人撤掉；原来在新桌的人仍然被撤。 */
+    @Test
+    void movingGuestsAgainAfterAnUnknownCommitKeepsThemAtTheNewTable() {
+        runner().run(c -> {
+            var s = store(c);
+            var from = s.table("T1");
+            var to = s.table("T2");
+            var sessions = c.getBean(DiningSessionService.class);
+            var moved = sessions.startSession("E", "A", null, new StartDiningSessionReq(code(c, from, "c1"), null), "g1");
+            String target = code(c, to, "c2");
+            var stranger = sessions.startSession("E", "A", null, new StartDiningSessionReq(target, null), "g2");
+            Runnable move = () -> sessions.moveUnseatedSessions("E", "A", from.tableNo(), to.tableNo(), "actor", "FOPR1");
+            loseCommit(c, ModuleDataSources.INDUSTRY_TX_MANAGER, true);
+            assertThatThrownBy(move::run).hasMessage("commit lost");
+            assertThat(liveAt(to)).as("已经搬成").containsExactly(moved.sessionNo());
+            move.run();
+            assertThat(liveAt(to)).as("同号重做").containsExactly(moved.sessionNo());
+            assertThat(liveAt(from)).isEmpty();
+            assertThat(ind.queryForObject("SELECT revoked_at IS NOT NULL FROM fnb_guest_session WHERE session_no=?",
+                    Boolean.class, stranger.sessionNo())).isTrue();
+        });
+    }
+
+    private List<String> liveAt(TableVO table) {
+        return ind.queryForList("SELECT session_no FROM fnb_guest_session WHERE table_no=? AND revoked_at IS NULL",
+                String.class, table.tableNo());
+    }
+
+    /** 锁车其实提交了、只是没等到结果：同一个请求认作已锁，别的请求照旧冲突。 */
+    @Test
+    void lockingACartAgainAfterAnUnknownCommitBelongsToTheSameRequestOnly() {
+        runner().run(c -> {
+            store(c);
+            var carts = c.getBean(CheckCartService.class);
+            String cart = pickupCart(c, "cart");
+            loseCommit(c, ModuleDataSources.INDUSTRY_TX_MANAGER, true);
+            assertThatThrownBy(() -> carts.lockForPlacement("E", "A", cart, 0L, "staff", "place-1"))
+                    .hasMessage("commit lost");
+            carts.lockForPlacement("E", "A", cart, 0L, "staff", "place-1");
+            assertThat(ind.queryForObject("SELECT CONCAT(status,':',submit_request_key,':',version) FROM fnb_check_cart",
+                    String.class)).isEqualTo("SUBMITTING:place-1:0");
+            assertThatThrownBy(() -> carts.lockForPlacement("E", "A", cart, 0L, "staff", "place-2"))
+                    .isInstanceOf(ai.neargo.shop.common.BizException.class);
+            assertThatThrownBy(() -> carts.lockForPlacement("E", "A", cart, 1L, "staff", "place-1"))
+                    .isInstanceOf(ai.neargo.shop.common.BizException.class);
+            // 没等到结果、又超时放开了：同一个请求照样能再锁上
+            String reopened = pickupCart(c, "reopened");
+            loseCommit(c, ModuleDataSources.INDUSTRY_TX_MANAGER, true);
+            assertThatThrownBy(() -> carts.lockForPlacement("E", "A", reopened, 0L, "staff", "place-3"))
+                    .hasMessage("commit lost");
+            assertThat(carts.unlockPlacement("E", "A", reopened, "SYSTEM")).isOne();
+            carts.lockForPlacement("E", "A", reopened, 0L, "staff", "place-3");
+            assertThat(ind.queryForObject("SELECT status FROM fnb_check_cart WHERE cart_no=?", String.class, reopened))
+                    .isEqualTo("SUBMITTING");
         });
     }
 
@@ -1064,6 +1304,16 @@ class FoodCrossDomainDatabaseTest {
             assertThat(split.queryForObject("SELECT name FROM prd_bundle_group", String.class)).isEqualTo("改名");
             assertThat(split.queryForObject("SELECT COUNT(*) FROM prd_spec_value", Long.class)).isOne();
         });
+    }
+
+    /** 停售平时用替身；要看它真的落表时换上真实实现。 */
+    @org.springframework.context.annotation.Configuration(proxyBeanMethods = false)
+    static class RealQuotas {
+        @Bean @org.springframework.context.annotation.Primary
+        ai.neargo.shop.spi.product.industry.SalesQuotaPort realSalesQuotaPort(
+                @Qualifier("foodTradeSqlSessionTemplate") SqlSessionTemplate template) {
+            return ProductTables.quotas(template);
+        }
     }
 
     @Configuration(proxyBeanMethods = false)

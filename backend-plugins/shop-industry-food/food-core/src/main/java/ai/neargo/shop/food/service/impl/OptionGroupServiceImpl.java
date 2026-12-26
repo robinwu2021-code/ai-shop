@@ -28,6 +28,7 @@ import ai.neargo.shop.food.dto.ListOptionGroupsQuery;
 import ai.neargo.shop.food.dto.OptionGroupConfigVO;
 import ai.neargo.shop.food.dto.OptionGroupResultVO;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.service.support.CommandBusinessKey;
 import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.OptionGroupService;
@@ -358,8 +359,9 @@ public class OptionGroupServiceImpl implements OptionGroupService {
 
     private CreateOptionGroupResultVO create(String entity, String store, String actor, String key,
             CreateOptionGroupReq req) {
-        var row = new OptionSpecPort.Group(entity, BizKey.next("FOG"), req.name(), req.minQty(), req.maxQty(),
-                "DRAFT", "{}", null, 0);
+        var row = new OptionSpecPort.Group(entity,
+                CommandBusinessKey.derive("FOG", "CREATE_OPTION_GROUP", entity, store, actor, key),
+                req.name(), req.minQty(), req.maxQty(), "DRAFT", "{}", null, 0);
         options.insertGroup(row);
         var after = views(entity, List.of(row)).getFirst();
         var audit = new FnbOperationReceipt();

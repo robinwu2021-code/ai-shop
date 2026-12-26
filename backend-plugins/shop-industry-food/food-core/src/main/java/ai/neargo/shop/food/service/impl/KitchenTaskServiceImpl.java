@@ -69,6 +69,7 @@ import ai.neargo.shop.food.service.support.KitchenTaskLabels;
 import ai.neargo.shop.food.service.support.OrderExceptionRecords;
 import ai.neargo.shop.food.service.support.PaidCheckTables;
 import ai.neargo.shop.food.service.support.PrepayDiningBatches;
+import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.food.DiningServiceEvent;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
@@ -262,7 +263,7 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
         this.events = events;
         this.courses = courses;
         this.checks = checks;
-        this.idem = idem;
+        this.idem = ReleasingIdempotency.wrap(idem);
         this.json = json;
         this.outbox = outbox;
         write = new TransactionTemplate(manager);
@@ -1678,13 +1679,16 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
         String hash =
                 FoodCommandFingerprint.hash(
                         "kitchen-command:v1", target, json.writeValueAsString(req));
-        return tx(() -> idem.execute(key, scope, actor, hash, type, body));
+        return guarded(() -> idem.execute(key, scope, actor, hash, type, () -> write.execute(status -> body.get())));
     }
 
     private <T> T tx(Supplier<T> body) {
+        return guarded(() -> write.execute(status -> body.get()));
+    }
+
+    private static <T> T guarded(Supplier<T> work) {
         try {
-            return DataScopeContext.executeWithoutScope(
-                    () -> CommitBoundary.run(() -> write.execute(status -> body.get())));
+            return DataScopeContext.executeWithoutScope(() -> CommitBoundary.run(work));
         } catch (ConcurrencyFailureException | DuplicateKeyException failure) {
             throw conflict();
         }

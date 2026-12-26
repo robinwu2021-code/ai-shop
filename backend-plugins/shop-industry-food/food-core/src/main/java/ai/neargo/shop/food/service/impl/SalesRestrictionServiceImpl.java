@@ -14,6 +14,7 @@ import ai.neargo.shop.food.dto.SalesRestrictionQuery;
 import ai.neargo.shop.food.dto.SalesRestrictionVO;
 import ai.neargo.shop.food.dto.SalesRestrictionEvaluationVO;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.service.support.CommandBusinessKey;
 import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.service.support.OwnQuotaClaims;
 import ai.neargo.shop.food.entity.FnbStorePolicy;
@@ -137,7 +138,9 @@ public class SalesRestrictionServiceImpl implements SalesRestrictionService {
                                 throw BizException.of(ErrorCode.CONFLICT);
                             }
                         }
-                        var row = new SalesQuotaPort.Restriction(entity, BizKey.next("FSRS"), store, req.skuNo(),
+                        var row = new SalesQuotaPort.Restriction(entity,
+                                CommandBusinessKey.derive("FSRS", "SALES_RESTRICTION", entity, store, actor, key),
+                                store, req.skuNo(),
                                 req.mode(), req.businessDate(), req.quota(), BigDecimal.ZERO, BigDecimal.ZERO, start,
                                 expiry, SalesQuotaPort.ACTIVE, req.reason(), req.orderSource(), req.fulfillment(), 0);
                         rows.insert(row);

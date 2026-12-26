@@ -9,6 +9,7 @@ import ai.neargo.shop.food.dto.CreateMenuChannelBindingReq;
 import ai.neargo.shop.food.dto.MenuChannelBindingVO;
 import ai.neargo.shop.food.dto.UpdateMenuChannelBindingReq;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.service.support.CommandBusinessKey;
 import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.entity.FnbMenuChannelBinding;
 import ai.neargo.shop.food.mapper.FoodMappers.MenuChannelBindingMapper;
@@ -72,7 +73,8 @@ public class MenuChannelBindingServiceImpl implements MenuChannelBindingService 
         return command(key,scope,actor,hash,() -> {
             var menu=owner(entity,store,req.menuNo(),true);
             var row=new FnbMenuChannelBinding(); row.setEntityNo(entity); row.setStoreNo(store);
-            row.setBindingNo(BizKey.next("FMCB")); row.setMenuNo(req.menuNo()); row.setProvider(req.provider());
+            row.setBindingNo(CommandBusinessKey.derive("FMCB","CREATE_MENU_CHANNEL_BINDING",entity,store,actor,key));
+            row.setMenuNo(req.menuNo()); row.setProvider(req.provider());
             row.setChannelAccountRef(req.channelAccountRef()); row.setExternalStoreRef(req.externalStoreRef());
             row.setStatus("DRAFT"); row.setVersion(0L); bindings.insert(row); invalidate(menu,actor);
             var after=view(row); record(entity,store,actor,key,"CREATE_MENU_CHANNEL_BINDING",null,after); return after;

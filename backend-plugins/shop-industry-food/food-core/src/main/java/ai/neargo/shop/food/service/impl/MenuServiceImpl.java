@@ -42,6 +42,7 @@ import ai.neargo.shop.food.dto.WeekScheduleInput;
 import ai.neargo.shop.food.dto.ExceptionInput;
 import ai.neargo.shop.food.policy.MenuScheduleDefinitions;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.service.support.CommandBusinessKey;
 import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
@@ -130,16 +131,23 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
         String hash = FoodCommandFingerprint.hash("create-menu:v1", json.writeValueAsString(req));
         var replay = read.execute(tx -> idem.findCompleted(key, scope, actor, hash, CreateMenuResultVO.class));
         if (replay.isPresent()) return replay.get();
+        String number = CommandBusinessKey.derive("FMNU", "CREATE_MENU", entity, store, actor, key);
         try {
-            return idem.execute(key, scope, actor, hash, CreateMenuResultVO.class, () -> write.execute(tx -> {
-                timezone(entity, store, req.timezone());
-                var row = new MenuDrafts.Menu(entity, store, BizKey.next("FMNU"), req.name(), req.menuType(),
-                        req.timezone(), null, null, req.priority(), req.exclusiveGroup(), StoreMenuPort.DRAFT, 0,
-                        List.of(), Map.of(), null, 0);
-                menus.insert(row);
-                record(entity, store, actor, key, "CREATE_MENU", null, row.view());
-                return new CreateMenuResultVO(row.menuNo(), 0L, "DRAFT");
-            }));
+            return idem.execute(key, scope, actor, hash, CreateMenuResultVO.class, () -> {
+                // 草稿没有版本号，表上的唯一键挡不住第二张同号草稿；上一次其实写成了就在这里回冲突
+                if (read.execute(tx -> menus.find(entity, store, number, false)) != null) {
+                    throw BizException.of(ErrorCode.CONFLICT);
+                }
+                return write.execute(tx -> {
+                    timezone(entity, store, req.timezone());
+                    var row = new MenuDrafts.Menu(entity, store, number, req.name(), req.menuType(),
+                            req.timezone(), null, null, req.priority(), req.exclusiveGroup(), StoreMenuPort.DRAFT, 0,
+                            List.of(), Map.of(), null, 0);
+                    menus.insert(row);
+                    record(entity, store, actor, key, "CREATE_MENU", null, row.view());
+                    return new CreateMenuResultVO(row.menuNo(), 0L, "DRAFT");
+                });
+            });
         } catch (ConcurrencyFailureException | DuplicateKeyException failure) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
