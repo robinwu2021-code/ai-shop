@@ -143,7 +143,10 @@ ALTER TABLE `fnb_reservation`
 | `ReservationContracts`、`ReservationVO` | 加栏位 |
 | `FnbReservation`、`ReservationServiceImpl` | 存、读、15 分钟；查询与写分开组装回应 |
 | `FoodSchemaValidator` 与 5 份测试建表 | 加列 |
-| `ddl/06-n_industry.sql`、`final-tables.sql`、接口清单 | 同步、重新生成 |
+| `deploy/ume/food-tables`：20 号执行稿、回退稿、`README.md`、`verify-local.sh` | 新增、登记 |
+
+**已实现（2026-12-26）**：预订相关与建表的测试 87 条全过（真 MySQL 9.7.4）；`verify-local.sh` 从零建库、逐份回退、再重建，每步结构一致。
+与原设计不同：`ddl/06-n_industry.sql`、`final-tables.sql` 没改，那两份是换库当时的定稿，后来各次加列都写在 `food-tables` 的编号脚本里；接口清单没有变化，它不列栏位。
 
 **会红的测试**：`ReservationLifecycleTest` 加：过 14 分 59 秒被拒、满 15 分钟成功；短时段取结束时间；带电话建了能在详情读到，建立的回应与防重记录里都没有；改期不带电话不抹掉，空字符串清掉。`ReservationApiTest` 加：没有 `biz:order:view` 的读不到；电话带字母回 400。`ReservationServiceTest` 在真表上读写一次。
 

@@ -141,7 +141,8 @@ public class ReservationServiceImpl implements ReservationService {
     public DetailVO get(String entity, String store, String number) {
         scope(entity, store);
         id(number);
-        return detail(find(entity, store, number, false));
+        var row = find(entity, store, number, false);
+        return new DetailVO(view(row, true), tableNos(row));
     }
 
     @Override
@@ -273,7 +274,7 @@ public class ReservationServiceImpl implements ReservationService {
                     boolean resumed = target.equals(current.getStatus())
                             && current.getVersion() == req.version() + 1
                             && !audited(current, operation);
-                    if (!resumed && ("NO_SHOW".equals(target) && UtcTime.nowTruncatedToMillis().isBefore(current.getEndAt())
+                    if (!resumed && ("NO_SHOW".equals(target) && UtcTime.nowTruncatedToMillis().isBefore(noShowFrom(current))
                             || !req.version().equals(current.getVersion()))) conflict();
                     // 交易侧先做（在本交易事务里），行业库状态最后写；行业步失败时交易侧随之回滚。
                     if (preorderLifecycle != null)
@@ -283,7 +284,7 @@ public class ReservationServiceImpl implements ReservationService {
                     var row = resumed ? current : transaction(() -> {
                         var locked = mutable(entity, store, number, req.version());
                         locks.lock(entity, store, tableNos(locked), null, false);
-                        if ("NO_SHOW".equals(target) && UtcTime.nowTruncatedToMillis().isBefore(locked.getEndAt())) conflict();
+                        if ("NO_SHOW".equals(target) && UtcTime.nowTruncatedToMillis().isBefore(noShowFrom(locked))) conflict();
                         locked.setStatus(target);
                         update(locked, actor);
                         return locked;
@@ -497,6 +498,8 @@ public class ReservationServiceImpl implements ReservationService {
 
     /** 客人最多早到多久还能标到店（2026-12-23 用户确认）；桌子能不能坐由开台那一步按现在到订位结束查。 */
     private static final Duration EARLIEST_ARRIVAL = Duration.ofHours(1);
+    /** 过了预约开始时间多久可以标「未到」（用户 2026-12-26）；标了之后桌子就放出来 */
+    private static final Duration NO_SHOW_AFTER = Duration.ofMinutes(15);
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ReservationServiceImpl.class);
 
     /** 帐单不存在返回 false；其它失败（结果不明）原样抛出，本轮跳过。 */
@@ -667,6 +670,8 @@ public class ReservationServiceImpl implements ReservationService {
         row.setStartAt(UtcTime.of(req.startAt()));
         row.setEndAt(UtcTime.of(req.endAt()));
         row.setContactRef(req.contactRef().trim());
+        if (req.contactPhone() != null)
+            row.setContactPhone(req.contactPhone().isBlank() ? null : req.contactPhone().trim());
     }
 
     private void update(FnbReservation row, String actor) {
@@ -674,18 +679,30 @@ public class ReservationServiceImpl implements ReservationService {
         if (row.getVersion() == Long.MAX_VALUE || reservations.updateById(row) != 1) conflict();
     }
 
+    /** 写接口与操作记录用的：不带姓名电话。 */
     private DetailVO detail(FnbReservation row) {
-        return new DetailVO(
-                new ReservationVO(
-                        row.getReservationNo(),
-                        row.getPartySize(),
-                        row.getStartAt().toInstant(ZoneOffset.UTC),
-                        row.getEndAt().toInstant(ZoneOffset.UTC),
-                        row.getStatus(),
-                        row.getDepositRef(),
-                        row.getCheckNo(),
-                        row.getVersion()),
-                tableNos(row));
+        return new DetailVO(view(row, false), tableNos(row));
+    }
+
+    private static ReservationVO view(FnbReservation row, boolean contact) {
+        return new ReservationVO(
+                row.getReservationNo(),
+                row.getPartySize(),
+                row.getStartAt().toInstant(ZoneOffset.UTC),
+                row.getEndAt().toInstant(ZoneOffset.UTC),
+                row.getStatus(),
+                row.getDepositRef(),
+                row.getCheckNo(),
+                row.getVersion(),
+                contact ? row.getContactRef() : null,
+                contact ? row.getContactPhone() : null,
+                noShowFrom(row).toInstant(ZoneOffset.UTC));
+    }
+
+    /** 不等到时段结束之后：时段比 15 分钟短的，结束就能标。 */
+    private static LocalDateTime noShowFrom(FnbReservation row) {
+        var late = row.getStartAt().plus(NO_SHOW_AFTER);
+        return late.isBefore(row.getEndAt()) ? late : row.getEndAt();
     }
 
     private void audit(
@@ -805,17 +822,7 @@ public class ReservationServiceImpl implements ReservationService {
         var result = reservations.selectPage(new Page<FnbReservation>(page, size), filter);
         return PageData.of(
                 result.getRecords().stream()
-                        .map(
-                                row ->
-                                        new ReservationVO(
-                                                row.getReservationNo(),
-                                                row.getPartySize(),
-                                                row.getStartAt().toInstant(ZoneOffset.UTC),
-                                                row.getEndAt().toInstant(ZoneOffset.UTC),
-                                                row.getStatus(),
-                                                row.getDepositRef(),
-                                                row.getCheckNo(),
-                                                row.getVersion()))
+                        .map(row -> view(row, true))
                         .toList(),
                 result.getTotal(),
                 page,
