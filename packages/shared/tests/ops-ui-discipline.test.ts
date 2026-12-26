@@ -396,7 +396,6 @@ describe("公共核心包：换算与校验不再各写一份", () => {
  */
 describe("公共核心包：日期时间不再各写一份", () => {
   const PENDING: Record<string, number> = {
-    "b-app/src/pages/goods-edit/index.vue": 2,
     "b-app/src/pages/income/index.vue": 7,
     "b-app/src/pages/statement/index.vue": 4,
     "b-app/src/pages/stock-report/index.vue": 5,
