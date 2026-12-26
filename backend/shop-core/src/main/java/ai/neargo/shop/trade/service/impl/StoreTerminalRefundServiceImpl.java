@@ -203,13 +203,9 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
                 : sequences.next(BizNumber.TERMINAL_REFUND,
                         no -> unscoped(() -> refunds.selectCount(new QueryWrapper<OrdTerminalRefund>()
                                 .eq("tenant_no", TENANT).eq("refund_attempt_no", no))) > 0);
-        ManagerGrantPort grantPort = null;
-        if (!scope.canRefund()) {
-            grantPort = grants.getIfAvailable();
-            if (grantNo == null || grantNo.isBlank() || grantPort == null) {
-                throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, BizPerms.labelOf(BizPerms.PAY_REFUND));
-            }
-        }
+        Supplier<BizException> denied = () -> StoreOrderServiceImpl.forbidden(BizPerms.PAY_REFUND);
+        ManagerGrantPort consumer = scope.canRefund() ? null
+                : ManagerGrantPort.require(grants.getIfAvailable(), grantNo, denied, denied);
 
         var row = new OrdTerminalRefund();
         row.setTenantNo(TENANT);
@@ -230,7 +226,6 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         // 与补偿任务比的 now() 同一时钟（库默认值按库时区，测试库与 JVM 时区可能不同）
         row.setCreatedAt(now());
         row.setUpdatedAt(now());
-        ManagerGrantPort consumer = grantPort;
         OrdTerminalRefund first;
         try {
             first = unscoped(() -> writes.execute(tx -> {

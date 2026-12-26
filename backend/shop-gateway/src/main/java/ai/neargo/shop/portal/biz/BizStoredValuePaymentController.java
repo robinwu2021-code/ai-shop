@@ -1,6 +1,5 @@
 package ai.neargo.shop.portal.biz;
 
-import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -67,8 +66,7 @@ public class BizStoredValuePaymentController {
     @PostMapping("/biz/stored-value/payment/refund")
     public PaymentVO refund(@RequestBody @Valid RefundReq req) {
         String merchantNo = BizContext.requireMerchantNo();
-        var user = SecurityUtils.requireUser();
-        String staffNo = operators.staffNo(merchantNo, user.userNo(), user.subjectKind() == SubjectKind.MCH);
+        String staffNo = SecurityUtils.staffNo(operators, merchantNo);
         return payments.refund(new RefundCmd(merchantNo, BizContext.requireStoreNo(), staffNo,
                 BizContext.current().can(BizPerms.SV_REFUND), req.paymentNo(), req.reason(), req.grantNo()));
     }

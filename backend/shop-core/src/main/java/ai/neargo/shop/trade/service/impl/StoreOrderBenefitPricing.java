@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.LeastDue;
 import ai.neargo.shop.common.ManualOff;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.time.UtcTime;
@@ -185,11 +186,15 @@ final class StoreOrderBenefitPricing {
         return CounterQuoteService.ACTIVITY_EXPLICIT.equals(asked) ? ActivityMode.EXPLICIT : ActivityMode.AUTO;
     }
 
-    /** 店员的整单改价减多少（柜台与行业共用）：按比例时零头不减（台币再取到整元）；有角分的币种仍是应付四舍五入到分。 */
+    /**
+     * 店员的整单改价减多少（柜台与行业共用）：按比例时零头不减（台币再取到整元）；有角分的币种仍是应付四舍五入到分。
+     * 比能减的还多就拒绝，不替他截断。减完至少收多少各业务不同，由调用方用 {@link LeastDue} 把关。
+     */
     static DiscountView reprice(String kind, Long amountMinor, Integer payableRateBp, String reason, long base,
             long step) {
         long off = !CounterQuoteService.MANUAL_PERCENT.equals(kind) ? amountMinor
                 : ManualOff.percent(base, payableRateBp, step);
+        if (off > base) throw BizException.of(ErrorCode.STORE_ORDER_TOTAL_INVALID);
         return new DiscountView(CounterQuoteService.DISCOUNT_MANUAL, null, reason, off);
     }
 

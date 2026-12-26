@@ -181,13 +181,15 @@ public class PosStaffPinServiceImpl implements PosStaffPinService {
     public boolean matchesAccount(String tenant, String entity, String store, String mchAccountNo, String pin) {
         if (pepper == null) return false;
         var rows = db.queryForList("""
-                SELECT p.subject_kind, p.actor_no, p.pin_hash FROM mch_pos_staff_pin p JOIN mch_account a
+                SELECT a.mch_account_no, p.subject_kind, p.actor_no, p.pin_hash
+                FROM mch_pos_staff_pin p JOIN mch_account a
                   ON a.mch_account_no=? AND a.entity_no=p.entity_no AND a.deleted=0
                 WHERE p.tenant_no=? AND p.entity_no=? AND p.store_no=?
                   AND ((p.subject_kind='MCH' AND p.actor_no=a.mch_account_no)
                     OR (p.subject_kind='USR' AND p.actor_no=a.login_no))
                 """, mchAccountNo, tenant, entity, store);
-        return rows.stream().anyMatch(r -> hasher.matches(
+        // 库按不分大小写比：换个大小写也查得到，而连错几次是按送来的号计的，不逐字比就能绕过锁定
+        return rows.stream().filter(r -> mchAccountNo.equals(r.get("mch_account_no"))).anyMatch(r -> hasher.matches(
                 keyed(new Scope(tenant, entity, store, (String) r.get("subject_kind"), (String) r.get("actor_no")), pin),
                 (String) r.get("pin_hash")));
     }

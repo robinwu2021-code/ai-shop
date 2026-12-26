@@ -5,6 +5,7 @@ import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.LeastDue;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
@@ -55,6 +56,8 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class CounterQuoteServiceImpl implements CounterQuoteService {
     private static final String TENANT = StoreOrderServiceImpl.TENANT;
+    /** 零售柜台用了优惠后至少收多少 */
+    private static final LeastDue LEAST = LeastDue.NOTHING;
 
     private final PriceQuoteMapper quotes;
     private final GoodsQueryPort goods;
@@ -132,6 +135,7 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
             var priced = pricing.counter(scope, new Buyer(cmd.memberNo(), userNo), cmd.currency(), cart,
                     new StoreOrderBenefitPricing.Choice(cmd.activityMode(), cmd.activityNos(), cmd.couponNo()),
                     (base, step) -> manual(scope, cmd.manual(), base, step));
+            LEAST.require(priced.receivableMinor(), cmd.currency());
             long[] payable = priced.payable();
             var lines = new ArrayList<LineView>(n);
             for (int i = 0; i < n; i++) {

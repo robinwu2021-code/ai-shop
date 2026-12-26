@@ -51756,6 +51756,16 @@
         "module": "shop-store-mybatis"
       },
       {
+        "name": "LeastDue",
+        "values": [
+          "NOTHING",
+          "ABOVE_ZERO",
+          "ONE_UNIT"
+        ],
+        "zh": "优惠减完至少还要收多少。",
+        "module": "shop-base"
+      },
+      {
         "name": "Level",
         "values": [
           "GENERAL",
