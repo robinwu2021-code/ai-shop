@@ -1265,6 +1265,226 @@ class FoodCrossDomainDatabaseTest {
         });
     }
 
+    // ---------------- 丙15：离线点单回放（TDD-餐饮设定保存假成功 §8） ----------------
+
+    private static final java.util.Map<String, Long> OFFLINE_PRICE = java.util.Map.of("NOODLE", 1500L, "TEA", 500L);
+
+    /** 放菜前核对餐牌的那一刻要插进来做的事。 */
+    private static final java.util.concurrent.atomic.AtomicReference<Runnable> WHILE_CHECKING =
+            new java.util.concurrent.atomic.AtomicReference<>();
+
+    private ApplicationContextRunner offlineRunner() {
+        return runner().withPropertyValues("shop.food.offline-drafts.enabled=true")
+                .withBean("catalogService", ai.neargo.shop.food.service.CatalogService.class, () -> {
+                    var catalog = org.mockito.Mockito.mock(ai.neargo.shop.food.service.CatalogService.class);
+                    org.mockito.Mockito.when(catalog.read(org.mockito.ArgumentMatchers.any(),
+                            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenAnswer(call -> {
+                                var during = WHILE_CHECKING.getAndSet(null);
+                                if (during != null) during.run();
+                                return offlineCatalog();
+                            });
+                    return catalog;
+                });
+    }
+
+    private static ai.neargo.shop.food.dto.CatalogVO offlineCatalog() {
+        var items = OFFLINE_PRICE.entrySet().stream().map(dish -> new ai.neargo.shop.food.dto.CatalogItemVO("MENU",
+                "I-" + dish.getKey(), "CAT", "菜", "G-" + dish.getKey(), dish.getKey(), null,
+                new ai.neargo.shop.food.dto.DishVO("G-" + dish.getKey(), "SINGLE", 0,
+                        new ai.neargo.shop.food.dto.DishPresentation(null, List.of(), List.of(), List.of(), List.of()),
+                        new ai.neargo.shop.food.dto.MeasurementPolicy("EA", "COUNT", 0, null), 0, 0),
+                List.of(), List.of(new ai.neargo.shop.food.dto.CatalogSkuVO(dish.getKey(), "份", null, dish.getValue(),
+                        "CNY", "KNOWN", 10, "KNOWN", true, false, null, true, false, null)))).toList();
+        return new ai.neargo.shop.food.dto.CatalogVO("A", "KIOSK", "PICKUP", Instant.now(),
+                List.of(new ai.neargo.shop.food.dto.CatalogMenuVO("MENU", "REV", 1L, "餐牌", 0, null, List.of())), items);
+    }
+
+    /** 一台设备、它的会话和一张收下来还没回放的草稿：面一份、茶一份。 */
+    private record Offline(ai.neargo.shop.food.service.OfflineDraftService service,
+            ai.neargo.shop.food.dto.CartAccess access, String draftNo) {
+        ai.neargo.shop.food.dto.OfflineDraftContracts.Receipt replay() {
+            return service.replay("E", "A", "D1",
+                    new ai.neargo.shop.food.dto.OfflineDraftContracts.Replay(draftNo, access));
+        }
+    }
+
+    private static ai.neargo.shop.food.dto.OrderLineInput offlineLine(String dish, long qty) {
+        return new ai.neargo.shop.food.dto.OrderLineInput("L-" + dish, "MENU", "I-" + dish, "REV", "G-" + dish, dish,
+                BigDecimal.valueOf(qty), null, null, List.of(), List.of());
+    }
+
+    /** {@code together}：离线表与购物车放同一个库、同一个事务；否则照现在的装配，离线表在主库。 */
+    private Offline offline(AssertableApplicationContext c, boolean together) throws Exception {
+        assertThat(c).hasNotFailed();
+        var identities = c.getBean(ai.neargo.shop.food.service.DiningIdentityService.class);
+        var service = c.getBean(ai.neargo.shop.food.service.OfflineDraftService.class);
+        if (together) {
+            var source = c.getBean(ModuleDataSources.INDUSTRY_DATA_SOURCE, javax.sql.DataSource.class);
+            new ResourceDatabasePopulator(
+                    new ClassPathResource("db/industry/food/V31__food_offline_draft_evidence.sql")).execute(source);
+            service = new ai.neargo.shop.food.service.impl.OfflineDraftServiceImpl(
+                    new ai.neargo.shop.food.mapper.OfflineDraftMapper(source), identities,
+                    c.getBean(CheckCartService.class), c.getBean(ObjectMapper.class), java.time.Clock.systemUTC(),
+                    c.getBean(ModuleDataSources.INDUSTRY_TX_MANAGER, PlatformTransactionManager.class));
+        }
+        var device = identities.registerDevice("E", "A", "actor",
+                new ai.neargo.shop.food.dto.DiningIdentityContracts.RegisterDeviceReq("D1", 0L, "点餐机"), "device");
+        var pair = java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        var challenge = service.challenge("E", "A", "D1",
+                new ai.neargo.shop.food.dto.OfflineDraftContracts.ChallengeRequest(
+                        java.util.Base64.getEncoder().encodeToString(pair.getPublic().getEncoded()),
+                        device.rawCredential()));
+        var signer = service.enroll("E", "A", "D1", new ai.neargo.shop.food.dto.OfflineDraftContracts.Enroll(
+                challenge.challengeNo(), sign(pair, "FOOD_OFFLINE_CHALLENGE_V1", challenge), device.rawCredential()));
+        var session = identities.createDeviceSession("E", "A", "D1", device.rawCredential(),
+                new ai.neargo.shop.food.dto.DiningIdentityContracts.DeviceSessionReq(3600), "session");
+        var proof = new ai.neargo.shop.food.dto.OfflineDraftContracts.LeaseProof("E", "A", "D1",
+                signer.deviceGeneration(), signer.keyNo(), 0, 900, "lease");
+        var lease = service.acquire("E", "A", "D1", new ai.neargo.shop.food.dto.OfflineDraftContracts.LeaseRequest(
+                signer.keyNo(), 0, 900, "lease", sign(pair, "FOOD_OFFLINE_LEASE_V1", proof)));
+        var envelope = new ai.neargo.shop.food.dto.OfflineDraftContracts.Envelope("E", "A", "D1",
+                signer.deviceGeneration(), signer.keyNo(), lease.leaseNo(), lease.fence(), 1, "PICKUP",
+                List.of(offlineLine("NOODLE", 1), offlineLine("TEA", 1)));
+        var draft = service.capture("E", "A", "D1", new ai.neargo.shop.food.dto.OfflineDraftContracts.Upload(envelope,
+                sign(pair, "FOOD_OFFLINE_DRAFT_V1", envelope)));
+        return new Offline(service, new ai.neargo.shop.food.dto.CartAccess(session.party().sessionNo(),
+                session.accessToken(), null), draft.draftNo());
+    }
+
+    private static String sign(java.security.KeyPair pair, String domain, Object value) throws Exception {
+        var signature = java.security.Signature.getInstance("Ed25519");
+        signature.initSign(pair.getPrivate());
+        signature.update(ai.neargo.shop.food.policy.OfflineDraftSignatures.message(domain, value));
+        return java.util.Base64.getEncoder().encodeToString(signature.sign());
+    }
+
+    /** 第一个提交前看得到这种行的写事务，到提交那一下真的没提交成。 */
+    private static void loseCommitWriting(AssertableApplicationContext c, String manager, String table) {
+        var down = new AtomicBoolean(true);
+        var transactions = (org.springframework.jdbc.datasource.DataSourceTransactionManager) c.getBean(manager);
+        var source = transactions.getDataSource();
+        transactions.addListener(new org.springframework.transaction.TransactionExecutionListener() {
+            @Override public void beforeCommit(org.springframework.transaction.TransactionExecution tx) {
+                if (tx.isReadOnly() || !down.get()) return;
+                if (new JdbcTemplate(source).queryForObject("SELECT COUNT(*) FROM " + table, Long.class) == 0) return;
+                down.set(false);
+                throw new IllegalStateException("commit lost");
+            }
+        });
+    }
+
+    /** 车里的菜、份数，和按菜价算出来的合计。 */
+    private String offlineCart() {
+        var rows = ind.queryForList("SELECT i.sku_no,i.qty FROM fnb_check_cart_item i JOIN fnb_check_cart c"
+                + " ON c.cart_no=i.cart_no WHERE i.deleted=0 ORDER BY i.sku_no");
+        long total = 0;
+        var text = new StringBuilder();
+        for (var row : rows) {
+            long qty = ((BigDecimal) row.get("qty")).longValueExact();
+            total += qty * OFFLINE_PRICE.get((String) row.get("sku_no"));
+            text.append(row.get("sku_no")).append('x').append(qty).append(' ');
+        }
+        return text + "= " + total;
+    }
+
+    private void assertReplayed(ai.neargo.shop.food.dto.OfflineDraftContracts.Receipt receipt, String cart) {
+        assertThat(receipt.status() + ":" + receipt.reason() + ":" + receipt.appliedLines() + " " + offlineCart())
+                .isEqualTo("COMPLETE:null:2 " + cart);
+        assertThat(ind.queryForObject("SELECT COUNT(*) FROM fnb_check_cart", Long.class)).isOne();
+    }
+
+    /** 菜已放进去、进度没提交成，再重放：不漏不多。两种库的摆法都要对。 */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void anOfflineReplayWhoseProgressIsLostAtCommitNeitherDropsNorDoublesADish(boolean together) {
+        offlineRunner().run(c -> {
+            var offline = offline(c, together);
+            loseCommitWriting(c, together ? ModuleDataSources.INDUSTRY_TX_MANAGER : "transactionManager",
+                    "fnb_offline_line");
+            assertThatThrownBy(offline::replay).hasMessage("commit lost");
+            assertReplayed(offline.replay(), "NOODLEx1 TEAx1 = 2000");
+            assertReplayed(offline.replay(), "NOODLEx1 TEAx1 = 2000");
+        });
+    }
+
+    /** 车建好了车号没记上、菜放完了「完成」没记上：重放接着做，不多一辆车、不多一份菜。 */
+    @ParameterizedTest
+    @ValueSource(strings = {"cart_no IS NOT NULL AND applied_lines=0", "status='COMPLETE'"})
+    void anOfflineReplayPicksUpWhereItsOwnRecordWasLost(String lost) {
+        offlineRunner().run(c -> {
+            var offline = offline(c, false);
+            loseCommitWriting(c, "transactionManager", "fnb_offline_draft WHERE " + lost);
+            assertThatThrownBy(offline::replay).hasMessage("commit lost");
+            assertReplayed(offline.replay(), "NOODLEx1 TEAx1 = 2000");
+        });
+    }
+
+    @Test
+    void anOfflineReplayWhoseCartStepIsLostAtCommitPutsTheDishInNextTime() {
+        offlineRunner().run(c -> {
+            var offline = offline(c, false);
+            loseCommitWriting(c, ModuleDataSources.INDUSTRY_TX_MANAGER, "fnb_check_cart_item");
+            assertThatThrownBy(offline::replay).hasMessage("commit lost");
+            assertThat(offlineCart()).isEqualTo("= 0");
+            assertReplayed(offline.replay(), "NOODLEx1 TEAx1 = 2000");
+        });
+    }
+
+    /** 菜已在车里、进度没记上，顾客先改了份数：重放不能盖回去。 */
+    @Test
+    void anOfflineReplayKeepsWhatTheCustomerChangedInBetween() {
+        offlineRunner().run(c -> {
+            var offline = offline(c, false);
+            loseCommitWriting(c, "transactionManager", "fnb_offline_line");
+            assertThatThrownBy(offline::replay).hasMessage("commit lost");
+            var carts = c.getBean(CheckCartService.class);
+            String cart = ind.queryForObject("SELECT cart_no FROM fnb_check_cart", String.class);
+            carts.customerReplaceLine(cart, "L-NOODLE", offline.access(),
+                    new ai.neargo.shop.food.dto.ReplaceCartLineReq(offlineLine("NOODLE", 3),
+                            carts.customerGetCart(cart, offline.access()).cart().version()), "customer");
+            assertReplayed(offline.replay(), "NOODLEx3 TEAx1 = 5000");
+        });
+    }
+
+    @Test
+    void theSameOfflineDraftReplayedTwiceAtOncePutsEachDishInOnce() {
+        offlineRunner().run(c -> {
+            var offline = offline(c, false);
+            var gate = new java.util.concurrent.CyclicBarrier(2);
+            var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+            try {
+                java.util.concurrent.Callable<ai.neargo.shop.food.dto.OfflineDraftContracts.Receipt> once = () -> {
+                    gate.await(30, java.util.concurrent.TimeUnit.SECONDS);
+                    return offline.replay();
+                };
+                for (var one : List.of(pool.submit(once), pool.submit(once)))
+                    assertThat(one.get(60, java.util.concurrent.TimeUnit.SECONDS).status()).isEqualTo("COMPLETE");
+            } finally {
+                pool.shutdownNow();
+            }
+            assertReplayed(offline.replay(), "NOODLEx1 TEAx1 = 2000");
+            assertThat(trade.queryForList("SELECT owner_key FROM fnb_offline_line ORDER BY line_index", String.class))
+                    .as("请求号带主体、门店与草稿号").containsExactly("OFFLINE_LINE:E:A:" + offline.draftNo() + ":0",
+                            "OFFLINE_LINE:E:A:" + offline.draftNo() + ":1");
+        });
+    }
+
+    /** 核对完租约、菜还没放进去时，另一台设备接手了这家店：这道菜只进自己会话那辆车一次，后面的不再放。 */
+    @Test
+    void aLeaseTakenOverWhileADishGoesInStopsAfterThatDish() {
+        offlineRunner().run(c -> {
+            var offline = offline(c, false);
+            WHILE_CHECKING.set(() -> trade.update("UPDATE fnb_offline_writer SET device_no='D2',lease_no='OTHER',"
+                    + "fence=fence+1"));
+            for (int i = 0; i < 2; i++) {
+                var receipt = offline.replay();
+                assertThat(receipt.status() + ":" + receipt.reason() + ":" + receipt.appliedLines() + " "
+                        + offlineCart()).isEqualTo("REVIEW_REQUIRED:EXPIRED_OR_STALE_FENCE:1 NOODLEx1 = 1500");
+            }
+            assertThat(ind.queryForObject("SELECT COUNT(*) FROM fnb_check_cart", Long.class)).isOne();
+        });
+    }
+
     /** 顺带：桌区、桌台、门店参数没包「失败释放」，业务拒绝后同一请求一直回处理中。 */
     @Test
     void aRefusedAreaKeepsItsRealAnswerOnRetry() {

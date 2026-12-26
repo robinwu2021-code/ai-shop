@@ -5,6 +5,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
+import ai.neargo.shop.food.service.FoodPrintService;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.ScheduledDiningDispatchService;
 import ai.neargo.shop.job.RecoveryBatch;
@@ -17,6 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.function.Supplier;
 
 /** Short committed leases surround owner calls; ticket and print identities survive every retry. */
 public class ScheduledDiningDispatchServiceImpl implements ScheduledDiningDispatchService {
@@ -24,6 +26,8 @@ public class ScheduledDiningDispatchServiceImpl implements ScheduledDiningDispat
     private final FoodIndustryOperationsMapper industry;
     private final TransactionTemplate tx;
     private final KitchenTaskService kitchen;
+    /** 没开打印时给空：照样下厨，不登记厨房票。 */
+    private final Supplier<FoodPrintService> prints;
     private final Clock clock;
 
     public ScheduledDiningDispatchServiceImpl(
@@ -31,12 +35,14 @@ public class ScheduledDiningDispatchServiceImpl implements ScheduledDiningDispat
             FoodIndustryOperationsMapper industry,
             PlatformTransactionManager manager,
             KitchenTaskService kitchen,
+            Supplier<FoodPrintService> prints,
             Clock clock) {
         this.mapper = mapper;
         this.industry = industry;
         // 定时出品单的认领与完结都在行业库；manager 是行业句柄的事务管理器。
         tx = new TransactionTemplate(manager);
         this.kitchen = kitchen;
+        this.prints = prints;
         this.clock = clock;
     }
 
@@ -73,8 +79,11 @@ public class ScheduledDiningDispatchServiceImpl implements ScheduledDiningDispat
                 tx.execute(t -> industry.cancelScheduledDispatch(e, ticketNo, lease));
                 return Outcome.DONE;
             }
-            // 到点下达后厨；出单待餐饮接入打印中心（D4 E1 删了旧打印入口）
             kitchen.accepted(e, store, batch, "SCHEDULED_DISPATCH:" + batch);
+            // 受理时没到点没登记厨房票，建好任务在这里补；没登记成就留到下一轮，两步都可重复，票只有一份
+            var print = prints.get();
+            if (print != null && !print.freezeKitchen(e, store, batch))
+                throw new IllegalStateException("Kitchen ticket not ready for printing");
             tx.execute(t -> industry.completeScheduledDispatch(e, ticketNo, lease));
             return Outcome.DONE;
         }, (row, failure) -> {

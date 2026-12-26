@@ -144,8 +144,8 @@
 | `/biz/x/food/check/gift/create` | `biz:verify`；没有 `biz:order:reprice` 的要带 `grantNo` | `checkNo`、`version`、`items[{foodLineNo, portionNo?, qty?}]`（1–100）、`reason`、`grantNo?` | `GiftResultVO` |
 | `/biz/x/food/check/gift/revoke` | 同上 | `checkNo`、`version`、`giftNos[]`（1–100）、`reason`、`grantNo?` | `GiftResultVO` |
 | `/biz/x/food/gift/list` | `biz:order:view` | `checkNo?` 或 `from`、`to`（营业日，含头不含尾，最多 31 天）、`page`、`size` | 分页 `GiftVO` |
-| `/biz/x/food/check/merge` | `biz:verify` | `source{checkNo,version}`、`target{checkNo,version}`、`reason` | `CheckMergeVO` |
-| `/biz/x/food/check/line/split` | `biz:verify` | `source`、`target`、`items[{foodLineNo, portionNo?, qty}]`、`reason` | `LineSplitVO` |
+| `/biz/x/food/check/merge` | `pos:dine:merge` | `source{checkNo,version}`、`target{checkNo,version}`、`reason` | `CheckMergeVO` |
+| `/biz/x/food/check/line/split` | `pos:dine:merge` | `source`、`target`、`items[{foodLineNo, portionNo?, qty}]`、`reason` | `LineSplitVO` |
 
 ```
 GiftResultVO  { operationNo, checkNo, checkVersion, gifts: [GiftVO] }
