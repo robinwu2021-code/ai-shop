@@ -45,6 +45,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -698,14 +699,15 @@ public class MessageServiceImpl implements MessageService {
     @Override
     public ai.neargo.shop.common.PageData<ai.neargo.shop.message.dto.MessageVOs.InAppLogVO>
             opsInAppMessages(String receiverType, String receiverNo,
-                             String from, String to, long page, long size) {
+                             LocalDate from, LocalDate to, long page, long size) {
         /*
          * 与发送记录同一套口径（见 NotifyLogServiceImpl.list）：
          * 「到 X 日」含当天，所以是次日零点的开区间；条件值先算好再传 ——
          * MyBatis-Plus 的 ge(condition, col, value) 的 value 是提前求值的。
          */
-        Long fromAt = dayStart(from);
-        Long toAt = dayEndExclusive(to);
+        // notify_message.at 存的是毫秒时间戳，不是 DATETIME —— 与 sys_notify_log 不同，别照抄
+        Long fromAt = from == null ? null : BusinessCalendar.current().startMillis(from);
+        Long toAt = to == null ? null : BusinessCalendar.current().startMillis(to.plusDays(1));
         var q = Wrappers.<MsgMessage>lambdaQuery()
                 .eq(receiverType != null && !receiverType.isBlank(),
                         MsgMessage::getReceiverType, receiverType)
@@ -724,17 +726,6 @@ public class MessageServiceImpl implements MessageService {
                                         m.getMessageNo(), m.getReceiverType(), m.getReceiverNo(),
                                         m.getMsgType(), m.getTitle(), m.getTemplateNo(),
                                         Boolean.TRUE.equals(m.getIsRead()), m.getAt()))));
-    }
-
-    /** notify_message.at 存的是毫秒时间戳，不是 DATETIME —— 与 sys_notify_log 不同，别照抄 */
-    private Long dayStart(String day) {
-        return day == null || day.isBlank() ? null
-                : BusinessCalendar.current().startMillis(java.time.LocalDate.parse(day.trim()));
-    }
-
-    private Long dayEndExclusive(String day) {
-        return day == null || day.isBlank() ? null
-                : BusinessCalendar.current().startMillis(java.time.LocalDate.parse(day.trim()).plusDays(1));
     }
 
     /**

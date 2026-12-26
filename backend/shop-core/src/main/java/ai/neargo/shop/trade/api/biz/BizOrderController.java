@@ -20,6 +20,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,6 +28,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDate;
 
 /**
  * B 端商家订单（[API 清单 §3.4]）。作用域是 {@code entity_no}。
@@ -63,8 +66,10 @@ public class BizOrderController {
     public Object orders(@RequestParam(required = false) String status,
                               @RequestParam(required = false) java.util.List<String> fulfillments,
                               @RequestParam(required = false) Boolean allStores,
-                              @RequestParam(required = false) String from,
-                              @RequestParam(required = false) String to,
+                              @RequestParam(required = false)
+                              @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                              @RequestParam(required = false)
+                              @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                               @RequestParam(required = false) String caller,
                               @RequestParam(defaultValue = "1") long page,
                               @RequestParam(defaultValue = "10") long size,
@@ -91,8 +96,10 @@ public class BizOrderController {
                                                @RequestParam(required = false) java.util.List<String> payState,
                                                @RequestParam(required = false) java.util.List<String> progress,
                                                @RequestParam(required = false) Boolean allStores,
-                                               @RequestParam(required = false) String from,
-                                               @RequestParam(required = false) String to,
+                                               @RequestParam(required = false)
+                                               @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                               @RequestParam(required = false)
+                                               @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                                @RequestParam(required = false) String caller,
                                                @RequestParam(required = false) java.util.List<String> orderKind,
                                                @RequestParam(required = false) java.util.List<String> entry,
@@ -106,11 +113,11 @@ public class BizOrderController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_STATEMENT + "')")
     @GetMapping("/biz/order/money-summary")
     public ai.neargo.shop.trade.service.MoneySummaryService.Summary moneySummary(
-            @RequestParam(required = false) String from, @RequestParam(required = false) String to,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) Boolean allStores) {
         var ctx = BizContext.current();
-        return moneySummaries.summary(ctx.requireMerchantNo(), storesOf(ctx, allStores), parseDay(from, "from"),
-                parseDay(to, "to"));
+        return moneySummaries.summary(ctx.requireMerchantNo(), storesOf(ctx, allStores), from, to);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -122,10 +129,10 @@ public class BizOrderController {
     }
 
     private static ai.neargo.shop.trade.service.OrderPageQueryService.Query query(java.util.List<String> channels,
-            java.util.List<String> payStates, java.util.List<String> progresses, String from, String to, String caller,
-            String cursor, long size, java.util.List<String> orderKinds, java.util.List<String> entries, String q) {
+            java.util.List<String> payStates, java.util.List<String> progresses, LocalDate from, LocalDate to,
+            String caller, String cursor, long size, java.util.List<String> orderKinds, java.util.List<String> entries, String q) {
         return new ai.neargo.shop.trade.service.OrderPageQueryService.Query(channels, payStates, progresses,
-                parseDay(from, "from"), parseDay(to, "to"), caller, cursor, (int) Math.min(Math.max(size, 1), 50),
+                from, to, caller, cursor, (int) Math.min(Math.max(size, 1), 50),
                 orderKinds, entries, q);
     }
 
@@ -133,7 +140,7 @@ public class BizOrderController {
     private ai.neargo.shop.trade.service.OrderPageQueryService storeOrderQueries;
 
     private PageData<?> legacyOrders(String status, java.util.List<String> fulfillments, Boolean allStores,
-                                     String from, String to, String caller, long page, long size) {
+                                     LocalDate from, LocalDate to, String caller, long page, long size) {
         /*
          * 默认只给**当前门店**的单。要看全部时端上传 allStores=true ——
          * 默认给全部的话，多门店老板打开订单页看到的是几家店混在一起的流水，
@@ -148,7 +155,7 @@ public class BizOrderController {
                 ? ctx.allowedStoresOrAll()
                 : java.util.List.of(ctx.currentStoreNo() == null ? "" : ctx.currentStoreNo());
         PageData<OrderVO> full = merchantOrderService.list(ctx.requireMerchantNo(), storeNos,
-                status, fulfillments, parseDay(from, "from"), parseDay(to, "to"), caller,
+                status, fulfillments, from, to, caller,
                 page, Math.min(size, 50));
         return ctx.courierOnlyOrderView() ? narrow(full) : full;
     }
@@ -170,25 +177,6 @@ public class BizOrderController {
     }
 
     public record CourierWorkItem(CourierOrderVO order, String actionKind, int priority) { }
-
-    /**
-     * 解析 {@code yyyy-MM-dd}。
-     *
-     * <p><b>非法日期要报错，不要静默忽略</b> —— 忽略的话调用方拿到的是一个
-     * <b>没筛过的全量列表</b>，而他以为那就是那一天的单。
-     * 从报表点进来时这意味着「本月 3 万」对应的那一页其实是全部订单。
-     */
-    private static java.time.LocalDate parseDay(String raw, String name) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        try {
-            return java.time.LocalDate.parse(raw.trim());
-        } catch (java.time.format.DateTimeParseException e) {
-            throw new IllegalArgumentException(
-                    name + " 要是 yyyy-MM-dd，收到的是「" + raw + "」", e);
-        }
-    }
 
     /** 整页裁到配送员那一档。分页元信息原样带过去 —— 裁的是每一行，不是这一页有几行。 */
     private static PageData<CourierOrderVO> narrow(PageData<OrderVO> p) {

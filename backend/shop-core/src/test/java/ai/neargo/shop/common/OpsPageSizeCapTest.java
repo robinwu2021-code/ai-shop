@@ -76,7 +76,8 @@ class OpsPageSizeCapTest {
                 Arrays.stream(args).filter(Number.class::isInstance).reduce((a, b) -> b)
                         .ifPresent(n -> seen.add(((Number) n).longValue()));
             }
-            return org.mockito.Answers.RETURNS_DEFAULTS.answer(call);
+            return call.getMethod().getReturnType() == PageData.class ? PageData.of(List.of(), 0, 1, 1)
+                    : org.mockito.Answers.RETURNS_DEFAULTS.answer(call);
         })).toArray();
         Object[] args = Arrays.stream(list.getParameterTypes()).map(t -> t == long.class ? (Object) 1L
                 : t == int.class ? (Object) 1 : t == boolean.class ? (Object) false : null).toArray();

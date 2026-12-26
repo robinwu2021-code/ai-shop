@@ -2,6 +2,7 @@ package ai.neargo.shop.message.api.ops;
 
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.IsoTime;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.captcha.CaptchaService;
 import ai.neargo.shop.message.entity.SysNotifyLog;
@@ -9,6 +10,7 @@ import ai.neargo.shop.message.notify.NotifyLogService;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.context.annotation.Profile;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,6 +19,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDate;
 
 /**
  * 平台端 · 短信/邮件发送记录与测试发送（P-14.3）。
@@ -143,17 +147,33 @@ public class OpsNotifyLogController {
 
     @GetMapping("/ops/notify-logs")
     @PreAuthorize("@perm.can('" + Perms.MESSAGE_TEMPLATE_READ + "')")
-    public PageData<SysNotifyLog> list(@RequestParam(required = false) String channel,
+    public PageData<NotifyLogVO> list(@RequestParam(required = false) String channel,
                                        @RequestParam(required = false) String provider,
                                        @RequestParam(required = false) String status,
                                        @RequestParam(required = false) String bizType,
-                                       @RequestParam(required = false) String from,
-                                       @RequestParam(required = false) String to,
+                                       @RequestParam(required = false)
+                                       @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                       @RequestParam(required = false)
+                                       @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                        @RequestParam(required = false) String target,
                                        @RequestParam(defaultValue = "1") long page,
                                        @RequestParam(defaultValue = "20") long size) {
         // provider 筛选（N3）：终于能只看 FCM / 只看 APNs 的记录，不再混在 PUSH 一格里
-        return notifyLogService.list(channel, provider, status, bizType, from, to, target, page, Math.min(size, 100));
+        PageData<SysNotifyLog> logs = notifyLogService.list(channel, provider, status, bizType, from, to, target,
+                page, Math.min(size, 100));
+        return PageData.of(logs.records().stream().map(NotifyLogVO::of).toList(),
+                logs.total(), logs.page(), logs.size());
+    }
+
+    /** @param createdAt 带时区（UTC 的 ISO 串）：库里的值不带，原样给出去页面会按浏览器时区误读 */
+    public record NotifyLogVO(String notifyNo, String channel, String provider, String bizType, String target,
+                              String templateCode, String content, String status, String error,
+                              String providerMsgId, String operatorNo, String createdAt) {
+        static NotifyLogVO of(SysNotifyLog l) {
+            return new NotifyLogVO(l.getNotifyNo(), l.getChannel(), l.getProvider(), l.getBizType(), l.getTarget(),
+                    l.getTemplateCode(), l.getContent(), l.getStatus(), l.getError(), l.getProviderMsgId(),
+                    l.getOperatorNo(), IsoTime.toIso(l.getCreatedAt()));
+        }
     }
 
     /**
@@ -171,8 +191,8 @@ public class OpsNotifyLogController {
     public PageData<ai.neargo.shop.message.dto.MessageVOs.InAppLogVO> inAppMessages(
             @RequestParam(required = false) String receiverType,
             @RequestParam(required = false) String receiverNo,
-            @RequestParam(required = false) String from,
-            @RequestParam(required = false) String to,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
         return messageService.opsInAppMessages(receiverType, receiverNo, from, to, page, Math.min(size, 100));
