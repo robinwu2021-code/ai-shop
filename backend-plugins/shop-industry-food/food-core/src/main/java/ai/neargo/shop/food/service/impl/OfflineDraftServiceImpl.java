@@ -5,8 +5,8 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.food.dto.CartAccess;
-import ai.neargo.shop.food.dto.CreateCustomerCartReq;
 import ai.neargo.shop.food.dto.DiningIdentityContracts.DeviceSessionReq;
+import ai.neargo.shop.food.dto.DiningIdentityContracts.PartyVO;
 import ai.neargo.shop.food.dto.OfflineDraftContracts.Challenge;
 import ai.neargo.shop.food.dto.OfflineDraftContracts.ChallengeRequest;
 import ai.neargo.shop.food.dto.OfflineDraftContracts.Enroll;
@@ -18,10 +18,10 @@ import ai.neargo.shop.food.dto.OfflineDraftContracts.Receipt;
 import ai.neargo.shop.food.dto.OfflineDraftContracts.Replay;
 import ai.neargo.shop.food.dto.OfflineDraftContracts.Signer;
 import ai.neargo.shop.food.dto.OfflineDraftContracts.Upload;
-import ai.neargo.shop.food.dto.ReplaceCartLineReq;
 import ai.neargo.shop.food.entity.FoodBusinessOperationRow;
 import ai.neargo.shop.food.mapper.OfflineDraftMapper;
 import ai.neargo.shop.food.policy.OfflineDraftSignatures;
+import ai.neargo.shop.food.port.OfflineCartReplayPort;
 import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.DiningIdentityService;
 import ai.neargo.shop.food.service.OfflineDraftService;
@@ -387,98 +387,29 @@ public final class OfflineDraftServiceImpl implements OfflineDraftService {
         id(r.draftNo());
         var party = identities.authenticateDeviceSession(e, s, r.access());
         require(d.equals(party.deviceNo()));
-        if(!(carts instanceof ai.neargo.shop.food.port.OfflineCartReplayPort replayCarts))
+        if (!(carts instanceof OfflineCartReplayPort cart))
             throw BizException.of(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);
-        var createCart=replayCarts.prepareOfflineCreate(s,r.access(),
-                new CreateCustomerCartReq(null,party.sessionNo(),
-                        json.readValue(required(db.one("draft",e,s,"draft_no",r.draftNo(),false)).text("payload_json"),Envelope.class).fulfillment(),null),
-                "OFFLINE_CREATE:"+r.draftNo());
+        // 离线表与购物车各写各的事务，断在哪一步都能接着做：菜放没放过看购物车自己的操作记录，
+        // 进度只说从哪一道接着放（TDD-餐饮设定保存假成功 §8）
+        String request = e + ":" + s + ":" + r.draftNo();
         try {
-            var start =
-                    atomic(
-                            () -> {
-                                var row =
-                                        required(
-                                                db.one(
-                                                        "draft",
-                                                        e,
-                                                        s,
-                                                        "draft_no",
-                                                        r.draftNo(),
-                                                        true));
-                                require(d.equals(row.text("device_no")));
-                                if ("COMPLETE".equals(row.text("status"))
-                                        || "REVIEW_REQUIRED".equals(row.text("status"))) return row;
-                                var envelope =
-                                        json.readValue(row.text("payload_json"), Envelope.class);
-                                var writer = required(db.one("writer", e, s, "store_no", s, true));
-                                if (!valid(writer, envelope)
-                                        || party.deviceGeneration() != envelope.deviceGeneration()
-                                        || row.text("session_no") != null
-                                                && !row.text("session_no")
-                                                        .equals(party.sessionNo()))
-                                    return review(
-                                            e, s, d, row, "LEASE_GENERATION_OR_SESSION_CHANGED");
-                                // The original owner authenticates the token again inside the cart
-                                // transaction.
-                                identities.authenticateDeviceSession(e, s, r.access());
-                                db.begin(e, s, r.draftNo(), party.sessionNo());
-                                if (row.text("cart_no") == null) {
-                                    var cart = createCart.get();
-                                    db.cart(e, s, r.draftNo(), cart.cart().cartNo());
-                                }
-                                return required(
-                                        db.one("draft", e, s, "draft_no", r.draftNo(), false));
-                            });
+            var start = atomic(() -> begin(e, s, d, r.draftNo(), party));
             if (!"REPLAYING".equals(start.text("status")))
                 return receipt(start, start.number("sequence_no"));
             var envelope = json.readValue(start.text("payload_json"), Envelope.class);
-            for (int index = (int) start.number("applied_lines");
-                    index < envelope.lines().size();
-                    index++) {
+            String cartNo = start.text("cart_no") != null ? start.text("cart_no") : keepCart(e, s, r.draftNo(),
+                    cart.offlineCart(s, r.access(), envelope.fulfillment(), "OFFLINE_CREATE:" + request));
+            for (int index = 0; index < envelope.lines().size(); index++) {
                 final int step = index;
-                var cart=carts.customerGetCart(start.text("cart_no"),r.access());
-                var line=envelope.lines().get(step);
-                String ownerKey="OFFLINE_LINE:"+r.draftNo()+":"+step;
-                var applyLine=replayCarts.prepareOfflineReplace(start.text("cart_no"),line.sourceLineRef(),r.access(),
-                        new ReplaceCartLineReq(line,cart.cart().version()),ownerKey);
-                boolean applied =
-                        atomic(
-                                () -> {
-                                    var row =
-                                            required(
-                                                    db.one(
-                                                            "draft",
-                                                            e,
-                                                            s,
-                                                            "draft_no",
-                                                            r.draftNo(),
-                                                            true));
-                                    if (!"REPLAYING".equals(row.text("status"))) return false;
-                                    var writer =
-                                            required(db.one("writer", e, s, "store_no", s, true));
-                                    if (!valid(writer, envelope)) {
-                                        review(e, s, d, row, "EXPIRED_OR_STALE_FENCE");
-                                        return false;
-                                    }
-                                    require(party.sessionNo().equals(row.text("session_no")));
-                                    var live =
-                                            identities.authenticateDeviceSession(e, s, r.access());
-                                    require(live.deviceGeneration() == envelope.deviceGeneration());
-                                    if (row.number("applied_lines") > step) return true;
-                                    require(row.number("applied_lines") == step);
-                                    var result = applyLine.get();
-                                    var progress = stamp(e, s, d);
-                                    progress.put("draft_no", r.draftNo());
-                                    progress.put("line_index", step);
-                                    progress.put("source_line_ref", line.sourceLineRef());
-                                    progress.put("cart_version", result.version());
-                                    progress.put("owner_key", ownerKey);
-                                    db.insert("line", progress);
-                                    db.progress(e, s, r.draftNo(), step + 1);
-                                    return true;
-                                });
-                if (!applied) break;
+                var live = identities.authenticateDeviceSession(e, s, r.access());
+                require(live.deviceGeneration() == envelope.deviceGeneration());
+                var next = atomic(() -> next(e, s, d, r.draftNo(), party.sessionNo(), envelope, step));
+                if (next == Next.STOP) break;
+                if (next == Next.DONE) continue;
+                String ownerKey = "OFFLINE_LINE:" + request + ":" + step;
+                var line = envelope.lines().get(step);
+                long version = cart.offlineLine(cartNo, line, r.access(), ownerKey);
+                atomic(() -> applied(e, s, d, r.draftNo(), step, line.sourceLineRef(), version, ownerKey));
             }
             return atomic(
                     () -> {
@@ -517,6 +448,64 @@ public final class OfflineDraftServiceImpl implements OfflineDraftService {
                                 row.number("sequence_no"));
                     });
         }
+    }
+
+    private FoodBusinessOperationRow draft(String e, String s, String no) {
+        return required(db.one("draft", e, s, "draft_no", no, true));
+    }
+
+    /** 锁住草稿与这家店的离线凭证，核对租约与会话，改成回放中。 */
+    private FoodBusinessOperationRow begin(String e, String s, String d, String no, PartyVO party) {
+        var row = draft(e, s, no);
+        require(d.equals(row.text("device_no")));
+        if ("COMPLETE".equals(row.text("status")) || "REVIEW_REQUIRED".equals(row.text("status"))) return row;
+        var envelope = json.readValue(row.text("payload_json"), Envelope.class);
+        var writer = required(db.one("writer", e, s, "store_no", s, true));
+        if (!valid(writer, envelope)
+                || party.deviceGeneration() != envelope.deviceGeneration()
+                || row.text("session_no") != null && !row.text("session_no").equals(party.sessionNo()))
+            return review(e, s, d, row, "LEASE_GENERATION_OR_SESSION_CHANGED");
+        db.begin(e, s, no, party.sessionNo());
+        return required(db.one("draft", e, s, "draft_no", no, false));
+    }
+
+    private String keepCart(String e, String s, String no, String cartNo) {
+        return atomic(() -> {
+            String kept = draft(e, s, no).text("cart_no");
+            if (kept != null) return kept;
+            db.cart(e, s, no, cartNo);
+            return cartNo;
+        });
+    }
+
+    private enum Next { PUT, DONE, STOP }
+
+    /** 这一道该放、已经放过，还是到此为止。 */
+    private Next next(String e, String s, String d, String no, String session, Envelope envelope, int step) {
+        var row = draft(e, s, no);
+        if (row.number("applied_lines") > step) return Next.DONE;
+        if (!"REPLAYING".equals(row.text("status"))) return Next.STOP;
+        if (!valid(required(db.one("writer", e, s, "store_no", s, true)), envelope)) {
+            review(e, s, d, row, "EXPIRED_OR_STALE_FENCE");
+            return Next.STOP;
+        }
+        require(session.equals(row.text("session_no")));
+        return Next.PUT;
+    }
+
+    /** 菜已在车里，先记进度；这时租约过没过期、草稿停没停，留到下一道再看。 */
+    private Void applied(String e, String s, String d, String no, int step, String source, long version,
+            String ownerKey) {
+        if (draft(e, s, no).number("applied_lines") != step) return null;
+        var progress = stamp(e, s, d);
+        progress.put("draft_no", no);
+        progress.put("line_index", step);
+        progress.put("source_line_ref", source);
+        progress.put("cart_version", version);
+        progress.put("owner_key", ownerKey);
+        db.insert("line", progress);
+        db.progress(e, s, no, step + 1);
+        return null;
     }
 
     private FoodBusinessOperationRow review(

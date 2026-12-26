@@ -128,7 +128,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         this.renewal = renewal;
     }
 
-    /** 会话核对通过、业务做完之后调；离线回放在外层事务里，那里不续。 */
+    /** 会话核对通过、业务做完之后调。 */
     public void renew(FnbGuestSession guest) {
         if (renewal != null) renewal.renew(guest);
     }
@@ -307,7 +307,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                     var row = head(entity, store, number, false);
                     // 上一次其实锁成了、只是没等到结果：还是这个请求锁着、版本没动，就认作已锁
                     if (taken != 1 && !lockedBy(row, version, key)) conflict();
-                    var logged = lockRecord(entity, store, number, key);
+                    var logged = recorded(entity, store, number, "LOCK_CART", key);
                     return new OperationResultVO(new OperationVO(
                             logged == null ? record(row, actor, key, "LOCK_CART") : logged.getOperationNo(),
                             "SUCCEEDED", row.getVersion(), number));
@@ -322,12 +322,12 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         });
     }
 
-    /** 这个请求上一次锁车留下的记录：同一请求只能记一条。 */
-    private FnbOperationReceipt lockRecord(String entity, String store, String number, String key) {
+    /** 这个请求对这辆车做过这一步的记录：与车同一个事务写，同一请求只能记一条。 */
+    private FnbOperationReceipt recorded(String entity, String store, String number, String action, String key) {
         return actions.selectOne(Wrappers.<FnbOperationReceipt>lambdaQuery()
                 .eq(FnbOperationReceipt::getEntityNo, entity).eq(FnbOperationReceipt::getStoreNo, store)
                 .eq(FnbOperationReceipt::getObjectType, "CHECK_CART").eq(FnbOperationReceipt::getObjectNo, number)
-                .eq(FnbOperationReceipt::getAction, "LOCK_CART")
+                .eq(FnbOperationReceipt::getAction, action)
                 .eq(FnbOperationReceipt::getRequestNo, FoodCommandFingerprint.hash(key)));
     }
 
@@ -503,20 +503,6 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
     public CartResultVO customerCreateCart(
             String store, CartAccess access, CreateCustomerCartReq req, String key) {
         outer();
-        return customerCreateLocal(store,access,req,key);
-    }
-
-    @Override
-    public Supplier<CartResultVO> prepareOfflineCreate(String store,CartAccess access,CreateCustomerCartReq req,String key) {
-        outer();accessInput(access);
-        if(access.sessionNo()==null)throw BizException.of(ErrorCode.BAD_REQUEST);
-        return ()->{
-            offlineTransaction();
-            return customerCreateLocal(store,access,req,key);
-        };
-    }
-
-    private CartResultVO customerCreateLocal(String store,CartAccess access,CreateCustomerCartReq req,String key) {
         CartInputPolicy.key(store);
         accessInput(access);
         CartInputPolicy.replayKey(key);
@@ -788,21 +774,55 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
     }
 
     @Override
-    public Supplier<CartVersionVO> prepareOfflineReplace(String number,String source,CartAccess access,ReplaceCartLineReq req,String key) {
-        outer();lineInput(number,source,req);accessInput(access);CartInputPolicy.replayKey(key);
-        return scoped(()->{
-            var row=rawCart(number);var guest=customer(row,access,false);
-            String entity=row.getEntityNo(),store=row.getStoreNo(),actor=customerActor(guest,access);
-            // All catalog calls are complete before the offline owner locks its lease and progress.
-            validateLineFacts(entity,store,number,access,req);
-            return ()->{offlineTransaction();return scoped(()->replaceValidated(entity,store,number,source,actor,req,key,access));};
+    public String offlineCart(String store, CartAccess access, String fulfillment, String key) {
+        outer();
+        CartInputPolicy.key(store);
+        CartInputPolicy.replayKey(key);
+        accessInput(access);
+        if (access.sessionNo() == null || !List.of("PICKUP", "DELIVERY").contains(fulfillment)) bad();
+        return scoped(() -> {
+            var snapshot = rawSession(access.sessionNo());
+            if (!store.equals(snapshot.getStoreNo())) missing();
+            String entity = snapshot.getEntityNo();
+            return write.execute(tx -> {
+                // 锁住会话：同一张草稿同时回放两次，后到的找到先建的那一辆
+                owner(entity, store, null, snapshot.getSessionNo(), true);
+                var guest = session(entity, store, snapshot.getSessionNo(), true);
+                authenticate(guest, access);
+                if (guest.getCheckNo() != null || !hasScope(guest, "CART_DEVICE")) missing();
+                String actor = customerActor(guest, access);
+                // 会话开着的是预约车就冲突，不往里放现做的菜
+                return scheduled(create(entity, store, actor, null, guest.getSessionNo(), guest.getBuyerNo(), "KIOSK",
+                        fulfillment, null, key), null, actor, key).getCartNo();
+            });
         });
     }
 
-    private static void offlineTransaction() {
-        if(!TransactionSynchronizationManager.isActualTransactionActive()
-                ||TransactionSynchronizationManager.isCurrentTransactionReadOnly())
-            throw new IllegalStateException("Prepared offline cart command requires its owning write transaction");
+    @Override
+    public long offlineLine(String number, OrderLineInput line, CartAccess access, String key) {
+        outer();
+        if (line == null) bad();
+        String source = line.sourceLineRef();
+        var req = new ReplaceCartLineReq(line, 0L);
+        lineInput(number, source, req);
+        accessInput(access);
+        CartInputPolicy.replayKey(key);
+        return scoped(() -> {
+            var seen = rawCart(number);
+            String entity = seen.getEntityNo(), store = seen.getStoreNo();
+            String actor = customerActor(customer(seen, access, false), access);
+            // 放过的先认出来：菜这时可能已售罄或换了餐牌，不该因此再判一次
+            if (recorded(entity, store, number, "REPLACE_CART_LINE", key) != null) return seen.getVersion();
+            validateLineFacts(entity, store, number, access, req);
+            return write.execute(tx -> {
+                var row = locked(entity, store, number, access);
+                if (recorded(entity, store, number, "REPLACE_CART_LINE", key) == null) {
+                    editable(row, row.getVersion());
+                    putLine(row, source, actor, line, key, access);
+                }
+                return row.getVersion();
+            });
+        });
     }
 
     /** 道次只由店员排，而且要是这张预点单上还没关的（TDD-餐饮分道上菜）。 */
@@ -831,59 +851,65 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                 () -> {
                     var row = locked(entity, store, number, access);
                     editable(row, req.version());
-                    var line = req.line();
-                    if (line.courseNo() != null) course(row, line.courseNo(), access);
-                    if (line.seatNo() != null
-                            && (row.getCheckNo() == null
-                                    || seats.selectCount(
-                                                    Wrappers.<FnbSeat>lambdaQuery()
-                                                            .eq(FnbSeat::getEntityNo, entity)
-                                                            .eq(
-                                                                    FnbSeat::getCheckNo,
-                                                                    row.getCheckNo())
-                                                            .eq(FnbSeat::getSeatNo, line.seatNo()))
-                                            != 1)) missing();
-                    var previous = items.history(entity, number, source);
-                    if (previous != null
-                            && (!line.goodsNo().equals(previous.getGoodsNo())
-                                    || !line.skuNo().equals(previous.getSkuNo()))) conflict();
-                    if ((previous == null || Integer.valueOf(1).equals(previous.getDeleted()))
-                            && items.selectCount(
-                                            Wrappers.<FnbCheckCartItem>lambdaQuery()
-                                                    .eq(FnbCheckCartItem::getEntityNo, entity)
-                                                    .eq(FnbCheckCartItem::getCartNo, number))
-                                    >= 300) conflict();
-                    String selection = json.writeValueAsString(new Envelope(1, line));
-                    if (previous == null) {
-                        var item = new FnbCheckCartItem();
-                        item.setEntityNo(entity);
-                        item.setCartNo(number);
-                        item.setCartItemNo(BizKey.next("FCIT"));
-                        item.setSourceLineRef(source);
-                        item.setGoodsNo(line.goodsNo());
-                        item.setSkuNo(line.skuNo());
-                        item.setQty(line.qty());
-                        item.setSeatNo(line.seatNo());
-                        item.setCourseNo(line.courseNo());
-                        item.setSelection(selection);
-                        item.setAddedBy(actor);
-                        items.insert(item);
-                    } else if (items.retain(
-                                    entity,
-                                    number,
-                                    source,
-                                    line.qty(),
-                                    line.seatNo(),
-                                    line.courseNo(),
-                                    selection,
-                                    0,
-                                    actor,
-                                    UtcTime.now(clock))
-                            != 1) conflict();
-                    advance(row, actor, "OPEN");
-                    record(row, actor, key, "REPLACE_CART_LINE");
+                    putLine(row, source, actor, req.line(), key, access);
                     return new CartVersionVO(number, row.getVersion());
                 });
+    }
+
+    /** 在锁住的车上放或改一行，连同操作记录。 */
+    private void putLine(FnbCheckCart row, String source, String actor, OrderLineInput line, String key,
+            CartAccess access) {
+        String entity = row.getEntityNo(), number = row.getCartNo();
+        if (line.courseNo() != null) course(row, line.courseNo(), access);
+        if (line.seatNo() != null
+                && (row.getCheckNo() == null
+                        || seats.selectCount(
+                                        Wrappers.<FnbSeat>lambdaQuery()
+                                                .eq(FnbSeat::getEntityNo, entity)
+                                                .eq(
+                                                        FnbSeat::getCheckNo,
+                                                        row.getCheckNo())
+                                                .eq(FnbSeat::getSeatNo, line.seatNo()))
+                                != 1)) missing();
+        var previous = items.history(entity, number, source);
+        if (previous != null
+                && (!line.goodsNo().equals(previous.getGoodsNo())
+                        || !line.skuNo().equals(previous.getSkuNo()))) conflict();
+        if ((previous == null || Integer.valueOf(1).equals(previous.getDeleted()))
+                && items.selectCount(
+                                Wrappers.<FnbCheckCartItem>lambdaQuery()
+                                        .eq(FnbCheckCartItem::getEntityNo, entity)
+                                        .eq(FnbCheckCartItem::getCartNo, number))
+                        >= 300) conflict();
+        String selection = json.writeValueAsString(new Envelope(1, line));
+        if (previous == null) {
+            var item = new FnbCheckCartItem();
+            item.setEntityNo(entity);
+            item.setCartNo(number);
+            item.setCartItemNo(BizKey.next("FCIT"));
+            item.setSourceLineRef(source);
+            item.setGoodsNo(line.goodsNo());
+            item.setSkuNo(line.skuNo());
+            item.setQty(line.qty());
+            item.setSeatNo(line.seatNo());
+            item.setCourseNo(line.courseNo());
+            item.setSelection(selection);
+            item.setAddedBy(actor);
+            items.insert(item);
+        } else if (items.retain(
+                        entity,
+                        number,
+                        source,
+                        line.qty(),
+                        line.seatNo(),
+                        line.courseNo(),
+                        selection,
+                        0,
+                        actor,
+                        UtcTime.now(clock))
+                != 1) conflict();
+        advance(row, actor, "OPEN");
+        record(row, actor, key, "REPLACE_CART_LINE");
     }
 
     private CartVersionVO archive(
@@ -1177,10 +1203,10 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         }));
     }
 
-    /** 这家店的先付用餐时长；没有设定、或已在外层事务里（离线回放）时用预设值。 */
+    /** 这家店的先付用餐时长；没有设定时用预设值。 */
     private int diningMinutes(String entity, String store) {
         var service = policies.get();
-        if (service == null || TransactionSynchronizationManager.isActualTransactionActive())
+        if (service == null)
             return StoreTradingOptions.DEFAULT_PREPAY_DINING_MINUTES;
         try {
             return StoreTradingOptions.prepayDiningMinutes(
@@ -1425,7 +1451,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                     type,
                     () -> write.execute(tx -> action.get()));
         } catch (ConcurrencyFailureException | DuplicateKeyException concurrent) {
-            if (again && !TransactionSynchronizationManager.isActualTransactionActive())
+            if (again)
                 return command(operation, entity, store, actor, key, payload, type, false, action);
             throw BizException.of(ErrorCode.CONFLICT);
         }
