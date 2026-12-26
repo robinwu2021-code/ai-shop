@@ -272,7 +272,7 @@ public class OpsPlatformController {
                                            @RequestParam(required = false) Boolean critical,
                                            @RequestParam(defaultValue = "1") long page,
                                            @RequestParam(defaultValue = "20") long size) {
-        return auditLogService.page(target, keyword, critical, page, size);
+        return auditLogService.page(target, keyword, critical, page, Math.min(size, 100));
     }
 
     @GetMapping("/ops/merchant/apply")
@@ -319,7 +319,7 @@ public class OpsPlatformController {
                                                    @RequestParam(required = false) String keyword,
                                                    @RequestParam(defaultValue = "1") long page,
                                                    @RequestParam(defaultValue = "20") long size) {
-        return opsService.searchApplies(status, keyword, page, size);
+        return opsService.searchApplies(status, keyword, page, Math.min(size, 100));
     }
 
     // ---------------------------------------------------------------- 行业主数据

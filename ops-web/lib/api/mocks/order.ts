@@ -1,6 +1,7 @@
 // 覆盖范围：订单管理（P-4.1）。
 import * as db from "@/lib/mock/db";
 import { STUCK_MINUTES } from "@/lib/constants";
+import { isCustomerPhone } from "@/lib/customer-phone";
 import { ORDER_TRANSITIONS, PROXY_CANCELLABLE } from "@/lib/types";
 import type { ExceptionKind, Order, OrderException, ProxyLimit } from "@/lib/types";
 import type { OrderApi } from "../contracts/order";
@@ -154,7 +155,7 @@ export const orderMock: OrderApi = {
      * 顾客要么是人档里的 userNo，要么是一个完整手机号（后端按它建号）。
      * 两个都没有 = 一张没有主人的订单：顾客看不到、付不了、也退不了。
      */
-    if (!userNo?.trim() && !/^\d{11}$/.test(phone?.trim() ?? "")) {
+    if (!userNo?.trim() && !isCustomerPhone(phone)) {
       fail("请先选顾客，或填写完整手机号", "Pick the customer, or type their full phone number");
     }
     if (!reason.trim()) fail("代客下单必须写原因 —— 它绕过了用户自主下单", "A proxy order needs a reason — it bypasses the customer ordering for themselves");

@@ -237,6 +237,17 @@ class ProxyOrderFlowTest {
     @DisplayName("★★★ 只有手机号也能代下：建的号就是他日后登录命中的那个号")
     void proxyOrderProvisionsAccountForANewPhone() throws Exception {
         String phone = "199001291" + (10 + new java.util.Random().nextInt(80));
+        placedByPhoneBelongsToWhoLogsIn(phone, phone);
+    }
+
+    @Test
+    @DisplayName("★★★ 台湾号码也一样：客服照对方报的 09 开头填，他登录用 +886")
+    void proxyOrderAcceptsATaiwanPhone() throws Exception {
+        String national = "9" + (10_000_000 + new java.util.Random().nextInt(80_000_000));
+        placedByPhoneBelongsToWhoLogsIn("0" + national, "+886" + national);
+    }
+
+    private void placedByPhoneBelongsToWhoLogsIn(String phone, String loginPhone) throws Exception {
         String ops = opsLogin();
 
         String body = mvc().perform(post("/ops/orders/proxy")
@@ -253,7 +264,7 @@ class ProxyOrderFlowTest {
         String orderNo = json.readTree(body).get("data").get("orderNo").asString();
 
         // ★ 他自己用这个号登录 —— 必须看得到那张单
-        String token = login(phone);
+        String token = login(loginPhone);
         String mine = mvc().perform(get("/mp/order").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();

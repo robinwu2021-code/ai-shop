@@ -131,4 +131,34 @@ class SaleRestrictionServiceImplTest {
         settings.unlimit("E1", "S1", "A", null);
         assertThat(db.count("prd_sales_quota")).isZero();
     }
+
+    private void channelRule(String no, String mode, LocalDate day, String source, String fulfillment) {
+        db.jdbc.update("INSERT INTO prd_sales_quota (tenant_no, entity_no, restriction_no, store_no, sku_no, mode,"
+                + " business_date, starts_at, quota_qty, reserved_qty, consumed_qty, order_source, fulfillment, status,"
+                + " reason, version, deleted, created_at, updated_at) VALUES ('MAIN', 'E1', ?, 'S1', 'A', ?, ?,"
+                + " TIMESTAMP '2020-01-01 00:00:00', 9, 0, 0, ?, ?, 'ACTIVE', '渠道规则', 0, 0, NOW(), NOW())",
+                no, mode, day, source, fulfillment);
+    }
+
+    @Test
+    @DisplayName("★★ 只对某渠道或某履约生效的规则不归这里管：不改、不解除、不列出")
+    void rulesScopedToAChannelAreLeftAlone() {
+        LocalDate today = BusinessCalendar.current().today();
+        channelRule("FSRS1", "SOLD_OUT", null, "QR", null);
+        channelRule("FSRS2", "SOLD_OUT", null, null, "DELIVERY");
+        channelRule("FSRS3", "QUOTA", today, "QR", "DELIVERY");
+        var before = db.jdbc.queryForList("SELECT * FROM prd_sales_quota ORDER BY restriction_no");
+
+        assertThat(settings.list("E1", "S1")).isEmpty();
+        settings.pause("E1", "S1", "A", null, "缺牛奶");
+        settings.limit("E1", "S1", "A", 3, null, null);
+        assertThat(settings.list("E1", "S1")).extracting(RestrictionVO::mode, RestrictionVO::reason)
+                .containsExactlyInAnyOrder(tuple("SOLD_OUT", "缺牛奶"), tuple("QUOTA", ""));
+        settings.resume("E1", "S1", "A");
+        settings.unlimit("E1", "S1", "A", null);
+
+        assertThat(settings.list("E1", "S1")).isEmpty();
+        assertThat(db.jdbc.queryForList("SELECT * FROM prd_sales_quota WHERE restriction_no LIKE 'FSRS%'"
+                + " ORDER BY restriction_no")).isEqualTo(before);
+    }
 }

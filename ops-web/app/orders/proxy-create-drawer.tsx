@@ -11,6 +11,7 @@ import { notify } from "@/lib/notify";
 import { useI18n } from "@/lib/i18n";
 import { fill } from "@/lib/use-copy";
 import { money } from "@/lib/utils";
+import { isCustomerPhone } from "@/lib/customer-phone";
 import type { FulfillmentType } from "@/lib/types";
 import { useFulfillmentTypeMap } from "@/components/status";
 import { Drawer, FieldGrid } from "@/components/ui/drawer";
@@ -66,7 +67,7 @@ export function ProxyCreateDrawer({ c, open, limitText, onClose }: {
   });
   const customerUserNo = person.data?.userNo ?? "";
   /** 人档里找到人（且绑了账号），或者填了完整手机号 —— 两条路都能落到一个真实账号上 */
-  const canSubmitCustomer = !!customerUserNo || /^\d{11}$/.test(fullPhone.trim());
+  const canSubmitCustomer = !!customerUserNo || isCustomerPhone(fullPhone);
 
   const merchants = useQuery({
     queryKey: ["merchants", "proxy"],
@@ -168,8 +169,8 @@ export function ProxyCreateDrawer({ c, open, limitText, onClose }: {
             <div className="space-y-1 pt-2">
               <Label htmlFor="px-fullphone">{c.fieldFullPhone}</Label>
               <Input id="px-fullphone" className="w-56" value={fullPhone}
-                placeholder={c.fullPhonePlaceholder} maxLength={11}
-                onChange={(e) => setFullPhone(e.target.value.replace(/\D/g, "").slice(0, 11))} />
+                placeholder={c.fullPhonePlaceholder} maxLength={24}
+                onChange={(e) => setFullPhone(e.target.value.replace(/[^\d+]/g, ""))} />
               <p className="txt-caption text-muted-foreground">{c.fullPhoneHint}</p>
             </div>
           )}
