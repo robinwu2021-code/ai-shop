@@ -7,7 +7,7 @@ const merchant = useMerchantStore();
 // 排序：**未回复的排前面**。商家进来是为了「把该回的回掉」，不是为了翻阅历史 ——
 // 按时间倒序会让三条未回复的差评沉在十条好评下面。
 import { computed, ref } from "vue";
-import { onShow } from "@dcloudio/uni-app";
+import { onHide, onShow, onUnload } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { api } from "@/api";
 import { askMchSubscribe } from "@/shared/mch-subscribe";
@@ -41,17 +41,41 @@ const loaded = ref(false);
 /** 这次没取到。**与「确定为空」是两件事** —— 网络不通时不该显示「还没有…」 */
 const failed = ref(false);
 
+const PAGE = 50;
+let requestSerial = 0;
+
+/**
+ * 取全部。先出第一页，余下的接着取完：「未回复的排前面」与待回复数都要看过每一条才算得对，
+ * 等人滚到底再取的话，第 51 条之后没回的差评，这一页会说「都回完了」。
+ */
 async function load() {
+  const serial = ++requestSerial;
+  replying.value = "";
+  text.value = "";
+  let all: Review[] = [];
   try {
-    replying.value = "";
-    text.value = "";
-    list.value = await api.mReviewList();
+    for (let page = 1; ; page++) {
+      const rows = await api.mReviewList({ page, size: PAGE });
+      if (serial !== requestSerial) return;
+      all = [...all, ...rows];
+      // 首屏先出；后面几页攒着，列表不会比原来短
+      if (page === 1 && !loaded.value) list.value = all;
+      loaded.value = true;
+      if (rows.length < PAGE) break;
+    }
+    list.value = all;
     failed.value = false;
   } catch {
+    if (serial !== requestSerial) return;
+    // 后面几页没取到：已有的照列，但要说一声，不然「待回复」的数是少的
+    if (all.length > list.value.length) list.value = all;
+    if (all.length) uni.showToast({ title: String(t("common.loadFailed")), icon: "none" });
     failed.value = true;
   }
   loaded.value = true;
 }
+onHide(() => { requestSerial++; });
+onUnload(() => { requestSerial++; });
 
 /**
  * **回复只有一次**，所以这里不回填旧文案 —— 回填等于暗示「可以改」。

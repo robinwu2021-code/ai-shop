@@ -14,6 +14,7 @@ import { isoDay } from "@/shared/quick-dates";
 import { onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { api } from "@/api";
+import { STOCK_LIST_MAX, searchPickable } from "@/shared/stock-pick";
 import { useMerchantStore } from "@/stores/merchant";
 import type { StockBalance, Supplier } from "@shared/types";
 import { pick, prompt } from "@ai-shop/ui/prompt";
@@ -53,6 +54,9 @@ const suppliers = ref<Supplier[]>([]);
 const lines = ref<Line[]>([]);
 const busy = ref(false);
 const pickable = ref<StockBalance[]>([]);
+const pickLimited = ref(false);
+const canPick = (b: StockBalance) => b.available > 0;
+const searchStock = (q: string) => searchPickable(q, canPick);
 const showPick = ref(false);
 /**
  * 开挑货弹层的同时直接开相机（2026-09-18 店主：「扫码考虑放到外层，减少点击」）。
@@ -94,8 +98,9 @@ const failed = ref(false);
 async function load() {
   try {
     // 只给有货的：报损一件可用为 0 的货，唯一的结果是被后端拒绝
-    const all = await api.mStockBalances({ filter: "all", size: 200 });
-    pickable.value = all.filter((b) => b.available > 0);
+    const all = await api.mStockBalances({ filter: "all", size: STOCK_LIST_MAX });
+    pickable.value = all.filter(canPick);
+    pickLimited.value = all.length >= STOCK_LIST_MAX;
     // 供应商与货一起取：切到「退供应商」时再去拉，商家会先看到一个空选择器
     suppliers.value = await api.mSuppliers({ activeOnly: true }).catch(() => []);
     failed.value = false;
@@ -319,6 +324,8 @@ onShow(load);
       :title="String($t('stockOut.addItem'))"
       :items="pickable"
       :failed="failed"
+      :limited="pickLimited"
+      :search="searchStock"
       @retry="load"
       :picked="lines.map((l) => l.itemId)"
       :qty-label="pickQty"

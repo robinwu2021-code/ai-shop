@@ -3,6 +3,8 @@
 // 两端原来各有一份，逐字节相同，只差一个入参类型 —— 这里取更宽的那个（见 get/post 上的注释）。
 // 它不属于 UI，所以放在 shared 而不是 ui：ops-web 之外的任何端都可能用到。
 import { STORAGE } from "@shared/utils/constants";
+import { currentLang } from "@shared/utils/locale";
+import { netText } from "@shared/net/net-text";
 import type { Result } from "@shared/types";
 
 const BASE = import.meta.env.VITE_API_BASE || "";
@@ -31,6 +33,31 @@ export class ApiError extends Error {
   ) {
     super(msg);
   }
+}
+
+/**
+ * 三条出口（request / uploadFile / downloadBinary）共用的请求头：登录态 + 界面语言。
+ *
+ * 语言每次现取。不带的话后端 `I18nConfig` 一律回简体，英文 / 阿文界面上弹出来的就是中文。
+ * 取值就是 `zh-CN` / `en` / `ar`，后端都认；这个头在跨域安全名单里，不会多出预检。
+ */
+function baseHeader(token: string): Record<string, string> {
+  return {
+    "Accept-Language": currentLang(),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+/** 请求没到后端。系统的原文（`request:fail …`）只进日志，用户看到的是界面语言的一句话 */
+function networkError(path: string, errMsg?: string): ApiError {
+  console.warn(`[net] ${path}`, errMsg);
+  return new ApiError(-1, netText("network"));
+}
+
+/** 到了后端但回的不是约定的包体（网关 502 的 HTML 之类） */
+function badResponse(path: string, statusCode: number): ApiError {
+  console.warn(`[net] ${path} 响应格式不符合契约，HTTP ${statusCode}`);
+  return new ApiError(-1, netText("badResponse"));
 }
 
 type Method = "GET" | "POST" | "PUT" | "DELETE";
@@ -143,7 +170,7 @@ export function request<T>(
       data: pruneUndefined(data),
       header: {
         "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...baseHeader(token),
         ...(storeNo ? { "X-Store-No": storeNo } : {}),
         ...(extraHeaders ?? {}),
       },
@@ -158,11 +185,11 @@ export function request<T>(
             // 下一轮宏任务放开：这一屏的并发请求算同一轮，用户下次点才是新一轮
             setTimeout(() => (handling = false), 0);
           }
-          reject(new ApiError(401, "登录已失效，请重新登录"));
+          reject(new ApiError(401, netText("sessionExpired")));
           return;
         }
         if (!body || typeof body.code !== "number") {
-          reject(new ApiError(-1, "响应格式不符合契约"));
+          reject(badResponse(path, res.statusCode));
           return;
         }
         if (body.code !== 0) {
@@ -171,17 +198,25 @@ export function request<T>(
             onForbidden();
             setTimeout(() => (handlingForbidden = false), 0);
           }
-          reject(new ApiError(body.code, body.msg || "请求失败", body.data));
+          reject(new ApiError(body.code, body.msg || netText("requestFailed"), body.data));
           return;
         }
         resolve(body.data);
       },
       fail(err) {
-        reject(new ApiError(-1, err.errMsg || "网络异常"));
+        reject(networkError(path, err.errMsg));
       },
     });
   });
 }
+
+/** 传的是什么 → 413 时那句话 */
+const TOO_BIG = {
+  image: "tooBigImage",
+  avatar: "tooBigAvatar",
+  cert: "tooBigCert",
+  zip: "tooBigZip",
+} as const;
 
 /**
  * 文件上传。**不能用 {@link request}** —— 那是 uni.request（JSON body），
@@ -204,7 +239,7 @@ export function uploadFile<T>(
    * 这里是端上唯一能说话的地方。2026-10-08 线上实况：商家导入压缩包
    * 得到的提示是「图片太大，请换一张小一点的」—— 与他做的事无关的一句话。
    */
-  tooBigHint?: string,
+  what?: keyof typeof TOO_BIG,
 ): Promise<T> {
   const token = uni.getStorageSync(STORAGE.token) as string;
   const storeNo = uni.getStorageSync(STORAGE.storeNo) as string;
@@ -216,7 +251,7 @@ export function uploadFile<T>(
       timeout: UPLOAD_TIMEOUT_MS,
       formData,
       header: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...baseHeader(token),
         ...(storeNo ? { "X-Store-No": storeNo } : {}),
       },
       success(res) {
@@ -227,7 +262,7 @@ export function uploadFile<T>(
          * 得到的提示是「响应格式不符合契约」，一个字都没说到大小上。
          */
         if (res.statusCode === 413) {
-          reject(new ApiError(413, tooBigHint || "这个文件太大了，换一个小一点的"));
+          reject(new ApiError(413, netText(what ? TOO_BIG[what] : "tooBig")));
           return;
         }
         // uploadFile 的响应体是**字符串**，要自己解析
@@ -235,7 +270,7 @@ export function uploadFile<T>(
         try {
           body = JSON.parse(res.data as string) as Result<T>;
         } catch {
-          reject(new ApiError(-1, "响应格式不符合契约"));
+          reject(badResponse(path, res.statusCode));
           return;
         }
         if (res.statusCode === 401) {
@@ -246,21 +281,21 @@ export function uploadFile<T>(
             onUnauthorized({ requestToken: token || "" });
             setTimeout(() => (handling = false), 0);
           }
-          reject(new ApiError(401, "登录已失效，请重新登录"));
+          reject(new ApiError(401, netText("sessionExpired")));
           return;
         }
         if (!body || typeof body.code !== "number") {
-          reject(new ApiError(-1, "响应格式不符合契约"));
+          reject(badResponse(path, res.statusCode));
           return;
         }
         if (body.code !== 0) {
-          reject(new ApiError(body.code, body.msg || "上传失败"));
+          reject(new ApiError(body.code, body.msg || netText("uploadFailed")));
           return;
         }
         resolve(body.data);
       },
       fail(err) {
-        reject(new ApiError(-1, err.errMsg || "上传失败"));
+        reject(networkError(path, err.errMsg));
       },
     });
   });
@@ -281,11 +316,11 @@ export function downloadBinary(path: string, params?: object): Promise<ArrayBuff
       timeout: TIMEOUT_MS,
       data: pruneUndefined(params),
       responseType: "arraybuffer",
-      header: token ? { Authorization: `Bearer ${token}` } : {},
+      header: baseHeader(token),
       success(res) {
         if (res.statusCode === 401) {
           uni.removeStorageSync(STORAGE.token);
-          reject(new ApiError(401, "登录已失效，请重新登录"));
+          reject(new ApiError(401, netText("sessionExpired")));
           return;
         }
         const buf = res.data as ArrayBuffer;
@@ -296,13 +331,13 @@ export function downloadBinary(path: string, params?: object): Promise<ArrayBuff
         }
         try {
           const body = JSON.parse(utf8(new Uint8Array(buf))) as Result<unknown>;
-          reject(new ApiError(body.code ?? -1, body.msg || "下载失败"));
+          reject(new ApiError(body.code ?? -1, body.msg || netText("downloadFailed")));
         } catch {
-          reject(new ApiError(-1, "下载失败"));
+          reject(badResponse(path, res.statusCode));
         }
       },
       fail(err) {
-        reject(new ApiError(-1, err.errMsg || "网络异常"));
+        reject(networkError(path, err.errMsg));
       },
     });
   });

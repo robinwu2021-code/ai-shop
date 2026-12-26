@@ -146,12 +146,31 @@ function soldOut(g: Goods) {
 
 const reviews = ref<Review[]>([]);
 const reviewsLoaded = ref(false);
+/** 接口不给总数：一页给满了就当还有 */
+const reviewsMore = ref(false);
+let reviewsPage = 1;
+let reviewsBusy = false;
 async function loadReviews() {
   if (reviewsLoaded.value || !storeNo.value) return;
   try {
     reviews.value = await api.reviewList({ storeNo: storeNo.value, size: 20 });
+    reviewsMore.value = reviews.value.length >= 20;
   } finally {
     reviewsLoaded.value = true;
+  }
+}
+async function moreReviews() {
+  if (reviewsBusy) return;
+  reviewsBusy = true;
+  try {
+    const res = await api.reviewList({ storeNo: storeNo.value, page: reviewsPage + 1, size: 20 });
+    reviews.value = [...reviews.value, ...res];
+    reviewsPage += 1;
+    reviewsMore.value = res.length >= 20;
+  } catch (e) {
+    uni.showToast({ title: (e as Error).message, icon: "none" });
+  } finally {
+    reviewsBusy = false;
   }
 }
 function switchTab(k: string) {
@@ -544,6 +563,7 @@ onShareTimeline(() =>
         <!-- 评价：这一家门店的，带上评的是哪件货（s05） -->
         <view v-else-if="tab === 'reviews'" class="pane sh-block__body">
           <biz-review v-for="r in reviews" :key="r.reviewNo" :review="r"></biz-review>
+          <text v-if="reviewsMore" class="sh-link more" @tap="moreReviews">{{ $t("common.loadMore") }}</text>
           <sh-empty v-if="!reviews.length" :pending="!reviewsLoaded" :text="String($t('store.noReviews'))"></sh-empty>
         </view>
 
@@ -584,6 +604,11 @@ onShareTimeline(() =>
 </template>
 
 <style scoped>
+.more {
+  display: block;
+  padding: 24rpx 0;
+  text-align: center;
+}
 /* 顶部浮层：固定在屏顶。压在底上时透明，滑过那条底后变白底标题条 */
 .topbar {
   position: fixed;

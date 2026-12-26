@@ -1826,7 +1826,8 @@ export interface MerchantApi extends SalesInvoiceApi,ManagementApi,IssuerApi,Sto
   ): Promise<Quote>;
 
   // ---- 评价（B-11.7）
-  mReviewList(): Promise<Review[]>;
+  /** 一页最多 50 条，不给总数：给满了就还有下一页 */
+  mReviewList(q?: { page?: number; size?: number }): Promise<Review[]>;
   mReplyReview(reviewNo: string, reply: string): Promise<Review>;
   /**
    * 申诉差评（B-9.4）。**只有低分评价可申诉** —— 四星五星去申诉没有意义，

@@ -7,7 +7,7 @@
 // 留下的都回答「这家店能不能买、靠不靠谱」。
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { onLoad, onShareAppMessage, onShareTimeline } from "@dcloudio/uni-app";
+import { onLoad, onReachBottom, onShareAppMessage, onShareTimeline } from "@dcloudio/uni-app";
 import { api } from "@/api";
 import { useCartStore } from "@/stores/cart";
 import { useUserStore } from "@/stores/user";
@@ -23,6 +23,14 @@ const user = useUserStore();
 const merchant = ref<Merchant | null>(null);
 const goods = ref<Goods[]>([]);
 const reviews = ref<Review[]>([]);
+/** 商品有总数；评价接口不给，一页给满了就当还有 */
+const PAGE = 20;
+const goodsTotal = ref(0);
+const goodsPage = ref(1);
+const reviewsPage = ref(1);
+const reviewsMore = ref(false);
+const loadingMore = ref(false);
+const hasMore = computed(() => (tab.value === "goods" ? goods.value.length < goodsTotal.value : reviewsMore.value));
 const tab = ref<"goods" | "reviews">("goods");
 
 /** 首屏到过没有。**不是 `loading`** —— 那个含下拉刷新，刷新时把列表换成空态是另一个 bug */
@@ -34,12 +42,15 @@ async function load(merchantNo: string) {
   try {
     const [m, g, r] = await Promise.all([
       api.merchantDetail(merchantNo),
-      api.goodsList({ merchantNo, size: 50 }),
-      api.reviewList({ merchantNo }),
+      api.goodsList({ merchantNo, page: 1, size: PAGE }),
+      api.reviewList({ merchantNo, page: 1, size: PAGE }),
     ]);
     merchant.value = m;
     goods.value = g.records;
     reviews.value = r;
+    goodsTotal.value = g.total;
+    goodsPage.value = reviewsPage.value = 1;
+    reviewsMore.value = r.length >= PAGE;
     uni.setNavigationBarTitle({ title: m.name });
     failed.value = false;
   } catch {
@@ -47,6 +58,30 @@ async function load(merchantNo: string) {
   }
   loaded.value = true;
 }
+
+async function more() {
+  if (loadingMore.value || !hasMore.value) return;
+  loadingMore.value = true;
+  const merchantNo = currentNo.value;
+  try {
+    if (tab.value === "goods") {
+      const res = await api.goodsList({ merchantNo, page: goodsPage.value + 1, size: PAGE });
+      goods.value = [...goods.value, ...res.records];
+      goodsTotal.value = res.total;
+      goodsPage.value += 1;
+    } else {
+      const res = await api.reviewList({ merchantNo, page: reviewsPage.value + 1, size: PAGE });
+      reviews.value = [...reviews.value, ...res];
+      reviewsPage.value += 1;
+      reviewsMore.value = res.length >= PAGE;
+    }
+  } catch (e) {
+    uni.showToast({ title: (e as Error).message, icon: "none" });
+  } finally {
+    loadingMore.value = false;
+  }
+}
+onReachBottom(() => { void more(); });
 
 /**
  * 标签去掉与「自营」标重复的那条 —— 库里有店把「平台自营」也写进了标签，
@@ -226,11 +261,11 @@ onShareTimeline(() =>
           :items="[
             {
               key: 'goods',
-              label: String($t('merchant.goodsTab', { n: goods.length })),
+              label: String($t('merchant.goodsTab', { n: goodsTotal })),
             },
             {
               key: 'reviews',
-              label: String($t('merchant.reviewTab', { n: reviews.length })),
+              label: String($t('merchant.reviewTab', { n: reviewsMore ? `${reviews.length}+` : reviews.length })),
             },
           ]"
           :active="tab"
@@ -262,6 +297,7 @@ onShareTimeline(() =>
           :text="$t('common.empty')"
         ></sh-empty>
       </template>
+      <text v-if="hasMore" class="sh-link more" @tap="more">{{ $t("common.loadMore") }}</text>
     </view>
     <!--
       悬浮购物车入口。**这三页此前加完购就没有下文** —— 不是 tab 页、没有操作条，
@@ -272,6 +308,11 @@ onShareTimeline(() =>
 </template>
 
 <style scoped>
+.more {
+  display: block;
+  padding: 24rpx 0;
+  text-align: center;
+}
 .head__top {
   gap: 24rpx;
 }

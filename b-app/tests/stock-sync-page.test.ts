@@ -9,7 +9,7 @@ import ar from "../src/i18n/locale/ar";
 const m = vi.hoisted(() => ({ records: vi.fn(), show: undefined as (() => Promise<void>) | undefined }));
 vi.mock("@/api", () => ({ api: { mStockSyncRecords: m.records } }));
 vi.mock("@/stores/merchant", () => ({ useMerchantStore: () => ({ storeNo: "S", can: () => true, ensureStores: async () => {} }) }));
-vi.mock("@dcloudio/uni-app", () => ({ onShow: (cb: () => Promise<void>) => { m.show = cb; } }));
+vi.mock("@dcloudio/uni-app", () => ({ onReachBottom: vi.fn(), onShow: (cb: () => Promise<void>) => { m.show = cb; } }));
 import Page from "../src/pages/stock-sync-records/index.vue";
 beforeEach(() => vi.clearAllMocks());
 async function render(records: unknown[]) {

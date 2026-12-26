@@ -13,9 +13,11 @@ export const reviewMock: Pick<MerchantApi,
   | "mAppealReview"
 > = {
   // ---------------------------------------------------------------- 评价
-  async mReviewList() {
+  async mReviewList(q) {
     const merchantNo = db.merchant.merchantNo;
-    return delay(db.reviews.filter((r) => r.merchantNo === merchantNo));
+    const size = Math.min(q?.size ?? 50, 50);
+    const from = ((q?.page ?? 1) - 1) * size;
+    return delay(db.reviews.filter((r) => r.merchantNo === merchantNo).slice(from, from + size));
   },
 
   async mReplyReview(reviewNo, reply) {

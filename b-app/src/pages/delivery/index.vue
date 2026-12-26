@@ -7,7 +7,7 @@ const merchant = useMerchantStore();
 // ⚠️ **不做骑手系统**（ADR-005 §5）：小店老板骑电动车送两条街，他要的是「点一下已送达」，
 // 不是位置回传和轨迹回放。这一条做重了店主不会用，送货上门这条线就是废的。
 import { computed, ref } from "vue";
-import { onShow } from "@dcloudio/uni-app";
+import { onReachBottom, onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { api } from "@/api";
 import { money, toMajor, toMinor } from "@shared/utils/money";
@@ -31,9 +31,11 @@ const form = ref({ radius: "3000", minOrder: "0", fee: "0", freeThreshold: "0" }
 const orders = ref<Order[]>([]);
 const busy = ref("");
 
-const pending = computed(() =>
-  orders.value.filter((o) => o.fulfillment === FULFILLMENT.DELIVERY && o.status === "PAID"),
-);
+/** 待送的总单数（后端数的），不是已加载的条数 */
+const total = ref(0);
+const page = ref(1);
+const loading = ref(false);
+let requestSerial = 0;
 
 /*
  * 两件事各自取，**不用裸 Promise.all**。
@@ -49,6 +51,31 @@ const loaded = ref(false);
 /** 这次没取到。**与「确定为空」是两件事** —— 网络不通时不该显示「还没有…」 */
 const failed = ref(false);
 
+/**
+ * 待送的单。**状态与履约方式交给后端筛**，触底接着翻：
+ * 端上筛的话，最近 50 单里没有自送单时这一页是空的，而更早的单还等着送。
+ */
+async function loadOrders(next = false) {
+  if (next && (loading.value || orders.value.length >= total.value)) return;
+  const serial = ++requestSerial;
+  loading.value = true;
+  try {
+    const requestedPage = next ? page.value + 1 : 1;
+    const res = await api.mOrderList({
+      status: "PAID", fulfillments: [FULFILLMENT.DELIVERY], page: requestedPage, size: 50,
+    });
+    if (serial !== requestSerial) return;
+    orders.value = next ? [...orders.value, ...res.records] : res.records;
+    total.value = res.total;
+    page.value = requestedPage;
+    failed.value = false;
+  } catch {
+    if (serial === requestSerial) failed.value = true;
+  } finally {
+    if (serial === requestSerial) loading.value = false;
+  }
+}
+
 async function load() {
   try {
     /*
@@ -58,9 +85,9 @@ async function load() {
      * 那正是「判权状态没加载 = 界面被自己锁死」这个老问题的新形态。
      */
     await merchant.ensureScope();
-    const [r, res] = await Promise.all([
+    const [r] = await Promise.all([
       canRule.value ? api.mDeliveryRule() : Promise.resolve(null),
-      api.mOrderList({ size: 100 }),
+      loadOrders(),
     ]);
     rule.value = r;
     if (r) {
@@ -71,8 +98,6 @@ async function load() {
         freeThreshold: toMajor(r.freeThresholdMinor),
       };
     }
-    orders.value = res?.records ?? [];
-    failed.value = false;
   } catch {
     failed.value = true;
   }
@@ -114,6 +139,7 @@ async function delivered(o: Order) {
 }
 
 onShow(load);
+onReachBottom(() => { void loadOrders(true); });
 </script>
 
 <template>
@@ -156,12 +182,12 @@ onShow(load);
 
     <view class="list-head sh-row sh-row--between sh-row--baseline">
       <text class="txt-title">{{ $t("delivery.pending") }}</text>
-      <text class="sh-muted sh-num">{{ pending.length }}</text>
+      <text class="sh-muted sh-num">{{ total }}</text>
     </view>
 
-    <sh-empty v-if="!pending.length" :pending="!loaded" :failed="failed" @retry="load" :text='$t("delivery.empty")'></sh-empty>
+    <sh-empty v-if="!orders.length" :pending="!loaded" :failed="failed" @retry="load" :text='$t("delivery.empty")'></sh-empty>
 
-    <view v-for="o in pending" :key="o.orderNo" class="sh-row sh-card row sh-mb-sm">
+    <view v-for="o in orders" :key="o.orderNo" class="sh-row sh-card row sh-mb-sm">
       <view class="sh-fill">
         <!--
           **送到哪里、找谁、打哪个号** —— 这一页在这之前只有单号和金额，
@@ -188,11 +214,18 @@ onShow(load);
       <text class="sh-btn sh-btn--sm btn" @tap="delivered(o)">{{ $t("order.delivered") }}</text>
     </view>
 
+    <text v-if="orders.length && orders.length < total" class="sh-link more" @tap="loadOrders(true)">{{ $t("common.loadMore") }}</text>
+
     <text class="tip sh-hint">{{ $t("delivery.noRiderHint") }}</text>
   </sh-scaffold>
 </template>
 
 <style scoped>
+.more {
+  display: block;
+  padding: 24rpx 0;
+  text-align: center;
+}
 .save {
   margin-top: 24rpx;
 }

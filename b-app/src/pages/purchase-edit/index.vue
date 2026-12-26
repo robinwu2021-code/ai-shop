@@ -13,6 +13,7 @@ import { STORAGE } from "@shared/utils/constants";
 import { onLoad, onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { api } from "@/api";
+import { searchPickable } from "@/shared/stock-pick";
 import { useMerchantStore } from "@/stores/merchant";
 import type { StockBalance } from "@shared/types";
 import { toMajor, toMinor, uomLabel } from "@shared/utils/format";
@@ -49,6 +50,7 @@ const busy = ref(false);
 
 /** 可选的货。进货是「已经有这件货」才谈得上，所以从库存里挑 */
 const pickable = ref<StockBalance[]>([]);
+const pickLimited = ref(false);
 const showPick = ref(false);
 /**
  * 开挑货弹层的同时直接开相机（2026-09-18 店主：「扫码考虑放到外层，减少点击」）。
@@ -93,7 +95,9 @@ async function load() {
   try {
     // **挑货读物料，不读余额。** 进货恰恰是给「还没有存货的货」记第一笔，
     // 而余额行是按需建的 —— 读余额的话新货挑不到
-    pickable.value = await api.mStockPickable({ size: 200 });
+    const res = await searchPickable();
+    pickable.value = res.rows;
+    pickLimited.value = res.limited;
     // 只要在用的：停用的不该出现在新单据里（管理页才传 activeOnly=false）
     suppliers.value = await api.mSuppliers({ activeOnly: true });
     pickDefaultSupplier();
@@ -262,7 +266,10 @@ async function prefillFromPeriod() {
   try {
     const want = await api.mPeriodPurchaseLines(fromPeriod.value);
     for (const w of want) {
-      const b = pickable.value.find((x) => x.skuNo && x.skuNo === w.skuNo);
+      const bySku = (x: StockBalance) => !!x.skuNo && x.skuNo === w.skuNo;
+      // 手里只有前 100 件：没找到时按货名再搜一次，搜得到就不该漏填
+      const b = pickable.value.find(bySku)
+        ?? (pickLimited.value ? (await searchPickable(w.title)).rows.find(bySku) : undefined);
       if (!b || lines.value.some((l) => l.itemId === b.itemId)) continue;
       lines.value = [...lines.value, {
         itemId: b.itemId, name: b.name, specText: b.specText, uom: b.baseUom,
@@ -409,6 +416,8 @@ onShow(async () => {
       :title="String($t('purchase.addItem'))"
       :items="pickable"
       :failed="failed"
+      :limited="pickLimited"
+      :search="searchPickable"
       @retry="load"
       :picked="lines.map((l) => l.itemId)"
       :qty-label="pickQty"
