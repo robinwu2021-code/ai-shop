@@ -1,6 +1,6 @@
 # TDD-餐饮关台、放台、作废与改人数（B1.1–B1.3）
 
-状态：已实现，未部署
+状态：已实现，未部署；§3 已实现（2026-12-26），未部署
 关联需求：餐饮任务清单 B1.1、B1.2、B1.3（T34）；场景 SF-05 第 5 步、SF-11 第 1–4 步
 创建：2026-12-23
 
@@ -19,6 +19,8 @@
 | AC6 | 有欠款时必须明说「按坏帐作废」才作废；没有权限的人不能作废 | `writeOff`；`biz:aftersale` |
 | AC7 | 开台后、下单后都能改人数；有菜或购物车占着的座位不能删、不能改名 | `saveSeats` 不再看有没有单 |
 | AC8 | 放台后没结的帐单，能看到放台前的桌、放台时间、原因和现在欠多少 | `CheckVO` 加字段；`DiningPostpayCheckout#outstandings` |
+| AC10 | 取消开台被没落定的点菜挡住时，先补查一次；仍不行就说明原因（2026-12-26，X93） | §3 |
+| AC11 | App 能看出桌上有没落定的点菜，不会写成「还没点菜」 | `CheckVO#orderUnsettled` |
 
 ## §1 对着代码核实的断点
 
@@ -118,6 +120,57 @@
 - 改人数不重算已送厨批次里冻结的茶位费，只影响之后送的批次。
 - 单独付清过的老批次（旧的整桌当面收款）留下的帐单仍关不掉：它收过钱，不能作废成没发生。
 
+## §3 取消开台说明原因、先补查（2026-12-26，丙25）
+
+档位：1 · 依据：餐饮任务清单丙25（X93） · 产出：本节（动了 `check/clear` 的返回与帐单字段）
+
+### 契约（只加不减）
+
+**`check/clear` 被拒**：错误码仍是 10409，`data.reason` 说明原因。`FOOD_RETURN_PENDING`、`FOOD_DISHES_UNFINISHED` 不变。
+
+| `data.reason` | 意思 |
+|---|---|
+| `ORDER_UNSETTLED` | 有点菜还不知道送成没有，补查过也没结果；或正在送单 |
+| `ORDERED` | 已经有菜、还有钱没收；先付的桌点过菜 |
+| `CART_NOT_EMPTY` | 购物车里还有没送的菜 |
+| `CHECKOUT` | 正在结帐，或收过钱 |
+| `CHECK_CHANGED` | 版本变了，或判断途中桌上的菜变了：刷新再来 |
+| `CHECK_CLOSED` | 帐单已结束或已放台 |
+| `FEES_UNKNOWN` | 不欠菜钱，但整桌附加费算不出来 |
+| `SERVICE_ACTIVE` | 放题还没结束 |
+| `TABLE_OPERATING` | 换桌、并桌还没做完 |
+
+一次只回最先碰到的一个。没有 `reason` 的 10409 照旧当普通冲突（数据库并发、零售数据对不上）。以后可能加新的，不认得的也当普通冲突。
+作废 `check/cancel` 与取消开台用同一段欠款判断，被拒时可能带 `CHECKOUT`、`ORDERED`、`ORDER_UNSETTLED`。
+
+**帐单**多一个可空字段 `orderUnsettled`：`true` 表示桌上有没落定的点菜，没有就不出现。`check/list`、`check/get`（含旧的 GET 路径）带，当页一次查完。
+`check/line/list` 只列已有的菜，看不到这种点菜，所以不能只凭它是空的就写「还没点菜」。
+
+库表、权限码、配置项、i18n：无新增。独立部署的转发不带 `data`，仍只显示普通冲突。
+
+### 补查
+
+1. 先比帐单状态、版本，不对就直接回，不问零售。
+2. 有 `PREPARED`、`PLACING`、`UNKNOWN`、`CANCEL_PENDING` 的后付批次，逐批走日结「再查一次」的 `CarryRecheck`（同一份租约、同一个恢复入口）。
+   这时没有事务、没有桌台锁。
+3. **一桌合计最多等 5 秒**。等不到就先回，那次查询在后台照样做完；十秒内刚有人查过的不重复查。
+4. 补查失败不报别的错，重新读状态照常判断。
+
+刚送出三分钟内、零售还没有这张单的，不判失败（请求可能还在路上），仍回 `ORDER_UNSETTLED`。
+
+**没送成的车不挡**：批次落定成失败后，车会带着菜重开，方便重送。取消开台时这辆车没人动过就不算，随帐单一起关掉；
+有人改过就是新点的菜，回 `CART_NOT_EMPTY`。判据：同一辆车有 `FAILED`、`CANCELLED` 的后付批次，车最后由 `SYSTEM` 改，版本最多比送出那次多一。
+
+### 模块设计
+
+| 动作 | 路径 | 说明 |
+|---|---|---|
+| 新增 | `food-core/…/support/{ClearRefusal,UnsettledOrders}` | 原因；补查与列表标记 |
+| 修改 | `food-core/…/support/CarryRecheck` | 可以指定这次最多等多久 |
+| 修改 | `food-core/…/support/DiningPostpayCheckout` | 欠款说不清时带原因 |
+| 修改 | `food-core/…/impl/CheckServiceImpl`、`mapper/FoodMappers`、`config/FoodAutoConfiguration` | 主体与接线 |
+| 修改 | `food-api/…/dto/CheckVO`、`docs/api/food/DTO字段字典.md`、`pocket-contract-shape.txt` | 契约 |
+
 ## §5 验证
 
 | AC | 测试 |
@@ -131,6 +184,11 @@
 | AC6 | 同上、`#writeOffNeverCoversMoneyTakenOrAnOpenReturn`、`CheckApiTest#cancellingACheckNeedsTheAftersalePermissionAndAReason` |
 | AC7 | `CheckServiceTest#listAndDetailAreScopedAndSeatsKeepStableIdentity`、`#tradeFactsAndDraftsBlockClearWithoutMutatingHistory`；真零售 `FoodPostpayFlowNativeIT#partySizeChangesBeforeAndAfterOrderingWithoutTouchingTheBill`（超过桌台容量、正在收款时拒绝） |
 | AC8 | `CheckClosingTest#aReleasedUnpaidCheckTellsWhereWhenWhyAndHowMuch`、`#severalReleasedChecksAreEachChargedTheirOwnDishes`、`FoodPostpayFlowNativeIT#releasedTableWithMoneyOwedIsWrittenOffWithTheAmount` |
+| AC10 | `CheckClosingTest#clearingSettlesAnOrderThatNeverReachedTheStore`、`#clearingFindsTheOrderWasPlaced`、`#anOrderStillUnclearKeepsTheTableOpenAndSaysSo`、`#aChangedCheckIsToldApartFromAnUnsettledOrder`、`#everyOtherRefusalSaysWhy`；真零售 `FoodUnsettledClearNativeIT` |
+| AC11 | `CheckClosingTest#aTableWithAnUnsettledOrderIsMarked`；真零售 `FoodUnsettledClearNativeIT` |
+
+§3（2026-12-26，MySQL 9.7）：`CheckClosingTest` 20、`CheckServiceTest` 51 等单测与守门类 216 条，`DiningPostpayCheckoutTest`（H2）104 条，
+真零售单库整链 `FoodUnsettledClearNativeIT` 3、`FoodPostpayFlowNativeIT` 20、`FoodPostpaySceneNativeIT` 7，全过。
 
 `CheckServiceTest`、`CheckClosingTest` 在 H2 和 MySQL 9.7 上都跑过。独立部署的转发见 `RemoteCheckServiceTest`、`InternalCheckApiTest`；
 独立部署时「退菜没批完」在商城侧只显示为普通冲突。

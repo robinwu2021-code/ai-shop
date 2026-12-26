@@ -17,7 +17,7 @@ import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** 店员按「再查一次」：留下来的那张单用原请求向零售补查，和恢复任务同一段（TDD-餐饮结转查询与再查 §1.3）。 */
+/** 店员按「再查一次」或取消开桌时：留下来的那张单用原请求向零售补查，和恢复任务同一段（TDD-餐饮结转查询与再查 §1.3）。 */
 public final class CarryRecheck {
     private static final Logger LOG = LoggerFactory.getLogger(CarryRecheck.class);
     /** Pocket 读取 20 秒就放弃，要赶在它前面回 */
@@ -48,6 +48,11 @@ public final class CarryRecheck {
 
     /** @return 问到了没有；已经有结果的不用问，也算问到了 */
     public boolean check(String entity, String store, String batchNo) {
+        return check(entity, store, batchNo, wait);
+    }
+
+    /** @param wait 这次最多等多久 */
+    public boolean check(String entity, String store, String batchNo, Duration wait) {
         var batch = DataScopeContext.executeWithoutScope(() -> batches.selectOne(
                 Wrappers.<FnbOrderBatch>lambdaQuery()
                         .eq(FnbOrderBatch::getTenantNo, "MAIN")

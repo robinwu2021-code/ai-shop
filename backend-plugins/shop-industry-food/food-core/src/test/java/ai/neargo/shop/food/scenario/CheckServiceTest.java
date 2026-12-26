@@ -121,10 +121,13 @@ class CheckServiceTest extends FoodWriteGuardFixture {
         f.sql().execute("CREATE TABLE fnb_service_form (entity_no VARCHAR(32),check_no VARCHAR(32),form_no VARCHAR(32))");
         f.sql().execute("CREATE TABLE fnb_service_entitlement (entity_no VARCHAR(32),form_no VARCHAR(32),"
                 +"entitlement_kind VARCHAR(16),status VARCHAR(10))");
-        f.sql().execute("CREATE TABLE fnb_check_cart(entity_no VARCHAR(32),cart_no VARCHAR(32),check_no VARCHAR(32),status VARCHAR(16))");
+        f.sql().execute("CREATE TABLE fnb_check_cart(entity_no VARCHAR(32),cart_no VARCHAR(32),check_no VARCHAR(32),status VARCHAR(16),"
+                +"version BIGINT DEFAULT 0,updated_by VARCHAR(32))");
         f.sql().execute("CREATE TABLE fnb_check_cart_item(entity_no VARCHAR(32),cart_no VARCHAR(32),seat_no VARCHAR(32),deleted INT DEFAULT 0)");
         f.sql().execute("ALTER TABLE fnb_order_batch ADD COLUMN batch_no VARCHAR(32)");
         f.sql().execute("ALTER TABLE fnb_order_batch ADD COLUMN status VARCHAR(24)");
+        for(String field:List.of("cart_no VARCHAR(32)","cart_version BIGINT","pay_mode VARCHAR(16)"))
+            f.sql().execute("ALTER TABLE fnb_order_batch ADD COLUMN "+field);
         f.sql().execute("CREATE TABLE fnb_order_line (entity_no VARCHAR(32),batch_no VARCHAR(32),food_line_no VARCHAR(32),seat_no VARCHAR(32),deleted INT DEFAULT 0)");
         c.getBean(StoreOperationService.class).createPolicy("E","A","actor",new CreatePolicyReq("UTC",0,
                 Instant.parse("2026-01-01T00:00:00Z"),payMode,List.of(),null,0L),"policy");

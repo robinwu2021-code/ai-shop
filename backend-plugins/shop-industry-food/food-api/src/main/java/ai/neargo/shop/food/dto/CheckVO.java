@@ -17,6 +17,8 @@ import java.util.List;
  * @param releaseReason    放台原因
  * @param owedMinor        目前欠多少，和结帐同一口径、已取整；0 = 不欠。没有 = 现在说不清（退菜没批完、批次没落定等），不是不欠
  * @param owedCurrency     欠款的币种；不欠或说不清时没有
+ * @param orderUnsettled   {@code true} = 桌上有点菜还不知道送成没有，菜品列表里看不到它，不能当成没点菜。没有这种点菜时不出现；
+ *                         只有 {@code check/list} 与 {@code check/get} 带
  */
 public record CheckVO(String checkNo, String storeNo, LocalDate businessDate, String status, String payMode,
         int partySize, List<String> tableNos, long version, String serviceState,
@@ -24,11 +26,12 @@ public record CheckVO(String checkNo, String storeNo, LocalDate businessDate, St
         @JsonInclude(JsonInclude.Include.NON_NULL) Instant releasedAt,
         @JsonInclude(JsonInclude.Include.NON_NULL) String releaseReason,
         @JsonInclude(JsonInclude.Include.NON_NULL) Long owedMinor,
-        @JsonInclude(JsonInclude.Include.NON_NULL) String owedCurrency) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) String owedCurrency,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Boolean orderUnsettled) {
     public CheckVO(String checkNo, String storeNo, LocalDate businessDate, String status, String payMode,
             int partySize, List<String> tableNos, long version, String serviceState) {
         this(checkNo, storeNo, businessDate, status, payMode, partySize, tableNos, version, serviceState,
-                null, null, null, null, null);
+                null, null, null, null, null, null);
     }
 
     public CheckVO(String checkNo, String storeNo, LocalDate businessDate, String status, String payMode,
@@ -44,12 +47,18 @@ public record CheckVO(String checkNo, String storeNo, LocalDate businessDate, St
     /** 只换状态，别的照旧 */
     public CheckVO withStatus(String shown) {
         return new CheckVO(checkNo, storeNo, businessDate, shown, payMode, partySize, tableNos, version, serviceState,
-                releasedTableNos, releasedAt, releaseReason, owedMinor, owedCurrency);
+                releasedTableNos, releasedAt, releaseReason, owedMinor, owedCurrency, orderUnsettled);
     }
 
     /** 补上放台时的桌、时间、原因和欠款 */
     public CheckVO withRelease(List<String> tables, Instant at, String reason, Long owed, String currency) {
         return new CheckVO(checkNo, storeNo, businessDate, status, payMode, partySize, tableNos, version, serviceState,
-                tables, at, reason, owed, currency);
+                tables, at, reason, owed, currency, orderUnsettled);
+    }
+
+    /** 标上有没落定的点菜 */
+    public CheckVO withUnsettledOrder() {
+        return new CheckVO(checkNo, storeNo, businessDate, status, payMode, partySize, tableNos, version, serviceState,
+                releasedTableNos, releasedAt, releaseReason, owedMinor, owedCurrency, true);
     }
 }

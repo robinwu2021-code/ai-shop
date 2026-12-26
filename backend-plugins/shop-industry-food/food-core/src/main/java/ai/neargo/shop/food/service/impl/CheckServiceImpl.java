@@ -69,6 +69,8 @@ import ai.neargo.shop.food.service.support.CheckSettlementState;
 import ai.neargo.shop.food.service.support.CommandBusinessKey;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.food.service.support.UnfinishedDishes;
+import ai.neargo.shop.food.service.support.UnsettledOrders;
+import ai.neargo.shop.food.service.support.ClearRefusal;
 import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.StoreOperationService;
@@ -168,6 +170,14 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
     @Autowired(required = false)
     public void setUnfinished(UnfinishedDishes unfinished) {
         this.unfinished = unfinished;
+    }
+
+    private UnsettledOrders unsettled;
+
+    /** 装上后，取消开桌先补查没落定的点菜，列表与详情标出哪桌有 */
+    @Autowired(required = false)
+    public void setUnsettledOrders(UnsettledOrders unsettled) {
+        this.unsettled = unsettled;
     }
 
     /** 帐单关掉后关它名下的购物车，经购物车服务去写。 */
@@ -651,16 +661,28 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                                     size);
                         });
         return PageData.of(
-                withReleases(entity, store, found.records()), found.total(), page, size);
+                withUnsettled(entity, store, withReleases(entity, store, found.records())),
+                found.total(),
+                page,
+                size);
     }
 
     @Override
     public CheckDetailVO getCheck(String entity, String store, String number) {
         var found = reading.execute(status -> detail(entity, store, number));
         return new CheckDetailVO(
-                withReleases(entity, store, List.of(found.check())).getFirst(),
+                withUnsettled(entity, store, withReleases(entity, store, List.of(found.check()))).getFirst(),
                 found.seats(),
                 found.occupancies());
+    }
+
+    /** 标出桌上有没落定点菜的帐单，当页一次查完 */
+    private List<CheckVO> withUnsettled(String entity, String store, List<CheckVO> rows) {
+        if (unsettled == null) return rows;
+        var marked = unsettled.among(entity, store, rows.stream()
+                .filter(c -> CheckSettlementState.live(c.status())).map(CheckVO::checkNo).toList());
+        return marked.isEmpty() ? rows
+                : rows.stream().map(c -> marked.contains(c.checkNo()) ? c.withUnsettledOrder() : c).toList();
     }
 
     /**
@@ -1059,6 +1081,9 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
         if (chosen.size() != requested.size()) throw BizException.of(ErrorCode.NOT_FOUND);
         if (chosen.isEmpty() && !active.isEmpty()) bad();
         Map<String, Object> expected = Map.of("checkVersion", req.version(), "occupancyNos", requested);
+        // 状态、版本不对的先回，不用去问零售；没落定的点菜当场补查一次，不握锁、不在事务里
+        clearable(current, req.version());
+        if (unsettled != null) unsettled.recheck(entity, store, number);
         // 先在两边各读一次：还有没收的钱、待处理或外部占用的不清台。应收要问零售，只能在事务外算；锁住后只比有没有变。
         String facts = closable(current, actor);
         TableOccupancyOperations.localResources(active, tableOps.tableRows(entity, store, tableNos(active)));
@@ -1076,12 +1101,9 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                             number,
                             operationNo,
                             check -> {
+                                clearable(check, req.version());
                                 if (businessGuard != null)
-                                    businessGuard.assertMutable(entity, store, number);
-                                if (check.getVersion() != req.version()
-                                        || !"OPEN".equals(check.getStatus())
-                                        || !"OPEN".equals(check.getServiceState()))
-                                    throw BizException.of(ErrorCode.CONFLICT);
+                                    notCheckingOut(() -> businessGuard.assertMutable(entity, store, number));
                                 stillClosable(check, facts);
                                 var before = view(check);
                                 check.setServiceState("RELEASED");
@@ -1107,12 +1129,10 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                 entity,
                 operationNo,
                 () -> {
-                    if (businessGuard != null) businessGuard.assertTableChangeNow(entity, store, number, false);
                     var check = find(entity, store, number, false);
-                    if (check.getVersion() != req.version()
-                            || !"OPEN".equals(check.getStatus())
-                            || !"OPEN".equals(check.getServiceState()))
-                        throw BizException.of(ErrorCode.CONFLICT);
+                    clearable(check, req.version());
+                    if (businessGuard != null)
+                        notCheckingOut(() -> businessGuard.assertTableChangeNow(entity, store, number, false));
                     stillClosable(check, facts);
                     before.set(view(check));
                     tableOps.clearPartially(
@@ -1591,10 +1611,42 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
 
     /** 改人数只看桌台与放题：有没有点菜都能改，先付后付都一样。正在结帐、有服务单的由帐单守卫挡。 */
     private void partyChangeable(FnbCheck row) {
-        if (!("PREPAY".equals(row.getPayMode()) || "POSTPAY".equals(row.getPayMode()))
-                || industry.buffetEntitlements(row.getEntityNo(), formNos(row), false) > 0
-                || tableOps.externalOrPending(row.getEntityNo(), row.getCheckNo()) > 0)
+        if (!("PREPAY".equals(row.getPayMode()) || "POSTPAY".equals(row.getPayMode())) || occupiedBy(row) != null)
             throw BizException.of(ErrorCode.CONFLICT);
+    }
+
+    /** 放题没结束、换桌并桌没做完；都没有为空 */
+    private ClearRefusal occupiedBy(FnbCheck row) {
+        if (industry.buffetEntitlements(row.getEntityNo(), formNos(row), false) > 0) return ClearRefusal.SERVICE_ACTIVE;
+        if (tableOps.externalOrPending(row.getEntityNo(), row.getCheckNo()) > 0) return ClearRefusal.TABLE_OPERATING;
+        return null;
+    }
+
+    /** 帐单还开着，版本也是端上看到的那个 */
+    private static void clearable(FnbCheck row, long version) {
+        if ("SETTLING".equals(row.getStatus())) throw ClearRefusal.CHECKOUT.refused();
+        if (!"OPEN".equals(row.getStatus()) || !"OPEN".equals(row.getServiceState()))
+            throw ClearRefusal.CHECK_CLOSED.refused();
+        if (row.getVersion() != version) throw ClearRefusal.CHECK_CHANGED.refused();
+    }
+
+    /** 帐单开着时守卫只会因为结帐拦下 */
+    private static void notCheckingOut(Runnable guard) {
+        try {
+            guard.run();
+        } catch (BizException refused) {
+            throw refused.errorCode() == ErrorCode.CONFLICT ? ClearRefusal.CHECKOUT.refused() : refused;
+        }
+    }
+
+    /** 桌子没被别的事占着，车里也没有要留的菜 */
+    private void vacant(FnbCheck row) {
+        var occupied = occupiedBy(row);
+        if (occupied != null) throw occupied.refused();
+        if (checks.cartFacts(row.getEntityNo(), row.getCheckNo()) == 0) return;
+        var blocking = checks.cartsBlockingClear(row.getEntityNo(), row.getCheckNo());
+        if (blocking.contains("OPEN")) throw ClearRefusal.CART_NOT_EMPTY.refused();
+        if (!blocking.isEmpty()) throw ClearRefusal.ORDER_UNSETTLED.refused();
     }
 
     private long tradeFacts(FnbCheck row) {
@@ -1607,11 +1659,12 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
      * 返回当时的交易状态摘要，没点过菜为空；锁住帐单后用 {@link #stillClosable} 再比一次。
      */
     private String closable(FnbCheck row, String actor) {
-        partyChangeable(row);
-        if (checks.cartFacts(row.getEntityNo(), row.getCheckNo()) > 0) throw BizException.of(ErrorCode.CONFLICT);
+        vacant(row);
         if (tradeFacts(row) == 0) return null;
+        if ("PREPAY".equals(row.getPayMode())) throw ClearRefusal.ORDERED.refused();
         var owed = owed(row, actor);
-        if (owed.owedMinor() != 0 || owed.feesUnknown()) throw BizException.of(ErrorCode.CONFLICT);
+        if (owed.owedMinor() != 0) throw ClearRefusal.ORDERED.refused();
+        if (owed.feesUnknown()) throw ClearRefusal.FEES_UNKNOWN.refused();
         dishesFinished(row);
         return owed.facts();
     }
@@ -1623,8 +1676,7 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
     }
 
     private void stillClosable(FnbCheck row, String facts) {
-        partyChangeable(row);
-        if (checks.cartFacts(row.getEntityNo(), row.getCheckNo()) > 0) throw BizException.of(ErrorCode.CONFLICT);
+        vacant(row);
         unchanged(row, facts);
         if (facts != null) dishesFinished(row);
     }
@@ -1634,7 +1686,7 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
         boolean same = facts == null
                 ? tradeFacts(row) == 0
                 : facts.equals(postpay.get().facts(row.getEntityNo(), row.getStoreNo(), row.getCheckNo()));
-        if (!same) throw BizException.of(ErrorCode.CONFLICT);
+        if (!same) throw ClearRefusal.CHECK_CHANGED.refused();
     }
 
     /** 有过交易的帐单还欠多少。先付的不走这里：付没付清由订单自己管。 */
