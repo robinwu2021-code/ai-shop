@@ -1,5 +1,17 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.common.BizDetailedException;
+import ai.neargo.shop.food.service.DiningOrderService;
+import ai.neargo.shop.food.dto.DiningOrderBatchVO;
+import ai.neargo.shop.food.service.support.UnsettledOrders;
+import ai.neargo.shop.food.service.support.CarryRecheck;
+import ai.neargo.shop.food.service.support.OrderRecoveryLease;
+import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -72,7 +84,8 @@ import tools.jackson.databind.ObjectMapper;
 /** 先吃后付的桌收尾：取消开台、作废（TDD-餐饮关台放台作废与改人数）。批次、退菜、结帐单是真实的行，零售应收是假的。 */
 class CheckClosingTest extends FoodWriteGuardFixture {
     private record Context(CheckService service, JdbcTemplate db, CheckVO check, Map<String, Retail> retail,
-            CheckCartService carts, AtomicReference<Runnable> whileReadingRetail, DiningPostpayCheckout postpay) {
+            CheckCartService carts, AtomicReference<Runnable> whileReadingRetail, DiningPostpayCheckout postpay,
+            DiningOrderService orders) {
         String no() { return check.checkNo(); }
 
         void batch(String batch, String status) {
@@ -205,6 +218,11 @@ class CheckClosingTest extends FoodWriteGuardFixture {
             CheckServiceImpl impl = AopTestUtils.getUltimateTargetObject(service);
             impl.setPostpay(beans.getBeanProvider(DiningPostpayCheckout.class));
             impl.setCarts(beans.getBeanProvider(CheckCartService.class));
+            var orders = mock(DiningOrderService.class);
+            var batches = sql.getMapper(OrderBatchMapper.class);
+            impl.setUnsettledOrders(new UnsettledOrders(batches, new CarryRecheck(batches, new OrderRecoveryLease(batches,
+                    c.getBean("transactionManager", PlatformTransactionManager.class)), () -> orders, Clock.systemUTC()),
+                    Duration.ofMillis(500)));
             var json = new ObjectMapper();
             var manager = c.getBean("transactionManager", PlatformTransactionManager.class);
             impl.setUnfinished(new UnfinishedDishes(sql.getMapper(CheckMapper.class),
@@ -223,7 +241,7 @@ class CheckClosingTest extends FoodWriteGuardFixture {
             var table = base.table(c, "T1");
             var check = service.openCheck("E", "A", "actor", new OpenCheckReq(List.of(table.tableNo()), 2, "POSTPAY", null,
                     List.of(new TableVersionReq(table.tableNo(), table.version())), "EXCLUSIVE", List.of(), null), "open").check();
-            test.accept(new Context(service, db, check, retail, carts, hook, postpay));
+            test.accept(new Context(service, db, check, retail, carts, hook, postpay, orders));
         });
     }
 
@@ -328,6 +346,148 @@ class CheckClosingTest extends FoodWriteGuardFixture {
             t.returned("R1", "B1", status);
             DiningSessionTest.code(() -> t.clear("return"), ErrorCode.FOOD_RETURN_PENDING);
             t.untouched("OPEN");
+        });
+    }
+
+    /** 送单没回应：批次结果不明、车锁着。{@code landed} 是补查时零售给出的结局 */
+    private static void unanswered(Context t, Runnable landed) {
+        t.batch("B1", "UNKNOWN");
+        t.db().update("UPDATE fnb_order_batch SET cart_no='SENT',cart_version=1");
+        t.cart("SENT", "SUBMITTING", 1);
+        t.db().update("UPDATE fnb_check_cart SET version=1,updated_by='actor'");
+        when(t.orders().recoverOriginal("E", "A", "B1")).thenAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            landed.run();
+            var seen = mock(DiningOrderBatchVO.class);
+            when(seen.status()).thenReturn(t.text("SELECT status FROM fnb_order_batch"));
+            return seen;
+        });
+    }
+
+    /** 落定成失败时程序的收尾：批次作废，车重开、版本加一，菜还在车里 */
+    private static void failed(Context t) {
+        t.db().update("UPDATE fnb_order_batch SET status='FAILED'");
+        t.db().update("UPDATE fnb_check_cart SET status='OPEN',version=2,updated_by='SYSTEM'");
+    }
+
+    private static void refused(Runnable work, String reason) {
+        assertThatThrownBy(work::run).isInstanceOfSatisfying(BizException.class, e -> {
+            assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT);
+            assertThat(e).isInstanceOfSatisfying(BizDetailedException.class,
+                    d -> assertThat(d.details()).isEqualTo(Map.of("reason", reason)));
+        });
+    }
+
+    /** 送单其实没成：取消开桌时补查一次就清楚了，桌子能空出来；别处已查清的也一样 */
+    @Test void clearingSettlesAnOrderThatNeverReachedTheStore() {
+        run(t -> {
+            unanswered(t, () -> failed(t));
+            t.clear("clear");
+            t.finished("CLEARED");
+            verify(t.carts()).closeCheckCarts("E", "A", t.no(), "actor");
+        });
+        run(t -> {
+            unanswered(t, () -> { });
+            failed(t);
+            t.clear("clear");
+            t.finished("CLEARED");
+        });
+        run(t -> {
+            unanswered(t, () -> { });
+            failed(t);
+            // 有人又动过这辆车：里面的菜是新点的
+            t.db().update("UPDATE fnb_check_cart SET version=3,updated_by='actor'");
+            refused(() -> t.clear("edited"), "CART_NOT_EMPTY");
+            t.untouched("OPEN");
+        });
+    }
+
+    /** 送单其实成了：桌上有菜，说的是有菜，不是没落定 */
+    @Test void clearingFindsTheOrderWasPlaced() {
+        run(t -> {
+            unanswered(t, () -> {
+                t.db().update("INSERT INTO fnb_core_order_binding(tenant_no,entity_no,batch_no,payment_root_no,"
+                        + "store_order_no,status) VALUES('MAIN','E','B1','O-B1','S-B1','BOUND')");
+                t.retail().put("O-B1", new Retail("WAIT_PAY", 1500));
+                t.db().update("UPDATE fnb_order_batch SET status='ACCEPTED'");
+                t.db().update("UPDATE fnb_check_cart SET status='CLOSED'");
+            });
+            refused(() -> t.clear("clear"), "ORDERED");
+            t.untouched("OPEN");
+        });
+    }
+
+    /** 还是查不清：照旧拒绝，说明原因；零售不回话不能把人拖住 */
+    @Test void anOrderStillUnclearKeepsTheTableOpenAndSaysSo() {
+        run(t -> {
+            unanswered(t, () -> { });
+            refused(() -> t.clear("unknown"), "ORDER_UNSETTLED");
+            t.untouched("OPEN");
+        });
+        run(t -> {
+            unanswered(t, () -> { throw new IllegalStateException("零售不通"); });
+            refused(() -> t.clear("down"), "ORDER_UNSETTLED");
+            t.untouched("OPEN");
+        });
+        run(t -> {
+            var release = new CountDownLatch(1);
+            unanswered(t, () -> {
+                try {
+                    release.await();
+                } catch (InterruptedException stopped) {
+                    throw new IllegalStateException(stopped);
+                }
+            });
+            try {
+                assertTimeoutPreemptively(Duration.ofSeconds(4),
+                        () -> refused(() -> t.clear("slow"), "ORDER_UNSETTLED"));
+            } finally {
+                release.countDown();
+            }
+            t.untouched("OPEN");
+        });
+    }
+
+    /** 帐单版本变了是另一回事，也不用去问零售 */
+    @Test void aChangedCheckIsToldApartFromAnUnsettledOrder() {
+        run(t -> {
+            unanswered(t, () -> failed(t));
+            t.db().update("UPDATE fnb_check SET version=1");
+            refused(() -> t.clear("stale"), "CHECK_CHANGED");
+            verifyNoInteractions(t.orders());
+        });
+    }
+
+    /** 其余拒绝各有原因 */
+    @Test void everyOtherRefusalSaysWhy() {
+        Map<Consumer<Context>, String> cases = Map.of(
+                t -> t.billed("B1", "WAIT_PAY", 1500), "ORDERED",
+                t -> { t.billed("B1", "WAIT_PAY", 0); t.db().update("UPDATE fnb_order_batch SET pay_mode='PREPAY'"); }, "ORDERED",
+                t -> t.billed("B1", "PAID", 900), "CHECKOUT",
+                t -> { t.billed("B1", "WAIT_PAY", 0); t.settlement("SETTLED"); }, "CHECKOUT",
+                t -> t.db().update("UPDATE fnb_check SET status='SETTLING'"), "CHECKOUT",
+                t -> t.db().update("UPDATE fnb_check SET service_state='RELEASED'"), "CHECK_CLOSED",
+                t -> t.cart("FULL", "OPEN", 1), "CART_NOT_EMPTY",
+                t -> t.cart("SENDING", "SUBMITTING", 1), "ORDER_UNSETTLED",
+                t -> { t.billed("B1", "WAIT_PAY", 0); t.whileReadingRetail().set(() -> t.billed("B2", "WAIT_PAY", 1500)); },
+                "CHECK_CHANGED");
+        cases.forEach((prepare, reason) -> run(t -> {
+            prepare.accept(t);
+            refused(() -> t.clear(reason), reason);
+        }));
+    }
+
+    /** 桌上有没落定的点菜，列表与详情标出来；落定了就不出现 */
+    @Test void aTableWithAnUnsettledOrderIsMarked() {
+        run(t -> {
+            assertThat(t.service().getCheck("E", "A", t.no()).check().orderUnsettled()).isNull();
+            unanswered(t, () -> { });
+            assertThat(t.service().getCheck("E", "A", t.no()).check().orderUnsettled()).isTrue();
+            assertThat(t.service().listChecks("E", "A", null).records()).singleElement()
+                    .extracting(CheckVO::orderUnsettled).isEqualTo(true);
+            failed(t);
+            assertThat(t.service().listChecks("E", "A", null).records()).singleElement()
+                    .extracting(CheckVO::orderUnsettled).isNull();
         });
     }
 

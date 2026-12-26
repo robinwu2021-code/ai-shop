@@ -49,7 +49,7 @@ class CatalogOperationsAcceptanceTest extends FoodWriteGuardFixture {
                 f.sql().execute("CREATE ALIAS UTC_TIMESTAMP FOR 'ai.neargo.shop.food.scenario.FoodBusinessOperationsPersistenceTest.utc'");
             f.sql().execute("CREATE TABLE fnb_reservation (" + COMMON
                     + "reservation_no VARCHAR(32) UNIQUE,store_no VARCHAR(32),request_key VARCHAR(64),request_hash VARCHAR(64),"
-                    + "resource_hold_no VARCHAR(32),buyer_no VARCHAR(32),contact_ref VARCHAR(64),party_size INT,"
+                    + "resource_hold_no VARCHAR(32),buyer_no VARCHAR(32),contact_ref VARCHAR(64),contact_phone VARCHAR(32),party_size INT,"
                     + "start_at DATETIME(3),end_at DATETIME(3),status VARCHAR(24),deposit_ref VARCHAR(64),check_no VARCHAR(32),"
                     + "UNIQUE(entity_no,store_no,request_key))");
             f.sql().execute("CREATE TABLE fnb_reservation_table (" + COMMON

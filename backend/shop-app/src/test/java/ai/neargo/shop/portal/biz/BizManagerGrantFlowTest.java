@@ -2,6 +2,7 @@ package ai.neargo.shop.portal.biz;
 
 import ai.neargo.shop.support.MerchantApplications;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -16,16 +17,24 @@ import ai.neargo.shop.spi.merchant.ManagerGrantPort;
 import ai.neargo.shop.support.TestLogin;
 import ai.neargo.shop.merchant.service.MerchantLoginService;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -97,6 +106,95 @@ class BizManagerGrantFlowTest {
                 .get("data").get("grantNo").asString();
         jdbc.update("UPDATE mch_manager_grant SET expires_at_ms=1 WHERE grant_no=?", second);
         assertReason(() -> grants.consume(s.entity(), s.store(), second, BizPerms.PAY_REFUND, s.clerkNo(), "R3"), "EXPIRED");
+    }
+
+    @Test
+    @DisplayName("绑了单号与减额的授权单只能给那一张单打折：单号不同、减得更多都拒，拒了不算用掉；也不能拿去退款")
+    void boundGrantCoversOnlyThatOrderUpToTheApprovedAmount() throws Exception {
+        Shop s = shop("18700310061", "18700310062", "18700310063");
+        String perm = BizPerms.ORDER_REPRICE;
+        String grantNo = bound(s, "CK-1", 500);
+
+        assertReason(() -> grants.consume(s.entity(), s.store(), grantNo, perm, s.clerkNo(), "K1"), "MISMATCH");
+        assertReason(() -> discount(s, grantNo, s.managerNo(), "K1", "CK-1", 500), "MISMATCH");
+        assertReason(() -> discount(s, grantNo, s.clerkNo(), "K1", "CK-2", 500), "ORDER_MISMATCH");
+        assertReason(() -> discount(s, grantNo, s.clerkNo(), "K1", "ck-1", 500), "ORDER_MISMATCH");
+        assertReason(() -> discount(s, grantNo, s.clerkNo(), "K1", "CK-1", 501), "AMOUNT_EXCEEDED");
+        assertThat(jdbc.queryForObject("SELECT consumed_at_ms FROM mch_manager_grant WHERE grant_no=?", Long.class, grantNo))
+                .as("被拒几次都不算用掉").isNull();
+
+        assertThat(discount(s, grantNo, s.clerkNo(), "K1", "CK-1", 450).approverNo()).isEqualTo(s.ownerNo());
+        assertThat(discount(s, grantNo, s.clerkNo(), "K1", "CK-1", 450).approverNo()).as("同一次结帐重送").isEqualTo(s.ownerNo());
+        assertReason(() -> discount(s, grantNo, s.clerkNo(), "K1", "CK-2", 450), "ORDER_MISMATCH");
+        assertReason(() -> discount(s, grantNo, s.clerkNo(), "K1", "CK-1", 501), "AMOUNT_EXCEEDED");
+        assertReason(() -> discount(s, grantNo, s.clerkNo(), "K2", "CK-1", 450), "USED");
+
+        String late = bound(s, "CK-1", 500);
+        jdbc.update("UPDATE mch_manager_grant SET expires_at_ms=1 WHERE grant_no=?", late);
+        assertReason(() -> discount(s, late, s.clerkNo(), "K3", "CK-1", 500), "EXPIRED");
+    }
+
+    @Test
+    @DisplayName("没绑单号与减额的授权单不能打折，退款照旧能用；只带一个、减额不是正数回 10400")
+    void unboundGrantCannotDiscountAndABindingNeedsBothFields() throws Exception {
+        Shop s = shop("18700310071", "18700310072", "18700310073");
+        String plain = issue(s.clerk(), s.store(), BizPerms.ORDER_REPRICE, s.clerkNo(), "PASSWORD", s.phone(), OWNER_PASSWORD)
+                .get("data").get("grantNo").asString();
+        assertReason(() -> discount(s, plain, s.clerkNo(), "K1", "CK-1", 1), "UNBOUND");
+        assertThat(grants.consume(s.entity(), s.store(), plain, BizPerms.ORDER_REPRICE, s.clerkNo(), "K1").approverNo())
+                .isEqualTo(s.ownerNo());
+        for (Map<String, Object> half : List.<Map<String, Object>>of(Map.of("orderNo", "CK-1"), Map.of("amountMinor", 500),
+                Map.of("orderNo", "CK-1", "amountMinor", 0), Map.of("orderNo", " ", "amountMinor", 500))) {
+            JsonNode refused = issue(s, half);
+            assertThat(refused.path("code").asInt()).as("%s → %s", half, refused).isEqualTo(10400);
+        }
+    }
+
+    @Test
+    @DisplayName("同一张授权单两个请求同时核销，只成一个")
+    void onlyOneOfTwoConcurrentRequestsUsesTheGrant() throws Exception {
+        Shop s = shop("18700310081", "18700310082", "18700310083");
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            for (int round = 0; round < 10; round++) {
+                String grantNo = bound(s, "CK-1", 500);
+                var together = new CyclicBarrier(2);
+                var calls = new ArrayList<Future<String>>();
+                for (String key : List.of("K1", "K2")) {
+                    calls.add(pool.submit(() -> {
+                        together.await();
+                        try {
+                            discount(s, grantNo, s.clerkNo(), key, "CK-1", 500);
+                            return key;
+                        } catch (BizDetailedException refused) {
+                            return String.valueOf(refused.details().get("reason"));
+                        }
+                    }));
+                }
+                var results = List.of(calls.get(0).get(), calls.get(1).get());
+                assertThat(results).as("第 %s 轮", round).containsOnlyOnce("USED");
+                String winner = results.stream().filter(r -> !"USED".equals(r)).findFirst().orElseThrow();
+                assertThat(jdbc.queryForObject("SELECT consumed_by FROM mch_manager_grant WHERE grant_no=?", String.class,
+                        grantNo)).isEqualTo(winner);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("在事务里核销，中途被用掉：是自己这一单用的放行，是别人用的回 USED，不说成过期")
+    void insideATransactionTheLatestUseCounts() throws Exception {
+        Shop s = shop("18700310091", "18700310092", "18700310093");
+        String grantNo = bound(s, "CK-1", 500);
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()));
+        try (var other = Executors.newSingleThreadExecutor()) {
+            tx.executeWithoutResult(status -> {
+                // 先读一次，让本事务的快照停在「没用过」
+                assertReason(() -> discount(s, grantNo, s.clerkNo(), "K1", "CK-1", 501), "AMOUNT_EXCEEDED");
+                assertThatCode(() -> other.submit(() -> discount(s, grantNo, s.clerkNo(), "K1", "CK-1", 500)).get())
+                        .doesNotThrowAnyException();
+                assertThat(discount(s, grantNo, s.clerkNo(), "K1", "CK-1", 500).approverNo()).isEqualTo(s.ownerNo());
+                assertReason(() -> discount(s, grantNo, s.clerkNo(), "K2", "CK-1", 500), "USED");
+            });
+        }
     }
 
     @Test
@@ -220,6 +318,26 @@ class BizManagerGrantFlowTest {
                            String credential) throws Exception {
         return send(token, store, "/biz/auth/manager-grants", json.writeValueAsString(Map.of("storeNo", store,
                 "perm", perm, "requesterNo", requester, "method", method, "principal", principal, "credential", credential)));
+    }
+
+    private JsonNode issue(Shop s, Map<String, Object> binding) throws Exception {
+        var body = new HashMap<String, Object>(Map.of("storeNo", s.store(), "perm", BizPerms.ORDER_REPRICE,
+                "requesterNo", s.clerkNo(), "method", "PASSWORD", "principal", s.phone(), "credential", OWNER_PASSWORD));
+        body.putAll(binding);
+        return send(s.clerk(), s.store(), "/biz/auth/manager-grants", json.writeValueAsString(body));
+    }
+
+    /** 老板批准给这张单打折，最多减这么多 */
+    private String bound(Shop s, String orderNo, long amountMinor) throws Exception {
+        JsonNode issued = issue(s, Map.of("orderNo", orderNo, "amountMinor", amountMinor));
+        assertThat(issued.path("code").asInt()).as(issued.toString()).isZero();
+        return issued.get("data").get("grantNo").asString();
+    }
+
+    private ManagerGrantPort.Approval discount(Shop s, String grantNo, String requester, String usedBy, String orderNo,
+            long amountMinor) {
+        return grants.consumeFor(s.entity(), s.store(), grantNo, BizPerms.ORDER_REPRICE, requester, usedBy, orderNo,
+                amountMinor);
     }
 
     private JsonNode send(String token, String store, String path, String body) throws Exception {

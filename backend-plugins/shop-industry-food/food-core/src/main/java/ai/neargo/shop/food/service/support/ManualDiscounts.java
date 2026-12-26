@@ -74,20 +74,24 @@ public class ManualDiscounts {
     /**
      * 核销店长授权单；没带授权单说明调用方已核过操作人自己能打折，回空。不能在事务里。
      *
-     * @param usedBy 这次结帐的请求键：同一次结帐重送还认同一张
+     * @param usedBy   这次结帐的请求键：同一次结帐重送还认同一张
+     * @param orderNo  给哪张单打折：帐单号，按批次结的是批次号
+     * @param offMinor 实际减多少，不能比店长批的多
      */
-    ManagerGrantPort.Approval approve(String entity, String store, DiningCheckoutConfirm confirm, String usedBy) {
+    ManagerGrantPort.Approval approve(String entity, String store, DiningCheckoutConfirm confirm, String usedBy,
+            String orderNo, long offMinor) {
         return confirm == null || confirm.grantNo() == null ? null
-                : consume(entity, store, confirm.grantNo(), confirm.requesterNo(), usedBy);
+                : consume(entity, store, confirm.grantNo(), confirm.requesterNo(), usedBy, orderNo, offMinor);
     }
 
     /**
      * 先付下单时核报价里的人工折扣：操作人自己能改价的，授权人就是他自己，没有授权单号；不能的核销店长授权单。不能在事务里。
      * 看的是 {@code quote.manual()}，不是减价清单：标价带零头时抹掉的「取整」在清单里也叫 MANUAL。
      *
+     * @param cartNo 授权单绑的是购物车号
      * @param usedBy 这次下单的请求键：重送还认同一张
      */
-    public ManagerGrantPort.Approval approvePlacement(String entity, String store, QuoteVO quote,
+    public ManagerGrantPort.Approval approvePlacement(String entity, String store, String cartNo, QuoteVO quote,
             DiningPlaceAuthority authority, String usedBy) {
         if (quote.totals().receivableMinor() < least(quote.currency()))
             throw BizException.of(ErrorCode.STORE_ORDER_TOTAL_INVALID);
@@ -98,15 +102,23 @@ public class ManualDiscounts {
         }
         if (authority == null || authority.grantNo() == null)
             throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, PERM_LABEL);
-        return consume(entity, store, authority.grantNo(), authority.requesterNo(), usedBy);
+        return consume(entity, store, authority.grantNo(), authority.requesterNo(), usedBy, cartNo,
+                offMinor(quote));
+    }
+
+    /** 店员给的那一笔排在「取整」前面；取整在清单里也叫 MANUAL，不算 */
+    private static long offMinor(QuoteVO quote) {
+        return quote.discounts() == null ? 0 : quote.discounts().stream()
+                .filter(d -> IndustryStoreOrderPort.Discount.MANUAL.equals(d.kind()))
+                .mapToLong(IndustryStoreOrderPort.Discount::amountMinor).findFirst().orElse(0);
     }
 
     private ManagerGrantPort.Approval consume(String entity, String store, String grantNo, String requesterNo,
-            String usedBy) {
+            String usedBy, String orderNo, long offMinor) {
         var port = grants.get();
         if (port == null) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
         if (requesterNo == null) throw BizException.of(ErrorCode.BAD_REQUEST);
-        return port.consume(entity, store, grantNo, PERM, requesterNo, usedBy);
+        return port.consumeFor(entity, store, grantNo, PERM, requesterNo, usedBy, orderNo, offMinor);
     }
 
     /** 先付批次建成时记一笔；调用方只在第一次绑定零售单时调，同一个事务 */
@@ -114,14 +126,10 @@ public class ManualDiscounts {
         var manual = quote.manual();
         // 自己有权限打的，记录里不写授权人，操作人就是他
         boolean granted = approval != null && approval.grantNo() != null;
-        // 店员给的那一笔排在「取整」前面
-        long off = quote.discounts() == null ? 0 : quote.discounts().stream()
-                .filter(d -> IndustryStoreOrderPort.Discount.MANUAL.equals(d.kind()))
-                .mapToLong(IndustryStoreOrderPort.Discount::amountMinor).findFirst().orElse(0);
         insert(batch.getEntityNo(), batch.getStoreNo(), PickupReceipts.BATCH, batch.getBatchNo(), batch.getRequestKey(),
                 batch.getOperatorNo(), manual.reason(), UtcTime.now(clock),
                 new Record(new DiningManualDiscount(manual.kind(), manual.amountMinor(), manual.payableRateBp(),
-                        manual.reason()), off, quote.totals().receivableMinor(), quote.currency(),
+                        manual.reason()), offMinor(quote), quote.totals().receivableMinor(), quote.currency(),
                         granted ? approval.approverNo() : null, granted ? approval.grantNo() : null));
     }
 

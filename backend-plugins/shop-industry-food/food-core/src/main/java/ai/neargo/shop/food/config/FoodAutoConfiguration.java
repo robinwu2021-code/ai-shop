@@ -39,6 +39,9 @@ import ai.neargo.shop.food.service.support.PrepayTableOccupancy;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.food.service.support.TableRecords;
 import ai.neargo.shop.food.service.support.UnfinishedDishes;
+import ai.neargo.shop.food.service.support.OrderRecoveryLease;
+import ai.neargo.shop.food.service.support.CarryRecheck;
+import ai.neargo.shop.food.service.support.UnsettledOrders;
 import ai.neargo.shop.spi.merchant.ManagerGrantPort;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.common.CashSteps;
@@ -836,6 +839,15 @@ public class FoodAutoConfiguration {
     UnfinishedDishes unfinishedDishes(CheckMapper checks, FoodIndustryOperationsMapper industry,
             ReturnItemMapper returns, LinePortions portions, OrderExceptionRecords exceptions) {
         return new UnfinishedDishes(checks, industry, returns, portions, exceptions);
+    }
+
+    /** 桌上还不知道送成没有的点菜：取消开桌前补查，帐单列表标出来。 */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    UnsettledOrders unsettledOrders(OrderBatchMapper batches, ObjectProvider<DiningOrderService> orders,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
+        return new UnsettledOrders(batches, new CarryRecheck(batches, new OrderRecoveryLease(batches, manager),
+                orders::getObject, Clock.systemUTC()));
     }
 
     /** 付清后桌子等菜上完再转待清（TDD-餐饮付清后等菜上完再清台）。 */

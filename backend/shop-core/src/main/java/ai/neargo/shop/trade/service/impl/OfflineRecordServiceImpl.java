@@ -492,7 +492,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     }
 
     /**
-     * 订单视角的 orderNo 就是子单号；这里校验归属本店、不是还没结帐的点菜单，不改它的状态（已拍板 D3）——
+     * 订单视角的 orderNo 就是子单号；这里校验归属本店、不是后付点菜单（钱由结帐单收），不改它的状态（已拍板 D3）——
      * 唯一例外是门店零售单，由 {@link StoreOrderSettlementService} 在写入事务里判付清。
      */
     private String requireOwnOrder(Scope scope, String orderNo) {
@@ -506,7 +506,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         if (row == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
-        if (StoreOrderGate.awaitingBill(row)) {
+        if (StoreOrderGate.billed(row)) {
             throw BizException.of(ErrorCode.STORE_ORDER_COLLECT_ON_BILL);
         }
         // 订单改造 K3：单店零售单没有合并支付单，收款记录的 pay_group_no 留空

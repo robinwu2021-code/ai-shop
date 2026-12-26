@@ -391,7 +391,8 @@ class FoodNoticeServiceTest extends FoodWriteGuardFixture {
             String body = "{\"entityNo\":\"E\",\"storeNo\":\"S\",\"exceptionNo\":\"%s\",\"kind\":\"%s\","
                     + "\"batchNo\":null,\"checkNo\":%s,\"tableNo\":%s,\"action\":\"%s\"}";
             String late = "KITCHEN_OVERDUE", table = "\"T1\"";
-            assertThat(s.ingest(event("X1", type, body.formatted("F1", late, "null", table, "OPENED"), T0))).isOne();
+            String waiter = "SELECT status FROM fnb_notice_delivery WHERE target_kind='WAITER' ORDER BY id";
+            assertThat(s.ingest(event("X1", type, body.formatted("F1", late, "null", table, "OPENED"), T0))).isEqualTo(2);
             assertThat(s.ingest(event("X1", type, body.formatted("F1", late, "null", table, "OPENED"), T0))).isZero();
             s.ingest(event("X2", type, body.formatted("F2", "SHORTAGE_UNREFUNDED", "null", table, "OPENED"), T0));
             // 预点单已经离桌，按事件里的桌号；自取没有桌
@@ -402,19 +403,24 @@ class FoodNoticeServiceTest extends FoodWriteGuardFixture {
             assertThat(claimed).extracting(NoticeVO::text).containsExactly("5 桌有缺货的菜没能退款，请处理",
                     "5 桌有单已在订单中心退款，请处理", "有订单异常，请处理");
             assertThat(claimed).extracting(NoticeVO::eventType).containsOnly(type);
+            // 收银那一份各领各的，文案一样
+            assertThat(s.claim("E", "S", "U1", "POS1")).extracting(NoticeVO::text)
+                    .containsExactlyElementsOf(claimed.stream().map(NoticeVO::text).toList());
             var played = claimed.getFirst();
             s.acknowledge("E", "S", "U1", new AckReq(played.deliveryNo(), played.leaseToken(), "PLAYED"));
             // 播完的留着；领走还没播完的也清掉，租约到期不会再播
             s.ingest(event("X6", type, body.formatted("F2", "SHORTAGE_UNREFUNDED", "null", table, "HANDLED"), T0));
             s.ingest(event("X7", type, body.formatted("F3", "REFUNDED_ELSEWHERE", "null", table, "HANDLED"), T0));
-            assertThat(c.f().sql().queryForList("SELECT status FROM fnb_notice_delivery ORDER BY id", String.class))
+            assertThat(c.f().sql().queryForList(waiter, String.class))
                     .containsExactly("EXPIRED", "DONE", "EXPIRED", "CLAIMED");
+            assertThat(c.f().sql().queryForList(waiter.replace("WAITER", "CASHIER"), String.class))
+                    .as("收银那份处理后也不再播").containsExactly("EXPIRED", "EXPIRED", "EXPIRED", "CLAIMED");
             // 转退菜又反悔：同一条异常重新打开要再响，重投不多一条；再处理时清掉的是这一次的
             String again = body.formatted("F1", late, "null", table, "OPENED").replace("}", ",\"round\":1}");
-            assertThat(s.ingest(event("X10", type, again, T0))).isOne();
+            assertThat(s.ingest(event("X10", type, again, T0))).isEqualTo(2);
             assertThat(s.ingest(event("X10", type, again, T0))).isZero();
             s.ingest(event("X11", type, again.replace("OPENED", "HANDLED"), T0));
-            assertThat(c.f().sql().queryForList("SELECT status FROM fnb_notice_delivery ORDER BY id", String.class))
+            assertThat(c.f().sql().queryForList(waiter, String.class))
                     .containsExactly("EXPIRED", "DONE", "EXPIRED", "CLAIMED", "EXPIRED");
             // 后付整单退款只有预点单号，桌也已经离开：没有桌号照样念得通
             s.ingest(event("X9", type, body.formatted("F6", "REFUNDED_ELSEWHERE", "\"GONE\"", "null", "OPENED"), T0));
@@ -422,6 +428,10 @@ class FoodNoticeServiceTest extends FoodWriteGuardFixture {
                     .containsExactly("有单已在订单中心退款，请处理");
             s.saveRule("E", "S", "U1", rule(type, "OPENED", "CASHIER", null, "{kindText}", false, 0));
             assertThat(s.ingest(event("X8", type, body.formatted("F5", late, "null", table, "OPENED"), T0))).isZero();
+            c.f().sql().update("UPDATE fnb_notice_rule SET event_type='X'");
+            s.saveRule("E", "S", "U1", rule(type, "OPENED", "WAITER", null, "只叫服务员", true, 0));
+            assertThat(s.ingest(event("X12", type, body.formatted("F7", late, "null", table, "OPENED"), T0)))
+                    .as("门店自己设过就照它的").isOne();
         });
     }
 
@@ -490,7 +500,7 @@ class FoodNoticeServiceTest extends FoodWriteGuardFixture {
                 if (!sql.getConfiguration().hasMapper(type)) sql.getConfiguration().addMapper(type);
             for (var entity : List.of(FnbOrderBatch.class, FnbGuestSession.class)) create(f, entity);
             if (f.sql().queryForObject("SELECT COUNT(*) FROM information_schema.tables "
-                    + "WHERE LOWER(table_name)='fnb_operation_receipt'", Integer.class) == 0) create(f, FnbOperationReceipt.class);
+                    + "WHERE table_schema=SCHEMA() AND LOWER(table_name)='fnb_operation_receipt'", Integer.class) == 0) create(f, FnbOperationReceipt.class);
             f.sql().update("INSERT INTO fnb_guest_session(entity_no,store_no,session_no,table_no) "
                     + "VALUES('E','S','G1','T1')");
             String batch = "INSERT INTO fnb_order_batch(entity_no,store_no,batch_no,status,pay_mode,fulfillment,"

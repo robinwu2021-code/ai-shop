@@ -308,6 +308,18 @@ public final class FoodMappers {
                 +" (SELECT 1 FROM fnb_check_cart_item i WHERE i.entity_no=c.entity_no AND i.cart_no=c.cart_no"
                 +" AND i.deleted=0))")
         long cartFacts(@Param("entity") String entity,@Param("check") String check);
+        /**
+         * 挡住取消开桌的购物车各是什么状态：同 {@link #cartFacts}，但送单没成、程序重开后没人动过的车不算
+         * （重开由 SYSTEM 改，版本最多比送出那次多一）。
+         */
+        @Select("SELECT COALESCE(c.status,'') FROM fnb_check_cart c WHERE c.entity_no=#{entity} AND c.check_no=#{check} AND"
+                +" (c.status IS NULL OR c.status NOT IN ('OPEN','CLOSED','ARCHIVED') OR c.status='OPEN' AND EXISTS"
+                +" (SELECT 1 FROM fnb_check_cart_item i WHERE i.entity_no=c.entity_no AND i.cart_no=c.cart_no"
+                +" AND i.deleted=0) AND NOT EXISTS (SELECT 1 FROM fnb_order_batch b WHERE b.entity_no=c.entity_no"
+                +" AND b.check_no=c.check_no AND b.cart_no=c.cart_no AND b.deleted=0 AND b.pay_mode='POSTPAY'"
+                +" AND b.status IN ('FAILED','CANCELLED') AND c.updated_by='SYSTEM'"
+                +" AND c.version BETWEEN b.cart_version AND b.cart_version+1))")
+        List<String> cartsBlockingClear(@Param("entity") String entity,@Param("check") String check);
         /** 有菜占着的座位：这张帐单下单的菜，和没关的购物车里的菜。 */
         @Select("SELECT l.seat_no FROM fnb_order_batch b JOIN fnb_order_line l ON l.entity_no=b.entity_no"
                 +" AND l.batch_no=b.batch_no AND l.deleted=0 AND l.seat_no IS NOT NULL WHERE b.entity_no=#{entity}"

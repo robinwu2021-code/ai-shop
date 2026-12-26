@@ -76,7 +76,7 @@ class InternalReservationApiTest {
                 String entity=call.getArgument(0),store=call.getArgument(1);
                 ListReservationsQuery query=call.getArgument(2);
                 assertThat(entity).isEqualTo("E");assertThat(store).isEqualTo("A");
-                return PageData.of(List.of(new ReservationVO("R1",2,query.from(),query.to(),"CONFIRMED",null,null,0L)),1,1,20);
+                return PageData.of(List.of(new ReservationVO("R1",2,query.from(),query.to(),"CONFIRMED",null,null,0L,"王","0912",query.to())),1,1,20);
             });
             Mockito.when(service.create(ArgumentMatchers.anyString(),ArgumentMatchers.anyString(),
                     ArgumentMatchers.anyString(),ArgumentMatchers.any(),ArgumentMatchers.anyString())).thenAnswer(call -> {
@@ -86,7 +86,7 @@ class InternalReservationApiTest {
                 assertThat((String)call.getArgument(4)).isEqualTo("create-key");
                 CreateReq request=call.getArgument(3);
                 return new DetailVO(new ReservationVO("R1",request.partySize(),request.startAt(),request.endAt(),
-                        "CONFIRMED",null,null,0L),List.of("T"));
+                        "CONFIRMED",null,null,0L,null,null,request.endAt()),List.of("T"));
             });
             return service;
         }

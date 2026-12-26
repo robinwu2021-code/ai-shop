@@ -1097,6 +1097,7 @@
 | <code>@JsonInclude(JsonInclude.Include.NON_NULL) String releaseReason</code> |
 | <code>@JsonInclude(JsonInclude.Include.NON_NULL) Long owedMinor</code> |
 | <code>@JsonInclude(JsonInclude.Include.NON_NULL) String owedCurrency</code> |
+| <code>@JsonInclude(JsonInclude.Include.NON_NULL) Boolean orderUnsettled</code> |
 
 ## ai.neargo.shop.food.dto.ClearCheckReq
 

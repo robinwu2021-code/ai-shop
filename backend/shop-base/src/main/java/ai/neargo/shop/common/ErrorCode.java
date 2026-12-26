@@ -459,7 +459,7 @@ public enum ErrorCode {
     AFTERSALE_LINES_REFUND_ONLY(20050, "err.trade.aftersale_lines_refund_only"),
     /** 店员代下的先付单记在会员名下，会员看得到，但只能到门店柜台付 */
     ORDER_PAY_AT_COUNTER(20051, "err.trade.order_pay_at_counter"),
-    /** 后付的点菜单还没结账：钱由结账单收，单独收会收两次（TDD-商户App外部记账 AC11） */
+    /** 后付的点菜单不能单独收款：钱由结账单收，单独收会收两次（TDD-商户App外部记账 AC11） */
     STORE_ORDER_COLLECT_ON_BILL(20052, "err.trade.store_order_collect_on_bill"),
 
     // 26xxx · 发票（ADR-063，TDD-发票模块 §2.1）

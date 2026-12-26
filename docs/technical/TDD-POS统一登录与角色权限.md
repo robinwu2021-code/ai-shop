@@ -74,7 +74,7 @@
 | `POST /biz/auth/password/reset`（登录前） | `{principal, otp, newPassword(6–32), agreed?}` | 无应答体；本人所有会话失效 | 10455 码错或无帐号；10400 首次建帐号未同意条款 |
 | `POST /biz/auth/verify-password`（锁屏） | `{credential}` | `{ok:true}`，不发令牌 | 10456 / 10457 / 10429；会话失效 HTTP 401 |
 | `GET /biz/context` | — | 新增 `userNo`、`staffNo`（= mch_account_no）、`employeeCode`、`displayName`、`pinEnabled`；`perms` 含 `pos:*` | — |
-| `POST /biz/auth/manager-grants` | `{storeNo, perm, requesterNo, method: PASSWORD\|PIN, principal, credential}` | `{grantNo, approverNo, approverName, perm, expiresAt}`（5 分钟、一次性） | 70006 NO_PERM / PIN_DISABLED；70088 同人；70104 锁定（`retryAfterSeconds`）；10456 凭证错 |
+| `POST /biz/auth/manager-grants` | `{storeNo, perm, requesterNo, method: PASSWORD\|PIN, principal, credential, orderNo?, amountMinor?}`；后两个是餐饮打折绑的单号与减额，要么都带要么都不带（[TDD-餐饮开业后五项规则](TDD-餐饮开业后五项规则.md) §6） | `{grantNo, approverNo, approverName, perm, expiresAt}`（5 分钟、一次性） | 70006 NO_PERM / PIN_DISABLED；70088 同人；70104 锁定（`retryAfterSeconds`）；10456 凭证错 |
 | `POST /biz/auth/manager-grants/offline` | `{storeNo, grantLocalId, perm, requesterNo, approverNo, at, orderNo?}` | `{grantNo, approverHadPerm}`；按 grantLocalId 防重 | 10400；70006 REQUESTER_MISMATCH / APPROVER_UNKNOWN / APPROVER_NO_OFFLINE_PIN；70088 同人 |
 | `GET /biz/store/staff-roster`（头 `X-Device-Id`、`If-None-Match`） | — | `{version, rosterVersion, issuedAt, pinEnabled, staff[{staffNo, staffId, employeeCode, name, roleId, roles, permissions, status, owner, pinSet, mustSetPin, pinHash?, pinSalt?, pinAlgo?, pinIterations?}]}`；离线四项只给绑在本店的设备；ETag，命中 304 | — |
 | `POST /biz/store-orders/{orderNo}/terminal-payments` | 原契约；操作人取会话（`operatorNo` 发给 near-pay） | 不变 | 70006（缺 `mch:pay:collect`） |

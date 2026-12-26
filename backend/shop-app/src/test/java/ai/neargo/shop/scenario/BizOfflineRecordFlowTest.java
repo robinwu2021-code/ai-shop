@@ -376,12 +376,38 @@ class BizOfflineRecordFlowTest {
     }
 
     @Test
-    @DisplayName("★★ AC11 已结帐的点菜单照旧只记一笔作参考")
-    void settled_batch_order_still_takes_a_reference_record() throws Exception {
+    @DisplayName("★★★ AC11 已结帐的点菜单也不收：钱已由结帐单收过，单独记一笔会比日结多出来")
+    void settled_batch_order_takes_no_record_either() throws Exception {
         Shop s = shop();
         String batch = saleOrder(s, "LEGACY_FUNDED", "FOOD", "DINE_BATCH", "COMPLETED", "PAID");
-        data(record(s.clerk(), s, key(), body(10000, "TWD", "CASH", batch, null, null)));
+        JsonNode refused = json.readTree(record(s.clerk(), s, key(), body(10000, "TWD", "CASH", batch, null, null)));
+        assertThat(refused.get("code").asInt()).isEqualTo(20052);
+        assertThat(refused.get("msg").asString()).doesNotContain("还没结账");
+        assertThat(code(record(s.owner(), s, key(), body(10000, "TWD", "BANK_TRANSFER", batch, null, null))))
+                .isEqualTo(20052);
+        assertThat(count(s)).isZero();
+    }
+
+    @Test
+    @DisplayName("★★ AC11 以前记在点菜单上的：同一请求重送仍回原来那条，更正与作废照旧")
+    void records_already_on_a_batch_order_stay_usable() throws Exception {
+        Shop s = shop();
+        String batch = subOrder(s, "COMPLETED");
+        String key = key();
+        String sent = body(10000, "TWD", "CASH", batch, null, null);
+        JsonNode first = data(record(s.clerk(), s, key, sent));
+        jdbc.update("UPDATE ord_store_order SET admission_kind='LEGACY_FUNDED', caller='FOOD', order_kind='DINE_BATCH',"
+                + " pay_state='PAID', currency='TWD', pay_amount=100000, goods_amount=100000 WHERE store_order_no=?", batch);
+
+        assertThat(data(record(s.clerk(), s, key, sent)).get("recordNo")).isEqualTo(first.get("recordNo"));
         assertThat(count(s)).isEqualTo(1);
+        String no = first.get("recordNo").asString();
+        JsonNode corrected = data(record(s.owner(), s, null, no, "correct",
+                "{\"amountMinor\":20000,\"currency\":\"TWD\",\"method\":\"CASH\",\"reason\":\"记错金额\",\"expectedVersion\":"
+                        + first.get("version").asInt() + "}"));
+        JsonNode voided = data(record(s.owner(), s, null, no, "void",
+                "{\"reason\":\"重复\",\"expectedVersion\":" + corrected.get("version").asInt() + "}"));
+        assertThat(voided.get("status").asString()).isEqualTo("VOIDED");
     }
 
     @Test

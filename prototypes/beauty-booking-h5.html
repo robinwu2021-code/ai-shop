@@ -9,9 +9,9 @@
 
 <div class="wrap bk">
 <header class="top">
-  <div class="eyebrow">顾客网页 · H5-beautiy · 界面原型 · 2026-12-24</div>
+  <div class="eyebrow">顾客网页 · H5-beautiy · 界面原型 · 2026-12-24，第二版 2026-12-26</div>
   <h1>美业：顾客网页预约</h1>
-  <p class="sub">首版 27 屏：看门店和项目、选技师和时间、手机号登录、约上（到店付），再到我的预约、改时间、取消。流程和文案照这份；页面 12-25 改放独立项目 H5-beautiy，外观用旧版 H5，不照屏内样式。线上付款、自助签到、消费记录、会员码是第二版，首版没有入口。</p>
+  <p class="sub">首版 01–27：看门店和项目、选技师和时间、手机号登录、约上（到店付），再到我的预约、改时间、取消。第二版 28–44：看服务单账单并付款、扫服务单码进来、确认加项，用户 2026-12-26 已确认，网页还没写。流程和文案照这份；页面在独立项目 H5-beautiy，外观用旧版 H5，不照屏内样式。28 起的路由除 <code>/recordDetail</code> 外都是建议值。</p>
 </header>
 
 <section>
@@ -200,6 +200,146 @@
   </div>
 </section>
 
-<footer>真源：prototypes/beauty-booking-h5.html · 登记：prototypes/registry.json · 设计：docs/technical/TDD-美业顾客网页预约.md</footer>
+<!-- 第二版 -->
+<section>
+  <div class="sec-head"><span class="sec-num">28 — 31</span><h2>第二版：看账单、付款</h2><span class="sec-num">到店开单以后</span></div>
+  <div class="grid">
+    <figure id="s28">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>預約詳情</b><span></span></div><div class="bk-main"><div class="bk-stack"><span class="bk-tag ok">已到店</span><h2>12 月 26 日（六）14:00–15:30</h2></div><div class="bk-card"><div class="bk-kv"><span>項目</span><b>深層保濕護理</b></div><div class="bk-kv"><span>技師</span><b>雅婷（指定）</b></div></div><div class="bk-card alt"><h3>晴禾美容</h3><div class="bk-ln"><svg aria-hidden="true"><use href="#bk-pin"/></svg><span>示範路 12 號 2 樓</span></div></div></div><div class="bk-foot"><div class="bk-btn">看帳單與付款</div></div></div>
+      <figcaption class="cap"><b>28 预约详情 · 看账单</b>店员开单后，详情多一个「看帳單與付款」。改时间、取消在到店后本来就没有。</figcaption>
+      <p class="why">不再显示「到店付款」金额：随单买的商品只在账单里，两边数字会不同。<strong>现在做不到</strong>：<code>appointment/get</code> 的顾客版没有带服务单号，要后端补一个字段（TDD §2.8）。</p>
+    </figure>
+
+    <figure id="s29">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>服務單帳單</b><span></span></div><div class="bk-main"><div class="bk-stack"><h3>明細</h3><div><div class="bk-row"><div><b>深層保濕護理</b><small>× 1</small></div><span class="bk-amt"><span class="bk-price">TWD 1200</span><span class="bk-tag warn">未付</span></span></div><div class="bk-row"><div><b>保濕精華液</b><small>× 1</small></div><span class="bk-amt"><span class="bk-price">TWD 400</span><span class="bk-tag warn">未付</span></span></div></div></div><div class="bk-card"><div class="bk-kv"><span>合計</span><b>TWD 1600</b></div><div class="bk-kv"><span>已付</span><b>TWD 0</b></div><div class="bk-kv bk-sum"><span>待付</span><b class=bk-price>TWD 1600</b></div></div><div class="bk-strip"><svg aria-hidden="true"><use href="#bk-info"/></svg><span>付款頁會另外打開，付完回到這一頁看結果</span></div></div><div class="bk-foot"><div class="bk-btn">付款 TWD 1600</div></div></div>
+      <figcaption class="cap"><b>29 账单 · 待付款</b>明细、合计、已付、待付。顾客只能付全部待付，不能挑项目。</figcaption>
+      <p class="why">接口：<code>work-order/bill</code> → <code>work-order/pay</code>，<code>payState = PAYABLE</code>。待付用 <code>dueMinor</code>，合计＝已付＋待付，由网页算。没结的项目按门市价列，会员价只算在待付里，两边可能差一点。</p>
+      <ul class="bk-vars" aria-label="同一屏的其他情形"><li><b>明细加起来和合计不同</b><span lang="zh-Hant">項目列的是門市價，實際以待付金額為準</span></li><li><b>要分几次付</b><span lang="zh-Hant">這次先付 TWD 1200，付完還有 TWD 400</span></li></ul>
+    </figure>
+
+    <figure id="s30">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>服務單帳單</b><span></span></div><div class="bk-main"><div class="bk-main mid"><div class="bk-ic "><svg aria-hidden="true"><use href="#bk-clock"/></svg></div><h2>請在付款頁完成付款</h2><p>TWD 1600</p><p><small>付完回到這一頁，結果會自動更新。<br>付過了就不用再付一次</small></p></div></div><div class="bk-foot"><div class="bk-btn">查看付款結果</div><div class="bk-btn line">重新打開付款頁</div></div></div>
+      <figcaption class="cap"><b>30 等付款结果</b>点付款后，付款页在新分页打开，这一页留在原处等结果。每 2 秒查一次，60 秒后停，改由顾客按「查看付款結果」。</figcaption>
+      <p class="why"><strong>现在</strong>：付款页还没有回这里的按钮，顾客要自己切回来或关掉付款页。<strong>以后</strong>（支付侧支持跳回后）：付完自动回到这一屏，文案改成「正在確認付款結果」。拿到链接后账单仍回 <code>PAYABLE</code>，「正在付」要由网页自己记住，刷新后还是这一屏。「重新打開」用同一条链接，过了 30 分钟才换新的。</p>
+      <ul class="bk-vars" aria-label="同一屏的其他情形"><li><b>60 秒还没结果</b><span lang="zh-Hant">還沒有收到結果，請按「查看付款結果」再查一次</span></li></ul>
+    </figure>
+
+    <figure id="s31">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>服務單帳單</b><span></span></div><div class="bk-main"><div class="bk-stack bk-ctr"><div class="bk-ic ok"><svg aria-hidden="true"><use href="#bk-check"/></svg></div><h2>付好了</h2><p>TWD 1600</p></div><div class="bk-stack"><h3>明細</h3><div><div class="bk-row"><div><b>深層保濕護理</b><small>× 1</small></div><span class="bk-amt"><span class="bk-price">TWD 1200</span><span class="bk-tag ok">已付</span></span></div><div class="bk-row"><div><b>保濕精華液</b><small>× 1</small></div><span class="bk-amt"><span class="bk-price">TWD 400</span><span class="bk-tag ok">已付</span></span></div></div></div><div class="bk-card"><div class="bk-kv"><span>合計</span><b>TWD 1600</b></div><div class="bk-kv"><span>已付</span><b>TWD 1600</b></div><div class="bk-kv bk-sum"><span>待付</span><b class=bk-price>TWD 0</b></div></div></div><div class="bk-foot"><div class="bk-btn">回預約詳情</div></div></div>
+      <figcaption class="cap"><b>31 付好了</b>账单查到 <code>PAID</code> 才显示，不看付款页说了什么。之后再打开也是这一屏。</figcaption>
+      <p class="why">扫码进来的没有「回預約詳情」，看完关掉就好。退款后合计不变，多一行「已退款」（<code>refundedMinor</code>）。</p>
+      <ul class="bk-vars" aria-label="同一屏的其他情形"><li><b>还有一张没付</b><span lang="zh-Hant">還有 TWD 400 沒付（按钮：付款 TWD 400）</span></li><li><b>柜台已经收了</b><span lang="zh-Hant">這張單已經付清，不用再付</span></li><li><b>没有要付的 NONE</b><span lang="zh-Hant">這張單不用付款</span></li></ul>
+    </figure>
+
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="sec-num">32 — 33</span><h2>第二版：扫服务单码进来</h2><span class="sec-num">散客，或帮忙付的人</span></div>
+  <div class="grid">
+    <figure id="s32">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span></span><b>服務單</b><span></span></div><div class="bk-main"><div class="bk-card"><h2>用手機號碼登入</h2><p><small>登入後就能看到店員出示的這張服務單</small></p><div class="bk-f">手機號碼<div><em>請輸入手機號碼</em></div></div><div class="bk-f">簡訊驗證碼<div><em>6 位數字</em><i>傳送驗證碼</i></div></div><div class="bk-ck"><span><svg aria-hidden="true"><use href="#bk-check"/></svg></span>我同意服務條款與隱私政策</div><div class="bk-btn dis">登入</div></div><div class="bk-strip"><svg aria-hidden="true"><use href="#bk-info"/></svg><span>請在店員出示後 5 分鐘內登入，過了要請店員再出示一次</span></div><p><small>不方便登入的話，可以直接到櫃檯付款</small></p></div></div>
+      <figcaption class="cap"><b>32 扫码后登录</b>散客扫码先登录。登录前什么都看不到，也不知道码还能不能用。已经登录的跳过这一屏，直接到账单。</figcaption>
+      <p class="why">码在网址 <code>#</code> 后面，登录后放进请求体去兑换（<code>work-order-pass/redeem</code>），成功后马上从网址栏去掉。同一账号重送回同一结果。</p>
+    </figure>
+
+    <figure id="s33">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span></span><b>服務單帳單</b><span></span></div><div class="bk-main"><div class="bk-stack"><h3>明細</h3><div><div class="bk-row"><div><b>深層保濕護理</b><small>× 1</small></div><span class="bk-amt"><span class="bk-price">TWD 1200</span><span class="bk-tag warn">未付</span></span></div><div class="bk-row"><div><b>保濕精華液</b><small>× 1</small></div><span class="bk-amt"><span class="bk-price">TWD 400</span><span class="bk-tag warn">未付</span></span></div></div></div><div class="bk-card"><div class="bk-kv"><span>合計</span><b>TWD 1600</b></div><div class="bk-kv"><span>已付</span><b>TWD 0</b></div><div class="bk-kv bk-sum"><span>待付</span><b class=bk-price>TWD 1600</b></div></div><div class="bk-strip"><svg aria-hidden="true"><use href="#bk-info"/></svg><span>只看得到這一張。關單後，或過了 24 小時就不能再看</span></div><p><small>付款後不會出現在「我的預約」。想留下記錄，請門店登記到你的手機號碼</small></p></div><div class="bk-foot"><div class="bk-btn">付款 TWD 1600</div></div></div>
+      <figcaption class="cap"><b>33 扫码看到的账单</b>和会员的账单是同一页，付款也一样。不显示姓名、电话，也看不到这位顾客的其他单。</figcaption>
+      <p class="why">账单没有回门店名称，所以这一屏写不出是哪家店。帮会员付款的人看到的也是这一屏，但不会看到待确认的加项。</p>
+      <ul class="bk-vars" aria-label="同一屏的其他情形"><li><b>会员扫自己那张单的码</b><span lang="zh-Hant">不显示下面两句提示</span></li></ul>
+    </figure>
+
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="sec-num">34 — 36</span><h2>第二版：确认加项</h2><span class="sec-num">店员发起，顾客决定</span></div>
+  <div class="grid">
+    <figure id="s34">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>服務單帳單</b><span></span></div><div class="bk-main"><div class="bk-card on"><div class="bk-sh"><h3>有一項加項等你確認</h3><span class="bk-tag warn">剩 08:32</span></div><p>肩頸舒緩 · 約 30 分鐘 · TWD 500</p><small>你同意之前不會加，也不會收錢</small><div class="bk-btn sm">看內容再決定</div></div><div class="bk-stack"><h3>明細</h3><div><div class="bk-row"><div><b>深層保濕護理</b><small>× 1</small></div><span class="bk-amt"><span class="bk-price">TWD 1200</span><span class="bk-tag ok">已付</span></span></div><div class="bk-row"><div><b>保濕精華液</b><small>× 1</small></div><span class="bk-amt"><span class="bk-price">TWD 400</span><span class="bk-tag ok">已付</span></span></div></div></div><div class="bk-card"><div class="bk-kv"><span>合計</span><b>TWD 1600</b></div><div class="bk-kv"><span>已付</span><b>TWD 1600</b></div><div class="bk-kv bk-sum"><span>待付</span><b class=bk-price>TWD 0</b></div></div></div></div>
+      <figcaption class="cap"><b>34 账单 · 有加项等确认</b>店员发起后，账单最上面出现这张卡。原来的明细和金额不变。</figcaption>
+      <p class="why">来源：账单的 <code>proposal</code>。网页没有消息页，会员要打开账单才看得到；散客由店员出示码。建议回到这一页时重查，开着时每 15 秒查一次（建议值）。原来的单还没付时，付款按钮照样在，先确认再一起付比较省事。</p>
+    </figure>
+
+    <figure id="s35">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>確認加項</b><span></span></div><div class="bk-main"><div class="bk-stack"><h2>肩頸舒緩</h2><p><small>店員建議加做這一項，請看過再決定</small></p></div><div class="bk-card"><div class="bk-kv"><span>價格</span><b>TWD 500</b></div><div class="bk-kv"><span>增加時間</span><b>約 30 分鐘</b></div><div class="bk-kv"><span>預計做完</span><b>16:05</b></div><div class="bk-kv"><span>技師</span><b>佳蓉</b></div><div class="bk-kv bk-sum"><span>加了以後待付</span><b class=bk-price>TWD 500</b></div></div><div class="bk-strip"><svg aria-hidden="true"><use href="#bk-clock"/></svg><span>請在 08:32 內決定，時間到就不會加</span></div><p><small>付清後才會開始做這一項</small></p></div><div class="bk-foot"><div class="two"><div class="bk-btn line">不加</div><div class="bk-btn">同意加這一項</div></div></div></div>
+      <figcaption class="cap"><b>35 加项内容</b>价格、增加的时间、几点做完、谁来做，还有加了以后一共要付多少。两个按钮都只按一次，不再弹确认。</figcaption>
+      <p class="why">接口：<code>item-proposal/confirm</code>、<code>/decline</code>。待付用 <code>dueWithProposalMinor</code>，按门市价算，会员实付可能更少。做完时间是发起时估的；账单没有带门店时区，会员用预约的，扫码进来的先用手机时区。断网可以再按，不会加两次。</p>
+      <ul class="bk-vars" aria-label="同一屏的其他情形"><li><b>没指定技师</b><span lang="zh-Hant">由門店安排</span></li><li><b>原来的单还没付</b><span lang="zh-Hant">加了以後待付 TWD 2100</span></li></ul>
+    </figure>
+
+    <figure id="s36">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>服務單帳單</b><span></span></div><div class="bk-main"><div class="bk-strip ok"><svg aria-hidden="true"><use href="#bk-check"/></svg><span>已加上肩頸舒緩，付清後開始做</span></div><div class="bk-stack"><h3>明細</h3><div><div class="bk-row"><div><b>深層保濕護理</b><small>× 1</small></div><span class="bk-amt"><span class="bk-price">TWD 1200</span><span class="bk-tag ok">已付</span></span></div><div class="bk-row"><div><b>保濕精華液</b><small>× 1</small></div><span class="bk-amt"><span class="bk-price">TWD 400</span><span class="bk-tag ok">已付</span></span></div><div class="bk-row"><div><b>肩頸舒緩</b><small>× 1</small></div><span class="bk-amt"><span class="bk-price">TWD 500</span><span class="bk-tag warn">未付</span></span></div></div></div><div class="bk-card"><div class="bk-kv"><span>合計</span><b>TWD 2100</b></div><div class="bk-kv"><span>已付</span><b>TWD 1600</b></div><div class="bk-kv bk-sum"><span>待付</span><b class=bk-price>TWD 500</b></div></div></div><div class="bk-foot"><div class="bk-btn">付款 TWD 500</div></div></div>
+      <figcaption class="cap"><b>36 同意后回到账单</b>加好后直接回账单，只收新加的这一项，付过的不动。</figcaption>
+      <p class="why">不同意、店员代确认也回到账单，换上面那句。代确认是看账单里多了这一项判断的：后端没有说是谁确认的。</p>
+      <ul class="bk-vars" aria-label="同一屏的其他情形"><li><b>不同意</b><span lang="zh-Hant">這一項沒有加，原來的服務不變（没有付款按钮）</span></li><li><b>店员已代确认</b><span lang="zh-Hant">店員已經幫你確認，這一項加好了</span></li></ul>
+    </figure>
+
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="sec-num">37 — 44</span><h2>第二版：不顺利的时候</h2><span class="sec-num">付款 37–41 · 扫码 42 · 加项 43–44</span></div>
+  <div class="grid">
+    <figure id="s37">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>服務單帳單</b><span></span></div><div class="bk-main"><div class="bk-main mid"><div class="bk-ic warn"><svg aria-hidden="true"><use href="#bk-alert"/></svg></div><h2>還沒有收到付款</h2><p>TWD 1600</p><p><small>沒付成可以重新付款。<br>如果已經扣款，請等一下再查，先不要再付</small></p></div></div><div class="bk-foot"><div class="bk-btn">再查一次</div><div class="bk-btn line">重新付款</div></div></div>
+      <figcaption class="cap"><b>37 还没收到付款</b>付款失败、取消、中途关掉，回来都是这一屏：后端只知道还没收到，不知道原因，所以不写「付款失敗」。</figcaption>
+      <p class="why">「重新付款」换新的防重复键，后端会先作废旧链接；作废不了就是 38 的情形。旧链接作废后，渠道极少数情况仍会付成，零售记为重复收款，由门店退，所以文案先劝人等一下。</p>
+      <ul class="bk-vars" aria-label="同一屏的其他情形"><li><b>链接过了 30 分钟</b><span lang="zh-Hant">付款頁已經過期，請重新付款</span></li></ul>
+    </figure>
+
+    <figure id="s38">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>服務單帳單</b><span></span></div><div class="bk-main"><div class="bk-stack"><h3>明細</h3><div><div class="bk-row"><div><b>深層保濕護理</b><small>× 1</small></div><span class="bk-amt"><span class="bk-price">TWD 1200</span><span class="bk-tag ">處理中</span></span></div><div class="bk-row"><div><b>保濕精華液</b><small>× 1</small></div><span class="bk-amt"><span class="bk-price">TWD 400</span><span class="bk-tag ">處理中</span></span></div></div></div><div class="bk-strip warn"><svg aria-hidden="true"><use href="#bk-clock"/></svg><span>這張單正在收款，可能是櫃檯正在收，也可能是剛才的付款還沒有結果。請等一下，不要再付一次</span></div></div><div class="bk-foot"><div class="bk-btn">重新查詢</div></div></div>
+      <figcaption class="cap"><b>38 正在收款</b>账单回 <code>PROCESSING</code>，或点付款回 <code>PAYMENT_IN_PROGRESS</code>：收起付款按钮，等结果。</figcaption>
+      <p class="why">柜台正在收的时候，账单仍可能回 <code>PAYABLE</code>，要点了付款才知道。这时没有可信的待付金额，不显示合计。柜台收完就变成 31。</p>
+      <ul class="bk-vars" aria-label="同一屏的其他情形"><li><b>查不到付款进度</b><span lang="zh-Hant">暫時查不到付款進度，請稍後再查，先不要再付</span></li></ul>
+    </figure>
+
+    <figure id="s39">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>服務單帳單</b><span></span></div><div class="bk-main"><div class="bk-stack"><h3>明細</h3><div><div class="bk-row"><div><b>深層保濕護理</b><small>× 1</small></div><span class="bk-amt"><span class="bk-price">TWD 1200</span><span class="bk-tag warn">未付</span></span></div><div class="bk-row"><div><b>保濕精華液</b><small>× 1</small></div><span class="bk-amt"><span class="bk-price">TWD 400</span><span class="bk-tag warn">未付</span></span></div></div></div><div class="bk-card"><div class="bk-kv"><span>合計</span><b>TWD 1600</b></div><div class="bk-kv"><span>已付</span><b>TWD 0</b></div><div class="bk-kv bk-sum"><span>待付</span><b class=bk-price>TWD 1600</b></div></div></div><div class="bk-foot"><div class="bk-btn">付款 TWD 1600</div></div><div class="bk-dim c"><div class="bk-sheet"><h2>待付金額有變動</h2><p>從 TWD 1600 變成 TWD 1800。剛才沒有收款，請看過新帳單再付。</p><div class="bk-btn">看新帳單</div></div></div></div>
+      <figcaption class="cap"><b>39 金额变了</b>点付款时才发现金额对不上（<code>DUE_CHANGED</code>）。没有打开付款页，也没有收款。</figcaption>
+      <p class="why">先重读账单，再把新旧待付写出来。只给「看新帳單」，不给「直接付新金額」，让顾客先看是哪一项变了。</p>
+      <ul class="bk-vars" aria-label="同一屏的其他情形"><li><b>金额一样、内容变了</b><span lang="zh-Hant">帳單剛有更新，請看過再付</span></li></ul>
+    </figure>
+
+    <figure id="s40">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>服務單帳單</b><span></span></div><div class="bk-main"><div class="bk-stack"><h3>明細</h3><div><div class="bk-row"><div><b>深層保濕護理</b><small>× 1</small></div><span class="bk-amt"><span class="bk-price">TWD 1200</span><span class="bk-tag warn">未付</span></span></div><div class="bk-row"><div><b>保濕精華液</b><small>× 1</small></div><span class="bk-amt"><span class="bk-price">TWD 400</span><span class="bk-tag warn">未付</span></span></div></div></div><div class="bk-card"><div class="bk-kv"><span>合計</span><b>TWD 1600</b></div><div class="bk-kv"><span>已付</span><b>TWD 0</b></div><div class="bk-kv bk-sum"><span>待付</span><b class=bk-price>TWD 1600</b></div></div><div class="bk-strip"><svg aria-hidden="true"><use href="#bk-info"/></svg><span>這張單請到櫃檯付款</span></div></div><div class="bk-foot"><div class="bk-btn line">重新查詢</div></div></div>
+      <figcaption class="cap"><b>40 请到柜台付</b><code>STAFF_ONLY</code>：能看账单，不放付款按钮。门店没开顾客付款就是这一屏。</figcaption>
+      <p class="why"><code>CUSTOMER_PAY_OFF</code> 不只是没开：要柜台试算、一次超过 10 项也回它，所以不写「門店沒有開放」。这两种没有待付金额，写「以櫃檯為準」。</p>
+      <ul class="bk-vars" aria-label="同一屏的其他情形"><li><b>合计 0 元</b><span lang="zh-Hant">這張單合計 0 元，不用線上付款，請到櫃檯處理</span></li><li><b>待付金额不知道</b><span lang="zh-Hant">待付：以櫃檯為準</span></li></ul>
+    </figure>
+
+    <figure id="s41">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>服務單帳單</b><span></span></div><div class="bk-main"><div class="bk-stack"><h3>明細</h3><div><div class="bk-row"><div><b>深層保濕護理</b><small>× 1</small></div><span class="bk-amt"><span class="bk-price">—</span><span class="bk-tag warn">未付</span></span></div><div class="bk-row"><div><b>服務項目</b><small>× 1 · 名稱暫時查不到</small></div><span class="bk-amt"><span class="bk-price">—</span><span class="bk-tag warn">未付</span></span></div></div></div><div class="bk-card"><div class="bk-kv"><span>已付</span><b>TWD 0</b></div><div class="bk-kv bk-sum"><span>待付</span><b>暫時查不到</b></div></div><div class="bk-strip warn"><svg aria-hidden="true"><use href="#bk-alert"/></svg><span>金額暫時查不到，不是 0 元。請稍後再查，或到櫃檯付款</span></div></div><div class="bk-foot"><div class="bk-btn">重新查詢</div></div></div>
+      <figcaption class="cap"><b>41 账单还不完整</b>名称或金额查不到时照样列出项目，金额写「—」，不当成 0，也不显示合计。</figcaption>
+      <p class="why"><code>dueMinor</code> 没有值。另一种是能付一部分：<code>PAYABLE</code> 又带 <code>blockReason</code>，照常给付款按钮，提示换成下面这句。</p>
+      <ul class="bk-vars" aria-label="同一屏的其他情形"><li><b>有一部分要柜台结</b><span lang="zh-Hant">還有項目要到櫃檯結，這裡先付 TWD 1200</span></li></ul>
+    </figure>
+
+    <figure id="s42">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span></span><b>服務單</b><span></span></div><div class="bk-main mid"><div class="bk-ic "><svg aria-hidden="true"><use href="#bk-ban"/></svg></div><h2>這個碼不能用了</h2><p><small>可能過了 5 分鐘、已經用過，或店員重新出示了。請店員再出示一次</small></p></div></div>
+      <figcaption class="cap"><b>42 码不能用</b>过期、用过、收回、写错、服务单已关，后端一律回 10404，不说是哪一种，所以只有一种说法。</figcaption>
+      <p class="why">要重新扫，所以没有重试按钮。打开过的账单之后变成 10404，或会员打开别人的单号，用下面的文案。</p>
+      <ul class="bk-vars" aria-label="同一屏的其他情形"><li><b>账单打不开</b><span lang="zh-Hant">找不到這張服務單。可能已經關單，或不是用這個手機號碼登入的</span></li><li><b>试得太快 10429</b><span lang="zh-Hant">試得太快，請等一分鐘再掃</span></li></ul>
+    </figure>
+
+    <figure id="s43">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>確認加項</b><span></span></div><div class="bk-main mid"><div class="bk-ic "><svg aria-hidden="true"><use href="#bk-clock"/></svg></div><h2>這項加項已經失效</h2><p><small>這一項沒有加，原來的服務不變。<br>還想加的話，請店員再發一次</small></p></div><div class="bk-foot"><div class="bk-btn">回帳單</div></div></div>
+      <figcaption class="cap"><b>43 加项已失效</b>过了 10 分钟、店员收回、服务已经做完，都是这一屏（<code>PROPOSAL_CLOSED</code>）。</figcaption>
+      <p class="why">后端不说是哪一种，也没有让顾客查单条加项的接口，所以不写「被店員收回」。出现前先重读账单：这一项已经在里面，就是店员代确认了，改到 36。</p>
+    </figure>
+
+    <figure id="s44">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>確認加項</b><span></span></div><div class="bk-main mid"><div class="bk-ic warn"><svg aria-hidden="true"><use href="#bk-alert"/></svg></div><h2>這一項沒有加上</h2><p>價格或時間剛有變動</p><p><small>請店員重新發起，你會看到新的內容，再決定要不要加。原來的服務不變</small></p></div><div class="bk-foot"><div class="bk-btn">回帳單</div></div></div>
+      <figcaption class="cap"><b>44 加项内容变了</b>同意时后端按当时的价格和排班再算一次，价格变了或时间变长就不加（<code>ITEM_TERMS_CHANGED</code>）。</figcaption>
+      <p class="why">后端没有给新的价格和时间，所以这里只能请店员重新发起；店员收回再发后，账单上会出现新的那张卡。旧的那条在时间到之前仍在等，再按还是同样结果。</p>
+      <ul class="bk-vars" aria-label="同一屏的其他情形"><li><b>时段刚被约走</b><span lang="zh-Hant">這個時段剛被約走，請店員重新安排</span></li><li><b>指定的时间已过</b><span lang="zh-Hant">安排的時間已經過了，請店員重新安排</span></li><li><b>上一笔还在付款</b><span lang="zh-Hant">上一筆付款還沒有結果，等結果出來再按一次同意</span></li></ul>
+    </figure>
+
+  </div>
+</section>
+
+<footer>真源：prototypes/beauty-booking-h5.html · 登记：prototypes/registry.json · 设计：docs/technical/TDD-美业顾客网页预约.md、TDD-美业顾客自助付款与加项确认.md</footer>
 </div>
 </html>

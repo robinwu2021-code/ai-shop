@@ -265,7 +265,8 @@ public class FoodPrintServiceImpl implements FoodPrintService {
         var payment = new TreeMap<String, Object>();
         payment.put("paymentNo", Objects.requireNonNullElse(settlement.getCoreCashierRef(), settlementNo));
         // 没有门店订单的是整桌全赠
-        payment.put("methodLabel", settlement.getCoreCashierRef() == null ? "赠送" : "门店订单");
+        payment.put("methodLabel", settlement.getCoreCashierRef() == null
+                ? bill.words().gift() : bill.words().storeOrder());
         payment.put("receivedAmount", due);
         bill.rest().put("payments", List.of(payment));
         // 结帐单没有记付清时刻的 UTC 栏位（更新时间按审计填充的本地时间），按收到付清事件的时刻记
@@ -647,12 +648,13 @@ public class FoodPrintServiceImpl implements FoodPrintService {
     }
 
     /** 结帐单与预结单共用的部分：桌号、应收、币种、明细行（取自结帐时冻结的门店订单行）。 */
-    private record Bill(Map<String, Object> fields, Map<String, Object> rest) { }
+    private record Bill(Map<String, Object> fields, Map<String, Object> rest, KitchenTicketWords words) { }
 
     private Bill bill(FnbSettlement settlement) {
         JsonNode frozen = json.readTree(settlement.getRequestSnapshot());
         String checkNo = frozen.path("checkNo").asString(null);
         String currency = settlement.getCurrency();
+        var words = words(settlement.getEntityNo(), settlement.getStoreNo());
         var sold = new ArrayList<IndustryStoreOrderPort.Line>();
         for (var node : frozen.path("lines")) sold.add(json.treeToValue(node, IndustryStoreOrderPort.Line.class));
         var given = new ArrayList<DiningPostpayCheckout.Gift>();
@@ -679,7 +681,8 @@ public class FoodPrintServiceImpl implements FoodPrintService {
             var item = new TreeMap<String, Object>();
             // 整桌附加费不属于哪一批
             item.put("lineRef", (line.sourceBatchNo() == null ? "FEE" : line.sourceBatchNo()) + ":" + (i + 1));
-            item.put("title", line.name() != null && !line.name().isBlank() ? line.name() : title(source, titles));
+            item.put("title", line.name() != null && !line.name().isBlank() ? line.name()
+                    : title(source, titles, words));
             item.put("quantity", String.valueOf(line.quantity()));
             item.put("unit", unit(source));
             if (variants.getOrDefault(key(line), Set.of()).size() == 1)
@@ -691,7 +694,7 @@ public class FoodPrintServiceImpl implements FoodPrintService {
             var source = dishes.get(gift.foodLineNo());
             var item = new TreeMap<String, Object>();
             item.put("lineRef", gift.batchNo() + ":" + (printed.size() + 1));
-            item.put("title", title(source, titles) + "（赠送）");
+            item.put("title", title(source, titles, words) + "（" + words.gift() + "）");
             item.put("quantity", String.valueOf(gift.quantity()));
             item.put("unit", unit(source));
             if (source != null) putText(item, "variant", display(source).optionText());
@@ -699,13 +702,16 @@ public class FoodPrintServiceImpl implements FoodPrintService {
             printed.add(item);
         }
         var fields = new TreeMap<String, Object>();
-        fields.put("tableLabel", tableLabel(settlement.getEntityNo(), checkNo,
-                checkNo == null ? Fulfillments.STORE_PICKUP : Fulfillments.DINE_IN));
+        String mode = checkNo == null ? Fulfillments.STORE_PICKUP : Fulfillments.DINE_IN;
+        String table = tableLabel(settlement.getEntityNo(), checkNo, mode);
+        // 没有桌的写用餐方式，跟着票面用简体或繁体
+        fields.put("tableLabel", table.equals(diningMode(mode)) ? diningMode(mode, words) : table);
+        if (words.traditional()) fields.put("locale", "zh-Hant");
         fields.put("receivableAmount", money(settlement.getDueAmount(), currency));
         var rest = new TreeMap<String, Object>();
         rest.put("currency", currency);
         rest.put("lines", printed);
-        return new Bill(fields, rest);
+        return new Bill(fields, rest, words);
     }
 
     /** 冻结一张：先定单据号，文档里的 {@code source.factNo} 就是它。 */
@@ -843,10 +849,14 @@ public class FoodPrintServiceImpl implements FoodPrintService {
     }
 
     private static String title(FnbOrderLine line, Map<String, String> titles) {
-        if (line == null) return "餐饮";
+        return title(line, titles, KitchenTicketWords.of(false));
+    }
+
+    private static String title(FnbOrderLine line, Map<String, String> titles, KitchenTicketWords words) {
+        if (line == null) return words.food();
         String title = line.getGoodsNo() == null ? null : titles.get(line.getGoodsNo());
         if (title != null && !title.isBlank()) return title;
-        return Objects.requireNonNullElse(line.getGoodsNo(), Objects.requireNonNullElse(line.getSkuNo(), "餐饮"));
+        return Objects.requireNonNullElse(line.getGoodsNo(), Objects.requireNonNullElse(line.getSkuNo(), words.food()));
     }
 
     private static String key(IndustryStoreOrderPort.Line line) {
@@ -899,10 +909,10 @@ public class FoodPrintServiceImpl implements FoodPrintService {
 
     /** 整单备注没有单独的栏位，印在每张单第一道菜的备注里。 */
     private void orderNote(Map<String, Object> first, FnbOrderLine line, KitchenTicketWords words) {
-        var display = display(line);
-        if (display.orderNote() == null) return;
-        first.put("preparationNote", (display.note() == null ? "" : display.note() + "；")
-                + words.orderNote() + display.orderNote());
+        String note = display(line).orderNote();
+        if (note == null) return;
+        String text = words.orderNote() + note;
+        first.merge("preparationNote", text, (own, ignored) -> own + "；" + text);
     }
 
     private static void prependNote(Map<String, Object> item, String mark) {

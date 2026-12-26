@@ -546,6 +546,8 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
             assertThat(doc.path("lines").get(1).path("lineAmount").path("minor").asString()).isEqualTo("2000");
             var payment = doc.path("payments").get(0);
             assertThat(payment.path("paymentNo").asString()).isEqualTo("SO1");
+            assertThat(payment.path("methodLabel").asString()).isEqualTo("门店订单");
+            assertThat(doc.path("fields").has("locale")).as("大陆的店不写，票面逐字不变").isFalse();
             assertThat(payment.path("receivedAmount").path("minor").asString()).isEqualTo("3000");
             assertThat(c.service().checkout("E", "A", "FS1")).isEqualTo(refs);
             assertThat(c.facts()).isEqualTo(1);
@@ -561,6 +563,41 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
             var doc = c.document(c.service().checkout("E", "A", "FS5").getFirst());
             assertThat(doc.path("fields").path("tableLabel").asString()).isEqualTo("自取");
             assertThat(doc.path("lines")).hasSize(2);
+        });
+    }
+
+    /** 台湾的店：预结单、结帐单写明用繁体，餐饮自己写的字也是繁体；菜名照商家填的 */
+    @Test void billsOfATaiwanStoreAreTraditional() {
+        run(c -> {
+            c.taiwan();
+            settlement(c.f(), "FS1", "SETTLED");
+            var doc = c.document(c.service().checkout("E", "A", "FS1").getFirst());
+            assertThat(doc.path("fields").path("locale").asString()).isEqualTo("zh-Hant");
+            assertThat(doc.path("fields").path("tableLabel").asString()).isEqualTo("5");
+            assertThat(doc.path("payments").get(0).path("methodLabel").asString()).isEqualTo("門市訂單");
+            assertThat(doc.path("lines").get(1).path("title").asString()).isEqualTo("拍黄瓜");
+
+            settlement(c.f(), "FS2", "COLLECTING");
+            var bill = c.service().preBill("E", "A", "C1");
+            var ref = c.port().resolveReference(new PrintSourceReference("FOOD_BILL", "FS2", bill.factNo(), null,
+                    "PRE_BILL"), new PrintScope("MAIN", "E", "A"));
+            assertThat(c.document(ref).path("fields").path("locale").asString()).isEqualTo("zh-Hant");
+        });
+    }
+
+    @Test void aTaiwanTakeawayAndItsGiftsAreTraditional() {
+        run(c -> {
+            c.taiwan();
+            settlement(c.f(), "FS5", "SETTLED");
+            String food = c.f().sql().queryForObject("SELECT food_line_no FROM fnb_order_line WHERE batch_no='B1'"
+                    + " AND sku_no='S2'", String.class);
+            c.f().sql().update("UPDATE fnb_settlement SET core_cashier_ref=NULL,due_amount=0,quote_ref='BATCH:B1',"
+                    + "request_snapshot=?", "{\"checkNo\":null,\"lines\":[],\"gifts\":[{\"batchNo\":\"B1\","
+                    + "\"foodLineNo\":\"" + food + "\",\"portionNo\":\"P1\",\"quantity\":1,\"amountMinor\":1000}]}");
+            var doc = c.document(c.service().checkout("E", "A", "FS5").getFirst());
+            assertThat(doc.path("fields").path("tableLabel").asString()).isEqualTo("外帶");
+            assertThat(doc.path("lines").get(0).path("title").asString()).isEqualTo("拍黄瓜（贈送）");
+            assertThat(doc.path("payments").get(0).path("methodLabel").asString()).isEqualTo("贈送");
         });
     }
 
@@ -675,6 +712,21 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
     private static void hold(Context c, String... tasks) {
         for (String task : tasks)
             c.f().sql().update("UPDATE fnb_kitchen_task SET status='HELD' WHERE task_no=?", task);
+    }
+
+    /** 整单备注印在第一道菜上，不能把那道菜的「等叫」盖掉；没有整单备注的照旧。 */
+    @Test void anOrderNoteKeepsTheHoldMark() {
+        for (var want : Map.of("{\"orderNote\":\"赶时间\"}", "等叫；整单：赶时间",
+                "{\"note\":\"不要葱\",\"orderNote\":\"赶时间\"}", "等叫；不要葱；整单：赶时间",
+                "{\"note\":\"不要葱\"}", "等叫；不要葱",
+                "{}", "等叫").entrySet()) {
+            run(c -> {
+                hold(c, "TK1");
+                c.f().sql().update("UPDATE fnb_order_line SET display_snapshot=? WHERE batch_no='B1'", want.getKey());
+                assertThat(c.document(c.service().kitchen("E", "A", "B1").getFirst()).path("lines").get(0)
+                        .path("preparationNote").asString()).isEqualTo(want.getValue());
+            });
+        }
     }
 
     /** 一次叫起：每个工位一张，几道菜合在一起；重送读回同一张；另一次叫起是另一张。 */

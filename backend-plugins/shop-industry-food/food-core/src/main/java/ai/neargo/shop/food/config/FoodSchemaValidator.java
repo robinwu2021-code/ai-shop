@@ -160,8 +160,8 @@ public final class FoodSchemaValidator {
         }
         var current = flyway.info().current();
         require(
-                current != null && "50".equals(current.getVersion().getVersion()),
-                "food migration version must be 50");
+                current != null && "51".equals(current.getVersion().getVersion()),
+                "food migration version must be 51");
         return current.getVersion().getVersion();
     }
 
@@ -530,7 +530,7 @@ public final class FoodSchemaValidator {
                             "seat_actor_no",
                             "seat_request_hash"));
             expected.put("fnb_queue_ticket", queue);
-            expected.get("fnb_reservation").addAll(List.of("request_key", "request_hash"));
+            expected.get("fnb_reservation").addAll(List.of("request_key", "request_hash", "contact_phone"));
             var reservationTables = new TreeSet<>(common);
             reservationTables.addAll(
                     List.of("entity_no", "store_no", "reservation_no", "table_no"));

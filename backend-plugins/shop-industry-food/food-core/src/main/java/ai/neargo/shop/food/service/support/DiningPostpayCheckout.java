@@ -414,7 +414,8 @@ public class DiningPostpayCheckout {
         if (confirm != null && confirm.expectedDueMinor() != null && confirm.expectedDueMinor() != priced.dueMinor())
             throw BizException.of(ErrorCode.PRICE_CHANGED);
         if (priced.promotion() == null || priced.promotion().chosen().manual() == null) return priced;
-        var approval = manuals.approve(entity, store, confirm, requestKey);
+        var approval = manuals.approve(entity, store, confirm, requestKey, numberOf(priced),
+                priced.promotion().manualMinor());
         return approval == null ? priced
                 : priced.promoted(priced.dueMinor(), priced.promotion().approved(approval));
     }
@@ -866,10 +867,10 @@ public class DiningPostpayCheckout {
             boolean withFees) {
         var source = loaded.sources().get(checkNo);
         if (source.returnsPending()) throw BizException.of(ErrorCode.FOOD_RETURN_PENDING);
-        if (loaded.settled().contains(checkNo)) throw conflict();
+        if (loaded.settled().contains(checkNo)) throw ClearRefusal.CHECKOUT.refused();
         var live = live(source);
-        if (live.stream().anyMatch(b -> !"ACCEPTED".equals(b.getStatus()) || !"POSTPAY".equals(b.getPayMode())))
-            throw conflict();
+        if (live.stream().anyMatch(b -> !"POSTPAY".equals(b.getPayMode()))) throw ClearRefusal.ORDERED.refused();
+        if (live.stream().anyMatch(b -> !"ACCEPTED".equals(b.getStatus()))) throw ClearRefusal.ORDER_UNSETTLED.refused();
         long owed = 0;
         String currency = null;
         var charged = new ArrayList<Dish>();
@@ -897,7 +898,7 @@ public class DiningPostpayCheckout {
                 amount = share.dueMinor();
                 unit = actual.currency();
                 // 单独付清过：收过钱的帐单不能当没发生
-                if ("PAID".equals(actual.status()) && amount > 0) throw conflict();
+                if ("PAID".equals(actual.status()) && amount > 0) throw ClearRefusal.CHECKOUT.refused();
                 charged.addAll(share.dishes());
                 gifts.addAll(share.gifts());
             }

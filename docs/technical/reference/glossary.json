@@ -37132,9 +37132,9 @@
         },
         {
           "key": "err.trade.store_order_collect_on_bill",
-          "zh-CN": "这张单还没结账，请先结账，再在结账单上收款",
-          "en": "This order has not been checked out yet. Check out first, then collect the payment on the bill.",
-          "ar": "لم تُغلق فاتورة هذا الطلب بعد. أصدر الفاتورة أولاً ثم حصّل المبلغ من خلالها."
+          "zh-CN": "点菜单不能单独收款，请结账后在结账单上收款",
+          "en": "Payment cannot be collected on this order by itself. After checkout, collect it on the bill.",
+          "ar": "لا يمكن تحصيل مبلغ هذا الطلب بمفرده. بعد إصدار الفاتورة، حصّل المبلغ من خلالها."
         },
         {
           "key": "err.trade.store_order_collection_in_progress",
