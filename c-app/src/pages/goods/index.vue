@@ -15,6 +15,7 @@ import { useI18n } from "vue-i18n";
 import { thumb } from "@shared/utils/media-thumb";
 import { onLoad, onPageScroll, onShareAppMessage, onShareTimeline } from "@dcloudio/uni-app";
 import { api } from "@/api";
+import { usePagePager } from "@ai-shop/ui/pager";
 import { prompt } from "@ai-shop/ui/prompt";
 import { useCartStore } from "@/stores/cart";
 import { useUserStore } from "@/stores/user";
@@ -47,15 +48,15 @@ const location = useLocationStore();
 /** 小程序才有原生分享按钮；H5 与团购页同一约定：不显示 */
 
 const goods = ref<Goods | null>(null);
-const reviews = ref<Review[]>([]);
-/** 评价一页 20 条、接口不给总数：给满了就当还有 */
-const reviewsMore = ref(false);
-let reviewsPage = 1;
 /**
  * 评价筛选（§3.3）。后端按同一份取值域判，**不认识的词按全部处理** ——
  * 筛选是便利，不该因为传错一个词把整页打空。
  */
 const reviewFilter = ref<ReviewFilter>("ALL");
+/** 评价接口不给总数：一页给满 20 条就当还有 */
+const reviewPager = usePagePager(20, (page) =>
+  api.reviewList({ goodsNo: currentNo.value, filter: reviewFilter.value, page, size: 20 }), { scope: () => currentNo.value });
+const { rows: reviews, hasMore: reviewsMore, loading: reviewsLoading, moreFailed: reviewsMoreFailed } = reviewPager;
 /** 评分概览随详情一起下发 —— 首屏那一行不值得多打一次请求 */
 const summary = computed(() => goods.value?.reviewSummary ?? null);
 const REVIEW_FILTERS: ReviewFilter[] = ["ALL", "IMAGE", "GOOD", "BAD"];
@@ -667,14 +668,12 @@ async function load(goodsNo: string) {
   chosen.value = first ? [...first.optionValues] : [];
   uni.setNavigationBarTitle({ title: g.title });
   measureCartAnchor();
-    const [rs, qs] = await Promise.all([
-      api.reviewList({ goodsNo, filter: reviewFilter.value }),
+    const [, qs] = await Promise.all([
+      reviewPager.load(),
       // 问答取不到不该拖垮评价：它是附加信息，而评价是这一屏的主角
       api.questionList(goodsNo).catch(() => []),
     ]);
-    reviews.value = rs;
-    reviewsPage = 1;
-    reviewsMore.value = rs.length >= 20;
+    if (reviewPager.failed.value) throw reviewPager.error.value;
     questions.value = qs;
     void loadRecommends(g);
     failed.value = false;
@@ -692,35 +691,15 @@ async function load(goodsNo: string) {
 async function pickReviewFilter(f: ReviewFilter) {
   if (reviewFilter.value === f) return;
   reviewFilter.value = f;
-  const goodsNo = currentNo.value;
-  let rows: Review[] = [];
-  try {
-    rows = await api.reviewList({ goodsNo, filter: f });
-  } catch {
-    // 取不到就空着，与原来一致
-  }
-  if (reviewFilter.value !== f || currentNo.value !== goodsNo) return;
-  reviews.value = rows;
-  reviewsPage = 1;
-  reviewsMore.value = rows.length >= 20;
+  await reviewPager.load();
+  // 取不到就空着，不把上一档筛选的留在新筛选底下
+  if (reviewPager.failed.value) reviewPager.clear();
   measureAnchors();
 }
 
 async function moreReviews() {
-  const goodsNo = currentNo.value;
-  const f = reviewFilter.value;
-  const next = reviewsPage + 1;
-  try {
-    const rows = await api.reviewList({ goodsNo, filter: f, page: next });
-    // 筛选换了、或同一页连点了两下：这次的不要
-    if (reviewFilter.value !== f || currentNo.value !== goodsNo || reviewsPage !== next - 1) return;
-    reviews.value = [...reviews.value, ...rows];
-    reviewsPage = next;
-    reviewsMore.value = rows.length >= 20;
-    measureAnchors();
-  } catch (e) {
-    uni.showToast({ title: (e as Error).message, icon: "none" });
-  }
+  await reviewPager.more();
+  measureAnchors();
 }
 
 /** 提问。没登录时走登录页 —— 运营回答时要能回到问的那个人 */
@@ -1386,7 +1365,7 @@ onShareTimeline(() =>
             :review="r"
             @like="likeReview(r)"
           ></biz-review>
-          <text v-if="reviewsMore" class="sh-link more" @tap="moreReviews">{{ $t("common.loadMore") }}</text>
+          <sh-more :has-more="reviewsMore" :loading="reviewsLoading" :failed="reviewsMoreFailed" @more="moreReviews"></sh-more>
           <!-- 空态一行：「还没有评价 · 购买后可发表评价」，不再占两行 -->
           <text v-if="!reviews.length" class="txt-sub sh-muted">
             {{ $t("review.empty") }} · {{ $t("review.emptyTip") }}
@@ -1656,11 +1635,6 @@ onShareTimeline(() =>
 </template>
 
 <style scoped>
-.more {
-  display: block;
-  padding: 24rpx 0;
-  text-align: center;
-}
 
 
 

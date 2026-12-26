@@ -3,19 +3,23 @@ import { bpToPercent } from "@ai-shop/core/money";
 import { computed, ref } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import { api } from "@/api";
+import { useCursorPager } from "@ai-shop/ui/pager";
 import { pointsTypeStatusKey } from "@shared/utils/points-status";
 import { datetime, isoDate } from "@shared/utils/format";
-import type { BuyerPointsAccount, BuyerPointsEntry } from "@/api/contract";
+import type { BuyerPointsAccount } from "@/api/contract";
 
 const accounts = ref<BuyerPointsAccount[]>([]);
 const typeCode = ref("");
-const records = ref<BuyerPointsEntry[]>([]);
-const nextCursor = ref(0);
-const hasMore = ref(false);
-const moreLoading = ref(false);
-const loaded = ref(false);
-const failed = ref(false);
-let requestNo = 0;
+const entries = useCursorPager(async (cursor?: number) => {
+  const page = await (cursor === undefined ? api.pointsEntries(typeCode.value) : api.pointsEntries(typeCode.value, cursor));
+  return { records: page.rows, nextCursor: page.hasMore ? page.next : null };
+}, { keep: (row, rows) => !rows.some((old) => old.entryNo === row.entryNo) });
+const { rows: records, hasMore, loading, moreFailed, more } = entries;
+/** 账户那一次取数：问过没有、失败没有 */
+const asked = ref(false);
+const accountsFailed = ref(false);
+const loaded = computed(() => asked.value && (!typeCode.value || entries.loaded.value));
+const failed = computed(() => accountsFailed.value || entries.failed.value);
 let loadNo = 0;
 
 const account = computed(() => accounts.value.find((a) => a.typeCode === typeCode.value));
@@ -25,57 +29,23 @@ const tabs = computed(() => accounts.value.map((a) => ({
 
 async function selectType(next: string) {
   typeCode.value = next;
-  records.value = [];
-  nextCursor.value = 0;
-  hasMore.value = false;
-  loaded.value = false;
-  moreLoading.value = false;
-  const current = ++requestNo;
-  try {
-    const page = await api.pointsEntries(next);
-    if (current !== requestNo) return;
-    records.value = page.rows;
-    nextCursor.value = page.next;
-    hasMore.value = page.hasMore;
-    failed.value = false;
-  } catch {
-    if (current !== requestNo) return;
-    failed.value = true;
-  }
-  loaded.value = true;
-}
-
-async function loadMore() {
-  if (!typeCode.value || !hasMore.value || moreLoading.value) return;
-  const current = requestNo;
-  moreLoading.value = true;
-  try {
-    const page = await api.pointsEntries(typeCode.value, nextCursor.value);
-    if (current !== requestNo) return;
-    records.value = [...records.value, ...page.rows.filter(row => !records.value.some(old => old.entryNo === row.entryNo))];
-    nextCursor.value = page.next;
-    hasMore.value = page.hasMore;
-  } catch {
-    if (current === requestNo) failed.value = true;
-  } finally {
-    if (current === requestNo) moreLoading.value = false;
-  }
+  await entries.reset();
 }
 
 async function load() {
   const token = ++loadNo;
-  ++requestNo; moreLoading.value = false;
-  accounts.value = []; records.value = []; loaded.value = false; failed.value = false; hasMore.value = false;
+  entries.clear();
+  accounts.value = []; asked.value = false; accountsFailed.value = false;
   try {
     const result = await api.pointsAccounts();
     if (token !== loadNo) return;
     accounts.value = result;
+    asked.value = true;
     const next = result.some(a => a.typeCode === typeCode.value) ? typeCode.value : result[0]?.typeCode;
     if (next) await selectType(next);
-    else { typeCode.value = ""; loaded.value = true; }
+    else typeCode.value = "";
   } catch {
-    if (token !== loadNo) return;
-    loaded.value = true; failed.value = true;
+    if (token === loadNo) asked.value = accountsFailed.value = true;
   }
 }
 
@@ -138,9 +108,7 @@ function openOrder(no: string) {
       </view>
       <sh-empty bare v-if="!records.length" :pending="!loaded" :failed="failed"
         @retry="load" :text='$t("points.empty")'></sh-empty>
-      <view v-if="records.length && hasMore" class="more txt-caption" @tap="loadMore">
-        {{ $t(moreLoading ? "points.loadingMore" : "points.loadMore") }}
-      </view>
+      <sh-more :has-more="hasMore" :loading="loading" :failed="moreFailed" @more="more"></sh-more>
     </view>
   </sh-scaffold>
 </template>
@@ -157,5 +125,4 @@ function openOrder(no: string) {
 .rec__right { text-align: end; flex-shrink: 0; }
 .rec__v, .rec__bal { display: block; }
 .rec__bal { margin-top: 4rpx; }
-.more { margin-top: 28rpx; text-align: center; color: var(--sh-primary-text); }
 </style>

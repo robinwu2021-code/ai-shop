@@ -876,7 +876,6 @@ export default {
       all: "全部", toPay: "待付款", toShip: "待发货",
       toPick: "待取货", toReceive: "待收货", done: "已完成", afterSale: "退款/售后",
     },
-    hiddenCount: "还有 {n} 笔更早的订单未显示",
     total: "合计 {p}",
     /** 列表卡上的两句（原型 k09）：省了多少、还剩多久自动关 */
     saved: "已优惠 {p}",
@@ -1252,8 +1251,6 @@ export default {
     bucketAVAILABLE: "可用积分",
     bucketPENDING: "待生效积分",
     bucketHELD: "占用积分",
-    loadMore: "加载更多",
-    loadingMore: "加载中…",
     title: "我的积分",
     entryHint: "{n} 分",
     nameLoadFailed: "积分名称加载失败，点击重试",

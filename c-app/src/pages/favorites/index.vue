@@ -11,6 +11,7 @@ import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { onReachBottom, onShow } from "@dcloudio/uni-app";
 import { api } from "@/api";
+import { usePagePager } from "@ai-shop/ui/pager";
 import { useCartStore } from "@/stores/cart";
 import { useUserStore } from "@/stores/user";
 import { GOODS_COVER_FALLBACK, ROUTES } from "@shared/utils/constants";
@@ -23,12 +24,12 @@ const { t } = useI18n();
 const cart = useCartStore();
 const user = useUserStore();
 
-const PAGE_SIZE = 20;
 const tab = ref<"goods" | "store">("goods");
-const goods = ref<Goods[]>([]);
-const goodsTotal = ref(0);
+/** 登录身份换了，路上那批就不是他的了 */
+const owner = () => (user.isPhoneLogin ? user.token : "");
+const goodsPager = usePagePager(20, (page) => api.favoriteGoods(page, 20), { scope: owner });
+const { rows: goods, total: goodsTotal, hasMore, loading, moreFailed, more } = goodsPager;
 const stores = ref<Merchant[]>([]);
-const page = ref(1);
 const loaded = ref(false);
 const failed = ref(false);
 
@@ -43,29 +44,18 @@ async function load() {
 }
 
 async function doLoad() {
-  const token = user.token;
+  const token = owner();
   try {
-    const [g, s] = await Promise.all([api.favoriteGoods(1, PAGE_SIZE), api.favoriteStores()]);
-    if (user.token !== token || !user.isPhoneLogin) return;
-    goods.value = g.records;
-    goodsTotal.value = g.total;
-    page.value = 1;
+    const [s] = await Promise.all([api.favoriteStores(), goodsPager.load()]);
+    if (owner() !== token) return;
+    if (goodsPager.failed.value) throw goodsPager.error.value;
     stores.value = s;
     failed.value = false;
   } catch {
-    if (user.token !== token || !user.isPhoneLogin) return;
+    if (owner() !== token) return;
     failed.value = true;
   }
   loaded.value = true;
-}
-
-async function more() {
-  const token = user.token;
-  if (tab.value !== "goods" || goods.value.length >= goodsTotal.value) return;
-  const next = await api.favoriteGoods(page.value + 1, PAGE_SIZE).catch(() => null);
-  if (!next || user.token !== token || !user.isPhoneLogin) return;
-  page.value += 1;
-  goods.value = [...goods.value, ...next.records];
 }
 
 /** 已下架：压淡显示，给「删除」—— 在售但卖完了的不算（商品卡自己会说「已售罄」） */
@@ -105,10 +95,10 @@ function openStore(m: Merchant) {
 }
 
 onShow(load);
-onReachBottom(more);
+onReachBottom(() => { if (tab.value === "goods") void more(); });
 // Covers both a native phone login and a known phone account restored silently after first onShow.
-watch(() => user.isPhoneLogin ? user.token : "", () => {
-  goods.value = []; goodsTotal.value = 0; stores.value = []; page.value = 1;
+watch(owner, () => {
+  goodsPager.clear(); stores.value = [];
   loaded.value = false; failed.value = false;
   void load();
 });
@@ -128,6 +118,7 @@ watch(() => user.isPhoneLogin ? user.token : "", () => {
           <text class="sh-link" @tap="remove(g)">{{ $t("favorites.remove") }}</text>
         </view>
       </view>
+      <sh-more :has-more="hasMore" :loading="loading" :failed="moreFailed" @more="more"></sh-more>
       <sh-empty
         bare
         v-if="!goods.length"
