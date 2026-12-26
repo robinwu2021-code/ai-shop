@@ -93,7 +93,7 @@ public class PlatformProductServiceImpl implements PlatformProductService {
 
     @Override
     public PageData<OpsSkuDetailVO> listSkus(String merchantNo, String categoryNo, String keyword,
-                                             String status, boolean presaleOnly,
+                                             String status, String skuNo, boolean presaleOnly,
                                              long page, long size) {
         /*
          * 过滤维度（商家 / 类目 / 关键词 / 状态）**全都挂在父商品上** —— SKU 自己只有
@@ -112,6 +112,7 @@ public class PlatformProductServiceImpl implements PlatformProductService {
         LambdaQueryWrapper<PrdSku> w = Wrappers.<PrdSku>lambdaQuery()
                 .eq(PrdSku::getMarket, homeMarket)
                 .in(goodsNos != null, PrdSku::getGoodsNo, goodsNos == null ? List.of() : goodsNos)
+                .eq(notBlank(skuNo), PrdSku::getSkuNo, skuNo)
                 // presaleOnly 做在 SQL 里而不是交给前端过滤：真实库里预售 SKU 大概率
                 // 不在第一页，前端过滤会让「库存与预售」tab 长期显示为空，且接口 200
                 .gt(presaleOnly, PrdSku::getPresaleQuota, 0)

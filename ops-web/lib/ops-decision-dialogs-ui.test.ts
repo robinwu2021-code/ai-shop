@@ -249,7 +249,7 @@ describe("财务", () => {
     await menuClick(f.poFailBtn);
     await submitWith("failPayout", f.poFailBtn, "卡号错", ["PO1", "卡号错"]);
   });
-  it("欠款抵扣：失败后关掉重开仍是同一把幂等键", async () => {
+  it("欠款抵扣：结果不明时只能原样重发同一笔，成功后下一笔换新键", async () => {
     state.data.merchantDebt = { entityNo: "E1", balanceMinor: 9900, txns: [] };
     await render(h(DebtTab, { c: f, canExecute: true }));
     await type(host.querySelector("input")!, "E1");
@@ -264,11 +264,13 @@ describe("财务", () => {
     state.fns.offsetDebtByDeposit = vi.fn().mockRejectedValueOnce(new Error("timeout")).mockResolvedValue({});
     await attempt();
     await click(button(top(), "confirm.cancel"));
-    await attempt();
+    await click(button(host, "pending.resend"));
+    expect(top().querySelector("input")).toBeNull();
+    await click(button(top(), "pending.resend"));
     await attempt();
     const [first, second, third] = calls("offsetDebtByDeposit");
     expect(first!.slice(0, 3)).toEqual(["E1", 1999, "超期未还"]);
-    expect(second![3]).toBe(first![3]);
+    expect(second).toEqual(first);
     expect(third![3]).not.toBe(first![3]);
   });
   it("欠款查询失败：报错，不画成 0 元", async () => {

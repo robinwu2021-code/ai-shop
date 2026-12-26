@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
+import { usePendingKey } from "@/lib/pending-command";
 import { fill } from "@/lib/use-copy";
 import { fmtTime, money } from "@/lib/utils";
 import type { DepositTxn, PayQuota, StoreMode } from "@/lib/types";
@@ -14,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { ConfigCard } from "@/components/ui/config-card";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DataTable, type Column } from "@/components/ui/data-table";
-import { DepositTxnDialog, PayQuotaDialog, depositTxnLabel } from "./admission-dialogs";
+import { DepositTxnAction, PayQuotaDialog, depositTxnLabel } from "./admission-dialogs";
 import type { MerchantsCopy as Copy } from "./copy";
 
 /** 0 在这三个字段上是**「不限 / 免缴」**，不是「零元」——直接显示 0 会读成后者。 */
@@ -27,25 +28,7 @@ export function MerchantAdmission({ c, merchantNo, canEditPolicy, canEditMode }:
   const qc = useQueryClient();
   const { confirm, dialog } = useConfirm();
   const [quotaFor, setQuotaFor] = useState<PayQuota | null>(null);
-  const [recording, setRecording] = useState(false);
-  /*
-   * 幂等键跟着**运营的这一次意图**走，不跟着每一次点击走。
-   *
-   * 第一版写成了 `requestNo: crypto.randomUUID()` 放在 mutationFn 里 ——
-   * 那样每点一次都是新键，<b>双击照样记两笔</b>，幂等等于没做。
-   *
-   * 正确的粒度是「这一笔要记的流水」：第一次打开弹窗时生成，
-   * 记成功之后才作废。所以键放在这里而不是弹窗里：超时后关掉弹窗重开，仍是同一个键。于是
-   *   · 连点两下 → 同一个键 → 后端按已完成返回；
-   *   · 网络超时后重试 → 同一个键 → 不会记两笔；
-   *   · 真的要再记一笔 → 新键 → 正常记录。
-   * 按商家分开存：换一家查是另一笔，不能沿用上一家没结果的键。
-   */
-  const [txnKeys, setTxnKeys] = useState<Record<string, string>>({});
-  const openTxn = () => {
-    setTxnKeys((p) => (p[merchantNo] ? p : { ...p, [merchantNo]: crypto.randomUUID() }));
-    setRecording(true);
-  };
+  const txnKey = usePendingKey("deposit-txn", merchantNo);
 
   const deposit = useQuery({
     queryKey: ["deposit", merchantNo], queryFn: () => api.merchantDeposit(merchantNo),
@@ -194,7 +177,7 @@ export function MerchantAdmission({ c, merchantNo, canEditPolicy, canEditMode }:
             <Stat label={c.adColDaily} value={limitText(deposit.data.dailyAmountLimitMinor, c.adUnlimited)} />
           </div>
           {/* 记押金流水（含扣划）后端判 merchant:admission:update；无此码只看余额 */}
-          {canEditPolicy && <Button className="mt-4" onClick={openTxn}>{c.adAddTxn}</Button>}
+          {canEditPolicy && <DepositTxnAction key={txnKey} storageKey={txnKey} c={c} merchantNo={merchantNo} />}
         </ConfigCard>
       )}
 
@@ -232,13 +215,6 @@ export function MerchantAdmission({ c, merchantNo, canEditPolicy, canEditMode }:
                    loading={modes.isLoading} error={modes.error} onRetry={() => modes.refetch()} />
       </div>
 
-      {recording && txnKeys[merchantNo] && (
-        <DepositTxnDialog
-          c={c} merchantNo={merchantNo} requestNo={txnKeys[merchantNo]} onClose={() => setRecording(false)}
-          // 下一笔是另一次意图，换新键
-          onDone={() => { setRecording(false); setTxnKeys((p) => { const next = { ...p }; delete next[merchantNo]; return next; }); }}
-        />
-      )}
       {quotaFor && <PayQuotaDialog c={c} merchantNo={merchantNo} quota={quotaFor} onClose={() => setQuotaFor(null)} />}
       {dialog}
     </>

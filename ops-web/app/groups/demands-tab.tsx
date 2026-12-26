@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
+import { merchantSource } from "@/lib/option-sources";
 import { fill } from "@/lib/use-copy";
 import { usePaging } from "@/lib/use-paging";
 import { fmtTime } from "@/lib/utils";
@@ -16,9 +17,10 @@ import { Button } from "@/components/ui/button";
 import { type Column } from "@/components/ui/data-table";
 import { FilterSelect } from "@/components/ui/filter-select";
 import { FormDialog } from "@/components/ui/form-dialog";
-import { Input, Select } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PagedTable } from "@/components/ui/paged-table";
+import { RemoteSelect } from "@/components/ui/remote-select";
 import { Toolbar } from "@/components/ui/toolbar";
 import type { GroupsCopy } from "./copy";
 
@@ -65,17 +67,12 @@ export function DemandsTab({ c, canAssign }: { c: GroupsCopy; canAssign: boolean
   );
 }
 
+// 状态词是 ACTIVE：APPROVED 是进件申请单的词，商家档案上没有 —— 写错就是空下拉框
+const ACTIVE_MERCHANTS = merchantSource({ status: "ACTIVE" });
+
 function AssignQuoteDialog({ c, demand, onClose }: { c: GroupsCopy; demand: DemandOrder; onClose: () => void }) {
   const qc = useQueryClient();
   const [form, setForm] = useState({ merchantNo: "", price: "", minQty: "10", validDays: "7" });
-  // 可指派商家来自真实列表，不再在页面里写死候选池 ——
-  // 写死的那份既是**数据混进了代码**，也让页面在英文下漏出中文店名。
-  // size 100：一期候选池很小，够用且不分页。
-  const merchants = useQuery({
-    queryKey: ["merchants", "assignable"],
-    // 状态词是 ACTIVE：APPROVED 是进件申请单的词，商家档案上没有 —— 写错就是空下拉框
-    queryFn: () => api.listMerchants({ size: 100, status: "ACTIVE" }),
-  });
   const assign = useMutation({
     mutationFn: () =>
       api.assignQuote({
@@ -101,12 +98,8 @@ function AssignQuoteDialog({ c, demand, onClose }: { c: GroupsCopy; demand: Dema
     >
       <div className="space-y-1">
         <Label htmlFor="as-merchant" required>{c.fieldAssignMerchant}</Label>
-        <Select id="as-merchant" className="w-full" value={form.merchantNo}
-          onChange={(e) => { const merchantNo = e.target.value; setForm((p) => ({ ...p, merchantNo })); }}>
-          <option value="">{merchants.isPending ? "…" : c.assignPickMerchant}</option>
-          {(merchants.data?.records ?? []).map((m) => <option key={m.merchantNo} value={m.merchantNo}>{m.name}</option>)}
-        </Select>
-        {merchants.error && <p role="alert" className="txt-caption text-destructive">{merchants.error.message}</p>}
+        <RemoteSelect id="as-merchant" className="w-full" source={ACTIVE_MERCHANTS} aria-label={c.fieldAssignMerchant}
+          value={form.merchantNo} placeholder={c.assignPickMerchant} onChange={(merchantNo) => setForm((p) => ({ ...p, merchantNo }))} />
         <p className="txt-caption text-muted-foreground">{c.assignHint}</p>
       </div>
       <div className="space-y-1">

@@ -5,13 +5,17 @@ import { majorToMinor } from "@ai-shop/core/money";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
 import { notify } from "@/lib/notify";
-import { yuanToMinor } from "@/lib/utils";
+import { useResendCommand } from "@/lib/pending-command";
+import { money, yuanToMinor } from "@/lib/utils";
 import type { DepositTxnType, PayQuota } from "@/lib/types";
+import { Button } from "@/components/ui/button";
 import { FilterSelect } from "@/components/ui/filter-select";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Notice } from "@/components/ui/notice";
 import type { MerchantsCopy as Copy } from "./copy";
 
 /** 文案表是扁平的 Record<string,string>，枚举到文案的映射在组件里拼。 */
@@ -22,48 +26,49 @@ export const depositTxnLabel = (c: Copy): Record<DepositTxnType, string> => ({
 
 const TXN_TYPES: DepositTxnType[] = ["PAY", "REFUND", "FREEZE", "UNFREEZE", "DEDUCT"];
 
-export function DepositTxnDialog({ c, merchantNo, requestNo, onClose, onDone }: {
-  c: Copy; merchantNo: string;
-  /** 幂等键由宿主持有：重试、关掉重开都要沿用同一个 */
-  requestNo: string;
-  onClose: () => void; onDone: () => void;
-}) {
+interface DepositTxnCommand { txnType: DepositTxnType; amountMinor: number; reason?: string; requestNo: string }
+
+/**
+ * 记一笔保证金。请求号先存进浏览器再发，按操作员与商家分开。
+ *
+ * 换一个号重发就会多记一笔；同号重发不会，但**改了内容也照样返回成功**，
+ * 所以结果不明时只能原样再提交，不能改内容。
+ */
+export function DepositTxnAction({ c, merchantNo, storageKey }: { c: Copy; merchantNo: string; storageKey: string }) {
   const qc = useQueryClient();
+  const { t } = useI18n();
   const label = depositTxnLabel(c);
+  const [open, setOpen] = useState(false);
   const [txnType, setTxnType] = useState<DepositTxnType>("PAY");
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
   // 界面按元收，接口按分（与下面的额度弹窗同一口径）
   const minor = yuanToMinor(amount);
-  const addTxn = useMutation({
-    mutationFn: (amountMinor: number) =>
-      api.addDepositTxn({
-        merchantNo,
-        txnType,
-        /*
-         * 方向由类型决定，**退还与扣划都是负的**。
-         *
-         * 上一版只对 DEDUCT 取负，于是「退还 2000」发出去是 +2000，
-         * 后端 paid = paid + amountMinor 照单全收：实缴从 2000 涨到 4000，
-         * 而流水上写着「退还」。两侧都不报错，只有对账时才会发现。
-         * 后端现在也按类型校验符号，这里是第一道。
-         */
-        amountMinor: txnType === "DEDUCT" || txnType === "REFUND"
-          ? -amountMinor
-          : amountMinor,
-        reason: reason || undefined,
-        requestNo,
-      }),
-    onSuccess: () => {
+  const txn = useResendCommand<DepositTxnCommand, unknown>(storageKey, {
+    send: (command) => api.addDepositTxn({ merchantNo, ...command }),
+    onDone: () => {
       qc.invalidateQueries({ queryKey: ["deposit", merchantNo] });
       qc.invalidateQueries({ queryKey: ["deposit-txns", merchantNo] });
       notify.success(c.adToastTxnAdded);
-      onDone();
+      setTxnType("PAY"); setAmount(""); setReason("");
+      setOpen(false);
     },
   });
-  return (
-    <FormDialog open title={c.adAddTxn} desc={merchantNo} onClose={onClose} submitText={c.adTxnSubmit}
-      danger={txnType === "DEDUCT"} submitting={addTxn.isPending} disabled={!minor} onSubmit={() => minor && addTxn.mutate(minor)}>
+  const { pending } = txn;
+  const submit = () => (pending ? txn.resend() : txn.submit(() => ({
+    txnType,
+    // 方向由类型决定，**退还与扣划都是负的**。后端也按类型校验符号，这里是第一道
+    amountMinor: txnType === "DEDUCT" || txnType === "REFUND" ? -minor! : minor!,
+    reason: reason || undefined,
+    requestNo: crypto.randomUUID(),
+  })));
+  return (<>
+    {pending && !open && <Notice className="mt-4" tone="warning">{t("pending.unknown")}</Notice>}
+    <Button className="mt-4" onClick={() => setOpen(true)}>{c.adAddTxn}</Button>
+    <FormDialog open={open} title={c.adAddTxn} desc={merchantNo} onClose={() => setOpen(false)} submitText={pending ? t("pending.resend") : c.adTxnSubmit}
+      danger={(pending?.txnType ?? txnType) === "DEDUCT"} submitting={txn.sending} disabled={!pending && !minor} onSubmit={submit}>
+      {txn.notSaved && <Notice tone="danger">{t("pending.notSaved")}</Notice>}
+      {pending ? <Notice tone="warning"><p>{t("pending.unknown")}</p><p>{[label[pending.txnType], money(pending.amountMinor), pending.reason].filter(Boolean).join(" · ")}</p></Notice> : <>
       <div className="space-y-1">
         <Label required>{c.adColTxnType}</Label>
         <FilterSelect
@@ -80,8 +85,9 @@ export function DepositTxnDialog({ c, merchantNo, requestNo, onClose, onDone }: 
         <Label htmlFor="ad-reason">{c.adFieldReason}</Label>
         <Input id="ad-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
       </div>
+      </>}
     </FormDialog>
-  );
+  </>);
 }
 
 export function PayQuotaDialog({ c, merchantNo, quota, onClose }: { c: Copy; merchantNo: string; quota: PayQuota; onClose: () => void }) {

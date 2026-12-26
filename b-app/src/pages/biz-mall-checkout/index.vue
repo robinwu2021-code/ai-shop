@@ -76,10 +76,9 @@ import { useI18n } from "vue-i18n";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
-import { countryOf, hasHardware, isMallCollectionMethod, mallErrorText, mallMoney, mallTime } from "@/shared/mall";
+import { countryOf, hasHardware, isMallCollectionMethod, mallErrorText, mallMoney, mallRefused, mallTime } from "@/shared/mall";
 import { findPlacedOrder, type PendingPlacement } from "@/shared/mall-pending";
 import { prompt } from "@ai-shop/ui/prompt";
-import { REJECTED_OR_BLOCKED_CODES, rejectedWith } from "@ai-shop/core/pending-command";
 import { uniPendingCommand } from "@shared/ports/pending-command";
 import { idempotencyKey } from "@shared/net/http-client";
 import type { MallCollectionMethod, MallQuote, MallShippingAddress } from "@/api/mall";
@@ -203,12 +202,6 @@ async function openOrder(orderNo: string) {
   uni.redirectTo({ url: `${ROUTES.bizMallOrder}?orderNo=${encodeURIComponent(orderNo)}` });
 }
 
-/** 后端说得出原因的拒绝：整笔回滚，这一次没有下成。断网、超时、5xx 都不算 */
-function refused(e: unknown): boolean {
-  const reason = e instanceof Error ? e.message : "";
-  return rejectedWith(REJECTED_OR_BLOCKED_CODES)(e) || (/^[A-Z][A-Z0-9_]+$/.test(reason) && te(`bizMall.err.${reason}`));
-}
-
 async function place() {
   const mine = box.value;
   if (!ready.value || placing.value || !mine) return;
@@ -242,7 +235,7 @@ async function place() {
     else mine.command.clear();
   } catch (e) {
     const moved = () => box.value !== mine;
-    if (!refused(e)) {
+    if (!mallRefused(e, te)) {
       if (!moved()) placeError.value = String(t("bizMall.checkout.unknown"));
       return;
     }

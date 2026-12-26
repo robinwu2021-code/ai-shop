@@ -12,6 +12,7 @@ import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
+import { merchantSource } from "@/lib/option-sources";
 import { fill } from "@/lib/use-copy";
 import { usePaging } from "@/lib/use-paging";
 import { money } from "@/lib/utils";
@@ -26,8 +27,11 @@ import { RowActions } from "@/components/ui/dropdown-menu";
 import { FilterSelect } from "@/components/ui/filter-select";
 import { IdCell } from "@/components/ui/misc";
 import { PagedTable } from "@/components/ui/paged-table";
+import { RemoteFilterSelect, useOptionNames } from "@/components/ui/remote-select";
 import { Toolbar } from "@/components/ui/toolbar";
 import type { ProductsCopy } from "./copy";
+
+const MERCHANTS = merchantSource();
 
 export function GoodsTab({ c, canAudit }: { c: ProductsCopy; canAudit: boolean }) {
   const qc = useQueryClient();
@@ -51,10 +55,7 @@ export function GoodsTab({ c, canAudit }: { c: ProductsCopy; canAudit: boolean }
   const storeNo = storeCleared ? "" : (sp.get("storeNo") ?? "");
 
   const cats = useQuery({ queryKey: ["categories"], queryFn: () => api.listCategories() });
-  const merchantsForFilter = useQuery({
-    queryKey: ["merchants", "lite"],
-    queryFn: () => api.listMerchants({ size: 200 }),
-  });
+  const merchantName = useOptionNames(MERCHANTS, merchantFilter ? [merchantFilter] : [])[merchantFilter];
   const goodsQ = { keyword, status, merchantNo: merchantFilter, categoryNo: categoryFilter,
                    storeNo: storeNo || undefined, page, size };
   const goodsList = useQuery({ queryKey: ["goods-pool", goodsQ], queryFn: () => api.listGoods(goodsQ) });
@@ -117,7 +118,6 @@ export function GoodsTab({ c, canAudit }: { c: ProductsCopy; canAudit: boolean }
     },
   });
 
-  const merchantOptions = (merchantsForFilter.data?.records ?? []).map((m) => ({ value: m.merchantNo, label: m.name }));
   /**
    * 类目筛选项拍平成一层，带父类目面包屑——三级树摊平成下拉选不了「选中任意一层」，
    * 而运营真正想筛的往往是叶子类目（如"叶菜"），面包屑让人不用记编号也能认出是哪条枝。
@@ -227,7 +227,7 @@ export function GoodsTab({ c, canAudit }: { c: ProductsCopy; canAudit: boolean }
       )}
 
       <Toolbar search={keyword} onSearch={(v) => { setKeyword(v); setPage(1); }} searchPlaceholder={c.searchSku}>
-        <FilterSelect aria-label={c.filterMerchant} value={merchantFilter} onChange={(v) => { setMerchantFilter(v); setPage(1); }} options={merchantOptions} allLabel={c.filterMerchantAll} />
+        <RemoteFilterSelect source={MERCHANTS} aria-label={c.filterMerchant} value={merchantFilter} chipLabel={merchantName} onChange={(v) => { setMerchantFilter(v); setPage(1); }} placeholder={c.filterMerchantAll} />
         <FilterSelect aria-label={c.filterCategory} value={categoryFilter} onChange={(v) => { setCategoryFilter(v); setPage(1); }} options={categoryOptions} allLabel={c.filterCategoryAll} />
         <FilterSelect aria-label={c.filterStatus} value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={statusMap} allLabel={c.filterStatusAll} />
       </Toolbar>

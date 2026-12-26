@@ -11,22 +11,22 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { usePendingKey } from "@/lib/pending-command";
 import { fmtTime, money } from "@/lib/utils";
 import type { DebtTxn } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { TextFilter } from "@/components/ui/filter-select";
 import { HelpNote } from "@/components/ui/help-note";
 import { Notice } from "@/components/ui/notice";
 import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { Toolbar } from "@/components/ui/toolbar";
-import { DebtOffsetDialog } from "./debt-offset-dialog";
+import { DebtOffsetAction } from "./debt-offset-dialog";
 import type { FinanceCopy } from "./copy";
 
 export function DebtTab({ c, canExecute }: { c: FinanceCopy; canExecute: boolean }) {
   const [entityNo, setEntityNo] = useState("");
-  const [offsetting, setOffsetting] = useState(false);
+  const offsetKey = usePendingKey("debt-offset", entityNo);
 
   const debt = useQuery({
     queryKey: ["merchant-debt", entityNo],
@@ -34,13 +34,6 @@ export function DebtTab({ c, canExecute }: { c: FinanceCopy; canExecute: boolean
     // 主体号是必填的：没有它这一页无从查起，而空查一次只会拿回一个假的「0 欠款」
     enabled: !!entityNo.trim(),
   });
-
-  /*
-   * 幂等键跟着**这一次抵扣的意图**走，不跟着每一次点击走 ——
-   * 每点一次生成一个新键的话，双击照样扣两次，幂等等于没做。
-   * 抵扣成功之后再换新键；所以它放在页面上而不是弹窗里 —— 超时后关掉重开还是同一把。
-   */
-  const [offsetKey, setOffsetKey] = useState(() => crypto.randomUUID());
 
   const columns: Column<DebtTxn>[] = [
     {
@@ -89,9 +82,7 @@ export function DebtTab({ c, canExecute }: { c: FinanceCopy; canExecute: boolean
           onChange={(v) => setEntityNo(v.trim())}
           placeholder={c.dbEntityPh}
         />
-        {canExecute && (debt.data?.balanceMinor ?? 0) > 0 && (
-          <Button size="sm" className="ms-auto" onClick={() => setOffsetting(true)}>{c.dbOffsetTitle}</Button>
-        )}
+        {canExecute && debt.data && <DebtOffsetAction key={offsetKey} storageKey={offsetKey} c={c} entityNo={entityNo} balanceMinor={debt.data.balanceMinor} />}
       </Toolbar>
 
       {!entityNo.trim() ? (
@@ -114,10 +105,6 @@ export function DebtTab({ c, canExecute }: { c: FinanceCopy; canExecute: boolean
             onRetry={() => debt.refetch()} empty={c.dbEmptyTxns}
           />
         </>
-      )}
-      {offsetting && (
-        <DebtOffsetDialog c={c} entityNo={entityNo} idempotencyKey={offsetKey} onClose={() => setOffsetting(false)}
-          onDone={() => { setOffsetKey(crypto.randomUUID()); setOffsetting(false); }} />
       )}
     </div>
   );

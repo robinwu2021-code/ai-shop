@@ -199,6 +199,23 @@ export const en: Messages = {
     errorTitle: "Failed to load",
     retry: "Retry",
   },
+  pending: {
+    notSaved: "This browser could not save the request number, so nothing was submitted. Free up browser storage or use another browser.",
+    unknown: "The last submission got no result. Its request number and content are kept. Submit again with the same number: if it already went through, it will not run twice.",
+    resend: "Submit again with the same number",
+  },
+  picker: {
+    search: "Type to search",
+    loading: "Loading…",
+    empty: "No matching options",
+    failed: "Failed to load options",
+    forbidden: "This account is not allowed to view these options",
+    more: "Load more ({n} of {total} listed)",
+    moreFailed: "The rest could not be loaded",
+    clear: "Clear selection",
+    remove: "Remove {name}",
+    add: "Add",
+  },
   confirm: {
     ok: "Confirm",
     cancel: "Cancel",
