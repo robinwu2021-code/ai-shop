@@ -1816,6 +1816,12 @@
           "ar": "اختر موعد الزيارة للمتابعة"
         },
         {
+          "key": "confirm.whyNoStoreTime",
+          "zh-CN": "暂时取不到门店时间，点「上门时段」重试",
+          "en": "Couldn't get the store's local time. Tap \"Appointment slot\" to retry",
+          "ar": "تعذّر الحصول على توقيت المتجر. اضغط على «موعد الزيارة» لإعادة المحاولة"
+        },
+        {
           "key": "confirm.whyOutOfRange",
           "zh-CN": "有商家送不到这个地址，换个地址或把这家的货挪出这一单",
           "en": "A shop cannot deliver here — change the address or drop that shop",
@@ -1826,6 +1832,12 @@
           "zh-CN": "有商家本期收款额度不足，暂时下不了单",
           "en": "A shop has used up its collection quota for this period",
           "ar": "نفد حدّ التحصيل لأحد المتاجر هذه الفترة"
+        },
+        {
+          "key": "confirm.whyStoreTimeMixed",
+          "zh-CN": "这几家店不在同一个时区，请分开下单",
+          "en": "These stores are in different time zones. Please order separately",
+          "ar": "هذه المتاجر في مناطق زمنية مختلفة. يرجى الطلب من كل متجر على حدة"
         },
         {
           "key": "country.AE",
@@ -2540,6 +2552,12 @@
           "zh-CN": "请先选择上门时段",
           "en": "Pick a visit time to continue",
           "ar": "اختر موعد الزيارة للمتابعة"
+        },
+        {
+          "key": "goods.whyNoStoreTime",
+          "zh-CN": "暂时取不到门店时间，请稍后再试",
+          "en": "Couldn't get the store's local time. Please try again later",
+          "ar": "تعذّر الحصول على توقيت المتجر. يرجى المحاولة لاحقًا"
         },
         {
           "key": "goods.whyOffSale",

@@ -14430,12 +14430,13 @@ A chain: brand plus the operating entity that collects for it; stores join chain
 
 ### GoodsStoreBrief
 
-提供这件货的门店。只有端上要显示的两项：名字与门店号（点进门户要用）
+提供这件货的门店
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `storeNo` | `string` | 是 | 门店号。点进门户（`pages/store?no=`）与带进详情/加购的就是它 |
 | `storeName` | `string` | 是 | 门店名，如「虹选粮油·深圳测试店」。**不是主体名** |
+| `timeZone` | `string,null` | 否 | 门店所在市场的时区名（如 `Asia/Taipei`）。**只有商品详情给**，列表恒空；市场查不到也为空 |
 
 ### GoodsTextParse
 
@@ -16747,6 +16748,7 @@ Processing state of the order points refund projection.
 |---|---|:---:|---|
 | `storeNo` | `string` | 是 | 门店号：同主体两张子单靠它分开（商家号相同） |
 | `storeName` | `string,null` | 否 | 门店名：段头 / 收银台子单列表显示它；取不到为空，回落商家名 |
+| `timeZone` | `string,null` | 否 | 门店所在市场的时区名（如 `Asia/Taipei`），与商家端 `Store.timeZone` 同义。旧后端不给；市场查不到为空 |
 
 ### OrderTimelineNode
 

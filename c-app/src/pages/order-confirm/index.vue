@@ -23,7 +23,8 @@ import { useUserStore } from "@/stores/user";
 import BizLoginConsent from "@/components/biz/biz-login-consent.vue";
 import BizPhoneLoginButton from "@/components/biz/biz-phone-login-button.vue";
 import { ACTIVITY_NONE, FULFILLMENT, PAY_MODE, PICKUP_FAR_M, ROUTES, TRADE_RULES } from "@shared/utils/constants";
-import { datetime, distance as fmtDistance, money } from "@shared/utils/format";
+import { distance as fmtDistance, money } from "@shared/utils/format";
+import { commonOffset, dateTimeAt, hoursAhead } from "@ai-shop/core/datetime";
 import { pricingFor } from "@shared/strategies/pricing";
 import type { OrderPointsQuote } from "@/api/contract";
 // 券能减多少与后端同一套算法算 —— 两处各写一遍就会出现「页面说减 8，付完只减 5」
@@ -82,42 +83,49 @@ const needPickup = computed(() => fulfillment.value === FULFILLMENT.PICKUP);
 /** 要选时段的履约方式。**没有时间的预约单商家不知道该几点去** */
 const needAppointment = computed(() => fulfillment.value === FULFILLMENT.APPOINTMENT);
 
+/** 这一单各门店的时区，试算带回来；试算没成功过就是空的 */
+const storeZones = ref<(string | null | undefined)[]>([]);
 /**
- * 可选时段：今天起 `appointmentWindowDays` 天，每天几个整点。
+ * 预约按门店时区算，不看手机时区。一次结算只提交一个时刻，所以几家店的时区要相同（"MIXED" = 不同）。
+ * null = 还不知道，这时不给选也不给提交，不猜。
+ */
+const storeOffset = computed(() => commonOffset(storeZones.value));
+/** 约不了时间的原因；空串 = 能约 */
+const appointmentBlocked = computed(() => {
+  if (typeof storeOffset.value === "number") return "";
+  if (storeOffset.value === "MIXED") return String(t("confirm.whyStoreTimeMixed"));
+  return String(t(amountPending.value ? "confirm.calculating" : "confirm.whyNoStoreTime"));
+});
+const appointmentText = computed(() => (appointmentAt.value && typeof storeOffset.value === "number"
+  ? dateTimeAt(appointmentAt.value, storeOffset.value) : ""));
+
+/**
+ * 可选时段：门店的今天起 `appointmentWindowDays` 天，每天几个整点。
  *
  * **不做真正的排期**（师傅有没有空）—— 那是另一个量级，一期明确不做。
  * 这里只解决「买家说个时间、商家知道几点去」，商家线下确认。
  */
 const SLOT_HOURS = [9, 11, 14, 16, 18];
-const slots = computed(() => {
-  const out: { at: number; label: string }[] = [];
-  const now = Date.now();
-  for (let d = 0; d < TRADE_RULES.appointmentWindowDays; d += 1) {
-    const day = new Date();
-    day.setDate(day.getDate() + d);
-    for (const h of SLOT_HOURS) {
-      day.setHours(h, 0, 0, 0);
-      const at = day.getTime();
-      // 过去的时段不给选 —— 后端那道闸也会拒，早点拦住比让他撞一次好
-      if (at <= now) continue;
-      out.push({ at, label: datetime(at) });
-    }
-  }
-  return out;
-});
 
 async function pickSlot() {
-  const list = slots.value.slice(0, 12);
+  const offset = storeOffset.value;
+  if (offset === null) {
+    if (!amountPending.value) void refreshAmount();
+    return;
+  }
+  if (offset === "MIXED") return;
+  // 点开时才算：页面放久了，算好的列表里会有已经过去的时段
+  const list = hoursAhead(Date.now(), offset, TRADE_RULES.appointmentWindowDays, SLOT_HOURS).slice(0, 12);
   if (!list.length) return;
   const idx = await pick({
     title: String(t("confirm.pickSlot")),
-    items: list.map((s) => s.label),
+    items: list.map((at) => dateTimeAt(at, offset)),
     // 系统面板做不到的一件事：把当前已选的那一档打上勾
-    selected: list.findIndex((s) => s.at === appointmentAt.value),
+    selected: list.findIndex((at) => at === appointmentAt.value),
   });
   if (idx === null) return;
   const picked = list[idx];
-  if (picked) appointmentAt.value = picked.at;
+  if (picked) appointmentAt.value = picked;
 }
 
 const location = useLocationStore();
@@ -720,6 +728,7 @@ async function refreshAmount() {
     });
     if (seq !== amountSeq || user.token !== token) return;
     serverAmount.value = p.amount;
+    storeZones.value = (p.subOrders ?? []).map((s) => s.store?.timeZone);
     endedNotice.value = endedActivities(discountLines.value, p.discountLines ?? []);
     discountLines.value = p.discountLines ?? [];
     serverOutOfRange.value = p.outOfRange ?? [];
@@ -924,6 +933,7 @@ watch(
 const submitBlockedReason = computed(() => {
   if (!items.value.length) return String(t("confirm.emptyItems"));
   if (needAddress.value && !address.value) return String(t("confirm.whyNoAddress"));
+  if (needAppointment.value && appointmentBlocked.value) return appointmentBlocked.value;
   if (needAppointment.value && !appointmentAt.value) return String(t("confirm.whyNoSlot"));
   if (outOfRangeNames.value.length) return String(t("confirm.whyOutOfRange"));
   if (noPayMethod.value) return String(t("confirm.whyNoPayMethod"));
@@ -1518,10 +1528,11 @@ function onSubmitReady(result: { userChanged: boolean }) {
     <view v-if="needAppointment" class="sh-card block recv" @tap="pickSlot">
       <view class="sh-row sh-row--baseline">
         <text class="txt-strong">{{ $t("confirm.appointmentSlot") }}</text>
-        <text class="txt-caption recv__more">{{ appointmentAt ? $t("confirm.change") : $t("confirm.pick") }}</text>
+        <text v-if="!appointmentBlocked" class="txt-caption recv__more">{{ appointmentAt ? $t("confirm.change") : $t("confirm.pick") }}</text>
       </view>
-      <text v-if="appointmentAt" class="txt-caption recv__sub sh-num">
-        {{ $t("confirm.appointmentAt", { t: datetime(appointmentAt) }) }}
+      <text v-if="appointmentBlocked" class="txt-body recv__empty-text sh-row">{{ appointmentBlocked }}</text>
+      <text v-else-if="appointmentText" class="txt-caption recv__sub sh-num">
+        {{ $t("confirm.appointmentAt", { t: appointmentText }) }}
       </text>
       <text v-else class="txt-body recv__empty-text sh-row">{{ $t("confirm.pickSlotHint") }}</text>
     </view>

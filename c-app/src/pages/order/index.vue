@@ -16,6 +16,7 @@ import { countdown } from "@ai-shop/core/datetime";
 import { datetime, money } from "@shared/utils/format";
 import type { GroupBuy, InvoiceRequest, Order, OrderStatus } from "@shared/types";
 import { confirm, prompt } from "@ai-shop/ui/prompt";
+import { appointmentTime } from "@/shared/appointment-time";
 import { orderNoOf } from "@/shared/order-no";
 import { openWxWaybillTracking } from "@/ports/wx-logistics";
 import { expressOrderStatusKey } from "@ai-shop/core/trace-step";
@@ -46,7 +47,7 @@ const statusLabel = computed(() => {
   if (projected) return String(t(projected));
   if (o.fulfillment) {
     const v = orderView(o.status, o.fulfillment, { appointmentAt: o.appointmentAt });
-    return String(v.needsTime ? t(v.labelKey, { t: datetime(o.appointmentAt!) }) : t(v.labelKey));
+    return String(v.needsTime ? t(v.labelKey, { t: appointmentTime(o) }) : t(v.labelKey));
   }
   return String(t(`orderStatus.${o.status}`));
 });
@@ -714,7 +715,7 @@ onPullDownRefresh(async () => {
         {{ $t("order.batchPickup") }} {{ order.arriveDate }}
       </text>
       <text v-if="order.appointmentAt" class="txt-caption sh-muted sh-num">
-        {{ $t("order.appointment") }} {{ datetime(order.appointmentAt) }}
+        {{ $t("order.appointment") }} {{ appointmentTime(order) }}
       </text>
     </view>
 

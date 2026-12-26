@@ -665,10 +665,12 @@ export interface SpecTemplate {
 /** 规格模板状态。ARCHIVED 归档后不再出现在选择器里，但历史商品的快照照旧 */
 export type SpecTemplateStatus = "ACTIVE" | "ARCHIVED";
 
-/** 提供这件货的门店。只有端上要显示的两项：名字与门店号（点进门户要用） */
+/** 提供这件货的门店 */
 export interface GoodsStoreBrief {
   /** 门店号。点进门户（`pages/store?no=`）与带进详情/加购的就是它 */
   storeNo: string;
   /** 门店名，如「虹选粮油·深圳测试店」。**不是主体名** */
   storeName: string;
+  /** 门店所在市场的时区名（如 `Asia/Taipei`）。**只有商品详情给**，列表恒空；市场查不到也为空 */
+  timeZone?: string | null;
 }

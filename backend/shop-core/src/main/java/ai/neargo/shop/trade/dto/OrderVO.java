@@ -334,7 +334,11 @@ public record OrderVO(String orderNo,
                 .withManualReceipt(manualReceipt);
     }
 
-    public record StoreBrief(String storeNo, String storeName) {
+    /** @param timeZone 门店所在市场的时区名（sys_market），买家端按它显示和换算预约时间；查不到为 null */
+    public record StoreBrief(String storeNo, String storeName, String timeZone) {
+        public StoreBrief(String storeNo, String storeName) {
+            this(storeNo, storeName, null);
+        }
     }
 
     /** 不带门店的签名：存量调用方 */

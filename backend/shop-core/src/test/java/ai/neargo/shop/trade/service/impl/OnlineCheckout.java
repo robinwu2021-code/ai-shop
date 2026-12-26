@@ -87,6 +87,7 @@ import ai.neargo.shop.trade.service.AfterSaleRuleService;
 import ai.neargo.shop.trade.service.AfterSaleService;
 import ai.neargo.shop.trade.service.CloseRuleService;
 import ai.neargo.shop.trade.service.OrderService.CreateOrderCommand;
+import ai.neargo.shop.trade.support.StoreCalendars;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.AbstractWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -485,6 +486,7 @@ final class OnlineCheckout {
         ReflectionTestUtils.setField(service, "saleQuotes", new OnlineSaleQuote(saleFacts, steps));
         when(market.require(any())).thenReturn(new MarketPort.MarketBrief("M", "市场", currency, 2, "Asia/Taipei", 1, true));
         ReflectionTestUtils.setField(service, "marketPolicy", market);
+        ReflectionTestUtils.setField(service, "storeCalendars", mock(StoreCalendars.class));
         when(saleFacts.linkLine(any(), any(), org.mockito.ArgumentMatchers.anyLong(), any())).thenReturn(1);
         when(saleFacts.linkOnlineQuote(any(), any(), any(), any())).thenReturn(1);
         return service;
