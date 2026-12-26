@@ -218,6 +218,14 @@ class FoodRolePermissionTest {
     }
 
     @Test
+    @DisplayName("并台、拆单只给店长：收银员、服务员没有这个权限")
+    void onlyTheManagerMergesAndSplits() {
+        assertThat(seeded("FNB_MANAGER")).contains(BizPerms.POS_DINE_MERGE);
+        assertThat(seeded("FNB_CASHIER")).doesNotContain(BizPerms.POS_DINE_MERGE);
+        assertThat(seeded("FNB_WAITER")).doesNotContain(BizPerms.POS_DINE_MERGE);
+    }
+
+    @Test
     @DisplayName("发票设置、跨税别开票只归老板：三个角色都没有；种子里的码都是商家角色拿得到的")
     void invoiceSetupStaysWithTheOwner() {
         for (String template : List.of("FNB_WAITER", "FNB_CASHIER", "FNB_MANAGER")) {
