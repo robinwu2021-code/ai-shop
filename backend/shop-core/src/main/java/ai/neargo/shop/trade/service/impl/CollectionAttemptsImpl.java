@@ -301,16 +301,16 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
     // ------------------------------------------------------------------ 对账
 
     @Override
-    public int reconcile(int limit) {
+    public RecoveryBatch.Tally reconcile(int limit) {
         CollectionStatusPort port = statuses.getIfAvailable();
-        if (port == null) return 0;
+        if (port == null) return new RecoveryBatch.Tally(0, 0, 0);
         LocalDateTime cutoff = now().minus(RECONCILE_GRACE);
         List<OrdTerminalPayment> due = unscoped(() -> attempts.selectList(new QueryWrapper<OrdTerminalPayment>()
                 .in("status", UNRESOLVED).in("entry", CollectionEntry.COLLECT).lt("created_at", cutoff)
                 .lt("updated_at", cutoff).orderByAsc("updated_at", "id").last("LIMIT " + Math.max(1, limit))));
         return RecoveryBatch.run(due, row -> Outcome.of(settle(port, row)),
                 (row, e) -> log.warn("[collection-attempt] 对账回查失败 attempt={} cause={}", row.getAttemptNo(),
-                        e.toString())).done();
+                        e.toString()));
     }
 
     private boolean settle(CollectionStatusPort port, OrdTerminalPayment row) {
@@ -352,9 +352,9 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
     }
 
     @Override
-    public int recheckEnded(int limit) {
+    public RecoveryBatch.Tally recheckEnded(int limit) {
         CollectionStatusPort port = statuses.getIfAvailable();
-        if (port == null) return 0;
+        if (port == null) return new RecoveryBatch.Tally(0, 0, 0);
         LocalDateTime now = now();
         List<OrdTerminalPayment> ended = unscoped(() -> attempts.selectList(new QueryWrapper<OrdTerminalPayment>()
                 .in("status", ENDED).in("entry", CollectionEntry.COLLECT).isNotNull("pay_order_no")
@@ -368,7 +368,7 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
                 .orderByAsc("updated_at", "id").last("LIMIT " + Math.max(1, limit))));
         return RecoveryBatch.run(ended, row -> Outcome.of(paidAfterAll(port, row)),
                 (row, e) -> log.warn("[collection-attempt] 已了结的码复查失败 attempt={} cause={}", row.getAttemptNo(),
-                        e.toString())).done();
+                        e.toString()));
     }
 
     private boolean paidAfterAll(CollectionStatusPort port, OrdTerminalPayment row) {

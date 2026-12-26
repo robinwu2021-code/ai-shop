@@ -114,7 +114,9 @@ function CreateBroadcastDialog({ c, onClose }: { c: MessageCopy; onClose: () => 
   const create = useMutation({
     mutationFn: () => api.createPushTask({
       name, audienceType: audience, title, body,
-      link: link || undefined, scheduledAt: scheduledAt || undefined,
+      link: link || undefined,
+      // datetime-local 是本地时间，不带时区；转成 ISO 才是同一个时刻
+      scheduledAt: scheduledAt ? new Date(scheduledAt).toISOString() : undefined,
     }),
     onSuccess: () => {
       notify.success(c.bcCreated);

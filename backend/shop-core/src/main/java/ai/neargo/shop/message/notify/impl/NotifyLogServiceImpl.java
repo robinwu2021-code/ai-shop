@@ -10,6 +10,7 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.captcha.CaptchaService;
 import ai.neargo.shop.common.ratelimit.RateLimiter;
 import ai.neargo.shop.common.ratelimit.RateRule;
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.message.MessageService;
 import ai.neargo.shop.message.entity.MsgMessage;
 import ai.neargo.shop.message.entity.MsgPushToken;
@@ -28,6 +29,7 @@ import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -76,17 +78,17 @@ public class NotifyLogServiceImpl implements NotifyLogService {
 
     @Override
     public PageData<SysNotifyLog> list(String channel, String provider, String status, String bizType,
-                                       String from, String to, String target,
+                                       LocalDate from, LocalDate to, String target,
                                        long page, long size) {
         String needle = maskedNeedle(target);
         /*
          * **先算好再传**：`ge(condition, col, value)` 的 value 是提前求值的，
-         * 条件为 false 也照样执行 —— 直接写 startOf(from) 会在不筛时间时 NPE。
+         * 条件为 false 也照样执行 —— 直接写成取 from 的零点会在不筛时间时 NPE。
          */
-        LocalDateTime fromAt = startOf(from);
+        LocalDateTime fromAt = from == null ? null : BusinessCalendar.current().dayStartLocal(from);
         // 「到 8/14」在人的说法里含 8/14 一整天，所以是次日零点的开区间，
         // 不是 8/14 00:00 —— 按闭区间写的话选「今天到今天」会一条都查不到
-        LocalDateTime toAt = endOf(to);
+        LocalDateTime toAt = to == null ? null : BusinessCalendar.current().dayStartLocal(to.plusDays(1));
         var q = Wrappers.<SysNotifyLog>lambdaQuery()
                 .eq(channel != null && !channel.isBlank(), SysNotifyLog::getChannel, channel)
                 .eq(provider != null && !provider.isBlank(), SysNotifyLog::getProvider, provider)
@@ -126,17 +128,6 @@ public class NotifyLogServiceImpl implements NotifyLogService {
         // 纯数字且够长 = 完整手机号；否则当片段
         return s.length() >= 8 && s.chars().allMatch(Character::isDigit)
                 ? Masks.phone(s, MaskScope.LOG) : s;
-    }
-
-    /** 空 = 不筛。返回 null 而不是抛，调用方按 null 决定加不加条件。 */
-    private LocalDateTime startOf(String day) {
-        return day == null || day.isBlank()
-                ? null : java.time.LocalDate.parse(day.trim()).atStartOfDay();
-    }
-
-    private LocalDateTime endOf(String day) {
-        return day == null || day.isBlank()
-                ? null : java.time.LocalDate.parse(day.trim()).plusDays(1).atStartOfDay();
     }
 
     /**

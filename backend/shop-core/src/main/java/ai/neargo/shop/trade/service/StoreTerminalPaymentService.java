@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service;
 
+import ai.neargo.shop.job.RecoveryBatch;
 import ai.neargo.shop.spi.settle.StoreTerminalPaymentPort;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.Outcome;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.PaidFacts;
@@ -120,7 +121,7 @@ public interface StoreTerminalPaymentService {
     Outcome refunded(String attemptNo, String eventId, RefundFacts refund);
 
     /** 补偿：扫超过宽限期仍未决的尝试逐笔回查 */
-    int reconcile(int limit);
+    RecoveryBatch.Tally reconcile(int limit);
 
     /** 子单是否有占用中的尝试（取消销售单前要挡） */
     boolean hasActive(String subOrderNo);

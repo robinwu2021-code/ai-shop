@@ -99,24 +99,29 @@ public class AfterSaleTimeoutJob implements JobHandler {
         var rule = ruleService.get();
         long now = System.currentTimeMillis();
 
-        int approved = each(afterSaleService.idlePendingNos(
+        var reminded = each(afterSaleService.idlePendingNos(
                         now - rule.replyHours() * 3_600_000L, BATCH),
                 afterSaleService::remindOverdue, "商家超时提醒");
-        int closed = each(afterSaleService.unshippedReturnNos(
+        var closed = each(afterSaleService.unshippedReturnNos(
                         now - rule.shipBackDays() * 86_400_000L, BATCH),
                 afterSaleService::autoCloseUnshipped, "逾期未寄回关闭");
-        int refunded = each(afterSaleService.unconfirmedReturnNos(
+        var returned = each(afterSaleService.unconfirmedReturnNos(
                         now - rule.confirmHours() * 3_600_000L, BATCH),
                 afterSaleService::remindUnconfirmedReturn, "退货待确认提醒");
 
-        if (approved == 0 && closed == 0 && refunded == 0) {
+        int failed = reminded.failed() + closed.failed() + returned.failed();
+        if (failed == 0 && reminded.done() == 0 && closed.done() == 0 && returned.done() == 0) {
             // **detail 保持 null** —— JobSupport 用它区分「跑了但没事」
             return JobResult.ok(null);
         }
         // info 而不是 debug：这三件都是用户与商家看得见的结果，出诉时要查得到那个时段做了多少
         log.info("[after-sale] 超时处置：商家超时提醒 {} 笔、逾期未寄回关闭 {} 笔、退货待确认提醒 {} 笔",
-                approved, closed, refunded);
-        return JobResult.ok("超时提醒 %d 笔、关闭 %d 笔、退货待确认提醒 %d 笔".formatted(approved, closed, refunded));
+                reminded.done(), closed.done(), returned.done());
+        String handled = "超时提醒 %d 笔、关闭 %d 笔、退货待确认提醒 %d 笔"
+                .formatted(reminded.done(), closed.done(), returned.done());
+        // 只写数量，单号在处置那一步的日志里
+        return failed == 0 ? JobResult.ok(handled)
+                : JobResult.failed(handled + "，" + failed + " 笔没处理成，下一轮再试", "AFTER_SALE_TIMEOUT_INCOMPLETE");
     }
 
     /**
@@ -126,10 +131,10 @@ public class AfterSaleTimeoutJob implements JobHandler {
      * 下一轮再来 —— 而如果这里不接住异常，它会让后面几十笔当轮一条都跑不了，
      * 且 job 的结果只显示一个异常，看不出真正处置了几笔。
      */
-    private int each(List<String> nos, java.util.function.Consumer<String> action, String what) {
+    private RecoveryBatch.Tally each(List<String> nos, java.util.function.Consumer<String> action, String what) {
         return RecoveryBatch.run(nos, no -> {
             action.accept(no);
             return Outcome.DONE;
-        }, (no, e) -> log.warn("[after-sale] {} 失败 {}：{}", what, no, e.getMessage())).done();
+        }, (no, e) -> log.warn("[after-sale] {} 失败 {}：{}", what, no, e.getMessage()));
     }
 }

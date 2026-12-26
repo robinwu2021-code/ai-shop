@@ -2,6 +2,8 @@ package ai.neargo.shop.user.service.impl;
 
 import ai.neargo.shop.common.MaskScope;
 import ai.neargo.shop.common.Masks;
+import ai.neargo.shop.common.PhoneRegions;
+import ai.neargo.shop.common.Phones;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.otp.OtpEntries;
 import ai.neargo.shop.common.otp.OtpScenes;
@@ -41,6 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * 登录建户实现。
@@ -571,17 +574,15 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
     public String ensureAccountByPhone(String phone) {
-        if (phone == null || !phone.matches("\\d{11}")) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
+        String principal = loginSpelling(phone);
         /*
          * 复用登录那条 findOrCreate：**同一个手机号日后登录时必须命中同一个账号**，
          * 否则客服建的号与他自己登出来的号是两个人，那张单他永远看不到。
          * 另起一套建户逻辑迟早分岔，而分岔的表现正是这个。
          */
         UsrAccount user = findOrCreate(
-                List.of(new Credential(IdentityType.PHONE, phone, null)),
-                new LoginCommand(GRANT_PHONE_OTP, phone, null, null, null, null));
+                List.of(new Credential(IdentityType.PHONE, principal, null)),
+                new LoginCommand(GRANT_PHONE_OTP, principal, null, null, null, null));
         // 门店型员工补过手机号的 STAFF 帐号不拿来下单（19 号方案 §15.2）
         if (user.staffOrigin()) {
             throw BizException.of(ErrorCode.CONFLICT);
@@ -591,11 +592,21 @@ public class AuthServiceImpl implements AuthService {
          * 不该让「下不了单」成为它的后果）。
          */
         try {
-            personService.bindOnLogin(user.getUserNo(), phone);
+            personService.bindOnLogin(user.getUserNo(), principal);
         } catch (RuntimeException e) {
             log.warn("[person] 代客建号时绑定人档失败 user={}", user.getUserNo(), e);
         }
         return user.getUserNo();
+    }
+
+    /** 客服填的号 → 登录存凭证的那种写法：大陆 11 位不带区号，其他市场 {@code +区号}。认不出是手机号的拒绝 */
+    private static String loginSpelling(String phone) {
+        if (phone != null && phone.matches("\\d{11}")) {
+            return phone;
+        }
+        return PhoneRegions.e164(phone)
+                .map(e164 -> e164.startsWith("+86") ? PhoneRegions.local(e164) : e164)
+                .orElseThrow(() -> BizException.of(ErrorCode.BAD_REQUEST));
     }
 
     private List<Credential> resolveCredentials(LoginCommand cmd) {
@@ -787,10 +798,25 @@ public class AuthServiceImpl implements AuthService {
         userMapper.updateById(user);
     }
 
+    /** 手机号先按原样找，找不到再试同一个号的其他写法：存量里两种写法各有账号时，各自仍进原来那个 */
     private UsrIdentity findIdentity(Credential c) {
+        UsrIdentity exact = findIdentity(c.type(), c.value());
+        if (exact != null || !IdentityType.PHONE.equals(c.type())) {
+            return exact;
+        }
+        return otherSpellings(c.value()).stream().map(value -> findIdentity(IdentityType.PHONE, value))
+                .filter(Objects::nonNull).findFirst().orElse(null);
+    }
+
+    private static List<String> otherSpellings(String phone) {
+        String e164 = PhoneRegions.e164(phone).orElse("");
+        return e164.startsWith("+86") ? List.of(PhoneRegions.local(e164), e164) : Phones.taiwanAliases(phone);
+    }
+
+    private UsrIdentity findIdentity(String type, String value) {
         return identityMapper.selectOne(Wrappers.<UsrIdentity>lambdaQuery()
-                .eq(UsrIdentity::getIdentityType, c.type())
-                .eq(UsrIdentity::getIdentityValue, c.value())
+                .eq(UsrIdentity::getIdentityType, type)
+                .eq(UsrIdentity::getIdentityValue, value)
                 .last("limit 1"));
     }
 

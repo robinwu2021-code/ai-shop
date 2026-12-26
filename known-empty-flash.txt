@@ -18,5 +18,4 @@ c-app/order-confirm
 b-app/cross-store
 b-app/settle
 b-app/staff
-b-app/stock-check
 b-app/transfer

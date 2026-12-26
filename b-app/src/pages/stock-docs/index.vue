@@ -11,6 +11,7 @@ import { onLoad, onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { wallMonthDayTime } from "@ai-shop/core/datetime";
 import { api } from "@/api";
+import { STOCK_LIST_MAX } from "@/shared/stock-pick";
 import { useMerchantStore } from "@/stores/merchant";
 import type { StockDocument, StockLedgerRow } from "@shared/types";
 import { confirm } from "@ai-shop/ui/prompt";
@@ -21,6 +22,7 @@ const merchant = useMerchantStore();
 const kind = ref("");
 const rows = ref<StockDocument[]>([]);
 const loading = ref(false);
+let requestSerial = 0;
 
 /**
  * 单号定位。从库存明细的某一行点「看这张单」过来时带上 —— **回边的落点**：
@@ -59,20 +61,26 @@ const loaded = ref(false);
 const failed = ref(false);
 
 async function load() {
+  const serial = ++requestSerial;
   loading.value = true;
   try {
-    rows.value = await api.mStockDocuments({
+    const res = await api.mStockDocuments({
       kind: onlyNo.value ? undefined : kind.value || undefined,
       no: onlyNo.value || undefined,
-      size: 50,
+      size: STOCK_LIST_MAX,
     });
+    if (serial !== requestSerial) return;
+    rows.value = res;
     failed.value = false;
   } catch (e) {
+    if (serial !== requestSerial) return;
     uni.showToast({ title: (e as Error).message, icon: "none" });
     failed.value = true;
   } finally {
-    loading.value = false;
-    loaded.value = true;
+    if (serial === requestSerial) {
+      loading.value = false;
+      loaded.value = true;
+    }
   }
 }
 
@@ -128,12 +136,19 @@ async function open(d: StockDocument) {
   lines.value = [];
   linesLoading.value = true;
   try {
-    const page = await api.mStockLedger({ docNo: d.docNo, size: 50 });
-    lines.value = page.entries;
+    // 一张单动过几件货就列几件：作废前要看清它动了什么，少列几行会误判
+    for (let cursor: number | undefined; ;) {
+      const page = await api.mStockLedger({ docNo: d.docNo, cursor, size: STOCK_LIST_MAX });
+      if (openedNo.value !== d.docNo) return;
+      lines.value = [...lines.value, ...page.entries];
+      if (page.entries.length < STOCK_LIST_MAX || page.nextCursor == null || page.nextCursor === cursor) break;
+      cursor = page.nextCursor;
+    }
   } catch (e) {
+    if (openedNo.value !== d.docNo) return;
     uni.showToast({ title: (e as Error).message, icon: "none" });
   } finally {
-    linesLoading.value = false;
+    if (openedNo.value === d.docNo) linesLoading.value = false;
   }
 }
 
@@ -285,6 +300,7 @@ onShow(load);
         </text>
       </view>
     </view>
+    <text v-if="rows.length >= STOCK_LIST_MAX" class="sh-hint">{{ $t("stockPick.limited", { n: STOCK_LIST_MAX }) }}</text>
   </sh-scaffold>
 </template>
 

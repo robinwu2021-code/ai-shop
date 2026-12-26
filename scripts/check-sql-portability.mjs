@@ -1,24 +1,22 @@
 #!/usr/bin/env node
 /**
- * SQL 可移植性闸门：**新写的 SQL 必须在 MariaDB 与 MySQL 8 上都能跑。**
+ * SQL 方言闸门：**新写的 SQL 必须能在 MySQL 9 上跑。**
  *
- * 立这道闸的背景：2026-08-28 拍板「将来一定会切到 MySQL」。而当时一审计，
- * 160 张表**全部**是 `utf8mb4_uca1400_ai_ci` —— 那是 MariaDB 11.4+ 独有的排序规则，
- * MySQL 上一张表都建不起来。再加上 12 个文件用了 MariaDB 独有的
- * `CREATE INDEX IF NOT EXISTS` / `ADD COLUMN IF NOT EXISTS`。
+ * 线上、测试库、本机都是 MySQL 9（见 docs/technical/reference/正式数据库清单.md、
+ * deploy/tencent/mysql97/README.md），MariaDB 已停用。所以只查 MariaDB 独有的写法：
+ * 每一条都在 MySQL 9.7 上实跑过，确实报错。MySQL 自己的写法（utf8mb4_0900_*、MEMBER OF、多值索引）直接放行。
  *
- * ⚠️ **已应用的迁移是只读的**（改一个字符 Flyway checksum 就对不上，线上起不来）。
- * 所以这道闸**不是**用来修历史的，是用来**止血**的：历史全部进基线，只准变短。
- * 历史那部分怎么收尾见 `docs/technical/design/数据库可移植性-MariaDB到MySQL.md`。
+ * ⚠️ **已应用的迁移是只读的**（改一个字符 Flyway checksum 就对不上，线上起不来），
+ * 所以历史进基线，只准变短；它们在 MySQL 上由 FlywayMysql9MigrationSql 在执行时改写。
  *
- * 判据两个方向都查：
- *   · MariaDB 独有 → 切 MySQL 那天会炸
- *   · MySQL 独有   → 今天就炸（我们现在跑的是 MariaDB）
+ * 不看两类文件，因为 MySQL 不会照原样执行它们：
+ *   · H2 测试建表脚本（application-h2db.yml 的 schema-locations）：MySQL 版由 gen-mysql-test-schema.py 转换出来，那一份照查
+ *   · src/test/java：直接在测试库上执行的，写错了测试自己会红；其余是喂给迁移改写器、结构解析器的老写法
  *
  * 用法：node scripts/check-sql-portability.mjs [--check]
  */
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { maskSqlNoise } from "./lib/sql-mask.mjs";
 
@@ -31,33 +29,17 @@ export const SCAN_ROOTS = Object.freeze(["backend", "backend-plugins/shop-indust
  * `re` 用 `g` 标志，因为一个文件里可能有多处，报第一处会让人以为只有一处。
  */
 const RULES = [
-  // ── MariaDB 独有：切 MySQL 那天会炸 ──
   {
     id: "uca1400-collation",
-    re: /utf8mb4_uca1400[a-z0-9_]*/gi,
+    // 前面要有空白或等号：replace("utf8mb4_uca1400_ai_ci", …) 这种只提名字的不是 SQL
+    re: /(?<=[\s=])utf8mb4_uca1400[a-z0-9_]*/gi,
     side: "MariaDB",
     why: "MariaDB 11.4+ 独有的 UCA 14.0.0 排序规则，MySQL 没有这个名字",
     /*
-     * **首选是删掉整条 ENGINE/CHARSET/COLLATE，跟随库默认** ——
-     * 而不是换一个两边都有的名字。
-     *
-     * 2026-08-31 真实发生（V284__event_consumed）：按上一版的建议改成
-     * utf8mb4_unicode_520_ci，方言问题确实没了，却引入了一个更难查的：
-     * 那张表的 event_no 与 baseline 建的 `sys_outbox.event_no` 是同一个键，
-     * 排查「这个事件有没有被消费」第一件事就是按它 join 两张表 ——
-     * 而 sys_outbox 是 uca1400。两张表规则不同 → **Illegal mix of collations**，
-     * 且 **H2 根本不解析 COLLATE，本地全绿、连真库才炸**。
-     *
-     * 跟随默认时新表与老表在同一个库里，拿到的是同一个规则，join 不会炸；
-     * 将来整库切 MySQL 也只需要改库的默认值一处。
-     * 先例：V280 / V281 / V282 本来就只以 `) COMMENT='...';` 收尾。
-     *
-     * ⚠️ 改文件之前先确认这条迁移**还没在任何一台库上应用过** ——
-     * 应用过的话 Flyway checksum 会锁死，改文件那台库就起不来，只能另发一条 ALTER。
+     * 首选删掉整条、跟随库默认：与已有表 join 时两边排序规则不同会报 Illegal mix of collations，
+     * 而 H2 不解析 COLLATE，本地测不出来（2026-08-31 的 V284__event_consumed 就是这样）。
      */
-    fix: "**删掉整条 ENGINE/CHARSET/COLLATE，跟随库默认**（见 V280/281/282）——"
-      + "同库内与已有表 join 的列尤其如此。确实要显式指定（比如这张表将来会独立成库）"
-      + "才用 utf8mb4_unicode_520_ci，并确认与它 join 的表用的是同一个",
+    fix: "删掉整条 ENGINE/CHARSET/COLLATE，跟随库默认；确实要写就用 utf8mb4_0900_ai_ci，并确认与它 join 的表是同一个",
   },
   {
     id: "create-index-if-not-exists",
@@ -99,45 +81,30 @@ const RULES = [
     re: /\bAS\s*\([\s\S]{1,200}?\)\s*PERSISTENT\b/gi,
     side: "MariaDB",
     why: "生成列的 PERSISTENT 是 MariaDB 拼法",
-    fix: "写成 STORED —— 两边都认",
-  },
-
-  // ── MySQL 独有：今天就炸（生产跑的是 MariaDB） ──
-  {
-    id: "mysql-member-of",
-    re: /\bMEMBER\s+OF\s*\(/gi,
-    side: "MySQL",
-    why: "MySQL 8.0.17 的 MEMBER OF 运算符，MariaDB 12.2 实测没有",
-    fix: "用 JSON_CONTAINS()；要走索引则改用倒排子表（见商品规格参数那份设计）",
-  },
-  {
-    id: "mysql-multi-valued-index",
-    re: /CAST\s*\([\s\S]{1,120}?\bAS\b[^)]{1,60}\bARRAY\s*\)/gi,
-    side: "MySQL",
-    why: "MySQL 的多值索引语法，MariaDB 实测报 ERROR 4161（MDEV-25848 目标 13.2）",
-    fix: "用倒排子表，并把排序键一起冗余进去 —— 实测比多值索引还快",
-  },
-  {
-    id: "mysql-0900-collation",
-    re: /utf8mb4_0900[a-z0-9_]*/gi,
-    side: "MySQL",
-    why: "MySQL 8 独有的 UCA 9.0.0 排序规则，MariaDB 没有",
-    fix: "同 uca1400-collation：**首选删掉整条跟随库默认**，"
-      + "换成 utf8mb4_unicode_520_ci 是退路 —— 与已有表 join 时规则不一致会报"
-      + "Illegal mix of collations，而 H2 不解析 COLLATE，本地测不出来",
+    fix: "写成 STORED",
   },
 ];
+
+/** H2 测试直接加载的建表脚本，名单以测试配置为准 */
+function h2Scripts(root) {
+  const dir = join(root, "backend/shop-app/src/test/resources");
+  const config = join(dir, "application-h2db.yml");
+  const line = existsSync(config) ? readFileSync(config, "utf8").match(/^\s*schema-locations:(.*)$/m) : null;
+  return new Set(line ? [...line[1].matchAll(/classpath:([^,\s]+)/g)].map((m) => join(dir, m[1])) : []);
+}
 
 /** 扫 SQL 迁移，以及 Java 里手写的 SQL（@Select/@Update/... 与文本块） */
 function targets(root, scanRoots) {
   const out = [];
+  const h2 = h2Scripts(root);
+  const skipped = (p) => h2.has(p) || (p.endsWith(".java") && p.split(sep).join("/").includes("/src/test/java/"));
   function walk(d) {
     for (const f of readdirSync(d)) {
       const p = join(d, f);
       if (statSync(p).isDirectory()) {
         if (f === "target" || f === "node_modules" || f === ".git") continue;
         walk(p);
-      } else if (f.endsWith(".sql") || f.endsWith(".java")) {
+      } else if ((f.endsWith(".sql") || f.endsWith(".java")) && !skipped(p)) {
         out.push(p);
       }
     }
@@ -272,9 +239,8 @@ function main() {
 
   const check = process.argv.includes("--check");
   if (check && fresh.length) {
-    console.error(`\n✗ ${freshKeys.size} 个文件用了只有一边认的 SQL。`);
-    console.error("  我们已经拍板将来切 MySQL，所以新写的 SQL 两边都要能跑。");
-    console.error("  确实非用不可（比如为了修历史）就登记进 backend/known-sql-dialect.txt 并写明为什么。");
+    console.error(`\n✗ ${freshKeys.size} 个文件用了 MySQL 跑不了的 SQL。`);
+    console.error("  线上与测试库都是 MySQL 9，按上面每条的「改成」改。backend/known-sql-dialect.txt 只收历史迁移，不再往里加。");
     process.exit(1);
   }
   if (check && stale.length) {

@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.order.aftersale;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.AfterCommit;
+import ai.neargo.shop.job.RecoveryBatch;
 import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
@@ -143,38 +144,40 @@ public class AfterSaleRefundSettlement {
                 .allMatch(i -> i.getQty().equals(i.getRefundedQty()));
     }
 
-    /** 补偿：钱退了、库存或券还没归还的接着做；返回做了几张 */
-    public int recoverResources(int limit) {
+    /** 补偿：钱退了、库存或券还没归还的接着做 */
+    public RecoveryBatch.Tally recoverResources(int limit) {
         var due = unscoped(() -> plans.resourcesDue(System.currentTimeMillis(), limit));
-        due.forEach(row -> returnResources(AfterSaleRefundPlan.planNo(row.afterSaleNo())));
-        return due.size();
+        return RecoveryBatch.run(due, row -> returnResources(AfterSaleRefundPlan.planNo(row.afterSaleNo())),
+                (row, e) -> log.warn("[after-sale] {} 归还库存或券没做成", row.afterSaleNo(), e));
     }
 
     /** 归还与「做完了」同一个事务；做不成只记原因，过两分钟再来 */
-    private void returnResources(String planNo) {
+    private RecoveryBatch.Outcome returnResources(String planNo) {
         try {
-            independent.executeWithoutResult(tx -> {
+            return independent.execute(tx -> {
                 var row = unscoped(() -> plans.lock(planNo));
                 if (row == null || !AfterSaleRefundMapper.WAITING_RESOURCES.equals(row.state())) {
-                    return;
+                    return RecoveryBatch.Outcome.SKIPPED;
                 }
                 var plan = json.readValue(row.payload(), AfterSaleRefundPlan.class);
                 if (!plan.restoreNeeds().isEmpty() && !resources.restoreStock(new AfterSaleResourceReturn.Goods(planNo,
                         plan.payGroupNo(), row.storeOrderNo(), plan.stockAuthority(), plan.restoreNeeds(),
                         plan.plan().allocationReleaseTargets()))) {
                     postpone(row.id(), "STOCK_RESTORE_PENDING");
-                    return;
+                    return RecoveryBatch.Outcome.PENDING;
                 }
                 if (plan.payGroupNo() != null) {
                     resources.returnCouponsIfGroupClosed(plan.payGroupNo());
                 }
                 unscoped(() -> plans.resourcesDone(row.id()));
+                return RecoveryBatch.Outcome.DONE;
             });
         } catch (RuntimeException failure) {
             log.warn("[after-sale] {} 已退款，归还库存或券没做成，稍后重试", planNo, failure);
             var row = unscoped(() -> plans.find(planNo));
             postpone(row.id(), failure instanceof IllegalStateException && failure.getMessage() != null
                     ? failure.getMessage() : "RESOURCE_RECOVERY_FAILED");
+            return RecoveryBatch.Outcome.FAILED;
         }
     }
 

@@ -32,11 +32,9 @@ const sheet = ref<"" | "activity" | "goods" | "pickup">("");
 
 async function load() {
   try {
-    const [all, goods, pts] = await Promise.all([
-      api.mActivities(), api.mGoodsList({ size: 100 }), api.mGroupPickups(),
-    ]);
+    const [all, pts] = await Promise.all([api.mActivities(), api.mGroupPickups()]);
     acts.value = all.filter((a) => a.triggerType === "GROUP" && a.status === "RUNNING");
-    goodsTitle.value = Object.fromEntries(goods.records.map((g) => [g.goodsNo, g.title]));
+    await loadTitles();
     pickups.value = pts;
     // 只有一个可选时直接替他选上 —— 让人去点一个只有一项的列表是多余的一步
     if (!activityNo.value && acts.value.length === 1) activityNo.value = acts.value[0]!.activityNo;
@@ -46,6 +44,20 @@ async function load() {
     failed.value = true;
   }
   loaded.value = true;
+}
+
+/** 活动里只有货号，货名从商品列表里认。一页认不全就接着翻，认齐了就停 */
+async function loadTitles() {
+  const missing = new Set(acts.value.flatMap((a) => a.goodsNos ?? []).filter((no) => !goodsTitle.value[no]));
+  for (let page = 1, seen = 0; missing.size; page++) {
+    const res = await api.mGoodsList({ page, size: 50 });
+    for (const g of res.records) {
+      goodsTitle.value[g.goodsNo] = g.title;
+      missing.delete(g.goodsNo);
+    }
+    seen += res.records.length;
+    if (!res.records.length || seen >= res.total) return;
+  }
 }
 
 const act = computed(() => acts.value.find((a) => a.activityNo === activityNo.value) ?? null);

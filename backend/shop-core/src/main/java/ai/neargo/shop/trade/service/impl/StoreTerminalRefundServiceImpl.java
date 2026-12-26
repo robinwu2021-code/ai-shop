@@ -440,29 +440,23 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
      * 置 EXPIRED，释放本端占着的可退额（near-pay 自己过期后也会释放预占）；near-pay 还在处理的接着等。
      */
     @Override
-    public int reconcile(int limit) {
+    public RecoveryBatch.Tally reconcile(int limit) {
         LocalDateTime cutoff = now().minus(RECONCILE_GRACE);
         List<OrdTerminalRefund> due = unscoped(() -> refunds.selectList(new QueryWrapper<OrdTerminalRefund>()
                 .in("status", OPEN).lt("created_at", cutoff).lt("updated_at", cutoff)
                 .orderByAsc("updated_at", "id").last("LIMIT " + Math.max(1, limit))));
-        return RecoveryBatch.run(due, row -> {
-            try {
-                return reconcile(row, cutoff);
-            } catch (BizException rejected) {
-                return RecoveryBatch.Outcome.DONE;   // 重发预建被明确拒绝：行已置 FAILED
-            }
-        }, (row, e) -> log.warn("[terminal-refund] 补偿失败 attempt={} cause={}", row.getRefundAttemptNo(),
-                e.toString())).done();
+        return RecoveryBatch.run(due, row -> reconcile(row, cutoff),
+                (row, e) -> log.warn("[terminal-refund] 补偿失败 attempt={} cause={}", row.getRefundAttemptNo(),
+                        e.toString()));
     }
 
     private RecoveryBatch.Outcome reconcile(OrdTerminalRefund row, LocalDateTime cutoff) {
         if (UNSENT.contains(row.getStatus())) {
             if (row.getCreatedAt() != null && row.getCreatedAt().isBefore(now().minus(UNSENT_LIMIT))) {
                 settleUnsent(row);
-            } else {
-                sync(row);
+                return RecoveryBatch.Outcome.DONE;
             }
-            return RecoveryBatch.Outcome.DONE;
+            return resend(row);
         }
         if (deadline(row) == null || !deadline(row).isBefore(cutoff)) return RecoveryBatch.Outcome.SKIPPED;
         Optional<Status> remote = port().query(row.getEntityNo(), row.getRefundNo(), row.getRefundAttemptNo());
@@ -470,13 +464,28 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         OrdTerminalRefund after = reload(row.getRefundAttemptNo());
         // near-pay 已经送出去的（处理中、待人工确认）钱可能已退，不能当过期放掉可退额，推后再查
         if (remote.isPresent() && !PREPARED.equals(remote.get().status())) {
-            if (OUTSTANDING.contains(after.getStatus())) touch(after);
+            if (OUTSTANDING.contains(after.getStatus())) {
+                touch(after);
+                return BOOK_EXCEPTION.equals(after.getFailCode()) ? RecoveryBatch.Outcome.FAILED
+                        : RecoveryBatch.Outcome.PENDING;
+            }
         } else if (OUTSTANDING.contains(after.getStatus()) && !booking(after)
                 && update(row.getRefundAttemptNo(), OUTSTANDING, EXPIRED, w -> w.set("fail_code", null))) {
             log.info("[terminal-refund] 过了执行时限未执行 attempt={} refund={}", row.getRefundAttemptNo(),
                     row.getRefundNo());
         }
         return RecoveryBatch.Outcome.DONE;
+    }
+
+    /** 重发预建：建成了、或被明确拒绝（行已置 FAILED）都算有结果；还是联系不上算失败 */
+    private RecoveryBatch.Outcome resend(OrdTerminalRefund row) {
+        StoreTerminalRefundPort port = port();
+        try {
+            return UNSENT.contains(prepareRemote(port, row).getStatus()) ? RecoveryBatch.Outcome.FAILED
+                    : RecoveryBatch.Outcome.DONE;
+        } catch (BizException rejected) {
+            return RecoveryBatch.Outcome.DONE;
+        }
     }
 
     /**

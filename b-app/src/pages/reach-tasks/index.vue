@@ -8,7 +8,7 @@
  * 进度条是成单率 / 使用率，不是发送进度。
  */
 import { computed, ref } from "vue";
-import { onShow } from "@dcloudio/uni-app";
+import { onReachBottom, onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
@@ -36,8 +36,32 @@ const tags = ref<MemberTag[]>([]);
 const segments = ref<MemberSegment[]>([]);
 const loaded = ref(false);
 const failed = ref(false);
+/** 消息批次一页 20 条、接口不给总数：给满了就当还有。券的批次一次给全 */
+const PAGE = 20;
+const page = ref(1);
+const hasMore = ref(false);
+const loadingMore = ref(false);
+let requestSerial = 0;
+
+async function more() {
+  if (tab.value === "COUPON" || loadingMore.value || !hasMore.value) return;
+  const serial = requestSerial;
+  loadingMore.value = true;
+  try {
+    const next = await api.mReachTasks(page.value + 1);
+    if (serial !== requestSerial) return;
+    tasks.value = [...tasks.value, ...next];
+    page.value += 1;
+    hasMore.value = next.length >= PAGE;
+  } catch (e) {
+    if (serial === requestSerial) uni.showToast({ title: (e as Error).message, icon: "none" });
+  } finally {
+    loadingMore.value = false;
+  }
+}
 
 async function load() {
+  const serial = ++requestSerial;
   try {
     const [ts, is, cs, tg, sg] = await Promise.all([
       api.mReachTasks(),
@@ -46,13 +70,17 @@ async function load() {
       api.mMemberTags().catch(() => []),
       api.mMemberSegments().catch(() => []),
     ]);
+    if (serial !== requestSerial) return;
     tasks.value = ts;
+    page.value = 1;
+    hasMore.value = ts.length >= PAGE;
     issues.value = is;
     coupons.value = cs;
     tags.value = tg;
     segments.value = sg;
     failed.value = false;
   } catch {
+    if (serial !== requestSerial) return;
     failed.value = true;
   }
   loaded.value = true;
@@ -119,7 +147,15 @@ function issueRow(b: CouponIssueBatch): Row {
 const rows = computed<Row[]>(() => {
   const out: Row[] = [];
   if (tab.value !== "COUPON") out.push(...tasks.value.map(taskRow));
-  if (tab.value !== "MSG") out.push(...issues.value.map(issueRow));
+  if (tab.value !== "MSG") {
+    /*
+     * 消息还没取完时，比「已取到的最旧一条消息」更早的券先不列：
+     * 中间还隔着没取回来的消息，现在列出来，翻页后那些消息会插到它上面。
+     */
+    const oldest = tab.value === "ALL" && hasMore.value && tasks.value.length
+      ? Math.min(...tasks.value.map((x) => x.scheduledAt || x.sentAt)) : 0;
+    out.push(...issues.value.map(issueRow).filter((r) => r.at >= oldest));
+  }
   return out.sort((a, b) => b.at - a.at);
 });
 
@@ -127,6 +163,7 @@ function open(r: Row) {
   uni.navigateTo({ url: r.url });
 }
 
+onReachBottom(() => { void more(); });
 onShow(async () => {
   await merchant.ensureStores().catch(() => null);
   if (merchant.can("biz:customer")) void load();
@@ -149,6 +186,8 @@ onShow(async () => {
       </view>
     </view>
 
+    <text v-if="hasMore && tab !== 'COUPON'" class="sh-link more" @tap="more">{{ $t("common.loadMore") }}</text>
+
     <sh-empty
       v-if="!rows.length"
       :pending="!loaded"
@@ -159,6 +198,11 @@ onShow(async () => {
 </template>
 
 <style scoped>
+.more {
+  display: block;
+  padding: 24rpx 0;
+  text-align: center;
+}
 .card__meta {
   display: block;
   margin-top: 8rpx;

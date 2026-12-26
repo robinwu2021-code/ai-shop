@@ -12,10 +12,14 @@ import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
 import ai.neargo.shop.numbering.store.JdbcDocumentNumberRepository;
 import com.baomidou.mybatisplus.core.config.GlobalConfig;
 import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.GlobalConfigUtils;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.zaxxer.hikari.HikariDataSource;
 import javax.sql.DataSource;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -60,6 +64,36 @@ class ModuleDataSourceRegistrarTest {
         runner.run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context.containsBean(ModuleDataSources.dataSource(ModuleDataSources.PAY_MERCHANT))).isFalse();
+        });
+    }
+
+    @Mapper
+    interface PageProbeMapper {
+        @Select("SELECT id FROM page_probe ORDER BY id")
+        IPage<Long> rows(IPage<Long> page);
+    }
+
+    /** 调用方传负的条数：MyBatis-Plus 原本会跳过分页、整张表查出来 */
+    @Test
+    void negative_page_size_never_returns_the_whole_table_on_any_source() {
+        runner.withPropertyValues(SERVICE).run(context -> {
+            for (String name : new String[] {"dataSource", ModuleDataSources.dataSource("service")}) {
+                var jdbc = new JdbcTemplate(context.getBean(name, DataSource.class));
+                jdbc.execute("CREATE TABLE IF NOT EXISTS page_probe (id BIGINT PRIMARY KEY)");
+                jdbc.execute("DELETE FROM page_probe");
+                jdbc.execute("INSERT INTO page_probe VALUES (1), (2), (3)");
+            }
+            for (String name : new String[] {"sqlSessionFactory", ModuleDataSources.sqlSessionFactory("service")}) {
+                SqlSessionFactory factory = context.getBean(name, SqlSessionFactory.class);
+                factory.getConfiguration().addMapper(PageProbeMapper.class);
+                try (var session = factory.openSession()) {
+                    var mapper = session.getMapper(PageProbeMapper.class);
+                    var negative = mapper.rows(new Page<>(1, -1));
+                    assertThat(negative.getRecords()).as(name).containsExactly(1L);
+                    assertThat(negative.getTotal()).as(name).isEqualTo(3);
+                    assertThat(mapper.rows(new Page<>(2, 2)).getRecords()).as(name).containsExactly(3L);
+                }
+            }
         });
     }
 

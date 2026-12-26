@@ -14,6 +14,7 @@ import { onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { wallTime } from "@ai-shop/core/datetime";
 import { api } from "@/api";
+import { STOCK_LIST_MAX, searchPickable } from "@/shared/stock-pick";
 import { useMerchantStore } from "@/stores/merchant";
 import { confirm, prompt } from "@ai-shop/ui/prompt";
 import type { OfflineSaleRow, StockBalance } from "@shared/types";
@@ -36,6 +37,9 @@ const storeNo = computed(() => merchant.storeNo);
 const lines = ref<Line[]>([]);
 const rows = ref<OfflineSaleRow[]>([]);
 const pickable = ref<StockBalance[]>([]);
+const pickLimited = ref(false);
+const canPick = (b: StockBalance) => b.available > 0 && !!b.skuNo;
+const searchStock = (q: string) => searchPickable(q, canPick);
 const showPick = ref(false);
 const autoScan = ref(false);
 const busy = ref(false);
@@ -48,8 +52,9 @@ async function load() {
   if (!storeNo.value) return;
   try {
     // 只给有货的：卖一件可用为 0 的货，唯一的结果是被后端拒绝
-    const all = await api.mStockBalances({ filter: "all", size: 200 });
-    pickable.value = all.filter((b) => b.available > 0 && b.skuNo);
+    const all = await api.mStockBalances({ filter: "all", size: STOCK_LIST_MAX });
+    pickable.value = all.filter(canPick);
+    pickLimited.value = all.length >= STOCK_LIST_MAX;
     rows.value = await api.mOfflineSales(storeNo.value);
     failed.value = false;
   } catch {
@@ -205,6 +210,8 @@ onShow(() => {
       :title="String($t('offlineSale.addItem'))"
       :items="pickable"
       :failed="failed"
+      :limited="pickLimited"
+      :search="searchStock"
       @retry="load"
       :picked="lines.map((l) => l.itemId)"
       :qty-label="qtyLabel"

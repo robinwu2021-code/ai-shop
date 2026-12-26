@@ -255,8 +255,6 @@ public interface SettlePort {
         }
     }
 
-    int generateForOrder(String orderNo);
-
     /** 整单回退（旧签名，售后 5.5 接线前的调用方用）。新代码用 {@link #reverseSplit(SplitReversal)}。 */
     boolean reverseSplit(String subOrderNo);
 

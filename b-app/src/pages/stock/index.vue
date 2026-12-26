@@ -18,6 +18,7 @@ import { computed, ref, watch } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { api } from "@/api";
+import { STOCK_LIST_MAX } from "@/shared/stock-pick";
 import { uomLabel } from "@shared/utils/format";
 import { useMerchantStore } from "@/stores/merchant";
 import { urgentStockItems, canStartNewCount } from "@/shared/stock-urgent";
@@ -97,14 +98,14 @@ async function load() {
   try {
     const [s, list, locs] = await Promise.all([
       api.mStockSummary().catch(() => null),
-      api.mStockBalances({ filter: filter.value }),
+      api.mStockBalances({ filter: filter.value, size: STOCK_LIST_MAX }),
       api.mStockLocations().catch(() => null),
     ]);
     if (!current()) return;
     let effectiveRows = list;
     if (!settled.value && filter.value === "todo" && s
         && s.shortageCount + s.staleCount === 0) {
-      effectiveRows = await api.mStockBalances({ filter: "all" });
+      effectiveRows = await api.mStockBalances({ filter: "all", size: STOCK_LIST_MAX });
       if (!current()) return;
       filter.value = "all";
     }
@@ -328,6 +329,8 @@ onShow(() => {
         </view>
       </view>
     </view>
+
+    <text v-if="rows.length >= STOCK_LIST_MAX" class="sh-hint">{{ $t("stockPick.limited", { n: STOCK_LIST_MAX }) }}</text>
 
     <!--
       这句不是脚注。**「可用」是这一页唯一会被误读的数** ——

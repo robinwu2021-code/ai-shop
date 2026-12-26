@@ -19,7 +19,7 @@ import java.util.Optional;
 public interface UserProvisionPort {
 
     /**
-     * @param phone 完整手机号（11 位）
+     * @param phone 完整手机号：大陆 11 位、台湾 09 或 886 开头，其他市场带 {@code +区号}；认不出的拒绝
      * @return 该手机号对应的 userNo；没有账号时**新建一个**
      */
     String ensureUserByPhone(String phone);

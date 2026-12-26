@@ -48,6 +48,9 @@ const location = useLocationStore();
 
 const goods = ref<Goods | null>(null);
 const reviews = ref<Review[]>([]);
+/** 评价一页 20 条、接口不给总数：给满了就当还有 */
+const reviewsMore = ref(false);
+let reviewsPage = 1;
 /**
  * 评价筛选（§3.3）。后端按同一份取值域判，**不认识的词按全部处理** ——
  * 筛选是便利，不该因为传错一个词把整页打空。
@@ -670,6 +673,8 @@ async function load(goodsNo: string) {
       api.questionList(goodsNo).catch(() => []),
     ]);
     reviews.value = rs;
+    reviewsPage = 1;
+    reviewsMore.value = rs.length >= 20;
     questions.value = qs;
     void loadRecommends(g);
     failed.value = false;
@@ -688,12 +693,34 @@ async function pickReviewFilter(f: ReviewFilter) {
   if (reviewFilter.value === f) return;
   reviewFilter.value = f;
   const goodsNo = currentNo.value;
+  let rows: Review[] = [];
   try {
-    reviews.value = await api.reviewList({ goodsNo, filter: f });
+    rows = await api.reviewList({ goodsNo, filter: f });
   } catch {
-    reviews.value = [];
+    // 取不到就空着，与原来一致
   }
+  if (reviewFilter.value !== f || currentNo.value !== goodsNo) return;
+  reviews.value = rows;
+  reviewsPage = 1;
+  reviewsMore.value = rows.length >= 20;
   measureAnchors();
+}
+
+async function moreReviews() {
+  const goodsNo = currentNo.value;
+  const f = reviewFilter.value;
+  const next = reviewsPage + 1;
+  try {
+    const rows = await api.reviewList({ goodsNo, filter: f, page: next });
+    // 筛选换了、或同一页连点了两下：这次的不要
+    if (reviewFilter.value !== f || currentNo.value !== goodsNo || reviewsPage !== next - 1) return;
+    reviews.value = [...reviews.value, ...rows];
+    reviewsPage = next;
+    reviewsMore.value = rows.length >= 20;
+    measureAnchors();
+  } catch (e) {
+    uni.showToast({ title: (e as Error).message, icon: "none" });
+  }
 }
 
 /** 提问。没登录时走登录页 —— 运营回答时要能回到问的那个人 */
@@ -1359,6 +1386,7 @@ onShareTimeline(() =>
             :review="r"
             @like="likeReview(r)"
           ></biz-review>
+          <text v-if="reviewsMore" class="sh-link more" @tap="moreReviews">{{ $t("common.loadMore") }}</text>
           <!-- 空态一行：「还没有评价 · 购买后可发表评价」，不再占两行 -->
           <text v-if="!reviews.length" class="txt-sub sh-muted">
             {{ $t("review.empty") }} · {{ $t("review.emptyTip") }}
@@ -1628,6 +1656,11 @@ onShareTimeline(() =>
 </template>
 
 <style scoped>
+.more {
+  display: block;
+  padding: 24rpx 0;
+  text-align: center;
+}
 
 
 

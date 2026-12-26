@@ -111,7 +111,9 @@ public class ApplymentPollJob implements JobHandler {
         if (r.settled() > 0) {
             log.info("[applyment-poll] {} 条出结果（共查 {} 条）", r.settled(), r.scanned());
         }
-        return JobResult.ok("查 " + r.scanned() + " / 出结果 " + r.settled()
-                + " / 失败 " + r.failed() + " / 超期 " + r.stale());
+        String detail = "查 " + r.scanned() + " / 出结果 " + r.settled()
+                + " / 失败 " + r.failed() + " / 超期 " + r.stale();
+        // 只有查询本身失败才算任务失败；还在审核、超期没结果的是通道那边在等
+        return r.failed() > 0 ? JobResult.failed(detail, "APPLYMENT_POLL_INCOMPLETE") : JobResult.ok(detail);
     }
 }

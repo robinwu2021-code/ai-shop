@@ -28,6 +28,7 @@ import ai.neargo.shop.invoice.service.InvoiceChannelService;
 import ai.neargo.shop.invoice.service.InvoiceTransmissionService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import ai.neargo.shop.job.RecoveryBatch;
 import ai.neargo.shop.spi.invoice.InvoicePort.Scope;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
@@ -99,20 +100,18 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
     }
 
     @Override
-    public int transmitDue(int limit) {
+    public RecoveryBatch.Tally transmitDue(int limit) {
         var now = UtcTime.now();
         // SENDING 超过 10 分钟没回音 = 上一个执行者在发送途中退出；报文幂等由通道按发票号识别，重发安全
         var due = transmissions.selectList(new QueryWrapper<IvcTransmission>()
                 .and(w -> w.in("status", "PENDING", "FAILED").le("next_attempt_at", now)
                         .or(x -> x.eq("status", "SENDING").le("updated_at", now.minusMinutes(InvoiceTransmissionJournal.STALE_MINUTES))))
                 .orderByAsc("next_attempt_at", "id").last("LIMIT " + limit));
-        int sent = 0;
         // 同一轮里同一主体的配置只查一次；本轮刚被暂停的主体，后面的任务直接转 HELD
         var profileCache = new HashMap<String, AccountContext>();
-        for (var t : due) {
-            if (transmitOne(t, profileCache, null)) sent++;
-        }
-        return sent;
+        return RecoveryBatch.run(due, t -> transmitOne(t, profileCache, null),
+                (t, e) -> log.warn("INVOICE_TRANSMISSION_FAILED tenant={} type={} ref={}", t.getTenantNo(),
+                        t.getMessageType(), t.getRefNo(), e));
     }
 
     /**
@@ -134,7 +133,7 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
         int sent = 0;
         var profileCache = new HashMap<String, AccountContext>();
         for (var t : due) {
-            if (transmitOne(t, profileCache, scope.actorNo())) sent++;
+            if (transmitOne(t, profileCache, scope.actorNo()) == RecoveryBatch.Outcome.DONE) sent++;
         }
         return sent;
     }
@@ -153,7 +152,7 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
     }
 
     /** The committed claim fences this network attempt from stale workers and concurrent checks. */
-    private boolean transmitOne(IvcTransmission task, HashMap<String, AccountContext> profileCache, String actorNo) {
+    private RecoveryBatch.Outcome transmitOne(IvcTransmission task, HashMap<String, AccountContext> profileCache, String actorNo) {
         var gateway = gateways.find(task.getGatewayCode()).orElse(null);
         var account = gateway != null && gateway.profile().requiresAccount()
                 ? profileCache.computeIfAbsent(task.getTenantNo() + "|" + task.getEntityNo() + "|" + task.getRegimeCode()
@@ -164,10 +163,10 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
         var now = UtcTime.now();
         if (profile != null && profile.getProviderHeldAt() != null) {
             journal.markHeld(task, now);
-            return false;
+            return RecoveryBatch.Outcome.SKIPPED;
         }
         var claim = journal.claim(task, actorNo, account.revision(), now);
-        if (claim == null) return false;
+        if (claim == null) return RecoveryBatch.Outcome.SKIPPED;
 
         GatewayReceipt receipt;
         String auditOutcome;
@@ -189,7 +188,9 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
             if (task.getChannelAccountNo() == null) hold(profile, result.error());
             profile.setProviderHeldAt(now);
         }
-        return completed && result.accepted();
+        // 没记上的是认领已被别处接手，由那边算
+        if (!completed) return RecoveryBatch.Outcome.SKIPPED;
+        return result.accepted() ? RecoveryBatch.Outcome.DONE : RecoveryBatch.Outcome.FAILED;
     }
 
     @Override
@@ -445,12 +446,13 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
 
     @Override
     public int[] pollReceipts(Instant since) {
-        int[] total = new int[3];
+        int[] total = new int[4];
         gateways.receiptSources().forEach((code, source) -> {
             try {
                 int[] r = applyReceipts(code, source.pollReceipts(since));
                 for (int i = 0; i < 3; i++) total[i] += r[i];
             } catch (RuntimeException e) {
+                total[3]++;
                 log.warn("INVOICE_RECEIPT_POLL_FAILED gateway={} error={}", code, e.getClass().getSimpleName());
             }
         });
@@ -461,7 +463,7 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
     public int[] checkRevocations(Instant now, Duration interval, Duration pendingAlert,
             Duration reissueAlertBefore) {
         var at = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
-        int done = 0, failed = 0, alerts = 0;
+        int done = 0, failed = 0, alerts = 0, unchecked = 0;
         // ① 注销中、注销报文已送达、距上次检查超过 interval 的，向服务商查进度
         for (var inv : invoices.selectList(new QueryWrapper<IvcInvoice>().eq("status", "REVOKING")
                 .le("updated_at", at.minus(interval)).orderByAsc("revoke_requested_at").last("LIMIT 200"))) {
@@ -483,10 +485,13 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
                 log.warn("INVOICE_REVOKE_STATUS_FAILED tenant={} invoice={} code={}", inv.getTenantNo(),
                         inv.getInvoiceNo(), e.code());
                 alert("INVOICE_REVOKE_STATUS_FAILED", inv.getEntityNo(), "invoice=" + inv.getInvoiceNo(), "code=" + e.code());
+                unchecked++;
                 continue;
             } catch (RuntimeException e) {
                 journal.finishQuery(query, "UNKNOWN", "PROVIDER_EXCEPTION", UtcTime.now());
-                throw e;
+                log.warn("INVOICE_REVOKE_STATUS_FAILED tenant={} invoice={}", inv.getTenantNo(), inv.getInvoiceNo(), e);
+                unchecked++;
+                continue;
             }
             journal.finishQuery(query, "CHECKED", state.name(), UtcTime.now());
             var base = new UpdateWrapper<IvcInvoice>().eq("id", inv.getId()).eq("status", "REVOKING");
@@ -534,7 +539,7 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
                     inv.getInvoiceNo(), inv.getFiscalNumber(), end);
             alert("INVOICE_REVOKED_NOT_REISSUED", inv.getEntityNo(), "invoice=" + inv.getInvoiceNo() + " fiscal=" + inv.getFiscalNumber(), "periodEnd=" + end);
         }
-        return new int[] {done, failed, alerts};
+        return new int[] {done, failed, alerts, unchecked};
     }
 
     /** 只有第一次把主体标为暂停的那个执行者打告警日志，避免同一问题刷屏。 */

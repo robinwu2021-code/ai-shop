@@ -13,7 +13,6 @@ import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.DataPermissionInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.InnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.OptimisticLockerInnerInterceptor;
-import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import java.util.List;
 import java.util.Properties;
@@ -195,7 +194,7 @@ public class PrimaryPersistenceConfiguration {
         bannedWordTable.ifAvailable(interceptor::addInnerInterceptor);
         // 只在现场没建可选表时改写（TDD-订单售后与收款商户读对库 §1.2）
         interceptor.addInnerInterceptor(new AbsentTables());
-        interceptor.addInnerInterceptor(new PaginationInnerInterceptor());
+        interceptor.addInnerInterceptor(new FlooredPaginationInterceptor());
         interceptor.addInnerInterceptor(new OptimisticLockerInnerInterceptor());
         return interceptor;
     }

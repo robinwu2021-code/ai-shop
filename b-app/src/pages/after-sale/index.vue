@@ -75,36 +75,51 @@ const loaded = ref(false);
 /** 这次没取到。**与「确定为空」是两件事** —— 网络不通时不该显示「还没有…」 */
 const failed = ref(false);
 
+/** 请求序号：只认最后发出的那一次，迟到的旧结果（上一个页签、刷新前）一律丢掉 */
+let requestSerial = 0;
+
 async function load(next = false) {
-  if (loading.value || (next && list.value.length >= total.value)) return;
+  if (next && (loading.value || list.value.length >= total.value)) return;
+  const serial = ++requestSerial;
   loading.value = true;
   try {
     rejecting.value = "";
     reason.value = "";
     const requestedPage = next ? page.value + 1 : 1;
     const result = await api.mAfterSaleWorklist({ pending: tab.value === "pending", page: requestedPage, size: 20 });
+    if (serial !== requestSerial) return;
     const rows = result.records.map((r) => ({ as: r.afterSale, order: r.order }));
     list.value = next ? [...list.value, ...rows] : rows;
     if (!next && targetAfterSaleNo.value && !list.value.some((r) => r.as.afterSaleNo === targetAfterSaleNo.value)) {
       const selected = await api.mAfterSaleDetail(targetAfterSaleNo.value).catch(() => null);
+      if (serial !== requestSerial) return;
       if (selected) list.value = [{ as: selected.afterSale, order: selected.order }, ...list.value];
     }
     page.value = requestedPage;
     total.value = result.total;
     if (tab.value === "pending") pendingTotal.value = result.total;
-    else pendingTotal.value = (await api.mAfterSaleWorklist({ pending: true, page: 1, size: 1 })).total;
+    else {
+      const pending = await api.mAfterSaleWorklist({ pending: true, page: 1, size: 1 });
+      if (serial !== requestSerial) return;
+      pendingTotal.value = pending.total;
+    }
     failed.value = false;
   } catch {
-    failed.value = true;
+    if (serial === requestSerial) failed.value = true;
   } finally {
-    loading.value = false;
+    if (serial === requestSerial) {
+      loading.value = false;
+      loaded.value = true;
+    }
   }
-  loaded.value = true;
 }
 
 function switchTab(value: "pending" | "all") {
   if (tab.value === value) return;
   tab.value = value;
+  // 上一个页签的单子先撤下来：留着的话，慢网下「全部」底下摆的还是待处理那几张
+  list.value = [];
+  loaded.value = false;
   void load();
 }
 

@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.service;
 
 import ai.neargo.shop.idem.IdempotencyScope;
+import ai.neargo.shop.job.RecoveryBatch;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import java.util.List;
 import java.util.Locale;
@@ -139,6 +140,6 @@ public interface StoreOrderRefundService {
     /** 执行定好的计划，在事务外调用；重复调用只做还没开始的 */
     void executePlanned(String storeOrderNo, String refundNo);
 
-    /** 补偿：到时间还没结果的逐笔回查；返回查了几笔 */
-    int reconcile(int limit);
+    /** 补偿：到时间还没结果的逐笔回查，并接着归还售后的库存与券；还没有结果的算待办，没查成的算失败 */
+    RecoveryBatch.Tally reconcile(int limit);
 }

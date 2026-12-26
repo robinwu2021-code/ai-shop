@@ -93,6 +93,7 @@ export default {
     notRecipientTip: "当前登录的手机号与收货人不一致，换收货人手机号登录后可查看。",
   },
   common: {
+    loadMore: "加载更多",
     loadFailed: "没能加载出来",
     loadFailedTip: "多半是网络不通。检查网络后重试。",
     retry: "重试",

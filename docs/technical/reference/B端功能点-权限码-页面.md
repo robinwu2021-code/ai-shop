@@ -212,7 +212,7 @@
 | 功能点 | 方法 | 端点 | 契约方法 | 页面 |
 |---|---|---|---|---|
 | 承运方可选列表（只列启用的） | GET | `/biz/fulfillment/carriers` | `mCarriers` | transfer |
-| 商品列表 | GET | `/biz/goods` | `mGoodsList` | activity-edit、goods-list、group-open、platform-activity-apply、stored-value |
+| 商品列表 | GET | `/biz/goods` | `mGoodsList` | goods-list、group-open、stored-value |
 | 商品详情 | GET | `/biz/goods/:goodsNo` | `mGoodsDetail` | goods-edit、goods-publish |
 | 改库存 | POST | `/biz/goods/:goodsNo/stock` | `mSaveStock` | goods-edit、goods-list |
 | 改当前门店库存 | POST | `/biz/goods/:goodsNo/store-stock` | `mSaveStoreStock` | goods-edit、goods-list |
@@ -240,7 +240,7 @@
 | 报损/领用出库 | POST | `/biz/inventory/outbounds` | `mOutboundCreate` | stock-out |
 | 出库过账 | POST | `/biz/inventory/outbounds/:no/post` | `mOutboundPost` | stock-out |
 | 作废出库单 | POST | `/biz/inventory/outbounds/:no/void` | `mOutboundVoid` | stock-docs |
-| 可挑的货（含 0 库存，从物料出发） | GET | `/biz/inventory/pickable` | `mStockPickable` | purchase-edit、stock-check |
+| 可挑的货（含 0 库存，从物料出发） | GET | `/biz/inventory/pickable` | `mStockPickable` | — |
 | 设安全库存（不传 locationId 设默认值；qty 为 null 撤掉库位覆盖） | PUT | `/biz/inventory/safety-stock` | `mSafetyStock` | stock-detail |
 | 库存总览三个数 | GET | `/biz/inventory/summary` | `mStockSummary` | home、stock |
 | 供应商档案（挑供应商传 activeOnly=true） | GET | `/biz/inventory/suppliers` | `mSuppliers` | purchase-edit、stock-out、suppliers |
@@ -999,7 +999,7 @@
 | 页面 | 门禁 | 该页需要的码 | 进得来的角色 | ⚠ 会撞码 |
 |---|---|---|---|---|
 | `activities` | `biz:campaign` | `biz:campaign` | 老板 | — |
-| `activity-edit` | `biz:campaign` | `biz:stock`、`biz:campaign`、`biz:customer` | 老板 | — |
+| `activity-edit` | `biz:campaign` | `biz:campaign`、`biz:customer` | 老板 | — |
 | `after-sale` | `biz:aftersale` | `biz:aftersale` | 老板 | — |
 | `coupon` | `biz:campaign` | `biz:campaign` | 老板 | — |
 | `coupon-edit` | `biz:campaign` | `biz:campaign` | 老板 | — |
@@ -1008,7 +1008,7 @@
 | `coupons` | `biz:campaign` | `biz:campaign` | 老板 | — |
 | `cross-store` | `biz:customer` | `biz:customer` | 老板 | — |
 | `customers` | `biz:customer` | `biz:customer` | 老板 | — |
-| `delivery` | `biz:ship` | `biz:store`、`biz:order:view`、`biz:ship` | 老板 | — |
+| `delivery` | `biz:ship` | `biz:order:view`、`biz:store`、`biz:ship` | 老板 | — |
 | `deposit` | `biz:finance` | `biz:finance` | 老板 | — |
 | `entity-detail` | `biz:store:admin` | `biz:store`、`biz:finance` | 老板 | — |
 | `goods-edit` | `biz:goods` | `biz:store`、`biz:goods`、`biz:stock` | 老板 | — |
@@ -1046,7 +1046,7 @@
 | `picking` | `biz:receive` | `biz:receive`、`biz:verify` | 老板、理货员 | 理货员（缺 biz:verify） |
 | `plan` | `biz:store:admin` | `biz:store:admin` | 老板 | — |
 | `platform-activities` | `biz:campaign` | `biz:campaign` | 老板 | — |
-| `platform-activity-apply` | `biz:campaign` | `biz:campaign`、`biz:stock` | 老板 | — |
+| `platform-activity-apply` | `biz:campaign` | `biz:campaign` | 老板 | — |
 | `purchase-edit` | `biz:stock` | `biz:stock`、`biz:campaign` | 老板、店长、理货员 | 店长（缺 biz:campaign）　理货员（缺 biz:campaign） |
 | `qualifications` | `biz:store` | `biz:store` | 老板 | — |
 | `quotes` | `biz:campaign` | `biz:campaign` | 老板 | — |
@@ -1478,6 +1478,7 @@
 | 压缩包服务端解压（小程序端没有本地解压能力） | `/biz/goods/zip-import` | `mZipImport` | `biz:goods` |
 | 拨一个品类记不记库存（有在途拒绝、有库存要确认） | `/biz/inventory/category-setting/:categoryNo` | `mInvSetCategory` | `biz:goods` |
 | 改进货草稿 | `/biz/inventory/inbounds/:no` | `mInboundUpdate` | `biz:stock` |
+| 可挑的货（含 0 库存，从物料出发） | `/biz/inventory/pickable` | `mStockPickable` | `biz:stock` |
 | 改备注 / 拉黑 | `/biz/members/{memberNo}` | `mPatchMember` | `biz:customer` |
 | 批量打/去一个标签（confirm=false 只试算） | `/biz/members/tags/batch` | `mBatchTagMembers` | `biz:customer` |
 | 停用/启用自建维度 | `/biz/my-spec-dims/{dimNo}/archive` | `mArchiveSpecDim` | `biz:goods` |

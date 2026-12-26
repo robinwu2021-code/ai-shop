@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.port;
 
+import ai.neargo.shop.job.RecoveryBatch.Tally;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort;
 import ai.neargo.shop.trade.service.StoreOrderRefundService;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
@@ -40,7 +41,12 @@ public class StoreTerminalPaymentResultPortImpl implements StoreTerminalPaymentR
     }
 
     @Override
-    public int reconcile(int limit) {
-        return service.reconcile(limit) + refunds.reconcile(limit) + orderRefunds.reconcile(limit);
+    public Tally reconcile(int limit) {
+        var paid = service.reconcile(limit);
+        var terminal = refunds.reconcile(limit);
+        var orders = orderRefunds.reconcile(limit);
+        return new Tally(paid.done() + terminal.done() + orders.done(),
+                paid.pending() + terminal.pending() + orders.pending(),
+                paid.failed() + terminal.failed() + orders.failed());
     }
 }

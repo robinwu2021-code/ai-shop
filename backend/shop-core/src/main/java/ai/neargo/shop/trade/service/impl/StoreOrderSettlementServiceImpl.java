@@ -78,8 +78,7 @@ import ai.neargo.shop.trade.payment.OrderPaymentTimes;
  * 后拿到锁的一方一定看得见先提交的那笔；已不是 WAIT_PAY 的单不再转第二次，事件也就只发一次。
  *
  * <p><b>付清后落 COMPLETED</b>（不是 WAIT_FULFILL）：柜台零售当面交货，没有备货 / 发货这一步；
- * 发票来源与准备度把 WAIT_FULFILL / FULFILLING / COMPLETED 都当已付。不调结算单生成（{@code generateForOrder}）：
- * 现金与门店收款码的钱不经平台分账，资金巡检 I1 也只扫 LEGACY_FUNDED。
+ * 发票来源与准备度把 WAIT_FULFILL / FULFILLING / COMPLETED 都当已付。
  *
  * <p><b>事件</b>：{@code ORDER_PAID}（userNo 为空 —— 散客）与每张子单的 {@code SUB_ORDER_PAID}，载荷与
  * {@code OrderServiceImpl#markPaidSource} 同形，自动开票（{@code InvoiceAutoIssueConsumer}）、通知、报表照常消费。

@@ -275,20 +275,25 @@ const failed = ref(false);
  */
 const invOff = ref<Set<string>>(new Set());
 
-async function loadInvModes(goodsNos: string[], more: boolean) {
+async function loadInvModes(goodsNos: string[], more: boolean, serial: number) {
   if (!goodsNos.length) {
     if (!more) invOff.value = new Set();
     return;
   }
   const rows = await api.mGoodsInvModes(goodsNos).catch(() => []);
+  if (serial !== requestSerial) return;
   const next = more ? new Set(invOff.value) : new Set<string>();
   for (const r of rows) if (!r.managed) next.add(r.goodsNo);
   invOff.value = next;
 }
 
+/** 请求序号：连着搜两次时先发的可能后到，只认最后发出的那一次 */
+let requestSerial = 0;
+
 async function load(more = false) {
   if (!merchant.canOperate) return;
   if (more && (!hasMore.value || loading.value)) return;
+  const serial = ++requestSerial;
   loading.value = true;
   try {
     const next = more ? page.value + 1 : 1;
@@ -299,8 +304,9 @@ async function load(more = false) {
       page: next,
       size: PAGE_SIZE,
     });
+    if (serial !== requestSerial) return;
     list.value = more ? [...list.value, ...res.records] : res.records;
-    void loadInvModes(res.records.map((r) => r.goodsNo), more);
+    void loadInvModes(res.records.map((r) => r.goodsNo), more, serial);
     page.value = next;
     // 拿满一页就认为还有下一页 —— 比信任 total 稳：total 与 records 的口径
     // 在按门店裁剪的场景下会分岔，而「这一页满了」是端上能自己看见的事实
@@ -309,10 +315,12 @@ async function load(more = false) {
   } catch {
     // 此前这里只有 finally：请求挂了是一个没人接的 Promise 拒绝，
     // 界面上一个字都不说，列表停在空的 —— 与「这一档真的没有商品」一模一样
-    failed.value = true;
+    if (serial === requestSerial) failed.value = true;
   } finally {
-    loading.value = false;
-    loaded.value = true;
+    if (serial === requestSerial) {
+      loading.value = false;
+      loaded.value = true;
+    }
   }
 }
 

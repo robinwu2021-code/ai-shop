@@ -54,7 +54,7 @@ public class OrderAutoReceiptJob implements JobHandler {
     /**
      * 发货后多少天自动确认收货。
      *
-     * <p><b>0 或负数 = 关掉这个任务</b>（{@code autoConfirmReceipt} 直接返回 0）——
+     * <p><b>0 或负数 = 关掉这个任务</b>（{@code autoConfirmReceipt} 什么也不做）——
      * 出了争议要紧急停掉时，改配置比改代码快。
      */
     private final int shippedDays;
@@ -113,12 +113,17 @@ public class OrderAutoReceiptJob implements JobHandler {
 
     @Override
     public JobResult run(JobInvocation invocation) {
-        int n = orderService.autoConfirmReceipt(System.currentTimeMillis(), shippedDays, signedDays);
-        if (n == 0) {
-            return JobResult.ok(null);
+        var round = orderService.autoConfirmReceipt(System.currentTimeMillis(), shippedDays, signedDays);
+        int n = round.done();
+        if (n > 0) {
+            // info 而不是 debug：这是**用户看得见的**结果（他的订单变成已完成、钱开始结算）
+            log.info("[order] 发货满 {} 天自动确认收货 {} 笔，货款进入结算", shippedDays, n);
         }
-        // info 而不是 debug：这是**用户看得见的**结果（他的订单变成已完成、钱开始结算）
-        log.info("[order] 发货满 {} 天自动确认收货 {} 笔，货款进入结算", shippedDays, n);
-        return JobResult.ok(n + " 笔发货超时订单已自动确认收货");
+        String confirmed = n + " 笔发货超时订单已自动确认收货";
+        if (round.failed() > 0) {
+            // 只写数量，单号在确认那一步的日志里
+            return JobResult.failed(confirmed + "，" + round.failed() + " 笔没确认成，下一轮再试", "ORDER_AUTO_RECEIPT_INCOMPLETE");
+        }
+        return JobResult.ok(n == 0 ? null : confirmed);
     }
 }

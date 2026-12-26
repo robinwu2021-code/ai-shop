@@ -101,9 +101,6 @@ public class PlatformOrderServiceImpl implements PlatformOrderService {
         String userNo = cmd.userNo();
         boolean provisioned = false;
         if (userNo == null || userNo.isBlank()) {
-            if (cmd.phone() == null || !cmd.phone().matches("\\d{11}")) {
-                throw BizException.of(ErrorCode.BAD_REQUEST);
-            }
             userNo = userProvisionPort.ensureUserByPhone(cmd.phone());
             provisioned = true;
         } else if (userPort.find(userNo).isEmpty()) {

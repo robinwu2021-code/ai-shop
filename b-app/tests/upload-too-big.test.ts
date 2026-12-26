@@ -20,16 +20,18 @@ describe("上传超限的提示", () => {
   it("★★★ uploadFile 不替调用方猜「图片」", () => {
     const http = read("packages/shared/src/net/http-client.ts");
     expect(http, "413 的默认文案不该假定传的是图片")
-      .toContain('tooBigHint || "这个文件太大了，换一个小一点的"');
-    expect(http, "要留一个让调用方说准的参数").toContain("tooBigHint?: string");
+      .toContain('netText(what ? TOO_BIG[what] : "tooBig")');
+    expect(http, "要留一个让调用方说准的参数").toContain("what?: keyof typeof TOO_BIG");
   });
 
   it("★★★ 压缩包导入说的是压缩包，不是图片", () => {
     const api = read("b-app/src/api/http.ts");
     const zip = /mZipImport:[\s\S]{0,260}?\),/.exec(api)?.[0] ?? "";
     expect(zip, "mZipImport 没匹配到").toContain("uploadFile");
-    expect(zip).toContain("压缩包太大了");
-    expect(zip, "压缩包的提示里不该出现「图」").not.toMatch(/图/);
+    expect(zip).toContain('"zip"');
+    const text = /tooBigZip: \{[^}]*\}/.exec(read("packages/shared/src/net/net-text.ts"))?.[0] ?? "";
+    expect(text).toContain("压缩包太大了");
+    expect(text, "压缩包的提示里不该出现「图」").not.toMatch(/图/);
   });
 
   it("★★★ 容器的 multipart 上限要装得下一整包，且与 nginx 对齐", () => {

@@ -1,5 +1,7 @@
 package ai.neargo.shop.spi.trade;
 
+import ai.neargo.shop.job.RecoveryBatch.Tally;
+
 /**
  * 门店销售单指定终端收款的结果入账（TDD-门店销售单指定终端收款 AC6–AC9）：支付结果推送与补偿任务经这里交给交易域。
  *
@@ -40,8 +42,8 @@ public interface StoreTerminalPaymentResultPort {
      */
     Outcome refunded(String attemptNo, String eventId, RefundFacts refund);
 
-    /** 扫描超过宽限期仍未决的尝试逐笔回查；返回本次处理的笔数 */
-    int reconcile(int limit);
+    /** 扫描超过宽限期仍未决的尝试逐笔回查；还没有结果的算待办，没查成、没入成账的算失败 */
+    Tally reconcile(int limit);
 
     /** {@code PAYMENT_SUCCEEDED} 推送里的 P3 字段（契约 §3.1），都可空 */
     record PaidFacts(String terminalNo, String authCode, String cardBrand, String cardLast4, String entryMode,

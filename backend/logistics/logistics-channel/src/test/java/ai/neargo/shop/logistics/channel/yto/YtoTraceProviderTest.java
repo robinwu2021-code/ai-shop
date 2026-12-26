@@ -92,6 +92,21 @@ class YtoTraceProviderTest {
         assertThat(r.nodes().get(2).at()).as("upload_Time 要真解出时刻").isPositive();
     }
 
+    /** 圆通回的是北京时间；部署的 JVM 是 UTC，按 JVM 时区解会晚 8 小时 */
+    @Test
+    void uploadTimeIsBeijingTimeWhateverTheServerZone() {
+        var zone = java.util.TimeZone.getDefault();
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"));
+        try {
+            TraceResult r = YtoTraceProvider.parse("YT1", "YTO", json.readTree("""
+                    [{"waybill_No":"YT1","upload_Time":"2026-12-25 15:09:52","infoContent":"SIGNED","processInfo":"已签收"}]
+                    """));
+            assertThat(java.time.Instant.ofEpochMilli(r.nodes().getFirst().at())).isEqualTo("2026-12-25T07:09:52Z");
+        } finally {
+            java.util.TimeZone.setDefault(zone);
+        }
+    }
+
     /**
      * ★ 查不到时圆通换了一种结构（对象、不是数组，success 还是字符串）——
      * 只认成功那种的话，这里会静默解成空而不报错，排查时看不出是「没查到」还是「解析错了」。

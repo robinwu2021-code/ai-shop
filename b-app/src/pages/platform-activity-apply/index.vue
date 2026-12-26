@@ -14,6 +14,7 @@ import { api } from "@/api";
 import { confirm } from "@ai-shop/ui/prompt";
 import { useMerchantStore } from "@/stores/merchant";
 import { money } from "@shared/utils/money";
+import { useGoodsSearch } from "@/shared/goods-search";
 import type { PlatformActivity } from "@shared/types";
 import { monthDay } from "@shared/utils/datetime";
 
@@ -23,7 +24,11 @@ const merchant = useMerchantStore();
 
 const activityNo = ref("");
 const a = ref<PlatformActivity | null>(null);
-const goods = ref<Array<{ goodsNo: string; title: string }>>([]);
+/** 只有在售的报得了名 */
+const {
+  keyword: goodsKeyword, rows: goods, loaded: goodsLoaded,
+  failed: goodsFailed, hasMore: goodsMore, load: loadGoods,
+} = useGoodsSearch("ON_SALE");
 const picked = ref<string[]>([]);
 const quota = ref("");
 const showGoods = ref(false);
@@ -32,9 +37,8 @@ const busy = ref(false);
 
 async function load() {
   try {
-    const [one, g] = await Promise.all([api.mPlatformActivity(activityNo.value), api.mGoodsList({ size: 100 })]);
+    const [one] = await Promise.all([api.mPlatformActivity(activityNo.value), loadGoods()]);
     a.value = one;
-    goods.value = g.records.filter((x) => x.onSale).map((x) => ({ goodsNo: x.goodsNo, title: x.title }));
     if (one.mine) {
       picked.value = [...one.mine.goodsNos];
       quota.value = String(one.mine.quota);
@@ -68,6 +72,11 @@ const ruleText = computed(() => {
   if (x.triggerType === "QTY") return tt("platformActs.ruleQty", { m: x.triggerQty ?? 0, n: cut });
   return tt("platformActs.ruleAny", { n: cut });
 });
+
+function closeGoods() {
+  showGoods.value = false;
+  goodsKeyword.value = "";
+}
 
 function toggle(no: string) {
   const i = picked.value.indexOf(no);
@@ -196,20 +205,40 @@ onLoad((q) => {
         </view>
       </sh-actionbar>
 
-      <sh-sheet :visible="showGoods" :title="tt('platformApply.goods')" @close="showGoods = false">
+      <sh-sheet :visible="showGoods" :title="tt('platformApply.goods')" @close="closeGoods">
+        <input
+          v-model="goodsKeyword"
+          class="field__input pick__search"
+          maxlength="32"
+          :placeholder="String($t('goods.searchPh'))"
+          confirm-type="search"
+        />
         <view class="sh-cells">
           <view v-for="g in goods" :key="g.goodsNo" class="sh-cell sh-row sh-row--between" @tap="toggle(g.goodsNo)">
             <text class="txt-body" :class="{ 'txt-primary': picked.includes(g.goodsNo) }">{{ g.title }}</text>
             <sh-icon v-if="picked.includes(g.goodsNo)" name="check" :size="26" color="var(--sh-primary-text)"></sh-icon>
           </view>
         </view>
-        <sh-empty v-if="!goods.length" line :text="tt('platformApply.noGoods')"></sh-empty>
+        <text v-if="goodsMore" class="sh-link more" @tap="loadGoods(true)">{{ $t("common.loadMore") }}</text>
+        <sh-empty
+          v-if="!goods.length"
+          :pending="!goodsLoaded"
+          :failed="goodsFailed"
+          line
+          :text="tt(goodsKeyword.trim() ? 'stockPick.empty' : 'platformApply.noGoods')"
+          @retry="loadGoods()"
+        ></sh-empty>
       </sh-sheet>
     </template>
   </sh-scaffold>
 </template>
 
 <style scoped>
+.more {
+  display: block;
+  padding: 24rpx 0;
+  text-align: center;
+}
 .grp {
   display: block;
   padding: 0 8rpx;

@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.fulfillment.dto.ArrivalBatchVO;
 import ai.neargo.shop.fulfillment.dto.OverdueRuleVO;
 import ai.neargo.shop.fulfillment.dto.RedeemStatVO;
@@ -26,7 +27,6 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -379,11 +379,11 @@ public class DispatchServiceImpl implements DispatchService {
         return v != null && v.toLowerCase().contains(k);
     }
 
-    /** 到货日 08:00 的时间戳。日期不合法（历史脏数据）时给 null，不让一行坏数据炸掉整页。 */
+    /** 到货日 08:00（业务时区）的时间戳。日期不合法（历史脏数据）时给 null，不让一行坏数据炸掉整页。 */
     private static Long planArriveAt(String arriveDate) {
         try {
             return LocalDate.parse(arriveDate).atTime(8, 0)
-                    .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+                    .atZone(BusinessCalendar.current().zone()).toInstant().toEpochMilli();
         } catch (RuntimeException e) {
             return null;
         }

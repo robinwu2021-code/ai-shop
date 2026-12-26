@@ -9,11 +9,12 @@
 // 而那正是盘完之后商家唯一想知道的数。
 //
 // 过账后盘盈生成入库单、盘亏生成出库单 —— **盘点自己不改库存**，走的是同一个过账口。
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { wallMonthDayTime } from "@ai-shop/core/datetime";
 import { api } from "@/api";
+import { STOCK_LIST_MAX, searchPickable, type StockPick } from "@/shared/stock-pick";
 import { useMerchantStore } from "@/stores/merchant";
 import type { StockBalance, StockCount } from "@shared/types";
 import { confirm } from "@ai-shop/ui/prompt";
@@ -38,16 +39,49 @@ const picked = ref<string[]>([]);
 
 /*
  * **搜索与全选**（2026-08-28 补）。原来这一屏是一条一条往下滚：
- * 一条卡片两行、一屏只放得下 8 条，而 `mStockPickable` 一次取 200 条 ——
+ * 一条卡片两行、一屏只放得下 8 条 ——
  * 真实商家几百个 SKU 时，「盘其中三件」要滚两屏去找。
  *
- * 只在端上过滤，不再往后端发请求：这一批本来就已经全在手里了。
+ * **由后端搜**：接口一次最多给 100 件、没有下一页，只在端上过滤的话第 101 件永远盘不到。
+ * 结果回来前先列手里匹配的。勾过的按 itemId 记着，换关键词不丢。
  */
 const keyword = ref("");
+const found = ref<StockPick | null>(null);
+const pickLimited = ref(false);
+/** 可盘的货到过没有：没到之前不说「没有」 */
+const pickLoaded = ref(false);
+const searching = ref(false);
+let searchSerial = 0;
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+async function runSearch() {
+  const q = keyword.value.trim();
+  if (!q) return;
+  const serial = ++searchSerial;
+  searching.value = true;
+  failed.value = false;
+  try {
+    const res = await searchPickable(q);
+    if (serial === searchSerial) found.value = res;
+  } catch {
+    if (serial === searchSerial) failed.value = true;
+  } finally {
+    if (serial === searchSerial) searching.value = false;
+  }
+}
+
+watch(keyword, (k) => {
+  clearTimeout(searchTimer);
+  searchSerial++;
+  found.value = null;
+  searching.value = !!k.trim();
+  if (searching.value) searchTimer = setTimeout(() => void runSearch(), 300);
+});
 
 const visible = computed(() => {
   const k = keyword.value.trim().toLowerCase();
   if (!k) return picking.value;
+  if (found.value) return found.value.rows;
   return picking.value.filter((b) =>
     `${b.name} ${b.specText ?? ""}`.toLowerCase().includes(k));
 });
@@ -91,12 +125,15 @@ async function loadDoc() {
 async function loadPick() {
   try {
     // 同上：盘点要能盘到账面为 0 的货（盘盈就是这种情况）
-    picking.value = await api.mStockPickable({ size: 200 });
+    const res = await searchPickable();
+    picking.value = res.rows;
+    pickLimited.value = res.limited;
     failed.value = false;
   } catch (e) {
     uni.showToast({ title: (e as Error).message, icon: "none" });
     failed.value = true;
   }
+  pickLoaded.value = true;
 }
 
 function toggle(itemId: string) {
@@ -344,9 +381,13 @@ function diffClass(n: number | null): string {
       </view>
 
       <sh-empty v-if="!picking.length"
+          :pending="!pickLoaded"
           :failed="failed"
           @retry="loadPick" :text="String($t('stockCheck.pickEmpty'))"></sh-empty>
-      <sh-empty v-else-if="!visible.length" :text="String($t('stockPick.empty'))"></sh-empty>
+      <sh-empty v-else-if="!visible.length"
+          :pending="searching"
+          :failed="failed"
+          @retry="runSearch" :text="String($t('stockPick.empty'))"></sh-empty>
 
       <view v-for="b in visible" :key="b.itemId" class="sh-card sh-mb-sm" @tap="toggle(b.itemId)">
         <view class="row__top sh-row">
@@ -358,6 +399,10 @@ function diffClass(n: number | null): string {
           </view>
         </view>
       </view>
+
+      <text v-if="found ? found.limited : pickLimited" class="sh-hint">
+        {{ $t("stockPick.limitedSearch", { n: STOCK_LIST_MAX }) }}
+      </text>
 
       <!--
         ⚠️ 这两枚是**流程节点**，不是「随时可提交」：先「开始盘点」，
