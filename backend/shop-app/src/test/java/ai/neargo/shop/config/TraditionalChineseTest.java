@@ -45,8 +45,8 @@ class TraditionalChineseTest {
     @Test
     @DisplayName("还没有繁体的词条回落简体，不是显示键名")
     void untranslatedFallsBackToSimplified() {
-        assertThat(text("err.auth.login_ticket_invalid", "zh-Hant"))
-                .isEqualTo(text("err.auth.login_ticket_invalid", "zh-CN")).doesNotContain("err.");
+        assertThat(text("err.risk.threshold_invalid", "zh-Hant"))
+                .isEqualTo(text("err.risk.threshold_invalid", "zh-CN")).doesNotContain("err.");
     }
 
     private String text(String key, String header) {
