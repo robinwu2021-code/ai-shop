@@ -52,12 +52,16 @@ public class PeriodCutoffJob implements JobHandler {
     @Override
     public JobResult run(JobInvocation invocation) {
         long now = System.currentTimeMillis();
-        int advanced = periodService.advanceDue(now);
-        int refunds = periodService.cancelUndecided(now);
-        if (advanced == 0 && refunds == 0) {
+        var cutoff = periodService.advanceDue(now);
+        var cancel = periodService.cancelUndecided(now);
+        int failed = cutoff.failed() + cancel.failed();
+        if (cutoff.done() == 0 && cancel.refunds() == 0 && failed == 0) {
             return JobResult.ok(null);
         }
-        log.info("[集单] 截单 {} 期，发起退款 {} 张", advanced, refunds);
-        return JobResult.ok("截单 " + advanced + " 期，发起退款 " + refunds + " 张");
+        String detail = "截单 " + cutoff.done() + " 期，发起退款 " + cancel.refunds() + " 张";
+        log.info("[集单] {}", detail);
+        // 只写数量，期号在处理那一步的日志里
+        return failed == 0 ? JobResult.ok(detail)
+                : JobResult.failed(detail + "；" + failed + " 期没处理完，下一轮再试", "PERIOD_CUTOFF_INCOMPLETE");
     }
 }

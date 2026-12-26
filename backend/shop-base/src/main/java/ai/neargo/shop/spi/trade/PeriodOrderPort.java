@@ -1,5 +1,7 @@
 package ai.neargo.shop.spi.trade;
 
+import ai.neargo.shop.job.RecoveryBatch.Tally;
+
 import java.util.Collection;
 import java.util.List;
 
@@ -24,9 +26,9 @@ public interface PeriodOrderPort {
      * 未支付的子单不在这里处理 —— 它们会被超时关单关掉，没有钱可退。
      * 幂等：已退款或已有退款在路上的子单直接跳过，重复调用不会退两次。
      *
-     * @return 这一次新发起退款的子单数
+     * @return 完成 = 这一次发起退款的子单数，失败 = 这一次没退成的子单数（异常已在里面接住、记过日志）
      */
-    int refundAll(String periodNo, String reason);
+    Tally refundAll(String periodNo, String reason);
 
     /** 子单状态常量与 trade 同源；这里只列调用方要判的几个 */
     String WAIT_PAY = "WAIT_PAY";

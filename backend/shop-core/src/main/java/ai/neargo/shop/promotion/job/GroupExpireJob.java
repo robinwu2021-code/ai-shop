@@ -48,11 +48,17 @@ public class GroupExpireJob implements JobHandler {
 
     @Override
     public JobResult run(JobInvocation invocation) {
-        int n = settleService.expireOverdue(System.currentTimeMillis());
-        if (n == 0) {
-            return JobResult.ok(null);
+        var round = settleService.expireOverdue(System.currentTimeMillis());
+        int n = round.done();
+        if (n > 0) {
+            log.info("[group] 到期未成团 {} 个，已置失败", n);
         }
-        log.info("[group] 到期未成团 {} 个，已置失败", n);
-        return JobResult.ok(n + " 个团到期未成团，已置失败");
+        String expired = n == 0 ? null : n + " 个团到期未成团，已置失败";
+        if (round.failed() > 0) {
+            // 只写数量，团号在处理那一步的日志里
+            return JobResult.failed((expired == null ? "" : expired + "；") + round.failed() + " 个团没处理完，下一轮再试",
+                    "GROUP_EXPIRE_INCOMPLETE");
+        }
+        return JobResult.ok(expired);
     }
 }
