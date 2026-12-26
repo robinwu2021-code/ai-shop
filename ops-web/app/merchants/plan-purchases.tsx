@@ -5,7 +5,9 @@ import {useState} from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {useFinancialLock} from "@/components/offline/financial-lock";
 import {api} from "@/lib/api";
-import {isApiError} from "@/lib/api/error";
+import {REJECTED_OR_BLOCKED_CODES,rejectedWith} from "@ai-shop/core/pending-command";
+import {useAuth} from "@/lib/auth";
+import {usePendingCommand} from "@/lib/pending-command";
 import {useCan} from "@/lib/use-can";
 import {useCopy} from "@/lib/use-copy";
 import {parseMajor} from "@/lib/commerce-money";
@@ -28,7 +30,7 @@ const amountOf = (o: EntityPlanPurchase) => `${o.offer.price.currency} ${minorTo
 
 /**
  * 一家主体的线下购买：先列单，点开一单在**同一个抽屉里**换成这一单的核款（抽屉不叠抽屉）。
- * `locked` = 有结果未定的资金命令：此时不能退回列表，退回会卸载这一单、丢掉唯一的动作号。
+ * `locked` = 有结果未定、而编号只在内存里的资金命令：此时不能退回列表，退回会卸载这一单、丢掉唯一的动作号。
  */
 export function EntityPurchasesDrawer({entityNo,entityName,locked,onClose}:{entityNo:string;entityName:string;locked:boolean;onClose:()=>void}) {
  const c=useCopy(PLAN_PURCHASES_COPY);
@@ -58,33 +60,46 @@ export function EntityAssistedPurchaseDrawer({entityNo,entityName,onClose,onDone
  </Drawer>;
 }
 
-export function EntityPlanPurchaseDetail({order:o,onChanged}:{order:EntityPlanPurchase;onChanged:()=>unknown}) {
+type DetailProps={order:EntityPlanPurchase;onChanged:()=>unknown};
+/** 核款命令按租户、操作员、订单存在浏览器里；换人或换单就换一份 */
+export function EntityPlanPurchaseDetail(props:DetailProps) {
+ const username=useAuth(s=>s.username),tenant=useAuth(s=>s.tenantNo);
+ const storageKey=["plan-confirm",tenant,username,props.order.entityNo,props.order.orderNo].map(encodeURIComponent).join(":");
+ return <PurchaseDetail key={storageKey} {...props} storageKey={storageKey}/>;
+}
+function PurchaseDetail({order:o,onChanged,storageKey}:DetailProps&{storageKey:string}) {
  const c=useCopy(PLAN_PURCHASES_COPY),mallCopy=useCopy(MALL_COPY),allow=useCan();
  const [busy,b]=useState(false),[error,e]=useState(""),[evidence,k]=useState("");
  const [f,set]=useState({amount:"",at:"",reference:"",reason:""});
- const [attempt,a]=useState<EntityPlanConfirm|null>(null),[absent,markAbsent]=useState(false);
+ const [attempt,command]=usePendingCommand<EntityPlanConfirm>(storageKey),[absent,markAbsent]=useState(false);
  const [confirming,showConfirm]=useState(false);
  const {confirm:ask,dialog}=useConfirm();
- useFinancialLock(`confirm:${o.entityNo}:${o.orderNo}`,!!attempt||busy);
+ // 结果未定的核款已经存下，离开再进来还能接着查，所以只在请求进行中锁住
+ useFinancialLock(`confirm:${o.entityNo}:${o.orderNo}`,busy);
  const claim=o.status==="SUBMITTED"?o.claims.find(x=>x.status==="SUBMITTED"):undefined;
  const canConfirm=allow("commerce:mall:offline:confirm")&&allow("merchant:merchant:ban");
  const canVoid=allow("commerce:mall:offline:void")&&allow("merchant:merchant:ban");
  const direct=o.purchaseSource==="OPERATOR"&&o.status==="AWAITING_PAYMENT";
  const closing=["PREPARED","AWAITING_PAYMENT","CANCELLATION_REQUESTED"].includes(o.status);
  async function perform(work:()=>Promise<unknown>){b(true);e("");try{await work();await onChanged();}catch{e(c.error);await onChanged();}finally{b(false);}}
- async function confirm(command?:EntityPlanConfirm){
+ async function confirm(retry?:EntityPlanConfirm){
   const minor=parseMajor(f.amount,o.offer.price.currency);
-  if(!command&&(!minor||!Number.isSafeInteger(Number(minor))||!f.at||!f.reason.trim()||!f.reference.trim()||!evidence||(!claim&&!direct)))return e(c.noProof);
-  const cmd=command??{actionNo:crypto.randomUUID(),claimNo:claim?.claimNo??null,amount:{currency:o.offer.price.currency,minor:Number(minor)},paidAt:new Date(f.at).toISOString().replace(/\.\d{3}Z$/,"Z"),bankReference:f.reference.trim(),evidenceKey:evidence,reason:f.reason.trim()};
+  if(!retry&&(!minor||!Number.isSafeInteger(Number(minor))||!f.at||!f.reason.trim()||!f.reference.trim()||!evidence||(!claim&&!direct)))return e(c.noProof);
+  let cmd:EntityPlanConfirm;
+  try{
+   // 另一个标签页已经发过这一单的核款：先查清那一次
+   if(!retry&&command.restore()){showConfirm(false);return;}
+   cmd=command.begin(()=>({actionNo:crypto.randomUUID(),claimNo:claim?.claimNo??null,amount:{currency:o.offer.price.currency,minor:Number(minor)},paidAt:new Date(f.at).toISOString().replace(/\.\d{3}Z$/,"Z"),bankReference:f.reference.trim(),evidenceKey:evidence,reason:f.reason.trim()}));
+  }catch{return e(c.notSaved);}
   let fixable=false;
-  a(cmd);markAbsent(false);b(true);e("");try{const r=await api.confirmEntityPlanPurchase(o.entityNo,o.orderNo,cmd);if(r.status!=="ACCEPTED")a(null);await onChanged();}catch(err){
-   if(isApiError(err)&&err.code===10400){
-    try {const fresh=await api.entityPlanPurchase(o.entityNo,o.orderNo);if(!fresh.actions.some(x=>x.actionNo===cmd.actionNo)){a(null);e(c.noProof);fixable=true;}else e(c.unknown);}catch{e(c.unknown);}
+  markAbsent(false);b(true);e("");try{const r=await api.confirmEntityPlanPurchase(o.entityNo,o.orderNo,cmd);if(r.status!=="ACCEPTED")command.clear();await onChanged();}catch(err){
+   if(rejectedWith(REJECTED_OR_BLOCKED_CODES)(err)){
+    try {const fresh=await api.entityPlanPurchase(o.entityNo,o.orderNo);if(!fresh.actions.some(x=>x.actionNo===cmd.actionNo)){command.clear();e((err as {code?:number}).code===10400?c.noProof:(err as Error).message||c.error);fixable=true;}else e(c.unknown);}catch{e(c.unknown);}
    }else e(c.unknown);
   // 服务端明确拒收才留在弹窗里改；其余都收起，结果未定的去下面「查询原动作」
   }finally{b(false);if(!fixable)showConfirm(false);}
  }
- async function lookup(){if(!attempt)return;await perform(async()=>{const fresh=await api.entityPlanPurchase(o.entityNo,o.orderNo),found=fresh.actions.find(x=>x.actionNo===attempt.actionNo);if(found&&found.status!=="ACCEPTED")a(null);markAbsent(!found);});}
+ async function lookup(){if(!attempt)return;await perform(async()=>{const fresh=await api.entityPlanPurchase(o.entityNo,o.orderNo),found=fresh.actions.find(x=>x.actionNo===attempt.actionNo);if(found&&found.status!=="ACCEPTED")command.clear();markAbsent(!found);});}
  const status=(s:string)=>c[s as keyof typeof c]??s;
  return <section className="border rounded-card p-3 mt-3 space-y-2"><strong>{o.offer.name}</strong><p>{o.orderNo} · {o.purchaseSource==="OPERATOR"?c.operator:c.merchant}</p><p>{o.offer.price.currency} {minorToMajor(o.offer.price.minor)} · {status(o.status)}</p>
   {o.instructions&&<p>{Object.values(o.instructions.instructions).join(" · ")}</p>}

@@ -484,8 +484,8 @@ export interface MallApi {
   mMallOfflineQuote(storeNo: string, body: MallQuoteRequest): Promise<MallQuote>;
   /** 按报价下单 */
   mMallPlaceOrder(storeNo: string, body: MallPlaceRequest): Promise<MallOrder>;
-  /** 本店的商城订单 */
-  mMallOrders(storeNo: string): Promise<MallOrderSummary[]>;
+  /** 本店的商城订单，按订单号从小到大；不传 `limit` 后端只给前 20 条，往后翻传上一页最后的订单号 */
+  mMallOrders(storeNo: string, page?: { afterOrderNo?: string; limit?: number }): Promise<MallOrderSummary[]>;
   /** 订单详情 */
   mMallOrder(storeNo: string, orderNo: string): Promise<MallOrderDetail>;
   /** 发出付款指引（幂等） */
