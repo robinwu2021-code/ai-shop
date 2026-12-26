@@ -10,6 +10,8 @@
 // 核款回 ACCEPTED 只表示受理：资金端还没确认，恢复任务会继续推进，界面不能写「已到账」。
 import * as React from "react";
 import { CashRefundsSection } from "@/components/offline/cash-refunds";
+import { useFinancialLock } from "@/components/offline/financial-lock";
+import { usePendingKey } from "@/lib/pending-command";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { isApiError } from "@/lib/api/error";
@@ -31,9 +33,9 @@ import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useConfirm } from "@/components/ui/confirm-dialog";
-import { OfflineConfirmDialog, SupplementDialog } from "./offline-dialogs";
+import { OfflineConfirmDialog, OfflineReviewRecovery, SupplementDialog, useOfflineReview } from "./offline-dialogs";
 import { ClaimReceipts } from "./order-evidence";
-import { OfflineReviewLock, useRefreshOrder } from "./order-refresh";
+import { OfflineReviewLock, useDrawerLock, useRefreshOrder } from "./order-refresh";
 import { RefundApproveDialog, RefundPayoutDialog } from "./refund-dialogs";
 import {
   ActionResult, Money, OrderAxes, asyncMap, claimMap, fmtAt, fulfillmentMap, newOpNo, paymentMap, showErr, type MallCopy,
@@ -46,6 +48,7 @@ export function OrderDrawer({ c, storeNo, orderNo, onClose }: { c: MallCopy; sto
   const q = useQuery({ queryKey: ["mall-order", storeNo, orderNo], queryFn: () => api.mallOrder(storeNo, orderNo!), enabled: !!orderNo });
   const d = q.data;
   const [reviewPending, setReviewPending] = React.useState(false);
+  const bodyKey = usePendingKey("mall-order-body", storeNo, orderNo ?? "");
   return (
     <Drawer open={!!orderNo} onOpenChange={(o) => !o && !reviewPending && onClose()} width="w-[760px]"
       title={orderNo ? fill(c.orderTitle, { no: orderNo }) : ""} desc={fill(c.orderStoreDesc, { store: storeNo })}>
@@ -53,7 +56,7 @@ export function OrderDrawer({ c, storeNo, orderNo, onClose }: { c: MallCopy; sto
       {q.error && !d ? (
         <DataTable columns={[]} rows={undefined} error={showErr(q.error)} onRetry={() => q.refetch()} rowKey={() => ""} empty={c.ordersEmpty} />
       ) : q.isLoading || !d ? <p className="txt-caption text-muted-foreground">{c.loading}</p> : (
-        <OrderBody key={`${storeNo}:${orderNo}`} c={c} storeNo={storeNo} d={d} src={{ error: showErr(q.error), onRetry: () => q.refetch() }} />
+        <OrderBody key={bodyKey} c={c} storeNo={storeNo} d={d} src={{ error: showErr(q.error), onRetry: () => q.refetch() }} />
       )}
       </OfflineReviewLock.Provider>
     </Drawer>
@@ -298,6 +301,9 @@ function OfflinePanel({ c, storeNo, d }: { c: MallCopy; storeNo: string; d: Mall
   const [lastAction, setLastAction] = React.useState<MallOfflineActionView | null>(null);
   /** 正在核款：claimNo 为 null 表示不对应申报、直接录入到账 */
   const [confirming, setConfirming] = React.useState<{ claimNo: string | null } | null>(null);
+  const review = useOfflineReview(usePendingKey("mall-confirm", storeNo, orderNo), storeNo, orderNo, (r) => { setLastAction(r); setConfirming(null); });
+  // 动作号已经存下，离开再进来还能接着查，所以只在请求进行中不许关
+  useDrawerLock(review.sending);
 
   const insErr = ins.error;
   const reason = isApiError(insErr) ? insErr.message : null;
@@ -329,8 +335,8 @@ function OfflinePanel({ c, storeNo, d }: { c: MallCopy; storeNo: string; d: Mall
     { header: c.colSubmittedAt, cell: (x) => fmtAt(x.submittedAt) },
     { header: c.colActions, stickyEnd: "always", cell: (x) => (x.status === "SUBMITTED" || x.status === "REVIEWING") ? (
       <span className="flex gap-2">
-        {!paid && allow("commerce:mall:offline:confirm") && <Button size="sm" disabled={!ins.data} onClick={() => setConfirming({ claimNo: x.claimNo })}>{c.btnConfirmClaim}</Button>}
-        {!paid && allow("commerce:mall:offline:review") && <Button size="sm" variant="outline" onClick={() => decline(x)}>{c.btnDecline}</Button>}
+        {!paid && allow("commerce:mall:offline:confirm") && <Button size="sm" disabled={!ins.data || !!review.pending} onClick={() => { review.save.reset(); setConfirming({ claimNo: x.claimNo }); }}>{c.btnConfirmClaim}</Button>}
+        {!paid && allow("commerce:mall:offline:review") && <Button size="sm" variant="outline" disabled={!!review.pending} onClick={() => decline(x)}>{c.btnDecline}</Button>}
       </span>
     ) : null },
   ];
@@ -386,16 +392,17 @@ function OfflinePanel({ c, storeNo, d }: { c: MallCopy; storeNo: string; d: Mall
 
       {!paid && !closed && ins.data && (
         <div className="mt-3 flex flex-wrap gap-2">
-          {allow("commerce:mall:offline:confirm") && <Button size="sm" variant="outline" onClick={() => setConfirming({ claimNo: null })}>{c.btnDirectConfirm}</Button>}
+          {allow("commerce:mall:offline:confirm") && <Button size="sm" variant="outline" disabled={!!review.pending} onClick={() => { review.save.reset(); setConfirming({ claimNo: null }); }}>{c.btnDirectConfirm}</Button>}
         </div>
       )}
-      {confirming && ins.data && (
+      <OfflineReviewRecovery c={c} review={review} />
+      {confirming && ins.data && (!review.pending || review.sending) && (
         <OfflineConfirmDialog c={c} storeNo={storeNo} orderNo={orderNo} instructions={ins.data} claimNo={confirming.claimNo}
           claim={(claims.data ?? []).find((x) => x.claimNo === confirming.claimNo)}
-          onDone={(r) => { setLastAction(r); setConfirming(null); refresh(); }} onCancel={() => setConfirming(null)} />
+          review={review} onCancel={() => setConfirming(null)} />
       )}
       <ReceiptDocumentationSection c={c} storeNo={storeNo} orderNo={orderNo} />
-      <CashRefundsSection key={`${storeNo}:${orderNo}`} kind="mall" scope={storeNo} orderNo={orderNo} canRelease={!paid&&!closed} onChanged={refresh} onLock={exceptionLock} />
+      <CashRefundsSection key={`${storeNo}:${orderNo}`} kind="mall" scope={storeNo} orderNo={orderNo} canRelease={!paid&&!closed&&!review.pending} onChanged={refresh} onLock={exceptionLock} />
       {dialog}
     </DrawerSection>
   );
@@ -405,6 +412,8 @@ export function ReceiptDocumentationSection({c,storeNo,orderNo,canSupplement=tru
   const allow=useCan();
   const docs=useQuery({queryKey:["mall-offline",storeNo,orderNo,"documentation"],queryFn:()=>api.offlineReceiptDocumentation(storeNo,orderNo),retry:false});
   const [selected,setSelected]=React.useState<string|null>(null);
+  const review=useOfflineReview(usePendingKey("mall-supplement",storeNo,orderNo),storeNo,orderNo,()=>setSelected(null));
+  useFinancialLock(`supplement:${storeNo}:${orderNo}`,review.sending);useDrawerLock(review.sending);
   return <div className="mt-4 space-y-3 border-t pt-3">
     <div className="txt-strong">{c.documentation}</div>
     {docs.error && <Notice tone="danger">{describeError(docs.error)}</Notice>}
@@ -417,8 +426,9 @@ export function ReceiptDocumentationSection({c,storeNo,orderNo,canSupplement=tru
         <p className="txt-caption text-muted-foreground">{fmtAt(item.createdAt)} · {item.operatorNo}</p><p>{item.note}</p>
         <ClaimReceipts c={c} storeNo={storeNo} orderNo={orderNo} keys={item.evidenceKeys}/>
       </div>)}
-      {canSupplement && allow("commerce:mall:offline:confirm") && ["APPLIED","UNMATCHED"].includes(row.status) && <Button size="sm" variant="outline" onClick={()=>setSelected(row.confirmationActionNo)}>{c.supplement}</Button>}
+      {canSupplement && allow("commerce:mall:offline:confirm") && ["APPLIED","UNMATCHED"].includes(row.status) && <Button size="sm" variant="outline" disabled={!!review.pending} onClick={()=>{review.save.reset();setSelected(row.confirmationActionNo);}}>{c.supplement}</Button>}
     </div>)}
-    {selected && <SupplementDialog c={c} storeNo={storeNo} orderNo={orderNo} confirmationActionNo={selected} onClose={()=>setSelected(null)}/>}
+    <OfflineReviewRecovery c={c} review={review}/>
+    {selected && (!review.pending || review.sending) && <SupplementDialog c={c} storeNo={storeNo} orderNo={orderNo} confirmationActionNo={selected} review={review} onClose={()=>setSelected(null)}/>}
   </div>;
 }

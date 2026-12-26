@@ -4,9 +4,9 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { MallCatalogOverview } from "./types";
-const s = vi.hoisted(() => ({ catalog: vi.fn(), publish: vi.fn(), profile: vi.fn(), configure: vi.fn(), subscription: vi.fn(), quote: vi.fn(), place: vi.fn(), confirm: vi.fn(), dismiss: vi.fn(), realConfirm: false, query: "" }));
+const s = vi.hoisted(() => ({ catalog: vi.fn(), publish: vi.fn(), profile: vi.fn(), configure: vi.fn(), subscription: vi.fn(), quote: vi.fn(), place: vi.fn(), orders: vi.fn(), confirm: vi.fn(), dismiss: vi.fn(), realConfirm: false, query: "" }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(s.query) }));
-vi.mock("@/lib/api", () => ({ api: { mallCatalog: s.catalog, mallBusinessTypes: async () => [], mallPlanDefinitions: async () => [], mallBusinessEnds: async () => [], mallDeploymentOptions: async () => [], publishMallIndustry: s.publish, offlineProfile: s.profile, configureOfflineProfile: s.configure, mallSubscription: s.subscription, offlineAssistedQuote: s.quote, mallOrders: async () => [], offlineAssistedPlace: s.place } }));
+vi.mock("@/lib/api", () => ({ api: { mallCatalog: s.catalog, mallBusinessTypes: async () => [], mallPlanDefinitions: async () => [], mallBusinessEnds: async () => [], mallDeploymentOptions: async () => [], publishMallIndustry: s.publish, offlineProfile: s.profile, configureOfflineProfile: s.configure, mallSubscription: s.subscription, offlineAssistedQuote: s.quote, mallOrders: s.orders, mallOrder: async (_s: string, orderNo: string) => ({ quote: { quoteNo: orderNo === "O1" ? "Q" : "other" } }), offlineAssistedPlace: s.place } }));
 vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/components/ui/confirm-dialog", async (original) => {
   const actual = await original<typeof import("@/components/ui/confirm-dialog")>();
@@ -22,7 +22,7 @@ const c = MALL_COPY.zh;
 let host: HTMLDivElement, root: Root, query: QueryClient, catalog: MallCatalogOverview;
 beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  vi.clearAllMocks(); s.realConfirm = false; s.query = "";
+  vi.clearAllMocks(); localStorage.clear(); s.orders.mockResolvedValue([]); s.realConfirm = false; s.query = "";
   catalog = { businessTypes: [{ draft: { typeCode: "RETAIL", name: "Retail" }, catalogVersion: 7 }], planDefinitions: ["FREE", "PRO", "CHAIN"].map((tier) => ({ planNo: tier, tier, typeCode: "RETAIL", currentVersionNo: tier + "-7", version: 3 })) as never,
     planVersions: ["FREE", "PRO", "CHAIN"].map((tier) => ({ status: "PUBLISHED", version: 2, draft: { planNo: tier, tier, typeCode: "RETAIL", planVersionNo: tier + "-7", displayName: tier + " current" } })) as never,
     skuDefinitions: [{ skuNo: "HW", title: "Hardware", saleStatus: "ON_SALE", currentVersionNo: "HW-1" }, { skuNo: "OTHER", title: "Wrong business", saleStatus: "ON_SALE", currentVersionNo: "OTHER-1" }],
@@ -69,6 +69,35 @@ it("hardware requires an address and retries the same frozen intent after a netw
   for (const [key, value] of Object.entries({ recipient: "Recipient", phone: "123", countryCode: "TW", addressLine: "Taipei" })) await input("#as-" + key, value);
   await click(c.btnPlace); expect((host.querySelector("#as-recipient") as HTMLInputElement).disabled).toBe(true); expect(host.textContent).toContain("NETWORK_ERROR"); await click(c.reviewLookup); await click(c.reviewRetry);
   expect(s.place).toHaveBeenCalledTimes(2); expect(s.place.mock.calls[0]).toEqual(s.place.mock.calls[1]); expect(s.place.mock.calls[0]).toEqual(["S1", expect.objectContaining({ quoteNo: "Q", shippingAddress: expect.objectContaining({ recipient: "Recipient", phone: "123", countryCode: "TW", addressLine: "Taipei" }) })]);
+});
+async function placeHardware() {
+  await targetStore(); await select("#as-sku", "HW-1"); await click(c.btnQuote); await address("Taipei"); await click(c.btnPlace);
+}
+async function address(line: string) {
+  for (const [key, value] of Object.entries({ recipient: "Recipient", phone: "0912", countryCode: "TW", addressLine: line })) await input("#as-" + key, value);
+}
+/** 等于刷新页面 */
+async function reloadAssisted() {
+  await act(async () => root.unmount()); query.clear(); root = createRoot(host);
+  await mount(h(AssistedTab, { c, canReadSubscription: true })); await settle();
+}
+it("after a reload the same quote and number are used; the address was never stored", async () => {
+  await placeHardware();
+  expect(JSON.stringify({ ...localStorage })).not.toMatch(/Recipient|0912|Taipei/);
+  await reloadAssisted(); await click(c.reviewLookup); expect(button(c.reviewRetry).disabled).toBe(true);
+  await address("Taipei"); s.place.mockResolvedValue({ orderNo: "O1" }); await click(c.reviewRetry);
+  expect(s.place.mock.calls[1]).toEqual(s.place.mock.calls[0]); expect(localStorage).toHaveLength(0);
+});
+it("a reload finds the order the first submission created", async () => {
+  await placeHardware(); await reloadAssisted();
+  s.orders.mockResolvedValue([{ order: { orderNo: "O1" } }]); await click(c.reviewLookup);
+  expect(s.place).toHaveBeenCalledTimes(1); expect(localStorage).toHaveLength(0);
+});
+it("a definite refusal with no order unfreezes the form and uses a new number", async () => {
+  s.place.mockRejectedValue(Object.assign(new Error("bad address"), { code: 10400 })); await placeHardware();
+  expect(localStorage).toHaveLength(0); expect((host.querySelector("#as-recipient") as HTMLInputElement).disabled).toBe(false);
+  await click(c.btnPlace);
+  expect(s.place.mock.calls[1]![1].idempotencyKey).not.toBe(s.place.mock.calls[0]![1].idempotencyKey);
 });
 it("subscription readers are optional and no permission is borrowed", async () => {
   await targetStore(false); expect(host.textContent).toContain(c.assistedContextUnavailable); expect(s.subscription).not.toHaveBeenCalled();

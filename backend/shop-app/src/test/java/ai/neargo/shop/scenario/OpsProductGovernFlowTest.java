@@ -285,6 +285,19 @@ class OpsProductGovernFlowTest {
     }
 
     @Test
+    @DisplayName("SKU 列表按 skuNo 精确查一条，查不到是空列表")
+    void listSkusBySkuNo() throws Exception {
+        String skuNo = firstSku(listedGoods(merchant("18600400080", "SKU单查店"), 10));
+        String ops = opsLogin();
+
+        mvc().perform(get("/ops/skus").param("skuNo", skuNo).header("Authorization", "Bearer " + ops))
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.records[0].skuNo").value(skuNo));
+        mvc().perform(get("/ops/skus").param("skuNo", skuNo + "X").header("Authorization", "Bearer " + ops))
+                .andExpect(jsonPath("$.data.total").value(0));
+    }
+
+    @Test
     @DisplayName("SKU 级审核解析到父商品：驳回后整件商品是 REJECTED，理由回到商家")
     void auditSkuResolvesToParentGoods() throws Exception {
         String biz = merchant("18600400070", "SKU审核店");

@@ -445,10 +445,11 @@ public final class AppointmentServiceImpl implements AppointmentService {
         AppointmentPersistence.require(p > 0 && p <= 10000 && n > 0 && n <= 100);
         return db.read(() -> db.roots.selectPage(new Page<>(p, n), query));
     }
+    /** 顾客自己看的：商家那几项里只给服务单号，好从预约进账单。 */
     private AppointmentSummaryVO summary(BtyAppointment root) {
         return new AppointmentSummaryVO(root.getAppointmentNo(), root.getStoreNo(), root.getVersion(), root.getStatus(),
                 root.getStartAt().atOffset(ZoneOffset.UTC), root.getEndAt().atOffset(ZoneOffset.UTC),
-                db.currentRevision(root));
+                db.currentRevision(root), null, null, board.workOrderNo(root), null, null, null, null, null);
     }
     private BtyAppointment merchantRoot(String entity, String store, String actor, String number, boolean write) {
         // 权限只查一次；按主体+门店取单，别的门店的预约与不存在的一样回 404

@@ -581,7 +581,7 @@ class MerchantCouponTemplateFlowTest {
         assertThat(quote.byMerchant()).as("平台券由平台出钱").isFalse();
         uses.use("U1", mine, "SO-P1", quote);
 
-        var before = ops.list(null, false).getFirst();
+        var before = ops.list(null, null, false).getFirst();
         assertThat(before.issued()).isEqualTo(2);
         assertThat(before.redeemed()).isEqualTo(1);
         assertThat(before.issuedAmount()).isEqualTo(2_000L);
@@ -592,10 +592,10 @@ class MerchantCouponTemplateFlowTest {
         assertThat(edited.name()).isEqualTo("改了名");
         assertThat(edited.archivedAt()).isNotNull();
         assertThat(edited.createdAt()).isEqualTo(before.createdAt());
-        assertThat(ops.list(null, false)).isEmpty();
+        assertThat(ops.list(null, null, false)).isEmpty();
         assertThat(ops.setArchived(no, false)).isZero();
-        assertThat(ops.list("ACTIVE", false)).hasSize(1);
-        assertThat(ops.list("PAUSED", false)).isEmpty();
+        assertThat(ops.list("ACTIVE", null, false)).hasSize(1);
+        assertThat(ops.list("PAUSED", null, false)).isEmpty();
     }
 
     @Test
@@ -607,7 +607,7 @@ class MerchantCouponTemplateFlowTest {
         templates.syncCampaign(entity, cmd(no, 800, "ALL", null, 10, null), true);
         assertThat(wallet.center("U1")).singleElement().satisfies(c -> assertThat(c.benefitValue()).isEqualTo(800L));
 
-        assertThat(ops.list(null, false)).singleElement().satisfies(c -> {
+        assertThat(ops.list(null, null, false)).singleElement().satisfies(c -> {
             assertThat(c.couponNo()).isEqualTo(no);
             assertThat(c.merchantNo()).isEqualTo(entity);
             assertThat(c.funder()).isEqualTo("MERCHANT");
@@ -621,7 +621,7 @@ class MerchantCouponTemplateFlowTest {
 
         // 商家自己建的券不归运营这一页管
         String own = coupon("CENTER", "ORDER", 1, 10, 1, null);
-        assertThat(ops.list(null, true)).extracting(v -> v.couponNo()).doesNotContain(own);
+        assertThat(ops.list(null, null, true)).extracting(v -> v.couponNo()).doesNotContain(own);
         fails(ErrorCode.NOT_FOUND, () -> ops.setStatus(own, "PAUSED", "试试"));
     }
 }

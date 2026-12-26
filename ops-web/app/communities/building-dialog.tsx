@@ -7,20 +7,16 @@
 // 让运营再填一次就会有不一致的那一天，而「楼挂的街道和它所在小区不是同一个」
 // 这种数据错的症状是它在「按街道覆盖」里悄悄归到了别人那儿，没有任何人会发现。
 import { useState } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
-import { fill } from "@/lib/use-copy";
+import { buildingParentSource } from "@/lib/option-sources";
 import type { Community } from "@/lib/types";
-import { Input, Select, useDebouncedPush } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { Label } from "@/components/ui/label";
+import { RemoteSelect } from "@/components/ui/remote-select";
 import type { COMMUNITIES_COPY } from "./copy";
 
 type Copy = (typeof COMMUNITIES_COPY)["zh"];
-
-/** 一次最多列多少个候选；更多时提示用搜索缩小 */
-const CANDIDATE_SIZE = 100;
 
 export function BuildingDialog({
   c, saving, onSave, onClose,
@@ -33,18 +29,6 @@ export function BuildingDialog({
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const [parent, setParent] = useState<Community | null>(null);
-  // 候选自己查，不吃列表页的当前页：第 2 页以后的小区也要选得到
-  const [keyword, setKeyword] = useState("");
-  const { local, push } = useDebouncedPush(keyword, setKeyword);
-  const found = useQuery({
-    queryKey: ["communities", "building-parents", keyword],
-    queryFn: () => api.listCommunities({ keyword: keyword || undefined, page: 1, size: CANDIDATE_SIZE }),
-    placeholderData: keepPreviousData,
-  });
-  // 已经是楼栋的不列：归属只做两层，挑了也会被后端拒
-  const hits = (found.data?.records ?? []).filter((x) => !x.parentNo);
-  // 已选中的那个换了搜索词也要留在下拉里，否则看起来像被清掉了
-  const candidates = parent && !hits.some((x) => x.communityNo === parent.communityNo) ? [parent, ...hits] : hits;
   const valid = name.trim().length > 0 && !!parent;
 
   return (
@@ -59,21 +43,8 @@ export function BuildingDialog({
 
       <div className="space-y-1">
         <Label htmlFor="b-parent" required>{c.buildingParent}</Label>
-        <Input aria-label={c.buildingParentSearch} className="w-full" value={local} placeholder={c.buildingParentSearch}
-               onChange={(e) => push(e.target.value)} />
-        <Select id="b-parent" className="w-full" value={parent?.communityNo ?? ""}
-                onChange={(e) => setParent(candidates.find((x) => x.communityNo === e.target.value) ?? null)}>
-          <option value="">{c.buildingParentEmpty}</option>
-          {candidates.map((x) => (
-            <option key={x.communityNo} value={x.communityNo}>
-              {x.name}{x.regionPath ? ` · ${x.regionPath.split(" / ").pop()}` : ""}
-            </option>
-          ))}
-        </Select>
-        {found.error && <p role="alert" className="txt-caption text-destructive">{found.error.message}</p>}
-        {(found.data?.total ?? 0) > CANDIDATE_SIZE && (
-          <p className="txt-caption text-muted-foreground">{fill(c.buildingParentMore, { n: CANDIDATE_SIZE })}</p>
-        )}
+        <RemoteSelect id="b-parent" className="w-full" source={buildingParentSource} aria-label={c.buildingParent}
+          value={parent?.communityNo ?? ""} placeholder={c.buildingParentEmpty} onChange={(_, row) => setParent(row ?? null)} />
         <div className="mt-1 txt-caption text-muted-foreground">{c.buildingTwoLevels}</div>
         {/*
           继承来的街道要**当场显示出来**：不显示的话运营无从确认自己挑对了父级，

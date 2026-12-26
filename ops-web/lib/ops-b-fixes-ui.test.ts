@@ -84,6 +84,14 @@ async function openMenu() {
     .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
 }
+/** 可搜索下拉：点开、（可选）搜、点中那一条 */
+async function pick(triggerId: string, value: string, keyword?: string) {
+  await act(async () => document.querySelector<HTMLElement>(`#${triggerId}`)!.click());
+  await settle();
+  if (keyword) { await set(document.querySelector('input[role="combobox"]')!, keyword); await settle(350); await settle(); }
+  await act(async () => document.querySelector<HTMLElement>(`[role="option"][data-value="${value}"]`)!.click());
+  await settle();
+}
 const paged = (...records: object[]) => ({ records, total: records.length });
 
 describe("B1 求团指派", () => {
@@ -103,7 +111,7 @@ describe("B1 求团指派", () => {
     await click(g.actionAssign);
     await set(top().querySelector("#as-price")!, "8.8");
     expect(btn(g.btnConfirmAssign)!.disabled).toBe(true);
-    await set(top().querySelector("#as-merchant")!, "M1");
+    await pick("as-merchant", "M1");
     await set(top().querySelector("#as-days")!, "0");
     expect(btn(g.btnConfirmAssign)!.disabled).toBe(true);
     await set(top().querySelector("#as-days")!, "3");
@@ -211,15 +219,17 @@ it("B11 所属小区自己搜，换搜索词不丢已选", async () => {
     ? paged({ communityNo: "C9", name: "远处苑" })
     : paged({ communityNo: "C1", name: "阳光里" }, { communityNo: "B1", name: "3 栋", parentNo: "C1" }));
   await render(h(BuildingDialog, { c, saving: false, onSave, onClose: vi.fn() }));
-  const options = () => [...top().querySelectorAll<HTMLOptionElement>("#b-parent option")].map((o) => o.value);
-  expect(options()).toEqual(["", "C1"]);
   await set(top().querySelector("#b-name")!, "5 栋");
-  await set(top().querySelector("#b-parent")!, "C1");
-  await set(top().querySelector(`input[aria-label="${c.buildingParentSearch}"]`)!, "远处");
-  await settle(350);
+  await pick("b-parent", "C1");
+  await act(async () => document.querySelector<HTMLElement>("#b-parent")!.click());
   await settle();
-  expect(options()).toEqual(["", "C1", "C9"]);
-  await set(top().querySelector("#b-parent")!, "C9");
+  // 楼栋不列：归属只做两层
+  expect([...document.querySelectorAll<HTMLElement>('[role="option"]')].map((o) => o.dataset.value)).toEqual(["C1"]);
+  await set(document.querySelector('input[role="combobox"]')!, "远处");
+  await settle(350); await settle();
+  expect(document.querySelector("#b-parent")!.textContent).toContain("阳光里");
+  await act(async () => document.querySelector<HTMLElement>('[role="option"][data-value="C9"]')!.click());
+  await settle();
   await click(c.save, top());
   expect(onSave).toHaveBeenCalledWith({ name: "5 栋", address: undefined, parentNo: "C9", parentName: "远处苑" });
 });

@@ -48,6 +48,7 @@ public class OpsSkuController {
     /**
      * SKU 粒度全量查询。过滤维度与商品池一致（都挂在父商品上）。
      *
+     * @param skuNo       可选：按规格号精确查一条，给已选规格显示名称用
      * @param presaleOnly 只看开了预售的。「库存与预售」tab 用它 ——
      *                    交给前端拉一页再自己过滤的话，真实库里预售 SKU 大概率不在第一页，
      *                    那个 tab 会长期显示为空而接口 200
@@ -58,10 +59,11 @@ public class OpsSkuController {
                                          @RequestParam(required = false) String categoryNo,
                                          @RequestParam(required = false) String keyword,
                                          @RequestParam(required = false) String status,
+                                         @RequestParam(required = false) String skuNo,
                                          @RequestParam(defaultValue = "false") boolean presaleOnly,
                                          @RequestParam(defaultValue = "1") long page,
                                          @RequestParam(defaultValue = "20") long size) {
-        return platformProductService.listSkus(merchantNo, categoryNo, keyword, status,
+        return platformProductService.listSkus(merchantNo, categoryNo, keyword, status, skuNo,
                 presaleOnly, page, PageBounds.size(size, 100));
     }
 

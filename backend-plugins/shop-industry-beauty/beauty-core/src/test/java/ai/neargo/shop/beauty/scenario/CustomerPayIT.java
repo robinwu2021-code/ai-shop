@@ -27,6 +27,7 @@ import ai.neargo.shop.beauty.service.WorkOrderItemService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
+import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.View;
 
@@ -39,6 +40,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
@@ -115,6 +117,32 @@ class CustomerPayIT extends StoreSaleFixture {
         assertThatThrownBy(call).isInstanceOfSatisfying(BizException.class, failure -> {
             assertThat(failure.errorCode()).isEqualTo(ErrorCode.NOT_FOUND);
             assertThat(failure.args()).isEmpty();
+        });
+    }
+
+    /** 账单说得出是哪家店，不带地址电话；门店名片读不到时店名为空，照样能看、能付（AC15）。 */
+    @Test
+    void billSaysWhichStore() {
+        var stores = mock(StoreDirectoryPort.class);
+        when(stores.cards(any())).thenAnswer(call -> {
+            outside();
+            return Map.of("S", new StoreDirectoryPort.StoreCard("S", "信義店", "E", null, "ACTIVE", true, "",
+                    "信義路 1 號", null, null, 0, 0, "02-2345-6789"));
+        });
+        business().withBean(StoreDirectoryPort.class, () -> stores).run(context -> {
+            customersMayPay();
+            var opened = arrived(context, 1);
+            var seen = bill(context, opened);
+            assertThat(seen.storeName()).isEqualTo("信義店");
+            assertThat(seen.timezone()).isEqualTo("Asia/Taipei");
+            assertThat(json.writeValueAsString(seen)).doesNotContain("信義路", "2345");
+
+            when(stores.cards(any())).thenThrow(new IllegalStateException("controlled store directory outage"));
+            var blind = bill(context, opened);
+            assertThat(blind.storeName()).isNull();
+            assertThat(blind.timezone()).isEqualTo("Asia/Taipei");
+            state(blind, MyWorkOrderBillVO.PAYABLE, null, 1000L);
+            assertThat(pay(context, opened, "PAY").storeOrderNo()).isEqualTo("SO1");
         });
     }
 

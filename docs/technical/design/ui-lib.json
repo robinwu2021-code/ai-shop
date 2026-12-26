@@ -491,7 +491,7 @@
         "color": "var(--sh-ink)"
       },
       "usage": {
-        "b-app": 216,
+        "b-app": 217,
         "c-app": 64
       }
     },
@@ -513,7 +513,7 @@
         "color": "var(--sh-sub)"
       },
       "usage": {
-        "b-app": 158,
+        "b-app": 159,
         "c-app": 82
       }
     },
@@ -635,7 +635,7 @@
         "padding": "var(--sh-pad-card, 16px)"
       },
       "usage": {
-        "b-app": 400,
+        "b-app": 401,
         "c-app": 104
       }
     },
@@ -827,7 +827,7 @@
         "line-height": "1.4"
       },
       "usage": {
-        "b-app": 356,
+        "b-app": 357,
         "c-app": 93
       }
     },
@@ -1035,7 +1035,7 @@
         "line-height": "1.5"
       },
       "usage": {
-        "b-app": 196,
+        "b-app": 198,
         "c-app": 37
       }
     },
@@ -1095,7 +1095,7 @@
         "unicode-bidi": "isolate"
       },
       "usage": {
-        "b-app": 455,
+        "b-app": 456,
         "c-app": 178
       }
     },
@@ -1891,7 +1891,7 @@
         "margin-top": "14px"
       },
       "usage": {
-        "b-app": 29,
+        "b-app": 30,
         "c-app": 3
       }
     },
@@ -3977,7 +3977,7 @@
         "sh-uploader",
         "biz-store-tag"
       ],
-      "libClassHits": 63,
+      "libClassHits": 71,
       "localSelectors": 1,
       "localCssLines": 3,
       "rolled": []

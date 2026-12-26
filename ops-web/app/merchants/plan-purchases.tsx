@@ -6,8 +6,7 @@ import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {useFinancialLock} from "@/components/offline/financial-lock";
 import {api} from "@/lib/api";
 import {REJECTED_OR_BLOCKED_CODES,rejectedWith} from "@ai-shop/core/pending-command";
-import {useAuth} from "@/lib/auth";
-import {usePendingCommand} from "@/lib/pending-command";
+import {usePendingCommand,usePendingKey} from "@/lib/pending-command";
 import {useCan} from "@/lib/use-can";
 import {useCopy} from "@/lib/use-copy";
 import {parseMajor} from "@/lib/commerce-money";
@@ -30,7 +29,7 @@ const amountOf = (o: EntityPlanPurchase) => `${o.offer.price.currency} ${minorTo
 
 /**
  * 一家主体的线下购买：先列单，点开一单在**同一个抽屉里**换成这一单的核款（抽屉不叠抽屉）。
- * `locked` = 有结果未定、而编号只在内存里的资金命令：此时不能退回列表，退回会卸载这一单、丢掉唯一的动作号。
+ * `locked` = 资金命令的请求还在路上：此时不能退回列表。结果未定的编号都存在浏览器里，离开不会丢。
  */
 export function EntityPurchasesDrawer({entityNo,entityName,locked,onClose}:{entityNo:string;entityName:string;locked:boolean;onClose:()=>void}) {
  const c=useCopy(PLAN_PURCHASES_COPY);
@@ -63,8 +62,7 @@ export function EntityAssistedPurchaseDrawer({entityNo,entityName,onClose,onDone
 type DetailProps={order:EntityPlanPurchase;onChanged:()=>unknown};
 /** 核款命令按租户、操作员、订单存在浏览器里；换人或换单就换一份 */
 export function EntityPlanPurchaseDetail(props:DetailProps) {
- const username=useAuth(s=>s.username),tenant=useAuth(s=>s.tenantNo);
- const storageKey=["plan-confirm",tenant,username,props.order.entityNo,props.order.orderNo].map(encodeURIComponent).join(":");
+ const storageKey=usePendingKey("plan-confirm",props.order.entityNo,props.order.orderNo);
  return <PurchaseDetail key={storageKey} {...props} storageKey={storageKey}/>;
 }
 function PurchaseDetail({order:o,onChanged,storageKey}:DetailProps&{storageKey:string}) {

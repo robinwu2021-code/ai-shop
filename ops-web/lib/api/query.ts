@@ -140,6 +140,8 @@ export type CategoryQ = ArchiveQ & { template?: string };
  */
 export type SkuQ = ScopedQ & {
   status?: string; categoryNo?: string; storeNo?: string;
+  /** 规格号，精确查一条。只有 /ops/skus 认 */
+  skuNo?: string;
   /**
    * 只看开了预售额度的 SKU（P-3.3）。
    *

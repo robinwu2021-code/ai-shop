@@ -1,6 +1,5 @@
 package ai.neargo.shop.trade.api.biz;
 
-import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -110,9 +109,8 @@ public class BizStoreOrderRefundController {
             throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, BizPerms.labelOf(BizPerms.PAY_REFUND));
         }
         String merchantNo = BizContext.requireMerchantNo();
-        var user = SecurityUtils.requireUser();
         return new Scope(merchantNo, BizContext.requireStoreNo(),
-                operators.staffNo(merchantNo, user.userNo(), user.subjectKind() == SubjectKind.MCH),
+                SecurityUtils.staffNo(operators, merchantNo),
                 ctx.can(BizPerms.CASH_REFUND), ctx.can(BizPerms.PAY_REFUND), ctx.can(BizPerms.SV_REFUND),
                 ctx.can(BizPerms.EXTERNAL_REFUND));
     }

@@ -611,6 +611,27 @@ class M6bCouponFlowTest {
     }
 
     @Test
+    @DisplayName("运营列表的 keyword：券名包含或券号相同，不带就不筛")
+    void opsListFiltersByKeyword() throws Exception {
+        String hit = budgetedCoupon("关键词甲券", 500L, 100_000L);
+        String other = budgetedCoupon("关键词乙券", 500L, 100_000L);
+
+        assertThat(opsCouponNos("词甲")).contains(hit).doesNotContain(other);
+        assertThat(opsCouponNos(other)).containsExactly(other);
+        assertThat(opsCouponNos("")).contains(hit, other);
+    }
+
+    private java.util.List<String> opsCouponNos(String keyword) throws Exception {
+        String body = mvc().perform(get("/ops/coupons").param("keyword", keyword).param("size", "200")
+                        .header("Authorization", "Bearer " + opsLogin("goods", "goods123")))
+                .andExpect(jsonPath("$.code").value(0))
+                .andReturn().getResponse().getContentAsString();
+        return java.util.stream.StreamSupport
+                .stream(json.readTree(body).get("data").get("records").spliterator(), false)
+                .map(n -> n.get("couponNo").asString()).toList();
+    }
+
+    @Test
     @DisplayName("★★★ 运营改得了预算 —— 此前列、闸门、进度条都有，唯独没有这个端点")
     void opsCanSetBudget() throws Exception {
         String couponNo = budgetedCoupon("可改预算", 500L, 0L);
