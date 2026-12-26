@@ -54,7 +54,8 @@ class DisplayNamesTest {
         when(users.findAll(Set.of("U1", "U2"))).thenReturn(Map.of(
                 "U1", new UserQueryPort.UserBrief("U1", "Amy", "5678", null),
                 "U2", new UserQueryPort.UserBrief("U2", "Ben", null, null)));
-        when(members.membersAmong("E", Set.of("U1", "U2"))).thenReturn(Set.of("U2"));
+        when(members.membersAmong("E", Set.of("U1", "U2"))).thenReturn(
+                Map.of("U2", new MemberQueryPort.MemberBrief(null)));
 
         var found = names.customers("E", "S", List.of(USER, GUEST, CLAIMED, ANONYMOUS, USER));
 
@@ -69,6 +70,36 @@ class DisplayNamesTest {
         assertThat(found.get(CLAIMED).member()).isTrue();
         verify(users, times(1)).findAll(any());
         verify(members, times(1)).membersAmong(any(), any());
+    }
+
+    /** 5.55：会员显示本店登记的名字，不显示账号的默认昵称；散客这次登记的称呼仍然最先。 */
+    @Test
+    void membersGoByTheNameTheStoreGaveThem() {
+        var named = new VerifiedIdentity("GUEST", "GST3");
+        when(guests.registered(eq("E"), eq("S"), any())).thenReturn(List.of(
+                new GuestRegistrationStore.Registered("GST2", "", "0911222333", "U2"),
+                new GuestRegistrationStore.Registered("GST3", "王小姐", "0911222444", "U1")));
+        when(users.findAll(Set.of("U1", "U2"))).thenReturn(Map.of(
+                "U1", new UserQueryPort.UserBrief("U1", "微信用户", "5678", null),
+                "U2", new UserQueryPort.UserBrief("U2", "微信用户", null, null)));
+        when(members.membersAmong("E", Set.of("U1", "U2"))).thenReturn(Map.of(
+                "U1", new MemberQueryPort.MemberBrief("Carl"), "U2", new MemberQueryPort.MemberBrief("陳小姐")));
+
+        var found = names.customers("E", "S", List.of(USER, CLAIMED, named));
+
+        assertThat(found.get(USER)).isEqualTo(new CustomerBriefVO("Carl", found.get(USER).phoneMasked(), true));
+        assertThat(found.get(CLAIMED).name()).isEqualTo("陳小姐");
+        assertThat(found.get(named).name()).isEqualTo("王小姐");
+        verify(members, times(1)).membersAmong(any(), any());
+    }
+
+    /** 账号资料查不到时，会员登记的名字照样显示。 */
+    @Test
+    void memberNameSurvivesAMissingAccount() {
+        when(users.findAll(any())).thenThrow(new IllegalStateException("down"));
+        when(members.membersAmong(any(), any())).thenReturn(Map.of("U1", new MemberQueryPort.MemberBrief("Carl")));
+        assertThat(names.customers("E", "S", List.of(USER)))
+                .containsExactly(Map.entry(USER, new CustomerBriefVO("Carl", null, true)));
     }
 
     /** 会员那边查不到：不说成「不是会员」，其余照给。 */

@@ -8,6 +8,7 @@ import ai.neargo.shop.beauty.policy.ReceptionIdentity;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity.VerifiedIdentity;
 import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.spi.member.MemberQueryPort;
+import ai.neargo.shop.spi.member.MemberQueryPort.MemberBrief;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
@@ -92,7 +93,7 @@ public final class DisplayNames {
                 : quietly("顾客称呼", Map.<String, UserQueryPort.UserBrief>of(),
                         () -> users.getObject().findAll(accounts));
         // 查不到是不是会员时留空，不说成不是
-        var joined = accounts.isEmpty() ? Set.<String>of()
+        var joined = accounts.isEmpty() ? Map.<String, MemberBrief>of()
                 : quietly("会员身份", null, () -> members.getObject().membersAmong(entity, accounts));
         var result = new HashMap<VerifiedIdentity, CustomerBriefVO>();
         for (var who : identities) {
@@ -107,14 +108,16 @@ public final class DisplayNames {
         return result;
     }
 
+    /** 名字的先后：散客这次登记的称呼、会员在本店登记的名字、账号昵称（没改过的是「微信用户」）。 */
     private static CustomerBriefVO brief(String name, String phone, String userNo,
-            Map<String, UserQueryPort.UserBrief> briefs, Set<String> joined) {
+            Map<String, UserQueryPort.UserBrief> briefs, Map<String, MemberBrief> joined) {
         var account = userNo == null ? null : briefs.get(userNo);
-        return new CustomerBriefVO(present(name) ? name : account == null ? null : present(account.nickname())
-                        ? account.nickname() : null,
+        var member = userNo == null || joined == null ? null : joined.get(userNo);
+        return new CustomerBriefVO(present(name) ? name : member != null && present(member.name()) ? member.name()
+                        : account != null && present(account.nickname()) ? account.nickname() : null,
                 phone != null ? phone : account == null ? null : Masks.tail(account.phoneTail() == null
                         || account.phoneTail().isBlank() ? null : "****" + account.phoneTail()),
-                userNo == null ? Boolean.FALSE : joined == null ? null : (Boolean) joined.contains(userNo));
+                userNo == null ? Boolean.FALSE : joined == null ? null : (Boolean) (member != null));
     }
 
     /** 没有顾客资料权限的人只看得到首字，写法同配送单。 */
@@ -144,7 +147,8 @@ public final class DisplayNames {
         return result;
     }
 
-    static <T> T quietly(String what, T fallback, Supplier<T> read) {
+    /** 只供显示的查询：查不到就用 fallback 并记日志。 */
+    public static <T> T quietly(String what, T fallback, Supplier<T> read) {
         try {
             return read.get();
         } catch (RuntimeException unavailable) {

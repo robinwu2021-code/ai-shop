@@ -40,7 +40,6 @@ import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.View;
 import ai.neargo.shop.spi.user.UserQueryPort;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -57,9 +56,10 @@ class CoreFlowIT extends StoreSaleFixture {
     ApplicationContextRunner business() {
         when(users.findAll(any())).thenAnswer(call -> {
             outside();
-            return Map.of("USR1", new UserQueryPort.UserBrief("USR1", "王小明", "5678", null));
+            return Map.of("USR1", new UserQueryPort.UserBrief("USR1", "微信用户", "5678", null));
         });
-        when(members.membersAmong(any(), any())).thenReturn(Set.of("USR1"));
+        when(members.membersAmong(any(), any())).thenReturn(
+                Map.of("USR1", new MemberQueryPort.MemberBrief("王小明")));
         when(goods.getGoodsBatch(any(), any(), any())).thenAnswer(call -> {
             outside();
             return List.of(new GoodsCatalogQueryPort.GoodsSummary("G", "E", "S", "剪髮", null, true, "APPROVED", 1));

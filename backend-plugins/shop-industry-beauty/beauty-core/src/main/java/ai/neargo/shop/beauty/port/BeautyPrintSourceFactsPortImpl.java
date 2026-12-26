@@ -9,6 +9,7 @@ import ai.neargo.shop.beauty.mapper.BeautyMappers.ServiceParticipationMapper;
 import ai.neargo.shop.beauty.mapper.BeautyMappers.ServiceTaskMapper;
 import ai.neargo.shop.beauty.mapper.BeautyMappers.WorkOrderMapper;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
+import ai.neargo.shop.beauty.service.impl.DisplayNames;
 import ai.neargo.shop.beauty.service.impl.StorePrices;
 import ai.neargo.shop.beauty.service.impl.WorkOrderCoordinator.TaskExecutionSnapshot;
 import ai.neargo.shop.common.codec.Digests;
@@ -24,6 +25,7 @@ import ai.neargo.shop.print.api.PrintFailure;
 import ai.neargo.shop.print.api.PrintScope;
 import ai.neargo.shop.print.api.PrintSourceReference;
 import ai.neargo.shop.print.api.Printability;
+import ai.neargo.shop.spi.member.MemberQueryPort;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
 import ai.neargo.shop.spi.printing.PrintSourceFactsPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
@@ -119,7 +121,7 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
     /** 平台侧的只读查询。 */
     public record Lookups(ObjectProvider<StoreCardQueryPort> stores, ObjectProvider<UserQueryPort> users,
             ObjectProvider<PersonnelFactsPort> personnel, ObjectProvider<GoodsCatalogQueryPort> goods,
-            StorePrices market) {
+            ObjectProvider<MemberQueryPort> members, StorePrices market) {
     }
 
     private final AppointmentPersistence db;
@@ -324,7 +326,7 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
         var card = lookups.stores().getObject().cards(List.of(storeNo)).get(storeNo);
         String customer = Optional.of(order.getCustomerRef()).filter(ref -> ref.startsWith(USER_REF))
                 .flatMap(ref -> lookups.users().getObject().find(ref.substring(USER_REF.length()))).map(user -> {
-                    String name = user.nickname() == null || user.nickname().isBlank() ? "顧客" : user.nickname();
+                    String name = customerName(order.getEntityNo(), user);
                     return user.phoneTail() == null || user.phoneTail().isBlank() ? name
                             : name + "（尾號 " + user.phoneTail() + "）";
                 }).orElse(GUEST);
@@ -339,6 +341,14 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
                         item -> printable(item.title())));
         return new Names(card == null ? storeNo : printable(card.storeName()),
                 lookups.market().timeZone(order.getEntityNo()), printable(customer), staff, goods);
+    }
+
+    /** 会员在本店登记的名字，没有就用账号昵称；会员那边查不到不影响打印。 */
+    private String customerName(String entityNo, UserQueryPort.UserBrief user) {
+        var member = DisplayNames.quietly("会员名", Map.<String, MemberQueryPort.MemberBrief>of(),
+                () -> lookups.members().getObject().membersAmong(entityNo, Set.of(user.userNo()))).get(user.userNo());
+        return Stream.of(member == null ? "" : Objects.toString(member.name(), ""),
+                        Objects.toString(user.nickname(), "")).filter(name -> !name.isBlank()).findFirst().orElse("顧客");
     }
 
     /** 小票上不能有控制字符，打印中心见到会拒绝整张。 */

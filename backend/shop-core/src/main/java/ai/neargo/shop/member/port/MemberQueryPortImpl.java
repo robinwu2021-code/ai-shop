@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -87,18 +88,19 @@ public class MemberQueryPortImpl implements MemberQueryPort, PosSaleMemberPort {
     }
 
     @Override
-    public java.util.Set<String> membersAmong(String entityNo, java.util.Set<String> userNos) {
+    public Map<String, MemberBrief> membersAmong(String entityNo, java.util.Set<String> userNos) {
         // 绕开数据域的理由同 judge
-        return ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() -> {
+        return DataScopeContext.executeWithoutScope(() -> {
             var byPerson = personPort.findByUsers(userNos).stream()
                     .collect(java.util.stream.Collectors.toMap(PersonPort.PersonView::personNo,
                             PersonPort.PersonView::userNo));
             if (byPerson.isEmpty()) {
-                return java.util.Set.<String>of();
+                return Map.<String, MemberBrief>of();
             }
             return memberMapper.selectList(MemberRows.ofEntity(entityNo).eq(MbrMember::getStatus, MbrMember.ACTIVE)
                             .in(MbrMember::getPersonNo, byPerson.keySet())).stream()
-                    .map(row -> byPerson.get(row.getPersonNo())).collect(java.util.stream.Collectors.toSet());
+                    .collect(java.util.stream.Collectors.toMap(row -> byPerson.get(row.getPersonNo()),
+                            row -> new MemberBrief(row.getRemark())));
         });
     }
 
