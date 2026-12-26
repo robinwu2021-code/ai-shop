@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import { useCursorPager, usePagePager } from "@ai-shop/ui/pager";
+import { relayInnerReachBottom } from "@ai-shop/ui/scroll";
 import ShMore from "@ai-shop/ui/components/sh-more.vue";
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
@@ -216,5 +217,29 @@ describe("sh-more", () => {
   it("到头了：给了话就说，没给就不占地方", () => {
     expect(show({ hasMore: false, end: "没了" }).text()).toBe("没了");
     expect(show({ hasMore: false }).find("view").exists()).toBe(false);
+  });
+});
+
+describe("宽屏 H5：内层滚到底也算触底", () => {
+  it("到底派发一次；停在底部继续滚不重复；列表变长或离开再回来才再派", () => {
+    const publish = vi.fn();
+    vi.stubGlobal("UniViewJSBridge", { publishHandler: publish });
+    const el = document.createElement("div");
+    let height = 1000;
+    Object.defineProperties(el, { scrollHeight: { get: () => height }, clientHeight: { get: () => 400 } });
+    relayInnerReachBottom(el);
+    const to = (y: number) => { el.scrollTop = y; el.dispatchEvent(new Event("scroll")); };
+    to(100);
+    expect(publish).not.toHaveBeenCalled();
+    to(560);
+    to(600);
+    expect(publish.mock.calls).toEqual([["onReachBottom", {}]]);
+    height = 2000;
+    to(1600);
+    expect(publish).toHaveBeenCalledTimes(2);
+    to(100);
+    to(1600);
+    expect(publish).toHaveBeenCalledTimes(3);
+    vi.unstubAllGlobals();
   });
 });

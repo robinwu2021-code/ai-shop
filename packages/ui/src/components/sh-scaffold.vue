@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // 页面外壳：主题类名 + 书写方向 + 页面底色 + 安全区 + 导航栏标题 + 自定义底部菜单 + 常驻覆盖层。
 // **每个页面的根元素都必须是 sh-scaffold**，否则小程序端换肤 / RTL / 三语标题都不生效。
-import { computed, onMounted, watch } from "vue";
+import { computed, getCurrentInstance, onMounted, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useThemeStore } from "../stores/theme";
 import { useAppStore } from "../stores/app";
+import { relayInnerReachBottom } from "../scroll";
 
 const props = withDefaults(
   defineProps<{
@@ -160,6 +161,15 @@ onMounted(() => {
   applyTitle();
 });
 
+// #ifdef H5
+// 宽屏时滚的是内层（见下方样式里那段分工），页面的 onReachBottom 要靠这里转一手
+const instance = getCurrentInstance();
+onMounted(() => {
+  const inner = (instance?.proxy?.$el as HTMLElement | undefined)?.querySelector<HTMLElement>(".sh-scaffold");
+  if (inner) relayInnerReachBottom(inner);
+});
+// #endif
+
 // 面板里切语言/皮肤时页面不重建，标题与导航栏配色要跟着变
 watch(() => app.lang, applyTitle);
 
@@ -233,7 +243,8 @@ watch(() => props.titleSuffix, applyTitle);
  * 把滚动挪到内层，框就只剩「包含块 + 等高视口」这一个身份，悬浮条才真的吸底。
  *
  * 代价只有一个：桌面端滚动条属于内层而不是 window，`uni.pageScrollTo` 打不着 ——
- * 用 `@ai-shop/ui/scroll` 的 `scrollToTop()` 代替（它两边都管）。
+ * 用 `@ai-shop/ui/scroll` 的 `scrollToTop()` 代替（它两边都管）；
+ * `onReachBottom` 同理收不到，由同一个文件里的 `relayInnerReachBottom` 转发。
  *
  * 窄屏（手机、小程序、App）完全不进这个分支：原生页面滚动，一切照旧。
  */
