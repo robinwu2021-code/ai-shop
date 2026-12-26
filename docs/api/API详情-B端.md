@@ -630,6 +630,28 @@
 | `upgradeRequired` | `boolean,null` | 是 | 只在请求带了 build 时有值；端上应以它为准 |
 
 
+### appointment-slot
+
+#### GET `/biz/appointment-slot/entry`
+
+工作台要不要显示预约排期入口　🔒
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `storeNo` | query | `string` | 否 | — |
+
+**出参**（`data`）
+
+类型：[`AppointmentEntry`](#appointmententry)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `hasAppointmentGoods` | `boolean` | 是 | 本店有没有上门服务商品。没上架的、草稿也算，删掉的不算 |
+| `hasSlots` | `boolean` | 是 | 本店有没有开过时段。停约的、过期的也算 |
+
+
 ### appointment-slots
 
 #### POST `/biz/appointment-slots/{slotNo}/close`
@@ -13387,6 +13409,15 @@ App 平台（版本策略按它分行）。与后端 sys_app_version.platform �
 |---|---|:---:|---|
 | `reason` | `string` | 是 | 申诉理由。这是**唯一**能把差评送进平台裁决台的入口 |
 | `images` | `string`\[\] | 否 | 举证图：聊天记录、物流截图 |
+
+### AppointmentEntry
+
+商家工作台要不要给「预约排期」入口：两项任一为真就给（`/biz/appointment-slot/entry`）
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `hasAppointmentGoods` | `boolean` | 是 | 本店有没有上门服务商品。没上架的、草稿也算，删掉的不算 |
+| `hasSlots` | `boolean` | 是 | 本店有没有开过时段。停约的、过期的也算 |
 
 ### AppointmentSlot
 

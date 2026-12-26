@@ -417,6 +417,20 @@ components:
         - "OPEN"
         - "CLOSED"
       description: "预约时段状态。CLOSED 停约**不删行也不赶人** —— 已约的照常履约"
+    AppointmentEntry:
+      type: "object"
+      properties:
+        hasAppointmentGoods:
+          type: "boolean"
+          description: "本店有没有上门服务商品。没上架的、草稿也算，删掉的不算"
+        hasSlots:
+          type: "boolean"
+          description: "本店有没有开过时段。停约的、过期的也算"
+      required:
+        - "hasAppointmentGoods"
+        - "hasSlots"
+      additionalProperties: false
+      description: "商家工作台要不要给「预约排期」入口：两项任一为真就给（`/biz/appointment-slot/entry`）"
     StoreSchedule:
       type: "object"
       properties:

@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1377** 个入口：支付 136、零售 764、餐饮 298、服务业 87、库存 46、平台与通用 46。
+共 **1378** 个入口：支付 136、零售 765、餐饮 298、服务业 87、库存 46、平台与通用 46。
 
 ## 支付（136）
 
@@ -215,9 +215,9 @@
 | GET | `/biz/stored-value/record/get` | `@perm.canBiz('pay:sv:account:read')` | 能提前判 | 默认构建 | 未部署 | BizStoredValueAccountController |
 | GET | `/biz/stored-value/record/list` | `@perm.canBiz('pay:sv:account:read')` | 能提前判 | 默认构建 | 未部署 | BizStoredValueAccountController |
 
-## 零售（764）
+## 零售（765）
 
-网关判权：能提前判 475、只要求登录 196、留给入口判 93。构建：默认构建 696、插件 shop-commerce-integration 68。生产：已入网关 402、未部署 362。
+网关判权：能提前判 476、只要求登录 196、留给入口判 93。构建：默认构建 697、插件 shop-commerce-integration 68。生产：已入网关 402、未部署 363。
 
 ### activities（6）
 
@@ -267,6 +267,12 @@
 | GET | `/biz/app/operating-entities/create-results/{key}` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizAppOperatingEntityController |
 | GET | `/biz/app/operating-entities/{id}` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizAppOperatingEntityController |
 | GET | `/biz/app/operating-entity` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizAppOperatingEntityController |
+
+### appointment-slot（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/appointment-slot/entry` | `@perm.canBiz('biz:store')` | 能提前判 | 默认构建 | 未部署 | BizStoreFulfillmentController |
 
 ### appointment-slots（1）
 

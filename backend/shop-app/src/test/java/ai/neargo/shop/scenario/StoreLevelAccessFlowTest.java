@@ -98,6 +98,41 @@ class StoreLevelAccessFlowTest {
                 .as("停 B 店的时段同样是动 B 店").isEqualTo(FORBIDDEN);
     }
 
+    @Test
+    @DisplayName("★★★ 排期入口：看当前门店有没有上门服务商品、开没开过时段；B 店的看不了")
+    void appointmentEntryIsStoreScoped() throws Exception {
+        Shop s = shop();
+        assertThat(code(entry(s.storeB()), s.staff())).isEqualTo(FORBIDDEN);
+        assertEntry(s, s.storeA(), false, false);
+
+        // 到店核销也是服务，但用不上排期
+        seedGoods(s, s.storeA(), "[\"STORE_VERIFY\"]", "APPROVED", 1, 0);
+        // 删掉的不算
+        seedGoods(s, s.storeA(), "[\"APPOINTMENT\"]", "APPROVED", 1, 1);
+        assertEntry(s, s.storeA(), false, false);
+
+        // 草稿、没上架也算：店主通常先开好时段再上架
+        seedGoods(s, s.storeA(), "[\"STORE_VERIFY\",\"APPOINTMENT\"]", "DRAFT", 0, 0);
+        assertEntry(s, s.storeA(), true, false);
+        assertEntry(s, s.storeB(), false, false);
+    }
+
+    @Test
+    @DisplayName("★★★ 排期入口：开过时段的店，停约、过期之后仍算开过")
+    void appointmentEntryRemembersClosedAndExpiredSlots() throws Exception {
+        Shop s = shop();
+        long now = System.currentTimeMillis();
+        String slotNo = data(post("/biz/stores/" + s.storeB() + "/appointment-slots").content("{\"startAt\":"
+                + (now + 3_600_000L) + ",\"endAt\":" + (now + 7_200_000L) + ",\"capacity\":1}"), s.owner())
+                .get("slotNo").asString();
+        assertEntry(s, s.storeB(), false, true);
+        assertEntry(s, s.storeA(), false, false);
+
+        jdbc.update("update mch_appointment_slot set status='CLOSED', start_at=?, end_at=? where slot_no=?",
+                now - 7_200_000L, now - 3_600_000L, slotNo);
+        assertEntry(s, s.storeB(), false, true);
+    }
+
     // ---------------------------------------------------------------- 送货方式
 
     @Test
@@ -224,6 +259,23 @@ class StoreLevelAccessFlowTest {
                 + " values (?, ?, ?, 'U-SLA', ?, 'REFUND', 'APPLIED', '测试', 100, 'MAIN', 0, 0, now(), now())",
                 as, sub, order, s.entityNo());
         return as;
+    }
+
+    private static MockHttpServletRequestBuilder entry(String storeNo) {
+        return get("/biz/appointment-slot/entry").param("storeNo", storeNo);
+    }
+
+    private void assertEntry(Shop s, String storeNo, boolean goods, boolean slots) throws Exception {
+        JsonNode entry = data(entry(storeNo), s.owner());
+        assertThat(entry.get("hasAppointmentGoods").asBoolean()).as("上门服务商品").isEqualTo(goods);
+        assertThat(entry.get("hasSlots").asBoolean()).as("开过时段").isEqualTo(slots);
+    }
+
+    private void seedGoods(Shop s, String storeNo, String fulfillments, String audit, int onSale, int deleted) {
+        jdbc.update("insert into prd_goods(goods_no,entity_no,store_no,title,type,fulfillments,audit_status,on_sale,"
+                + "tenant_no,deleted,version,created_at,updated_at) values (?,?,?,'上门服务','SERVICE',?,?,?,"
+                + "'MAIN',?,0,now(),now())", "G-SLA" + SEQ.incrementAndGet() + System.nanoTime() % 1_000_000,
+                s.entityNo(), storeNo, fulfillments, audit, onSale, deleted);
     }
 
     private MockHttpServletRequestBuilder atStore(MockHttpServletRequestBuilder req, String storeNo) {

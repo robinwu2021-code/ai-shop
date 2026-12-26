@@ -416,6 +416,20 @@ components:
         - "OPEN"
         - "CLOSED"
       description: "预约时段状态。CLOSED 停约**不删行也不赶人** —— 已约的照常履约"
+    AppointmentEntry:
+      type: "object"
+      properties:
+        hasAppointmentGoods:
+          type: "boolean"
+          description: "本店有没有上门服务商品。没上架的、草稿也算，删掉的不算"
+        hasSlots:
+          type: "boolean"
+          description: "本店有没有开过时段。停约的、过期的也算"
+      required:
+        - "hasAppointmentGoods"
+        - "hasSlots"
+      additionalProperties: false
+      description: "商家工作台要不要给「预约排期」入口：两项任一为真就给（`/biz/appointment-slot/entry`）"
     StoreSchedule:
       type: "object"
       properties:
@@ -32270,6 +32284,40 @@ paths:
           "application/json":
             schema:
               "$ref": "#/components/schemas/SaveDeliveryRuleReqBody"
+  "/biz/appointment-slot/entry":
+    get:
+      operationId: "mAppointmentEntry"
+      summary: "工作台要不要显示预约排期入口"
+      tags:
+        - "appointment-slot"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "storeNo"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            description: "门店号"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    "$ref": "#/components/schemas/AppointmentEntry"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
   "/biz/stores/{storeNo}/appointment-slots":
     get:
       operationId: "mAppointmentSlots"
