@@ -437,7 +437,7 @@ bash food-switch.sh on <现标签>
 |---|---|
 | `shop.food.fees.enabled` | 服务费、茶位费。打开会读正式库没有的表 |
 | `SHOP_FOOD_BUNDLE_PUBLICATION_ENABLED`、`SHOP_FOOD_PREPAY_COMPOSITION_ENABLED` | 套餐与加料，表还没建 |
-| `shop.food.<名>.enabled`：`service-forms`、`delivery`、`reservation-preorders`、`operation-cases`、`queue-notices`、`offline-drafts`、`service-entitlements`、`channel` | 除预点外都缺表；预点的表由 `15` 建好，但首店先不开 |
+| `shop.food.<名>.enabled`：`service-forms`、`delivery`、`reservation-preorders`、`operation-cases`、`queue-notices`、`offline-drafts`、`service-entitlements`、`channel` | 除预点外都缺表；预点的表由 `15` 建好，但首店先不开。**开 `offline-drafts` 之前必须先修离线回放的回执先后**，否则可能漏菜（`docs/technical/TDD-餐饮设定保存假成功.md` §5.6） |
 | `POSTPAY_DEFER_RETAIL_ORDER`（门店能力，不是环境变量；平台接口里叫 `postpayDeferRetailOrder`） | 后付不建零售订单。**必须保持关着**：打开后餐饮自己占料，不经过 C1 的判断，会绕过「记库存的菜不能卖」 |
 | `SHOP_FOOD_H5_TABLE_URL`、`SHOP_FOOD_H5_RETURN_ORIGINS`、`SHOP_OTP_LOGIN_SEND_ENABLED` | 顾客扫码点餐暂停 |
 

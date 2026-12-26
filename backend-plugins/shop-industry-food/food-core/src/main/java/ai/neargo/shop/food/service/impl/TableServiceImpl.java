@@ -53,6 +53,7 @@ import ai.neargo.shop.food.service.support.TableOccupancyOperations.PrepayTransf
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.food.service.support.TableRecords;
 import ai.neargo.shop.food.mapper.ReservationTableMapper;
+import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -101,7 +102,7 @@ public class TableServiceImpl implements TableService {
         this.areas = areas;
         this.tables = tables;
         this.actions = actions;
-        this.idempotency = idempotency;
+        this.idempotency = ReleasingIdempotency.wrap(idempotency);
         this.transaction = new TransactionTemplate(manager);
         this.transaction.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
         this.tableTransaction = new TransactionTemplate(manager);
@@ -204,8 +205,8 @@ public class TableServiceImpl implements TableService {
         }
         String scope = FoodCommandFingerprint.scope(operation, entity, store);
         try {
-            return transaction.execute(status -> idempotency.execute(key, scope, actor, hash,
-                    TableAreaResultVO.class, command));
+            return idempotency.execute(key, scope, actor, hash,
+                    TableAreaResultVO.class, () -> transaction.execute(status -> command.get()));
         } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
@@ -655,8 +656,9 @@ public class TableServiceImpl implements TableService {
             throw new IllegalStateException("Table command cannot join an existing transaction");
         }
         try {
-            return CommitBoundary.run(() -> tableTransaction.execute(status -> idempotency.execute(key,
-                    FoodCommandFingerprint.scope(operation, entity, store), actor, hash, resultType, command)));
+            return CommitBoundary.run(() -> idempotency.execute(key,
+                    FoodCommandFingerprint.scope(operation, entity, store), actor, hash, resultType,
+                    () -> tableTransaction.execute(status -> command.get())));
         } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
             throw BizException.of(ErrorCode.CONFLICT);
         }

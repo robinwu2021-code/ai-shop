@@ -48,9 +48,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** Local-source control flow only; native uniqueness/rollback, scope SQL and races require integration verification. */
@@ -147,6 +150,12 @@ class BusinessShareServiceTest {
                 new ConfirmReq(0L,plan.sourceHash(),plan.planHash()),"confirm-key")).isInstanceOf(BizException.class);
         allocation.setCoreAmount(100L);when(plans.blockingReturns("E","S","B")).thenReturn(1L);
         assertThat(service.get("E","S","C",plan.planNo()).localSourcesCurrent()).isFalse();
+    }
+    /** 丙8：提交那一下失败，占位要放掉；回执不能已经记成完成。 */
+    @Test void aPlanLostAtCommitReleasesItsReceipt() {
+        doThrow(new IllegalStateException("commit lost")).when(manager).commit(any());
+        assertThatThrownBy(() -> create("key")).hasMessage("commit lost");
+        verify(idem).releasePending(eq("key"),anyString(),eq("A"));
     }
     @Test void originalKeyReplayRechecksEligibilityInsteadOfReplayingOldTrueFlag() {
         var plan=create("key");when(checks.currentBatchNos("E","S","C")).thenReturn(List.of());
