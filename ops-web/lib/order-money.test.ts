@@ -1,5 +1,22 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { formatMoney } from "./commerce-money";
+import { useLocaleStore } from "./stores/locale";
 import { money, orderMoney } from "./utils";
+
+describe("money 的符号不随界面语言变", () => {
+  const initial = useLocaleStore.getState().locale;
+  afterEach(() => useLocaleStore.setState({ locale: initial }));
+
+  it.each(["zh", "zh-TW", "en"] as const)("%s", (locale) => {
+    useLocaleStore.setState({ locale });
+    expect(money(123450, "TWD")).toBe("NT$1,234.50");
+    expect(orderMoney(-6550, "TWD")).toBe("-NT$65.50");
+    // 与商城金额同一套符号
+    for (const currency of ["TWD", "CNY", "USD", "HKD"]) {
+      expect(money(123450, currency)).toBe(formatMoney({ currency, minor: "123450" }));
+    }
+  });
+});
 
 describe("orderMoney", () => {
   it("台币、人民币各按自己的符号", () => {
