@@ -120,7 +120,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
 
     /**
      * 微信发货信息录入。setter 注入：{@code shop-core} 单独跑测试时没有 paybridge，
-     * 缺了不该让整个交易域起不来 —— 但**缺了就不会上报**，见 {@link #ship} 里那句 ERROR。
+     * 缺了不该让整个交易域起不来。上报已下线，现在没有实现是正常状态（TDD-Outbox统一投递与封装 §6）。
      */
     private ai.neargo.shop.spi.trade.ShippingUploadPort shippingUploadPort;
 
@@ -767,7 +767,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
      *
      * <p><b>此前这一步什么都不发</b>：买家从下单到收货，商家配送与快递这两条链
      * 一条消息都收不到（2026-09-29 查证，而线上真实成交全走商家配送）。
-     * 微信那边的「服务动态」由 {@link #notifyShipping} 报上去、微信自己推，
+     * 微信那边的「服务动态」由 {@link #notifyShipping} 报上去、微信自己推（上报已下线，现在没有这条），
      * 这条事件管的是**我们自己的**站内信与 App 推送 —— 两者不重复：
      * 前者只在微信里，后者是消息中心与手机通知栏。
      */
@@ -797,9 +797,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
 
     private void notifyShipping(OrdSubOrder sub) {
         if (shippingUploadPort == null) {
-            LOG.error("[wxship] 装配里没有 ShippingUploadPort，子单 {} 不会上报 —— 这笔钱会结不出来",
-                    sub.getStoreOrderNo());
-            return;
+            return;   // 上报已下线，没有实现是正常状态
         }
         shippingUploadPort.enqueue(sub.getPayGroupNo(), sub.getStoreOrderNo(), sub.getFulfillment());
     }

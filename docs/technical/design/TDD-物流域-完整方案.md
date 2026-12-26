@@ -121,7 +121,7 @@ source.by-store[门店] › source.by-carrier[承运商] › store-route[门店]
 |---|---|---|
 | `logistics-trace` | `0 */30` | 扫在途运单（上限 300）→ 查轨迹 → 落节点 → 推进运单状态 |
 | `wx-waybill-bind` | `0 5,35` | 给在途小程序单预先换 `waybill_token` 落库 |
-| `wx-shipping-upload` | `0 */10` | 排空 `trd_shipping_upload` 队列 → 微信发货信息录入 |
+| ~~`wx-shipping-upload`~~ | — | **已下线（2026-12-03）**，见 [TDD-Outbox统一投递与封装](../TDD-Outbox统一投递与封装.md) §6 |
 | `order-auto-receipt` | `0 0 3` | 发货后 N 天自动确认收货 |
 
 > **新作业注册进调度表默认是关的**（`job_definition.enabled=0`，`source=CODE`），要运营手工开。

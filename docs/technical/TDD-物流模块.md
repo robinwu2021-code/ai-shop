@@ -533,7 +533,7 @@ shop:
 | ~~`logistics-trace`~~ | 删 | 被订阅推送取代 | |
 | ~~`wx-waybill-bind`~~ | 删 | 被推送触发取代 | |
 | ~~`wx-confirm-receive`~~ | 删 | 被 `WaybillSigned` 事件取代 | |
-| `wx-shipping-upload` | 不变 | 交易域的发货上报补报 | |
+| ~~`wx-shipping-upload`~~ | 已下线（2026-12-03） | 见 [TDD-Outbox统一投递与封装](TDD-Outbox统一投递与封装.md) §6 | |
 
 补偿作业每轮的 detail 固定五个数：`扫描 / 探测成功 / 推进 / 无法探测 / FATAL 与 outbox FAILED 合计`。
 
