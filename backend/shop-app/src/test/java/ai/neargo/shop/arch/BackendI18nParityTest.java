@@ -214,6 +214,11 @@ class BackendI18nParityTest {
                         roleMatcher.group(core ? 2 : 4));
             }
         }
+        // 店主不是岗位模板，名称在补种预置岗位的迁移里
+        var ownerMatcher = Pattern.compile("'\\*', 'OWNER', '([^']+)'").matcher(java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/resources/db/migration/V642__builtin_role_backfill.sql")));
+        assertThat(ownerMatcher.find()).as("V642 里有店主岗位").isTrue();
+        roleNames.put("role.platform.owner", ownerMatcher.group(1));
         var base = new java.util.Properties();
         try (var reader = java.nio.file.Files.newBufferedReader(java.nio.file.Path.of("src/main/resources/" + BASE))) {
             base.load(reader);

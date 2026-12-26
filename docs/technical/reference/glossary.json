@@ -37983,6 +37983,12 @@
           "ar": "موظف الطلبات"
         },
         {
+          "key": "role.platform.owner",
+          "zh-CN": "老板",
+          "en": "Owner",
+          "ar": "المالك"
+        },
+        {
           "key": "role.platform.picker",
           "zh-CN": "理货员",
           "en": "Stock clerk",

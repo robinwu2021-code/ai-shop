@@ -1,6 +1,6 @@
 # TDD-零售验证缺陷六-后端
 
-状态：已确认
+状态：已实现（未部署）
 关联需求：[零售-核心链路验证-2026-12-23](零售-核心链路验证-2026-12-23.md) §14.6 的 D72；`permLabels` 与两件只读查证见 [零售-任务清单](零售-任务清单.md) §110.2 #2、§111.4 #3
 创建：2026-12-26 · 最后更新：2026-12-26
 
@@ -61,6 +61,16 @@
 
 | AC | 测试 | 跑过 |
 |---|---|---|
-| AC1 | `RoleLabelsTest#theOwnerIsNamedInTheRequestLanguage`、`BackendI18nParityTest` | |
-| AC2 | `RoleLabelsTest#everyNameThePlatformGaveIsTranslated`、`PlatformRoleNamesTest` | |
-| AC3 | `RoleLabelsTest#permissionsAreNamedInTheRequestLanguage` | |
+| AC1 | `RoleLabelsTest#theOwnerIsNamedInTheRequestLanguage`、`BackendI18nParityTest`（7 条） | ✅ |
+| AC2 | `RoleLabelsTest#everyNameThePlatformGaveIsTranslated`、`PlatformRoleNamesTest`（2 条） | ✅ |
+| AC3 | `RoleLabelsTest#permissionsAreNamedInTheRequestLanguage` | ✅ |
+
+另跑了 `BuiltinRolePointsTest`、`PermLabelTest`、`BizRoleSeedTest`，合计 6 个类 20 条全过（2026-12-26）。
+没有跑：全量、场景大套件（含 `MerchantRoleFlowTest`、`BizRoleSingleSourceFlowTest`）、真 MySQL；没有在运行中的服务上验证。
+
+## §6 对账二 · 设计 → 实现
+
+与 §2 一致。没做、留给以后的：
+
+- `GET /ops/biz-roles` 的 `points[].label` 仍是简体，运营端预置岗位页显示的就是它。
+- `GET /biz/role-perms` 的 `label` 取自功能点目录表里的名称，也仍是简体。Pocket 先用它，岗位自己带的权限再用 `permLabels` 盖过去，所以没勾上的权限仍可能显示简体。
