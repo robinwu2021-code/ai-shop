@@ -41,7 +41,8 @@
         <text class="txt-caption" :class="['FAILED', 'HELD', 'REVIEW'].includes(r.uploadStatus) ? 'is-danger' : 'txt-quiet'">{{ t(`salesInvoice.upload.${r.uploadStatus}`) }}</text>
       </view>
     </view>
-    <view v-if="rows.length < total" class="sh-btn sh-btn--soft sh-mt-md" @tap="more">{{ t("salesInvoice.more") }}</view>
+    <text v-if="moreFailed" class="sh-hint">{{ t("common.loadFailed") }}</text>
+    <view v-if="hasMore" class="sh-btn sh-btn--soft sh-mt-md" @tap="more">{{ t("salesInvoice.more") }}</view>
   </sh-scaffold>
 </template>
 
@@ -51,22 +52,17 @@ import { computed, ref } from "vue";
 import { onPullDownRefresh, onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { api } from "@/api";
+import { usePagePager } from "@ai-shop/ui/pager";
 import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
 import { invoiceMoney } from "@/shared/sales-invoice";
-import type { SalesInvoice, SiStatus, SiUploadBacklog } from "@/api/sales-invoice";
+import type { SiStatus, SiUploadBacklog } from "@/api/sales-invoice";
 
 const { t } = useI18n();
 const merchant = useMerchantStore();
 const SIZE = 20;
-const rows = ref<SalesInvoice[]>([]);
-const total = ref(0);
-const page = ref(1);
 const periodCode = ref("");
 const status = ref<"" | SiStatus>("");
-const loaded = ref(false);
-const failed = ref(false);
-let generation = 0;
 const backlog = ref<SiUploadBacklog | null>(null);
 
 /** 积压提示失败不影响列表：拿不到就不显示 */
@@ -88,37 +84,18 @@ const statusTabs = computed(() => [
   { key: "REVOKED", label: String(t("salesInvoice.status.REVOKED")) },
 ]);
 
-async function load(append: boolean) {
-  if (!merchant.can("biz:invoice:read")) return;
-  const current = ++generation;
-  const store = merchant.storeNo;
-  // 页码等这一页真的拿到了再前进：先加后请求的话，失败一次就永远跳过那一页
-  const requestedPage = append ? page.value + 1 : 1;
-  failed.value = false;
-  try {
-    const r = await api.mSiList({
-      periodCode: periodCode.value.trim() || undefined,
-      status: status.value || undefined,
-      page: requestedPage,
-      size: SIZE,
-    });
-    if (current !== generation || store !== merchant.storeNo) return;
-    rows.value = append ? [...rows.value, ...r.records] : r.records;
-    page.value = requestedPage;
-    total.value = r.total;
-  } catch {
-    if (current === generation) failed.value = true;
-  } finally {
-    if (current === generation) loaded.value = true;
-  }
-}
+const pager = usePagePager(SIZE, (page) => api.mSiList({
+  periodCode: periodCode.value.trim() || undefined,
+  status: status.value || undefined,
+  page,
+  size: SIZE,
+}), { scope: () => merchant.storeNo });
+const { rows, loaded, failed, hasMore, moreFailed, more } = pager;
 
-function reload() {
-  if (merchant.can("biz:invoice:read")) void loadBacklog();
-  return load(false);
-}
-function more() {
-  void load(true);
+async function reload() {
+  if (!merchant.can("biz:invoice:read")) return;
+  void loadBacklog();
+  await pager.load();
 }
 function changeStatus(key: string) {
   status.value = key as "" | SiStatus;

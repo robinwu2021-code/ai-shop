@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import vm from "node:vm";
+import * as pager from "@ai-shop/ui/pager";
 
 function page(api: Record<string, unknown>, name = "orders", hooks = "load, switchTab, tab, list, statusText") {
   const source = readFileSync(new URL(`../src/pages/${name}/index.vue`, import.meta.url), "utf8").split('<script setup lang="ts">')[1].split("</script>")[0];
@@ -11,6 +12,7 @@ function page(api: Record<string, unknown>, name = "orders", hooks = "load, swit
   vm.runInNewContext(js, { exports, require: (name: string) => {
     if (name === "vue") return { ref: (value: unknown) => ({ value }), computed: (get: () => unknown) => ({ get value() { return get(); } }) };
     if (name === "@/api") return { api };
+    if (name === "@ai-shop/ui/pager") return pager;
     if (name === "@/stores/merchant") return { useMerchantStore: () => merchant };
     if (name === "vue-i18n") return { useI18n: () => ({ t: (key: string) => key }) };
     if (name === "@dcloudio/uni-app") return { onShow: () => {}, onLoad: () => {}, onReachBottom: () => {} };

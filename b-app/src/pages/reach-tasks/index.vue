@@ -11,6 +11,7 @@ import { computed, ref } from "vue";
 import { onReachBottom, onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { api } from "@/api";
+import { usePagePager } from "@ai-shop/ui/pager";
 import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
 import { audienceLabel } from "@/shared/audience";
@@ -29,58 +30,32 @@ const TABS = [
 ] as const;
 const tab = ref<string>("ALL");
 
-const tasks = ref<ReachTask[]>([]);
 const issues = ref<CouponIssueBatch[]>([]);
 const coupons = ref<MerchantCoupon[]>([]);
 const tags = ref<MemberTag[]>([]);
 const segments = ref<MemberSegment[]>([]);
+/** 消息批次一页 20 条、接口不给总数：给满了就当还有。券的批次一次给全，跟着第一页来 */
+const pager = usePagePager(20, api.mReachTasks);
+const { rows: tasks, loading, hasMore, moreFailed, more } = pager;
+/** 首次要等消息与券都到：先画一半，另一半会插进来 */
 const loaded = ref(false);
 const failed = ref(false);
-/** 消息批次一页 20 条、接口不给总数：给满了就当还有。券的批次一次给全 */
-const PAGE = 20;
-const page = ref(1);
-const hasMore = ref(false);
-const loadingMore = ref(false);
-let requestSerial = 0;
-
-async function more() {
-  if (tab.value === "COUPON" || loadingMore.value || !hasMore.value) return;
-  const serial = requestSerial;
-  loadingMore.value = true;
-  try {
-    const next = await api.mReachTasks(page.value + 1);
-    if (serial !== requestSerial) return;
-    tasks.value = [...tasks.value, ...next];
-    page.value += 1;
-    hasMore.value = next.length >= PAGE;
-  } catch (e) {
-    if (serial === requestSerial) uni.showToast({ title: (e as Error).message, icon: "none" });
-  } finally {
-    loadingMore.value = false;
-  }
-}
 
 async function load() {
-  const serial = ++requestSerial;
   try {
-    const [ts, is, cs, tg, sg] = await Promise.all([
-      api.mReachTasks(),
+    const [, is, cs, tg, sg] = await Promise.all([
+      pager.load(),
       api.mCouponIssues(),
       api.mCoupons(true),
       api.mMemberTags().catch(() => []),
       api.mMemberSegments().catch(() => []),
     ]);
-    if (serial !== requestSerial) return;
-    tasks.value = ts;
-    page.value = 1;
-    hasMore.value = ts.length >= PAGE;
     issues.value = is;
     coupons.value = cs;
     tags.value = tg;
     segments.value = sg;
-    failed.value = false;
+    failed.value = pager.failed.value;
   } catch {
-    if (serial !== requestSerial) return;
     failed.value = true;
   }
   loaded.value = true;
@@ -145,6 +120,7 @@ function issueRow(b: CouponIssueBatch): Row {
 }
 
 const rows = computed<Row[]>(() => {
+  if (!loaded.value) return [];
   const out: Row[] = [];
   if (tab.value !== "COUPON") out.push(...tasks.value.map(taskRow));
   if (tab.value !== "MSG") {
@@ -163,7 +139,7 @@ function open(r: Row) {
   uni.navigateTo({ url: r.url });
 }
 
-onReachBottom(() => { void more(); });
+onReachBottom(() => { if (tab.value !== "COUPON") void more(); });
 onShow(async () => {
   await merchant.ensureStores().catch(() => null);
   if (merchant.can("biz:customer")) void load();
@@ -186,7 +162,7 @@ onShow(async () => {
       </view>
     </view>
 
-    <text v-if="hasMore && tab !== 'COUPON'" class="sh-link more" @tap="more">{{ $t("common.loadMore") }}</text>
+    <sh-more :has-more="hasMore && tab !== 'COUPON'" :loading="loading" :failed="moreFailed" @more="more"></sh-more>
 
     <sh-empty
       v-if="!rows.length"
@@ -198,11 +174,6 @@ onShow(async () => {
 </template>
 
 <style scoped>
-.more {
-  display: block;
-  padding: 24rpx 0;
-  text-align: center;
-}
 .card__meta {
   display: block;
   margin-top: 8rpx;

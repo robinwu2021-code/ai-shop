@@ -168,7 +168,8 @@ function pickPlay(key: string) {
 
 const {
   keyword: goodsKeyword, rows: goods, titles: goodsTitles, loaded: goodsLoaded,
-  failed: goodsFailed, hasMore: goodsMore, load: loadGoods,
+  failed: goodsFailed, hasMore: goodsHasMore, loading: goodsLoading,
+  moreFailed: goodsMoreFailed, load: loadGoods, more: moreGoods,
 } = useGoodsSearch();
 
 function closeGoods() {
@@ -1040,7 +1041,7 @@ onLoad(async (q) => {
           <sh-icon v-if="form.goodsNos.includes(g.goodsNo)" name="check" :size="26" color="var(--sh-primary-text)"></sh-icon>
         </view>
       </view>
-      <text v-if="goodsMore" class="sh-link more" @tap="loadGoods(true)">{{ $t("common.loadMore") }}</text>
+      <sh-more :has-more="goodsHasMore" :loading="goodsLoading" :failed="goodsMoreFailed" @more="moreGoods"></sh-more>
       <sh-empty
         v-if="!goods.length"
         :pending="!goodsLoaded"
@@ -1054,11 +1055,6 @@ onLoad(async (q) => {
 </template>
 
 <style scoped>
-.more {
-  display: block;
-  padding: 24rpx 0;
-  text-align: center;
-}
 .prog {
   padding: 0 8rpx;
 }
