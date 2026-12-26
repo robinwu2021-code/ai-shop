@@ -54,6 +54,10 @@ class ExpressPickupFlowTest {
     static final AtomicReference<Boolean> LAST_SANDBOX = new AtomicReference<>();
     static final AtomicReference<ExpressPickupPort.CreateCmd> LAST_CREATE = new AtomicReference<>();
 
+    /** 每次下单用的我方单号；下一次下单要回的结果（空 = 成功） */
+    static final List<String> CREATED_NOS = new java.util.concurrent.CopyOnWriteArrayList<>();
+    static final AtomicReference<ExpressPickupPort.Booked> NEXT_CREATE = new AtomicReference<>();
+
     @TestConfiguration
     static class FakeChannel {
         @Bean
@@ -88,6 +92,11 @@ class ExpressPickupFlowTest {
         public Booked create(CreateCmd cmd) {
             LAST_CREATE.set(cmd);
             LAST_SANDBOX.set(cmd.sandbox());
+            CREATED_NOS.add(cmd.thirdOrderNo());
+            Booked scripted = NEXT_CREATE.getAndSet(null);
+            if (scripted != null) {
+                return scripted;
+            }
             return new Booked(true, "T-" + cmd.thirdOrderNo(), "O-" + cmd.thirdOrderNo(), null, "ok");
         }
 
@@ -112,7 +121,7 @@ class ExpressPickupFlowTest {
                     : taskId != null && taskId.startsWith("T-") ? "O-" + taskId.substring(2) : null;
             return Optional.of(new Callback(null, signedOrderId, Integer.parseInt(f[0]),
                     f[1].isEmpty() ? null : f[1], null, f[2].isEmpty() ? null : Long.parseLong(f[2]),
-                    null, "王师傅", "13800000000", "msg"));
+                    null, "王师傅", "13800000000", "msg", f.length > 4 ? f[4] : null));
         }
     }
 
@@ -126,6 +135,8 @@ class ExpressPickupFlowTest {
         ENABLED.set(true);
         LAST_SANDBOX.set(null);
         LAST_CREATE.set(null);
+        CREATED_NOS.clear();
+        NEXT_CREATE.set(null);
         // 独立内存库（expresspickup profile），拨开关不影响别的测试类；每条用例从「关」开始
         platformConfig.saveFeatureFlag(PayModes.EXPRESS_TEST_MODE_FLAG, false, 0, "TEST");
         cleanup();
@@ -212,7 +223,7 @@ class ExpressPickupFlowTest {
         service.onCallback(task, "GOOD", "1||");
         assertThat(service.latest(ENTITY, null, SUB).status()).isEqualTo(OrdExpressPickup.PICKED);
 
-        assertThatThrownBy(() -> service.cancel(ENTITY, null, SUB))
+        assertThatThrownBy(() -> service.cancel(ENTITY, null, SUB, false))
                 .as("已取件不能取消")
                 .isInstanceOf(BizException.class).extracting("errorCode").isEqualTo(ErrorCode.EXPRESS_NOT_CANCELLABLE);
     }
@@ -255,7 +266,8 @@ class ExpressPickupFlowTest {
                     service.create(ENTITY, null, SUB, "ZTO", BigDecimal.ONE);
                     ok.incrementAndGet();
                 } catch (BizException e) {
-                    assertThat(e.errorCode()).isEqualTo(ErrorCode.EXPRESS_PICKUP_EXISTS);
+                    // 撞上时第一个请求可能还在等通道答复，那时说的是「还没收到回复」
+                    assertThat(e.errorCode()).isIn(ErrorCode.EXPRESS_PICKUP_EXISTS, ErrorCode.EXPRESS_RESULT_UNKNOWN);
                     rejected.incrementAndGet();
                 }
                 return null;
@@ -277,7 +289,7 @@ class ExpressPickupFlowTest {
     @DisplayName("★★ AC6 取件前可取消；取消后能重新叫")
     void cancelThenRebook() {
         service.create(ENTITY, null, SUB, "ZTO", BigDecimal.ONE);
-        assertThat(service.cancel(ENTITY, null, SUB).status()).isEqualTo(OrdExpressPickup.CANCELLED);
+        assertThat(service.cancel(ENTITY, null, SUB, false).status()).isEqualTo(OrdExpressPickup.CANCELLED);
         PickupVO again = service.create(ENTITY, null, SUB, "YTO", BigDecimal.ONE);
         assertThat(again.status()).isEqualTo(OrdExpressPickup.CREATED);
         assertThat(again.carrier()).isEqualTo("YTO");
@@ -338,7 +350,7 @@ class ExpressPickupFlowTest {
         assertThat(p.sandbox()).isFalse();
         assertThat(LAST_CREATE.get().sandbox()).isFalse();
         platformConfig.saveFeatureFlag(PayModes.EXPRESS_TEST_MODE_FLAG, true, 0, "TEST");
-        service.cancel(ENTITY, null, SUB);
+        service.cancel(ENTITY, null, SUB, false);
         assertThat(LAST_SANDBOX.get()).as("开关后来拨开了，这一单的取消仍回正式环境").isFalse();
     }
 
@@ -359,7 +371,7 @@ class ExpressPickupFlowTest {
         assertThat(view.defaultSenderName()).as("placeholder 显示不填时会用的").isEqualTo("快递测试店");
         assertThat(view.defaultSenderPhone()).isEqualTo("13900000001");
 
-        service.cancel(ENTITY, null, SUB);
+        service.cancel(ENTITY, null, SUB, false);
         shipSetting.save(ENTITY, STORE, new StoreShipSettingService.ShipSettingCmd("", " ", null, null, null));
         service.create(ENTITY, null, SUB, "ZTO", BigDecimal.ONE);
         sender = LAST_CREATE.get().sender();
@@ -380,6 +392,110 @@ class ExpressPickupFlowTest {
         }
         assertThatThrownBy(() -> shipSetting.get("M-OTHER", STORE))
                 .isInstanceOf(BizException.class).extracting("errorCode").isEqualTo(ErrorCode.NOT_FOUND);
+    }
+
+    // ── §10 叫件结果未知 ──────────────────────────────────────────────────
+
+    /** 叫一次件，通道没有给出答复；返回留下的那张取件单号 */
+    private String bookWithUnknownResult() {
+        NEXT_CREATE.set(ExpressPickupPort.Booked.unknown("timeout"));
+        assertCode(() -> service.create(ENTITY, null, SUB, "ZTO", BigDecimal.ONE), ErrorCode.EXPRESS_RESULT_UNKNOWN);
+        PickupVO p = service.latest(ENTITY, null, SUB);
+        assertThat(p.status()).as("不能记成失败：对方可能已经收单").isEqualTo(OrdExpressPickup.CREATED);
+        assertThat(p.unconfirmed()).isTrue();
+        return p.pickupNo();
+    }
+
+    private void submittedMinutesAgo(int minutes) {
+        jdbc.update("update ord_express_pickup set updated_at=? where sub_order_no=?",
+                java.time.LocalDateTime.now().minusMinutes(minutes), SUB);
+    }
+
+    private static void assertCode(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, ErrorCode code) {
+        assertThatThrownBy(call).isInstanceOf(BizException.class).extracting("errorCode").isEqualTo(code);
+    }
+
+    private int pickupRows() {
+        return jdbc.queryForObject("select count(*) from ord_express_pickup where sub_order_no=?", Integer.class, SUB);
+    }
+
+    @Test
+    @DisplayName("★★★ §10 AC31 结果未知后再点一次：用原单号确认，不产生第二次叫件")
+    void unknownResultIsConfirmedWithTheSamePickupNo() {
+        String no = bookWithUnknownResult();
+
+        assertCode(() -> service.create(ENTITY, null, SUB, "ZTO", BigDecimal.ONE), ErrorCode.EXPRESS_RESULT_UNKNOWN);
+        assertThat(CREATED_NOS).as("上一次请求可能还没结束，1 分钟内不再提交").containsExactly(no);
+
+        submittedMinutesAgo(2);
+        assertCode(() -> service.create(ENTITY, null, SUB, "YTO", BigDecimal.ONE), ErrorCode.EXPRESS_VERIFY_FIRST);
+        assertThat(CREATED_NOS).as("换一家快递不是确认，是第二次叫件").containsExactly(no);
+
+        PickupVO p = service.create(ENTITY, null, SUB, "ZTO", BigDecimal.ONE);
+        assertThat(p.pickupNo()).isEqualTo(no);
+        assertThat(p.unconfirmed()).isFalse();
+        assertThat(CREATED_NOS).containsExactly(no, no);
+        assertThat(pickupRows()).isEqualTo(1);
+        assertThat(service.cancel(ENTITY, null, SUB, false).status()).isEqualTo(OrdExpressPickup.CANCELLED);
+    }
+
+    @Test
+    @DisplayName("★★★ §10 AC31 确认时被拒不等于第一次没下单；超过通道去重期限不再提交")
+    void confirmationNeverTurnsUnknownIntoFailure() {
+        String no = bookWithUnknownResult();
+        submittedMinutesAgo(2);
+        NEXT_CREATE.set(ExpressPickupPort.Booked.fail("余额不足"));
+        assertCode(() -> service.create(ENTITY, null, SUB, "ZTO", BigDecimal.ONE), ErrorCode.EXPRESS_VERIFY_FIRST);
+        assertThat(service.latest(ENTITY, null, SUB).unconfirmed()).isTrue();
+
+        submittedMinutesAgo(2);
+        jdbc.update("update ord_express_pickup set created_at=? where sub_order_no=?",
+                java.time.LocalDateTime.now().minusHours(48), SUB);
+        assertCode(() -> service.create(ENTITY, null, SUB, "ZTO", BigDecimal.ONE), ErrorCode.EXPRESS_VERIFY_FIRST);
+        assertThat(CREATED_NOS).as("过了去重期限，同一单号会重新下单").containsExactly(no, no);
+    }
+
+    @Test
+    @DisplayName("★★★ §10 AC32 结果未知的单收到回调：按签名里的我方单号认上，之后照常推进")
+    void callbackResolvesUnknownResult() {
+        String no = bookWithUnknownResult();
+        assertThat(service.onCallback("T-REAL", "GOOD", "1|||O-REAL|EP-OTHER")).as("别的单号不认").isFalse();
+        assertThat(service.latest(ENTITY, null, SUB).unconfirmed()).isTrue();
+
+        assertThat(service.onCallback("T-REAL", "GOOD", "1|||O-REAL|" + no)).isTrue();
+        PickupVO p = service.latest(ENTITY, null, SUB);
+        assertThat(p.status()).isEqualTo(OrdExpressPickup.ACCEPTED);
+        assertThat(p.unconfirmed()).isFalse();
+
+        // 后续回调不必再带我方单号；取件后发货、记运费
+        assertThat(service.onCallback("T-REAL", "GOOD", "10|ZT0009|510|O-REAL")).isTrue();
+        assertThat(subStatus()).isEqualTo("FULFILLING");
+        assertThat(debt()).isEqualTo(510L);
+    }
+
+    @Test
+    @DisplayName("★★★ §10 AC33 没声明已核实不能关闭；核实后关闭可以重新叫；之后来了回调仍认得原单")
+    void unknownResultIsClosedOnlyAfterVerification() {
+        String no = bookWithUnknownResult();
+        assertCode(() -> service.cancel(ENTITY, null, SUB, false), ErrorCode.EXPRESS_VERIFY_FIRST);
+        assertCode(() -> service.cancel(ENTITY, null, SUB, true), ErrorCode.EXPRESS_RESULT_UNKNOWN);
+
+        submittedMinutesAgo(2);
+        assertThat(service.cancel(ENTITY, null, SUB, true).status()).isEqualTo(OrdExpressPickup.CANCELLED);
+
+        // 核实错了：对方其实收了单。回调一到就要看得见，不能悄悄丢掉
+        assertThat(service.onCallback("T-REAL", "GOOD", "1|||O-REAL|" + no)).isTrue();
+        assertThat(service.latest(ENTITY, null, SUB).status()).isEqualTo(OrdExpressPickup.ACCEPTED);
+    }
+
+    @Test
+    @DisplayName("★★ §10 AC30 对方明确拒绝：照旧记失败，可以马上重新叫")
+    void explicitRejectionStillFails() {
+        NEXT_CREATE.set(ExpressPickupPort.Booked.fail("收件地址有误"));
+        assertCode(() -> service.create(ENTITY, null, SUB, "ZTO", BigDecimal.ONE), ErrorCode.EXPRESS_PROVIDER_REJECTED);
+        assertThat(service.latest(ENTITY, null, SUB).status()).isEqualTo(OrdExpressPickup.FAILED);
+        assertThat(service.create(ENTITY, null, SUB, "YTO", BigDecimal.ONE).status()).isEqualTo(OrdExpressPickup.CREATED);
+        assertThat(pickupRows()).isEqualTo(2);
     }
 
     private String subStatus() {

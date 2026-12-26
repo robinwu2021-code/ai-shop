@@ -66,7 +66,7 @@ public class ApplymentPollJob implements JobHandler {
     @Scheduled(cron = "${shop.job.applyment-poll.cron:0 */30 * * * *}")
     @SchedulerLock(name = "applyment-poll", lockAtLeastFor = "PT1M", lockAtMostFor = "PT25M")
     public void scan() {
-        jobs.run("applyment-poll", () -> run(null).detail());
+        jobs.run(this);
     }
 
     @Override

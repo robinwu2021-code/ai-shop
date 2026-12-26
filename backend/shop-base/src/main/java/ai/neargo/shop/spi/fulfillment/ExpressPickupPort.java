@@ -1,5 +1,6 @@
 package ai.neargo.shop.spi.fulfillment;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
@@ -10,6 +11,9 @@ import java.util.Optional;
  * 通道自己的公司码只在实现里映射一次 —— 散出去的话，订单上存的码与微信上报的码会对不上。
  */
 public interface ExpressPickupPort {
+
+    /** 同一个我方单号重复提交不会重新下单的期限。快递100 文档写 48 小时，这里留 1 小时余量 */
+    Duration DEDUPE_WINDOW = Duration.ofHours(47);
 
     /** 通道通没通。桩返回 false，调用方据此直说「没开通」，不装成下单成功 */
     boolean enabled();
@@ -27,7 +31,13 @@ public interface ExpressPickupPort {
     Optional<Quote> quote(String carrier, String senderAddress, String receiverAddress, int weightG,
                           boolean sandbox);
 
-    /** 下单。通道拒单时 {@link Booked#ok()} 为 false，{@link Booked#message()} 是通道原话 */
+    /**
+     * 下单。通道拒单时 {@link Booked#ok()} 为 false，{@link Booked#message()} 是通道原话。
+     *
+     * <p>{@link Booked#unknown()} 为 true 时<b>对方可能已经收单</b>（超时、断线、回应读不懂），
+     * 调用方不能当失败、不能换单号再下。同一个 {@code thirdOrderNo} 在 {@link #DEDUPE_WINDOW} 内
+     * 重复提交，通道返回第一次的下单内容，不会再下一单。
+     */
     Booked create(CreateCmd cmd);
 
     /** 取消。通道拒绝时返回 false 与原因。{@code sandbox} 取下单时的那个 */
@@ -53,9 +63,18 @@ public interface ExpressPickupPort {
                      boolean sandbox) {
     }
 
-    record Booked(boolean ok, String taskId, String orderId, String trackingNo, String message) {
+    /** @param unknown 没有得到明确答复，对方可能已收单；此时 {@code ok} 为 false */
+    record Booked(boolean ok, boolean unknown, String taskId, String orderId, String trackingNo, String message) {
+        public Booked(boolean ok, String taskId, String orderId, String trackingNo, String message) {
+            this(ok, false, taskId, orderId, trackingNo, message);
+        }
+
         public static Booked fail(String message) {
             return new Booked(false, null, null, null, message);
+        }
+
+        public static Booked unknown(String message) {
+            return new Booked(false, true, null, null, null, message);
         }
     }
 
@@ -65,9 +84,10 @@ public interface ExpressPickupPort {
      * @param providerStatus 通道的原始状态码（快递100：0 下单成功 / 10 已取件 / 99 已取消 …）
      * @param chargedWeightG 计费重量（克），没给为空
      * @param freightMinor   折后运费（分），没给为空
+     * @param thirdOrderNo   签名报文里带回的我方取件单号，没给为空。下单没拿到通道单号时靠它认单
      */
     record Callback(String taskId, String orderId, int providerStatus, String trackingNo,
                     Integer chargedWeightG, Long freightMinor, Long listPriceMinor,
-                    String courierName, String courierMobile, String message) {
+                    String courierName, String courierMobile, String message, String thirdOrderNo) {
     }
 }

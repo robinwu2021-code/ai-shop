@@ -3,6 +3,10 @@ package ai.neargo.shop.channel.express.port;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.common.ExpressCompanies;
+import ai.neargo.shop.spi.fulfillment.ExpressPickupPort;
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -86,5 +90,76 @@ class Kuaidi100PickupGatewayTest {
                 .isEqualTo("平台快递账户余额不足或未开通，请联系平台");
         assertThat(Kuaidi100PickupGateway.reason(json.readTree("{\"returnCode\":\"400\",\"message\":\"收件地址有误\"}"), "x"))
                 .as("其余照原话").isEqualTo("收件地址有误");
+    }
+
+    // ── 下单结果的三种归类（TDD §10 AC30）。本机起假服务，不碰外部渠道 ──────────────
+
+    private static ExpressPickupPort.Booked createAgainst(int httpStatus, String body) throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/order/borderapi.do", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            if (body == null) {
+                exchange.close();   // 收下请求后断线：对方可能已经处理
+                return;
+            }
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(httpStatus, bytes.length);
+            try (var out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+        server.start();
+        try {
+            return create("http://127.0.0.1:" + server.getAddress().getPort());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    private static ExpressPickupPort.Booked create(String host) {
+        var party = new ExpressPickupPort.Party("测试", "13700000000", "测试地址 1 号");
+        return new Kuaidi100PickupGateway(host, host, "K", "S", "SALT", "http://127.0.0.1/cb")
+                .create(new ExpressPickupPort.CreateCmd("EP1", "ZTO", 1000, "日用品", party, party, false));
+    }
+
+    @Test
+    @DisplayName("★★★ 断线、回应读不懂、500/501、成功却没给任务号：都是结果未知，不是失败")
+    void ambiguousAnswersAreUnknown() throws Exception {
+        assertThat(createAgainst(200, null).unknown()).as("断线").isTrue();
+        for (String body : new String[]{"<html>502 Bad Gateway</html>", "", "{}",
+                "{\"result\":false,\"returnCode\":\"500\",\"message\":\"服务器错误\"}",
+                "{\"result\":false,\"returnCode\":\"501\",\"message\":\"重复提交\"}",
+                "{\"result\":true,\"returnCode\":\"200\",\"data\":{}}"}) {
+            var b = createAgainst(200, body);
+            assertThat(b.unknown()).as(body).isTrue();
+            assertThat(b.ok()).as(body).isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("★★ 明确拒绝、根本没连上：是失败；成功照常拿到任务号")
+    void definiteAnswers() throws Exception {
+        var rejected = createAgainst(200, "{\"result\":false,\"returnCode\":\"400\",\"message\":\"收件地址有误\"}");
+        assertThat(rejected.unknown()).isFalse();
+        assertThat(rejected.message()).isEqualTo("收件地址有误");
+        int closedPort;
+        try (var socket = new java.net.ServerSocket(0)) {
+            closedPort = socket.getLocalPort();
+        }
+        var notSent = create("http://127.0.0.1:" + closedPort);
+        assertThat(notSent.ok()).isFalse();
+        assertThat(notSent.unknown()).as("请求没发出去，对方不可能收单").isFalse();
+        var ok = createAgainst(200, "{\"result\":true,\"returnCode\":\"200\",\"data\":{\"taskId\":\"T1\",\"orderId\":\"O1\"}}");
+        assertThat(ok.ok()).isTrue();
+        assertThat(ok.taskId()).isEqualTo("T1");
+    }
+
+    @Test
+    @DisplayName("★★ 回调里的我方单号在签名范围内，要带出来")
+    void callbackCarriesOurOrderNo() {
+        String param = "{\"data\":{\"orderId\":\"O1\",\"status\":1,\"thirdOrderId\":\"EP1\"}}";
+        var cb = Kuaidi100PickupGateway.parse("T1", Kuaidi100PickupGateway.md5Upper(param + "SALT"), param, "SALT")
+                .orElseThrow();
+        assertThat(cb.thirdOrderNo()).isEqualTo("EP1");
     }
 }

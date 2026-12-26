@@ -5,7 +5,6 @@ import ai.neargo.job.api.JobDeclaration;
 import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
-import ai.neargo.job.api.JobStatus;
 import ai.neargo.shop.job.JobSupport;
 import ai.neargo.shop.trade.service.OrderService;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -57,15 +56,8 @@ public class OrderAutoCloseJob implements JobHandler {
     // lockAtMostFor 给 3 分钟（大于一轮该花的时间，小于「卡住了还占着」的忍耐度）
     @SchedulerLock(name = "order-auto-close", lockAtLeastFor = "PT30S", lockAtMostFor = "PT3M")
     public void close() {
-        // 触发器只负责「到点了」；任务体在 run() 里。J1 只搬不改
-        jobs.run("order-auto-close", () -> {
-            JobResult result = run(null);
-            // JobSupport 只把抛出来的当失败；不抛就会记成成功，连续失败次数也被清零
-            if (result.status() == JobStatus.FAILED) {
-                throw new IllegalStateException(result.detail());
-            }
-            return result.detail();
-        });
+        // 触发器只负责「到点了」；任务体在 run() 里
+        jobs.run(this);
     }
 
     @Override

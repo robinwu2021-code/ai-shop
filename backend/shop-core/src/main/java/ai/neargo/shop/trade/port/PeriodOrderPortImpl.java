@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.port;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.job.RecoveryBatch;
 import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.spi.trade.PeriodOrderPort;
 import ai.neargo.shop.trade.entity.OrdItem;
@@ -73,28 +74,22 @@ public class PeriodOrderPortImpl implements PeriodOrderPort {
     }
 
     @Override
-    public int refundAll(String periodNo, String reason) {
+    public RecoveryBatch.Tally refundAll(String periodNo, String reason) {
         List<OrdSubOrder> subs = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
                         .eq(OrdSubOrder::getPeriodNo, periodNo)
                         .notIn(OrdSubOrder::getStatus,
                                 List.of(OrdSubOrder.WAIT_PAY, OrdSubOrder.CANCELLED, OrdSubOrder.REFUNDED))));
-        int started = 0;
-        for (OrdSubOrder s : subs) {
-            /*
-             * 逐张独立：afterSaleService 是代理，每一张各自一个事务。
-             * 一张的分账回退失败会停在 REFUNDING（RefundRetryJob 接着重试），
-             * 不能让它把同一期里其余买家的退款一起回滚掉。
-             */
-            try {
-                afterSaleService.systemRefund(s.getStoreOrderNo(), reason,
-                        OrderLogAction.SYSTEM_REFUND_PERIOD.note(reason));
-                started++;
-            } catch (RuntimeException e) {
-                log.warn("[集单] 退款未完成 period={} sub={}：{}（已留在售后单上等重试）",
-                        periodNo, s.getStoreOrderNo(), e.getMessage());
-            }
-        }
-        return started;
+        /*
+         * 逐张独立：afterSaleService 是代理，每一张各自一个事务。
+         * 一张的分账回退失败会停在 REFUNDING（RefundRetryJob 接着重试），
+         * 不能让它把同一期里其余买家的退款一起回滚掉。
+         */
+        return RecoveryBatch.run(subs, s -> {
+            afterSaleService.systemRefund(s.getStoreOrderNo(), reason,
+                    OrderLogAction.SYSTEM_REFUND_PERIOD.note(reason));
+            return RecoveryBatch.Outcome.DONE;
+        }, (s, e) -> log.warn("[集单] 退款未完成 period={} sub={}，下一轮补扫再试",
+                periodNo, s.getStoreOrderNo(), e));
     }
 }

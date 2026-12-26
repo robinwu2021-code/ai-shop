@@ -170,7 +170,11 @@ export const aftersaleMock: Pick<ShopApi,
         ? { ...it, maxQty: byLimit, limitReason: "PER_USER" as const, limitPerUser: limit, boughtQty: bought }
         : { ...it, maxQty: stock, limitReason: "STOCK" as const, limitPerUser: limit, boughtQty: bought };
     });
-    return delay({ amount, items: withMax, discountLines, offers });
+    // 预约要知道门店时区。只在预约单给子单：自提单给了又没有自提点，页面会当成「配不出点」拦住提交
+    const subOrders = req.fulfillment !== FULFILLMENT.APPOINTMENT ? undefined
+      : [...new Map(req.items.map((it) => toGoods(findGoodsSeed(it.goodsNo))).map((g) => [g.merchant.merchantNo, g])).values()]
+        .map((g) => ({ merchantNo: g.merchant.merchantNo, merchantName: g.merchant.name, store: g.store }));
+    return delay({ amount, items: withMax, discountLines, offers, subOrders });
   },
 
   /**

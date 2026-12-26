@@ -56,7 +56,7 @@ public class LogisticsTracePollingJob implements JobHandler {
     @Scheduled(cron = "${shop.job.logistics-trace.cron:0 */30 * * * *}")
     @SchedulerLock(name = "logistics-trace", lockAtLeastFor = "PT1M", lockAtMostFor = "PT9M")
     public void poll() {
-        jobs.run("logistics-trace", () -> run(null).detail());
+        jobs.run(this);
     }
 
     @Override
@@ -76,12 +76,16 @@ public class LogisticsTracePollingJob implements JobHandler {
     @Override
     public JobResult run(JobInvocation invocation) {
         TraceRefreshResult r = logistics.refreshInTransitTraces(limit);
-        if (r.scanned() == 0) {
+        if (r.scanned() == 0 && r.failed() == 0) {
             return JobResult.ok("没有在途运单");
         }
         String detail = "扫到在途 " + r.scanned() + " 单：查到轨迹 " + r.queried()
                 + "，新增节点 " + r.appended() + " 单，推进状态 " + r.advanced()
                 + "（其中签收 " + r.delivered() + "）";
+        if (r.failed() > 0) {
+            // 只写数量，运单号在处理那一步的日志里
+            return JobResult.failed(detail + "；" + r.failed() + " 单没处理完，下一轮再试", "LOGISTICS_TRACE_INCOMPLETE");
+        }
         if (r.queried() == 0) {
             // **一单都没查到**：多半是圆通凭据/IP 白名单没配。说清楚，别让它看起来像「跑成功了」
             log.warn("[trace] 扫到 {} 单在途却一条轨迹都没查到 —— 多半是承运商凭据未配", r.scanned());

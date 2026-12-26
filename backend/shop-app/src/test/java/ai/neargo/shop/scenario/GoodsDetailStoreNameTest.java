@@ -42,6 +42,9 @@ class GoodsDetailStoreNameTest {
     @Autowired
     private ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreMapper storeMapper;
 
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     private MockMvc mvc() {
         return MockMvcBuilders.webAppContextSetup(context)
                 .apply(org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity())
@@ -99,6 +102,22 @@ class GoodsDetailStoreNameTest {
         assertThat(data.get("store").isNull()).as("带 token 也要填上 store").isFalse();
         assertThat(data.get("store").get("storeName").asString())
                 .as("数据域不能把门店名过滤成空").isEqualTo("带登录测试·甲店");
+    }
+
+    @Test
+    @DisplayName("★★★ 详情带门店时区，与商家端 /biz/stores/mine 给的同一个；主体没有市场时为空，不猜")
+    void detailCarriesTheStoresTimeZone() throws Exception {
+        String biz = merchant("18609190004", "时区科技有限公司");
+        String store = defaultStoreNo(biz);
+        String goodsNo = onSaleGoodsAt(biz, store, "带时区的抽纸 D");
+        String mine = data(get("/biz/stores/mine").header("Authorization", "Bearer " + biz))
+                .get(0).get("stores").get(0).get("timeZone").asString();
+
+        assertThat(data(get("/mp/goods/" + goodsNo)).get("store").get("timeZone").asString())
+                .isEqualTo(mine).startsWith("Asia/");
+
+        jdbc.update("UPDATE mch_entity SET market = '' WHERE entity_no = (SELECT entity_no FROM mch_store WHERE store_no = ?)", store);
+        assertThat(data(get("/mp/goods/" + goodsNo)).get("store").get("timeZone").isNull()).isTrue();
     }
 
     // ---- helpers（照 StoreScopedVisibilityFlowTest 的模式，独立一份，不动那个共享文件） ----

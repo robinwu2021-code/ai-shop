@@ -209,7 +209,9 @@ CREATE TABLE mch_notify_pref (
 - **端点（四条）**：
   - `GET  /biz/notify/setting` —— 四个开关 + webhook 已配/未配
   - `PUT  /biz/notify/setting` —— 改开关
-  - `PUT  /biz/notify/wecom` —— 存 webhook（走 `MerchantChannelService#upsert`）
+  - `PUT  /biz/notify/wecom` —— 存 webhook（走 `MerchantChannelService#upsert`）。
+    2026-12-26：整条地址按格式校验，不对回 80152 `NOTIFY_WEBHOOK_INVALID`；发送失败时日志与
+    `sys_notify_log` 只记异常类型，因为异常文字可能带整条地址（含密钥）
   - `POST /biz/notify/wecom/test` —— 往自己的群发一条测试
 - **迁移**：`V394__mch_notify_pref.sql`。同一个迁移还给平台总闸补了来单的
   SMS 与 WEBHOOK 两行（没有它们，`SceneChannelRouting`「查不到 = 关」会把这两条关死）。

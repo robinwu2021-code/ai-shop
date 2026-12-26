@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.service;
 
+import ai.neargo.shop.job.RecoveryBatch.Tally;
 import ai.neargo.shop.promotion.dto.PeriodVOs.Decision;
 import ai.neargo.shop.promotion.dto.PeriodVOs.PeriodDetailVO;
 import ai.neargo.shop.promotion.dto.PeriodVOs.PeriodVO;
@@ -30,12 +31,19 @@ public interface PeriodService {
     /** C 端商品详情的集单块（s26）。只读、不建期；不是集单商品时为空 */
     java.util.Optional<ai.neargo.shop.spi.marketing.PeriodPort.BatchView> batchOfGoods(String goodsNo);
 
-    /** 任务：到点的 OPEN → CONFIRMED / SHORT。返回推进了几期 */
-    int advanceDue(long now);
+    /** 任务：到点的 OPEN → CONFIRMED / SHORT。没推进成的留在 OPEN，下一轮再试 */
+    Tally advanceDue(long now);
 
     /**
      * 任务：SHORT 过了处理时限 → CANCELLED 并退款；再给近几天已取消的期补一遍退款
-     *（截单后才付款的单会落在那里）。返回新发起退款的子单数
+     *（截单后才付款的、上一轮没退成的都在那里）
      */
-    int cancelUndecided(long now);
+    CancelRound cancelUndecided(long now);
+
+    /**
+     * @param refunds 发起退款的子单数
+     * @param failed  状态没改成或钱没退完的期数，下一轮再试
+     */
+    record CancelRound(int refunds, int failed) {
+    }
 }

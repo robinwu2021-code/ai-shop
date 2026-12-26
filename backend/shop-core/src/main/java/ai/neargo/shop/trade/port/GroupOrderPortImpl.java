@@ -1,6 +1,8 @@
 package ai.neargo.shop.trade.port;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.job.RecoveryBatch;
+import ai.neargo.shop.job.RecoveryBatch.Outcome;
 import ai.neargo.shop.spi.trade.GroupOrderPort;
 import ai.neargo.shop.spi.trade.OrderLogAction;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
@@ -26,9 +28,9 @@ public class GroupOrderPortImpl implements GroupOrderPort {
     }
 
     @Override
-    public int refundAll(String groupNo, String reason) {
+    public RecoveryBatch.Tally refundAll(String groupNo, String reason) {
         if (groupNo == null || groupNo.isBlank()) {
-            return 0;
+            return new RecoveryBatch.Tally(0, 0, 0);
         }
         /*
          * ★ 绕数据域：调用方是定时任务（无会话）、商家散团或运营中止 ——
@@ -40,19 +42,11 @@ public class GroupOrderPortImpl implements GroupOrderPort {
                         .eq(OrdSubOrder::getGroupNo, groupNo)
                         .notIn(OrdSubOrder::getStatus,
                                 List.of(OrdSubOrder.WAIT_PAY, OrdSubOrder.CANCELLED, OrdSubOrder.REFUNDED))));
-        int started = 0;
-        for (OrdSubOrder s : subs) {
-            // 逐张独立：一张的分账回退失败停在 REFUNDING 等重试，不连累同团其余买家
-            try {
-                if (afterSaleService.systemRefund(s.getStoreOrderNo(), reason,
-                        OrderLogAction.SYSTEM_REFUND_GROUP.note(reason)).isPresent()) {
-                    started++;
-                }
-            } catch (RuntimeException e) {
-                log.warn("[拼团] 退款未完成 group={} sub={}：{}（已留在售后单上等重试）",
-                        groupNo, s.getStoreOrderNo(), e.getMessage());
-            }
-        }
-        return started;
+        // 逐张独立：一张的分账回退失败停在 REFUNDING 等重试，不连累同团其余买家
+        return RecoveryBatch.run(subs,
+                s -> afterSaleService.systemRefund(s.getStoreOrderNo(), reason,
+                        OrderLogAction.SYSTEM_REFUND_GROUP.note(reason)).isPresent() ? Outcome.DONE : Outcome.SKIPPED,
+                (s, e) -> log.warn("[拼团] 退款未完成 group={} sub={}，下一轮补扫再试",
+                        groupNo, s.getStoreOrderNo(), e));
     }
 }

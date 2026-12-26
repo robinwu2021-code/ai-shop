@@ -79,6 +79,22 @@ export function offsetOfZone(zone: string | null | undefined): number | null {
   return lookup(FIXED_OFFSETS, zone);
 }
 
+/**
+ * 几家店共同的偏移。一个时刻要同时表示各家店的当地钟点（一次结算只提交一个预约时间）时用。
+ * 有一家不知道就给 null；都知道但不同给 "MIXED"。
+ */
+export function commonOffset(zones: (string | null | undefined)[]): number | "MIXED" | null {
+  const offsets = zones.map(offsetOfZone);
+  if (!offsets.length || offsets.includes(null)) return null;
+  return offsets.every((o) => o === offsets[0]) ? offsets[0]! : "MIXED";
+}
+
+/** 从目标时区的今天起 `days` 天，每天这几个整点的时间戳；到点和过点的不给 */
+export function hoursAhead(now: number, offsetMinutes: number, days: number, hours: readonly number[]): number[] {
+  return Array.from({ length: days }, (_, d) => hours.map((h) => timeOnDayAt(now, offsetMinutes, `${h}:00`, d)))
+    .flat().filter((at) => at > now);
+}
+
 /** 剩余毫秒 → 「02:15:30」；到点或过点给「00:00:00」 */
 export function countdown(ms: number): string {
   if (ms <= 0) return "00:00:00";

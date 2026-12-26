@@ -75,8 +75,9 @@ public interface LogisticsService {
      * @param appended  追加了新轨迹节点的单数
      * @param advanced  运单状态被推进的单数
      * @param delivered 其中推进到「已签收」的单数（移出轮询）
+     * @param failed    这一轮没处理成的单数（查询抛异常、落库失败、运单没补成）；过了查询间隔再试
      */
-    record TraceRefreshResult(int scanned, int queried, int appended, int advanced, int delivered) {
+    record TraceRefreshResult(int scanned, int queried, int appended, int advanced, int delivered, int failed) {
     }
 
     /**

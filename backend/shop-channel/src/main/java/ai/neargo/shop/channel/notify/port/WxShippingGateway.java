@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -39,6 +40,14 @@ public class WxShippingGateway implements WxShippingPort {
     private static final int ALREADY_SHIPPED = 10060002;
     /** 这个小程序还没开通「发货信息录入」。**不可重试**，也不该当成缺陷去查代码 */
     private static final int NOT_TRADE_MANAGED = 10060011;
+
+    /**
+     * 值得重试的错误码：-1 微信系统繁忙（官方：稍候再试）、40001 / 42001 token 失效（下一次重新取）、
+     * 45009 当日额度用完、45011 每分钟次数超限。
+     * 其余按不可重试处理 —— 参数错重试一万次也是错，
+     * 而不可重试的失败一直占着重试队列，真正该人工看的单就没人看。
+     */
+    private static final Set<Integer> RETRYABLE = Set.of(-1, 40001, 42001, 45009, 45011);
 
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5)).build();
@@ -84,7 +93,7 @@ public class WxShippingGateway implements WxShippingPort {
         String bad = validate(cmd);
         if (bad != null) {
             // 缺件不发：微信会回一个参数码，而那个码不会告诉你缺的是哪一个
-            return Result.fatal(-1, bad);
+            return Result.fatal(Result.LOCAL_REJECTED, bad);
         }
         String body = buildBody(cmd);
         try {
@@ -94,8 +103,13 @@ public class WxShippingGateway implements WxShippingPort {
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                     .build();
-            String resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)).body();
-            int code = intOf(resp, ERRCODE, -1);
+            HttpResponse<String> answer = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            String resp = answer.body();
+            if (!answered(answer)) {
+                log.warn("[wxship] 上报没有得到有效答复 outTradeNo={} http={}", cmd.outTradeNo(), answer.statusCode());
+                return Result.retry(Result.NO_ANSWER, "HTTP " + answer.statusCode());
+            }
+            int code = intOf(resp, ERRCODE, Result.NO_ANSWER);
             String msg = strOf(resp, ERRMSG);
 
             if (code == 0 || code == 10060023 || (code == ALREADY_SHIPPED && !cmd.mappedSource())) {
@@ -112,12 +126,7 @@ public class WxShippingGateway implements WxShippingPort {
                         + "去小程序后台开通，代码这边没有问题。outTradeNo={}", code, cmd.outTradeNo());
                 return Result.fatal(code, "小程序未开通发货信息录入：" + msg);
             }
-            /*
-             * access_token 过期（40001/42001）值得重试：下一次会重新取。
-             * 其余按不可重试处理 —— 参数错重试一万次也是错，
-             * 而不可重试的失败一直占着重试队列，真正该人工看的单就没人看。
-             */
-            boolean retryable = code == 40001 || code == 42001 || code == 45009;
+            boolean retryable = RETRYABLE.contains(code);
             if (retryable) {
                 token = null;   // 让下一次重新取
             }
@@ -127,11 +136,10 @@ public class WxShippingGateway implements WxShippingPort {
         } catch (Exception e) {
             // Unknown outcomes retry the captured body; mapped already-shipped replies require manual proof.
             log.warn("[wxship] 上报异常 outTradeNo={}：{}", cmd.outTradeNo(), e.toString());
-            return Result.retry(-1, e.getClass().getSimpleName());
+            return Result.retry(Result.NO_ANSWER, e.getClass().getSimpleName());
         }
     }
 
-    /** 缺哪一件说哪一件。微信的参数码不会告诉你缺的是哪一个字段 */
     /**
      * 确认收货提醒。与 {@link #upload} 共用 access_token 与错误分类，但有两点不同：
      * <ul>
@@ -144,10 +152,10 @@ public class WxShippingGateway implements WxShippingPort {
     @Override
     public Result notifyConfirmReceive(ConfirmCmd cmd) {
         if (cmd == null || cmd.outTradeNo() == null || cmd.outTradeNo().isBlank()) {
-            return Result.fatal(-1, "缺商户单号");
+            return Result.fatal(Result.LOCAL_REJECTED, "缺商户单号");
         }
         if (cmd.receivedAt() <= 0) {
-            return Result.fatal(-1, "缺签收时间");
+            return Result.fatal(Result.LOCAL_REJECTED, "缺签收时间");
         }
         String body = "{\"merchant_id\":\"" + JsonText.escape(mchId) + "\",\"merchant_trade_no\":\""
                 + JsonText.escape(cmd.outTradeNo()) + "\",\"received_time\":" + cmd.receivedAt() + "}";
@@ -158,14 +166,19 @@ public class WxShippingGateway implements WxShippingPort {
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                     .build();
-            String resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)).body();
-            int code = intOf(resp, ERRCODE, -1);
+            HttpResponse<String> answer = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            String resp = answer.body();
+            if (!answered(answer)) {
+                log.warn("[wxship] 确认收货提醒没有得到有效答复 outTradeNo={} http={}", cmd.outTradeNo(), answer.statusCode());
+                return Result.retry(Result.NO_ANSWER, "HTTP " + answer.statusCode());
+            }
+            int code = intOf(resp, ERRCODE, Result.NO_ANSWER);
             String msg = strOf(resp, ERRMSG);
             if (code == 0) {
                 log.info("[wxship] 确认收货提醒已发 outTradeNo={}", cmd.outTradeNo());
                 return Result.ok();
             }
-            boolean retryable = code == 40001 || code == 42001 || code == 45009;
+            boolean retryable = RETRYABLE.contains(code);
             if (retryable) {
                 token = null;
             }
@@ -174,10 +187,16 @@ public class WxShippingGateway implements WxShippingPort {
             return retryable ? Result.retry(code, msg) : Result.fatal(code, msg);
         } catch (Exception e) {
             log.warn("[wxship] 确认收货提醒异常 outTradeNo={}：{}", cmd.outTradeNo(), e.toString());
-            return Result.retry(-1, e.getClass().getSimpleName());
+            return Result.retry(Result.NO_ANSWER, e.getClass().getSimpleName());
         }
     }
 
+    /** 微信业务结果一律是 HTTP 200 加 errcode；其余（5xx、429、网关错误页、空响应）都不算答复 */
+    private static boolean answered(HttpResponse<String> resp) {
+        return resp.statusCode() == 200 && ERRCODE.matcher(resp.body()).find();
+    }
+
+    /** 缺哪一件说哪一件。微信的参数码不会告诉你缺的是哪一个字段 */
     private static String validate(Command c) {
         if (blank(c.outTradeNo())) { return "缺商户单号"; }
         if (blank(c.payerOpenid())) { return "缺支付单付款人 openid"; }

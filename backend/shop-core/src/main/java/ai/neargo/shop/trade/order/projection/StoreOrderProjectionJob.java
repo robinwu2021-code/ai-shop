@@ -55,7 +55,7 @@ public class StoreOrderProjectionJob implements JobHandler {
     @Scheduled(cron = "${shop.job.store-order-projection.cron:30 * * * * *}")
     @SchedulerLock(name = "store-order-projection", lockAtLeastFor = "PT20S", lockAtMostFor = "PT2M")
     public void refresh() {
-        jobs.run("store-order-projection", () -> run(null).detail());
+        jobs.run(this);
     }
 
     @Override

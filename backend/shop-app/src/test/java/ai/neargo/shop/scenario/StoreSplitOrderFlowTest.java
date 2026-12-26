@@ -87,6 +87,10 @@ class StoreSplitOrderFlowTest {
         Set<String> previewStores = new HashSet<>();
         children.forEach(c -> previewStores.add(c.get("store").get("storeNo").asString()));
         assertThat(previewStores).containsExactlyInAnyOrder(storeA, storeB);
+        String zone = data(mvc().perform(get("/biz/stores/mine").header("Authorization", "Bearer " + biz))
+                .andReturn().getResponse().getContentAsString()).get(0).get("stores").get(0).get("timeZone").asString();
+        assertThat(zone).startsWith("Asia/");
+        assertThat(zones(children)).as("试算带门店时区，顾客端按它选预约时段").containsExactly(zone, zone);
 
         String body = mvc().perform(post("/mp/order").header("Authorization", "Bearer " + buyer)
                         .header("Idempotency-Key", "split-1")
@@ -95,6 +99,15 @@ class StoreSplitOrderFlowTest {
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn().getResponse().getContentAsString();
         String orderNo = data(body).get("orderNo").asString();
+        JsonNode paid = data(mvc().perform(get("/mp/order/" + orderNo).header("Authorization", "Bearer " + buyer))
+                .andReturn().getResponse().getContentAsString());
+        assertThat(zones(paid.get("subOrders"))).as("用主单号打开，时区在子单上").containsExactly(zone, zone);
+        JsonNode one = data(mvc().perform(get("/mp/order/" + paid.get("subOrders").get(0).get("orderNo").asString())
+                .header("Authorization", "Bearer " + buyer)).andReturn().getResponse().getContentAsString());
+        assertThat(one.get("store").get("timeZone").asString()).as("详情").isEqualTo(zone);
+        JsonNode list = data(mvc().perform(get("/mp/order").header("Authorization", "Bearer " + buyer))
+                .andReturn().getResponse().getContentAsString()).get("records");
+        assertThat(zones(list)).as("列表").containsExactly(zone, zone);
 
         List<OrdSubOrder> subs = DataScopeContext.executeWithoutScope(() -> subOrderMapper.selectList(
                 Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getPayGroupNo, orderNo)));
@@ -114,6 +127,12 @@ class StoreSplitOrderFlowTest {
 
     private JsonNode data(String body) {
         return json.readTree(body).get("data");
+    }
+
+    private static List<String> zones(JsonNode orders) {
+        List<String> out = new java.util.ArrayList<>();
+        orders.forEach(o -> out.add(o.get("store").get("timeZone").asString()));
+        return out;
     }
 
     private void cartAdd(String buyer, String goodsNo) throws Exception {

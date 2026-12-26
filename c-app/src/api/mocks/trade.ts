@@ -227,6 +227,7 @@ export const tradeMock: Pick<ShopApi,
         groupNo,
         merchantNo,
         merchantName: merchantBrief(merchantNo).name,
+        store: toGoods(findGoodsSeed(head.goodsNo)).store,
         // mock 内部的分组键。**不是契约字段** —— 后端没有这一列，
         // 端上要判的是「这次支付覆盖几笔」，那个由 payGroupSize 表达
         payGroupNo,

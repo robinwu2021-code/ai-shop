@@ -660,7 +660,7 @@
 | 功能点 | 方法 | 端点 | 契约方法 | 页面 |
 |---|---|---|---|---|
 | 自送已送达 | POST | `/biz/order/:orderNo/delivered` | `mDelivered` | delivery、order |
-| 叫快递上门取件 | POST | `/biz/order/:orderNo/express` | `mBookExpress` | — |
+| 叫快递上门取件 | POST | `/biz/order/:orderNo/express` | `mBookExpress` | order |
 | 取件单 | GET | `/biz/order/:orderNo/express` | `mExpressPickup` | order |
 | 取消取件 | POST | `/biz/order/:orderNo/express/cancel` | `mCancelExpress` | order |
 | 快递报价 | GET | `/biz/order/:orderNo/express/quotes` | `mExpressQuotes` | — |
@@ -1481,7 +1481,6 @@
 | 批量打/去一个标签（confirm=false 只试算） | `/biz/members/tags/batch` | `mBatchTagMembers` | `biz:customer` |
 | 停用/启用自建维度 | `/biz/my-spec-dims/{dimNo}/archive` | `mArchiveSpecDim` | `biz:goods` |
 | 给自建维度改名 | `/biz/my-spec-dims/{dimNo}/rename` | `mRenameSpecDim` | `biz:goods` |
-| 叫快递上门取件 | `/biz/order/:orderNo/express` | `mBookExpress` | `biz:ship` |
 | 快递报价 | `/biz/order/:orderNo/express/quotes` | `mExpressQuotes` | `biz:ship` |
 | 记一笔 App 外收款 | `/biz/payment/offline-records` | `mPayRecordOffline` | `undefined` |
 | App 外收款记录 | `/biz/payment/offline-records` | `mPayOfflineRecords` | `undefined` |

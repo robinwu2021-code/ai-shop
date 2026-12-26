@@ -443,11 +443,16 @@ public record GoodsVO(String goodsNo,
     }
 
     /**
-     * 提供这件货的门店。只给端上要显示的两项 —— 名字与门店号（点进门户要用）。
+     * 提供这件货的门店。
      *
      * @param storeName 门店名，如「虹选粮油·深圳测试店」。<b>不是主体名</b>
+     * @param timeZone  门店所在市场的时区名（sys_market）。只有买家详情给；查不到为 null
      */
-    public record StoreBriefVO(String storeNo, String storeName) {
+    public record StoreBriefVO(String storeNo, String storeName, String timeZone) {
+        /** 列表用：不带时区 */
+        public StoreBriefVO(String storeNo, String storeName) {
+            this(storeNo, storeName, null);
+        }
     }
 
     /** 一条商品参数。量纲型（功率、净重）平台不枚举值，那时只有 label */

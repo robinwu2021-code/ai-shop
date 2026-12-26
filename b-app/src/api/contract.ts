@@ -363,6 +363,8 @@ export interface ExpressPickup {
   createdAt: number;
   /** 快递测试模式下的单：走快递100 测试环境，不真派快递员、运费不记欠款 */
   sandbox: boolean;
+  /** 叫件结果未知：没收到快递公司答复，可能已经下单。再调一次 mBookExpress（同一家、同重量）确认，不会重复叫件 */
+  unconfirmed: boolean;
 }
 
 export interface Statement {
@@ -1673,8 +1675,8 @@ export interface MerchantApi extends SalesInvoiceApi,ManagementApi,IssuerApi,Sto
   mBookExpress(orderNo: string, carrier: string, weightKg: number): Promise<ExpressPickup>;
   /** 这一单最近一张取件单；没叫过为 null */
   mExpressPickup(orderNo: string): Promise<ExpressPickup | null>;
-  /** 取件前取消 */
-  mCancelExpress(orderNo: string): Promise<ExpressPickup>;
+  /** 取件前取消。verifiedNotBooked：结果未知的单，已向平台核实没有下单，要关闭它 */
+  mCancelExpress(orderNo: string, verifiedNotBooked?: boolean): Promise<ExpressPickup>;
   /** 本店适用的运费模板；平台一个模板都没配时为 null（此时快递单运费按 0 收） */
   mFreightTemplate(storeNo: string): Promise<StoreFreightTemplate | null>;
   /** 平台在用的运费模板（商品编辑页「运费模板」从这里选；不选 = 跟随门店） */

@@ -446,6 +446,8 @@ export interface OrderStore {
   storeNo: string;
   /** 门店名：段头 / 收银台子单列表显示它；取不到为空，回落商家名 */
   storeName?: string | null;
+  /** 门店所在市场的时区名（如 `Asia/Taipei`），与商家端 `Store.timeZone` 同义。旧后端不给；市场查不到为空 */
+  timeZone?: string | null;
 }
 export interface Order {
   /** Human order number (OD/OS); historical unmapped rows leave it empty. */

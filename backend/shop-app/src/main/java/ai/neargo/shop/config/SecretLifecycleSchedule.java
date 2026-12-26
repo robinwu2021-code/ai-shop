@@ -32,7 +32,7 @@ public class SecretLifecycleSchedule implements JobHandler {
     @Scheduled(cron = "${shop.job.secret-lifecycle.cron:0 20 3 * * *}")
     @SchedulerLock(name = SecretLifecycleJob.NAME, lockAtMostFor = "PT15M")
     public void tick() {
-        jobs.run(name(), () -> run(null).detail());
+        jobs.run(this);
     }
 
     @Override

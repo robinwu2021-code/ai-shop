@@ -80,7 +80,7 @@ public interface WxShippingPort {
      * <p>默认实现返回「未开通」—— 没装这条通道的切片测试不必各写一个桩。
      */
     default Result notifyConfirmReceive(ConfirmCmd cmd) {
-        return Result.fatal(-1, "未接入确认收货提醒");
+        return Result.fatal(Result.LOCAL_REJECTED, "未接入确认收货提醒");
     }
 
     /**
@@ -93,12 +93,18 @@ public interface WxShippingPort {
 
     /**
      * @param success  成不成功。映射包裹的10060002缺少同一请求成功证明，需人工处理
-     * @param code     微信错误码，成功为 0。留着是为了台账上能看出「为什么失败」
+     * @param code     微信错误码，成功为 0。留着是为了台账上能看出「为什么失败」。
+     *                 不是微信给的，用 {@link #LOCAL_REJECTED} / {@link #NO_ANSWER}
      * @param message  失败原因，给人看
      * @param retryable 值不值得重试。token 过期、限流、超时 → true；
      *                  参数错、未开通 → false，重试一万次也是错
      */
     record Result(boolean success, int code, String message, boolean retryable) {
+
+        /** 本地就拦下了，没有请求微信。不用 -1：那是微信自己的「系统繁忙，稍候再试」 */
+        public static final int LOCAL_REJECTED = -1001;
+        /** 没拿到微信的有效答复：断网、超时、HTTP 5xx / 429、回应里没有 errcode */
+        public static final int NO_ANSWER = -1002;
 
         public static Result ok() {
             return new Result(true, 0, null, false);

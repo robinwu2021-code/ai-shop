@@ -8210,11 +8210,16 @@ components:
         storeName:
           type: "string"
           description: "门店名，如「虹选粮油·深圳测试店」。**不是主体名**"
+        timeZone:
+          type:
+            - "string"
+            - "null"
+          description: "门店所在市场的时区名（如 `Asia/Taipei`）。**只有商品详情给**，列表恒空；市场查不到也为空"
       required:
         - "storeNo"
         - "storeName"
       additionalProperties: false
-      description: "提供这件货的门店。只有端上要显示的两项：名字与门店号（点进门户要用）"
+      description: "提供这件货的门店"
     ReviewSummary:
       type: "object"
       properties:
@@ -11084,6 +11089,11 @@ components:
             - "string"
             - "null"
           description: "门店名：段头 / 收银台子单列表显示它；取不到为空，回落商家名"
+        timeZone:
+          type:
+            - "string"
+            - "null"
+          description: "门店所在市场的时区名（如 `Asia/Taipei`），与商家端 `Store.timeZone` 同义。旧后端不给；市场查不到为空"
       required:
         - "storeNo"
       additionalProperties: false
@@ -13544,6 +13554,14 @@ components:
         - "weightKg"
       additionalProperties: false
       description: "快递报价（`mExpressQuotes`，GET 查询参数）。重量公斤，0.1–30"
+    CancelExpressReq:
+      type: "object"
+      properties:
+        verifiedNotBooked:
+          type: "boolean"
+          description: "叫件结果未知的单：已向平台核实没有下单，要关闭它。其它情况不用传"
+      additionalProperties: false
+      description: "取消取件（`mCancelExpress`）"
     BookExpressReq:
       type: "object"
       properties:
