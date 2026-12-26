@@ -5,6 +5,7 @@
 
 import type { CreateOrderReq } from "../contract";
 import { allCommunitySeeds, assertTransition, db, delay, findGoodsSeed, merchantBrief, nextNo, paginate, persist, pick, pointBalance, pushMessage, pushPoint, toCommunity, toGoods } from "@shared/mock/db";
+import { ApiError } from "@shared/net/http-client";
 import { fulfillmentFor } from "@shared/strategies/fulfillment";
 import { pricingFor } from "@shared/strategies/pricing";
 import type { Coupon, InvoiceRequest, Order, OrderItem, PageQuery, ShipmentTrace, TrackView } from "@shared/types";
@@ -100,6 +101,14 @@ export const tradeMock: Pick<ShopApi,
         throw new Error("请选择上门时段");
       }
       if (!req.addressId) throw new Error("上门服务需要收货地址");
+      const storeNo = toGoods(findGoodsSeed(req.items[0]!.goodsNo)).store?.storeNo;
+      if (req.appointmentSlotNo || db.appointmentSlots.some((s) => s.storeNo === storeNo && s.status === "OPEN")) {
+        const slot = db.appointmentSlots.find((s) => s.slotNo === req.appointmentSlotNo && s.storeNo === storeNo);
+        if (!slot || slot.status !== "OPEN" || slot.startAt <= Date.now()) throw new ApiError(80015, "该时段暂未开放预约");
+        if (slot.remaining <= 0) throw new ApiError(80014, "该时段已约满，请换一个时段");
+        slot.booked += 1;
+        slot.remaining -= 1;
+      }
     }
 
     // 开团：下单这一刻建团，下单人即发起人；付了款才算第一人（与后端同一口径）

@@ -1,6 +1,9 @@
 package ai.neargo.shop.channel.notify.port;
 
 import ai.neargo.shop.common.codec.JsonText;
+import ai.neargo.shop.common.wx.WxAccessToken;
+import ai.neargo.shop.common.wx.WxAccessTokens;
+import ai.neargo.shop.common.wx.WxTokenException;
 import ai.neargo.shop.spi.notify.WxUrlLinkPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,8 +29,7 @@ import java.util.regex.Pattern;
  * <p>开关独立（{@code shop.wx.urllink.stub=false}），理由同 {@code WxShippingGateway} 的类注释：
  * 合成一个总开关会让「先把这条接通」被别的 fail-fast 拦在启动阶段。
  *
- * <p>access_token 自己管一份（用 {@code stable_token}，不互踢）——与 {@code WxAcodeGateway}
- * 同一套做法。失败一律返回空（不抛）：URL Link 是增强，断了退回 H5，不该拖垮发货短信。
+ * <p>令牌取自公共的 {@link WxAccessTokens}。失败一律返回空（不抛）：URL Link 是增强，断了退回 H5，不该拖垮发货短信。
  */
 @Component("wxUrlLinkGateway")
 @ConditionalOnProperty(name = "shop.wx.urllink.stub", havingValue = "false")
@@ -35,31 +37,25 @@ public class WxUrlLinkGateway implements WxUrlLinkPort {
 
     private static final Logger log = LoggerFactory.getLogger(WxUrlLinkGateway.class);
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Pattern TOKEN = Pattern.compile("\"access_token\"\\s*:\\s*\"([^\"]*)\"");
-    private static final Pattern EXPIRES = Pattern.compile("\"expires_in\"\\s*:\\s*(\\d+)");
     private static final Pattern ERRCODE = Pattern.compile("\"errcode\"\\s*:\\s*(-?\\d+)");
+    private static final Pattern ERRMSG = Pattern.compile("\"errmsg\"\\s*:\\s*\"([^\"]*)\"");
 
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5)).build();
 
     private final String host;
-    private final String appid;
-    private final String secret;
+    private final WxAccessToken accessToken;
     /** URL Link 有效期（天），由应用配置与看件令牌保持一致 */
     private final int expireDays;
     private final String envVersion;
-
-    private volatile String token;
-    private volatile long tokenExpireAt;
 
     public WxUrlLinkGateway(@Value("${shop.wx.host:https://api.weixin.qq.com}") String host,
                             @Value("${shop.wx.appid:}") String appid,
                             @Value("${shop.wx.secret:}") String secret,
                             @Value("${shop.wx.urllink.expire-days:30}") int expireDays,
-                            @Value("${shop.wx.urllink.env-version:release}") String envVersion) {
+                            @Value("${shop.wx.urllink.env-version:release}") String envVersion,
+                            WxAccessTokens accessTokens) {
         this.host = host;
-        this.appid = appid;
-        this.secret = secret;
         this.expireDays = expireDays > 0 && expireDays <= 30 ? expireDays : 30;
         this.envVersion = switch (envVersion) {
             case "trial", "develop" -> envVersion;
@@ -69,77 +65,40 @@ public class WxUrlLinkGateway implements WxUrlLinkPort {
             throw new IllegalStateException(
                     "URL Link 已开启（shop.wx.urllink.stub=false）但缺少 WX_APPID / WX_SECRET");
         }
+        this.accessToken = accessTokens.of(host, appid, secret);
     }
 
     @Override
     public Optional<String> generate(String path, String query) {
-        String at = accessToken();
-        if (at == null) {
-            return Optional.empty();
-        }
         // expire_interval 单位是天，is_expire=true 时必填
         String body = "{\"path\":\"" + JsonText.escape(path) + "\",\"query\":\"" + JsonText.escape(query)
                 + "\",\"env_version\":\"" + envVersion
                 + "\",\"is_expire\":true,\"expire_type\":1,\"expire_interval\":" + expireDays + "}";
         try {
-            HttpResponse<String> resp = http.send(
-                    HttpRequest.newBuilder(URI.create(host + "/wxa/generate_urllink?access_token=" + at))
+            HttpResponse<String> resp = accessToken.call(token -> http.send(
+                    HttpRequest.newBuilder(URI.create(host + "/wxa/generate_urllink?access_token=" + token))
                             .timeout(Duration.ofSeconds(10))
                             .header("Content-Type", "application/json")
                             .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                             .build(),
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)));
             // WeChat may escape slashes in JSON. A regex preserves those escapes and breaks browser navigation.
             String link = decodeLink(resp.body());
             if (link == null || link.isBlank()) {
-                log.warn("[wx-urllink] 生成失败，退回 H5：{}", resp.body());
+                log.warn("[wx-urllink] 生成失败，退回 H5：HTTP {} errcode={} errmsg={}", resp.statusCode(),
+                        group(ERRCODE, resp.body()), group(ERRMSG, resp.body()));
                 return Optional.empty();
             }
             return Optional.of(link);
+        } catch (WxTokenException e) {
+            log.warn("[wx-urllink] 退回 H5：{}", e.getMessage());
+            return Optional.empty();
         } catch (java.io.IOException e) {
             log.warn("[wx-urllink] 网络失败，退回 H5：{}", e.getMessage());
             return Optional.empty();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return Optional.empty();
-        }
-    }
-
-    private String accessToken() {
-        if (token != null && System.currentTimeMillis() < tokenExpireAt) {
-            return token;
-        }
-        synchronized (this) {
-            if (token != null && System.currentTimeMillis() < tokenExpireAt) {
-                return token;
-            }
-            String body = "{\"grant_type\":\"client_credential\",\"appid\":\"" + JsonText.escape(appid)
-                    + "\",\"secret\":\"" + JsonText.escape(secret) + "\"}";
-            try {
-                HttpResponse<String> resp = http.send(
-                        HttpRequest.newBuilder(URI.create(host + "/cgi-bin/stable_token"))
-                                .timeout(Duration.ofSeconds(10))
-                                .header("Content-Type", "application/json")
-                                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
-                                .build(),
-                        HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-                String t = group(TOKEN, resp.body());
-                if (t == null || t.isBlank()) {
-                    log.warn("[wx-urllink] 取 access_token 失败：{}", resp.body());
-                    return null;
-                }
-                token = t;
-                String exp = group(EXPIRES, resp.body());
-                long secs = exp == null ? 7200 : Long.parseLong(exp);
-                tokenExpireAt = System.currentTimeMillis() + (secs - 300) * 1000L;
-                return token;
-            } catch (java.io.IOException e) {
-                log.warn("[wx-urllink] 取 access_token 网络失败：{}", e.getMessage());
-                return null;
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return null;
-            }
         }
     }
 

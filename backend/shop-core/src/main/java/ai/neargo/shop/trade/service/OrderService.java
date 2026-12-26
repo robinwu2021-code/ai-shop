@@ -272,7 +272,7 @@ public interface OrderService {
      */
     /**
      * @param appointmentSlotNo 预约时段编号。<b>这家店开了时段就必填</b>，
-     *                          没开则忽略（走 {@code appointmentAt} 的旧路）。
+     *                          没开则不传（走 {@code appointmentAt} 的旧路）；传了就一定按时段判。
      *                          归属会在占位那条 SQL 里比对 —— 端上传别家店的时段号占不到
      */
     /**

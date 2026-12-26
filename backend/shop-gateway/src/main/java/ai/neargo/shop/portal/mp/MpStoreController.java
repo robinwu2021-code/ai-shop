@@ -11,6 +11,7 @@ import ai.neargo.shop.product.dto.RebuyResultVO;
 import ai.neargo.shop.product.dto.ReorderResultVO;
 import ai.neargo.shop.product.dto.StoreHomeVO;
 import ai.neargo.shop.product.service.StoreService;
+import ai.neargo.shop.merchant.service.AppointmentSlotService;
 import ai.neargo.shop.merchant.service.StoreCodeService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import ai.neargo.shop.user.dto.StoreCardVO;
@@ -44,7 +45,7 @@ public class MpStoreController {
     private final StoreCodeService storeCodeService;
     private final AttributionService attributionService;
     private final ai.neargo.shop.promotion.service.StoreVisitService storeVisitService;
-    private final ai.neargo.shop.merchant.service.AppointmentSlotService appointmentSlotService;
+    private final AppointmentSlotService appointmentSlotService;
     private final MyStoreService myStoreService;
     private final StoreDirectoryPort storeDirectory;
 
@@ -52,7 +53,7 @@ public class MpStoreController {
                              StoreCodeService storeCodeService,
                              AttributionService attributionService,
                              ai.neargo.shop.promotion.service.StoreVisitService storeVisitService,
-                             ai.neargo.shop.merchant.service.AppointmentSlotService appointmentSlotService,
+                             AppointmentSlotService appointmentSlotService,
                              MyStoreService myStoreService, StoreDirectoryPort storeDirectory) {
         this.storeService = storeService;
         this.favoriteService = favoriteService;
@@ -300,7 +301,7 @@ public class MpStoreController {
     // ---------------------------------------------------------------- 预约时段
 
     /**
-     * 这家店还约得上的时段。
+     * 这家店用不用排期，以及还约得上的时段。
      *
      * <p><b>只列可约且没满的</b>：买家看见一个约不上的档只会去点它，然后拿到一句错误。
      * 商家侧的接口相反 —— 那边要连约满的和停掉的一起看，否则不知道
@@ -310,9 +311,9 @@ public class MpStoreController {
      * UPDATE 里 —— 两个人同时看到同一个「剩 1」，只有一个抢得到。
      */
     @GetMapping("/mp/stores/{storeNo}/appointment-slots")
-    public java.util.List<ai.neargo.shop.merchant.service.AppointmentSlotService.SlotVO> appointmentSlots(
+    public AppointmentSlotService.BookableSlotsVO appointmentSlots(
             @PathVariable String storeNo,
             @RequestParam long from, @RequestParam long to) {
-        return appointmentSlotService.list(storeNo, from, to, true);
+        return appointmentSlotService.bookable(storeNo, from, to);
     }
 }

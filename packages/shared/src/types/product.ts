@@ -3,7 +3,6 @@
 // 三端共用的契约镜像，按域切开的一份 —— 口径与切开之前逐字相同，见 `index.ts`。
 
 import type { CategoryType, FulfillmentType } from "./core";
-import type { AppointmentDaySlots } from "./fulfillment";
 import type { BizScope, MerchantBrief } from "./merchant";
 // 具名导入而不是内联 `import("./review").X`：内联写法会让 gen-openapi 整个中止
 // （UnknownNodeError: LastTypeNode）—— 不是少一个字段，是三份 spec 一条都生成不出来
@@ -358,7 +357,7 @@ export interface Goods {
   /** SERVICE：可核销门店 */
   storeName?: string;
   /**
-   * ⚠️ **以下四个字段后端从不下发**：`slots` / `card` / `virtual` / `promotions`。
+   * ⚠️ **以下三个字段后端从不下发**：`card` / `virtual` / `promotions`。
    *
    * `GoodsVO` 里一个都没有 —— c-app 的分类/首页/搜索/商品/店铺五个页面按契约
    * 写完了渲染，接真后端后永远拿到 `undefined`，落进兜底分支，**不报错**。
@@ -368,8 +367,6 @@ export interface Goods {
    * **不在这一轮删**：删掉要同时改五个页面的渲染，而「卡券与虚拟商品是不是
    * 商家自助能建的东西」还没有产品结论 —— 见 `商品域-优化清单` P3-5。
    */
-  /** SERVICE + APPOINTMENT：可预约时段。**后端未下发** */
-  slots?: AppointmentDaySlots[];
   /** CARD。**后端未下发** */
   card?: CardSpec;
   /** VIRTUAL。**后端未下发** */

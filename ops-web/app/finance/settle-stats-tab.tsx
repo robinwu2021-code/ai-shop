@@ -8,6 +8,7 @@
 // 会被当成缺陷来报。
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { dayAt } from "@ai-shop/core/datetime";
 import { api } from "@/lib/api";
 import { money } from "@/lib/utils";
 import type { SettleStatRow } from "@/lib/types";
@@ -17,12 +18,13 @@ import { HelpNote } from "@/components/ui/help-note";
 import { SectionHeader } from "@/components/ui/section-header";
 import type { FinanceCopy } from "./copy";
 
+/** 后端按平台业务时区（东八区，`SHOP_BUSINESS_ZONE`）切日，不看浏览器在哪 */
+const BUSINESS_OFFSET = 480;
+
 /** 默认看最近 30 天。**含两端** —— 与后端同一口径 */
 function defaultRange(): { from: string; to: string } {
-  const to = new Date();
-  const from = new Date(to.getTime() - 29 * 86_400_000);
-  const fmt = (d: Date) => d.toISOString().slice(0, 10);
-  return { from: fmt(from), to: fmt(to) };
+  const now = Date.now();
+  return { from: dayAt(now - 29 * 86_400_000, BUSINESS_OFFSET), to: dayAt(now, BUSINESS_OFFSET) };
 }
 
 const DIMS = ["STORE", "ENTITY", "PAY_MERCHANT"] as const;

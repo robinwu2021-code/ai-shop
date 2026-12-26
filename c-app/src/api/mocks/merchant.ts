@@ -66,6 +66,7 @@ export const merchantMock: Pick<ShopApi,
   | "storeHome"
   | "storeGoods"
   | "storeAcode"
+  | "appointmentSlots"
   | "frequentItems"
   | "promotedGoods"
   | "promotedMerchants"
@@ -142,6 +143,15 @@ export const merchantMock: Pick<ShopApi,
     if (!m) throw new Error(`店铺码不存在：${storeCode}`);
     // 走 QR 口径：扫码进店要写归因，与真后端一致
     return this.storeHome(m[1]!, "QR");
+  },
+
+  async appointmentSlots(storeNo, from, to) {
+    const open = db.appointmentSlots.filter((s) => s.storeNo === storeNo && s.status === "OPEN");
+    return delay({
+      scheduled: open.length > 0,
+      slots: open.filter((s) => s.remaining > 0 && s.startAt >= from && s.startAt < to)
+        .sort((a, b) => a.startAt - b.startAt).map((s) => ({ ...s })),
+    });
   },
 
   async storeHome(no, from) {

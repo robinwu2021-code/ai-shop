@@ -1,5 +1,6 @@
 package ai.neargo.shop.notify.port;
 
+import ai.neargo.shop.common.wx.WxAccessTokens;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -22,7 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class WxFieldedTemplateTest {
     @Test
     void storedValueRequiresRealTemplateAndCompleteDistinctFieldMapping() {
-        var gateway = new WxSubscribeGateway("http://unused", "app", "secret", "arrived", "", "", "formal", false);
+        var gateway = new WxSubscribeGateway("http://unused", "app", "secret", "arrived", "", "", "formal", false,
+                new WxAccessTokens());
         assertThat(gateway.configuredForApp("STORED_VALUE_REDEEMED")).isFalse();
         gateway.storedValueTemplate("approved", "store:thing1,title:thing2,amount:amount3,time:time4");
         assertThat(gateway.configuredForApp("STORED_VALUE_REDEEMED")).isTrue();

@@ -348,31 +348,6 @@ components:
         - "note"
       additionalProperties: false
       description: "费率卡（后端 `GET /biz/settle/rate-card`）。\n\n⚠️ 费率是**万分比整数**（后端 `platformRate / 100.0` 才是百分数）—— 直接当百分数显示会把 2% 显示成 200%。 语义同样要照搬：**费率以下单时快照为准，调整不影响历史订单** —— 不写清楚的话，商家会以为平台调价能追溯到已成交的单。"
-    AppointmentDaySlots:
-      type: "object"
-      properties:
-        date:
-          type: "string"
-          description: "YYYY-MM-DD（市场本地时区）"
-        times:
-          type: "array"
-          items:
-            type: "object"
-            properties:
-              time:
-                type: "string"
-              left:
-                type: "number"
-            required:
-              - "time"
-              - "left"
-            additionalProperties: false
-          description: "当天各时段的余量。`time` 形如 `14:00`，`left` 为剩余可约数，0 表示约满"
-      required:
-        - "date"
-        - "times"
-      additionalProperties: false
-      description: "预约时段的**按天展示分组**（SERVICE + APPOINTMENT）。\n\n⚠️ <b>与  {@link  AppointmentSlot }  不是一回事</b>，别混：   · 这个是「一天 × 若干时间点」的**展示结构**，给选择器分组用   · 那个是排期的**一行**（有 slotNo，下单占的就是它）\n\n它此前就叫 AppointmentSlot，而唯一的使用处是 `GoodsVO.slots?` —— 一个注释里明写着「后端从不下发」的幽灵字段。真排期落地时把名字让了出来。"
     PickupOwnerType:
       type: "string"
       enum:
@@ -442,6 +417,22 @@ components:
         - "OPEN"
         - "CLOSED"
       description: "预约时段状态。CLOSED 停约**不删行也不赶人** —— 已约的照常履约"
+    StoreSchedule:
+      type: "object"
+      properties:
+        scheduled:
+          type: "boolean"
+          description: "用不用排期。false = 买家自己选时间；true = 必须从 `slots` 里挑，空的就是约满了"
+        slots:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/AppointmentSlot"
+          description: "还约得上的时段，按开始时间升序"
+      required:
+        - "scheduled"
+        - "slots"
+      additionalProperties: false
+      description: "一家店的排期，给买家看的（`/mp/store/appointment-slots`）"
     PickingRow:
       type: "object"
       properties:
@@ -8088,11 +8079,6 @@ components:
         storeName:
           type: "string"
           description: "SERVICE：可核销门店"
-        slots:
-          type: "array"
-          items:
-            "$ref": "#/components/schemas/AppointmentDaySlots"
-          description: "SERVICE + APPOINTMENT：可预约时段。**后端未下发**"
         card:
           "$ref": "#/components/schemas/CardSpec"
           description: "CARD。**后端未下发**"
@@ -13068,7 +13054,7 @@ components:
           description: "支付方式（`PAY_MODE`）。**不传按 ONLINE** —— 存量端上没有这个字段， 不能因为补了它就让老版本下不了单。\n\n能不能选 OFFLINE 由 `orderCapability` 的 `usablePayModes` 说了算， 而后端在 create 里会**再判一次**：端上不该是唯一的闸。"
         appointmentSlotNo:
           type: "string"
-          description: "APPOINTMENT：选定的**预约时段**。这家店开了时段就必填 —— 没开则忽略，走 `appointmentAt` 那条旧路（兼容期）。"
+          description: "APPOINTMENT：选定的**预约时段**。这家店开了时段就必填 —— 没开则不传，走 `appointmentAt` 那条旧路；传了就一定按时段判。"
         idempotencyKey:
           type: "string"
           description: "幂等 key，防重复提交"
@@ -17736,6 +17722,33 @@ paths:
                     type: "string"
                   data:
                     "$ref": "#/components/schemas/StoreCodeImage"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+  "/mp/store/appointment-slots":
+    get:
+      operationId: "appointmentSlots"
+      summary: "门店可约时段"
+      tags:
+        - "store"
+      security: []
+      parameters: []
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    "$ref": "#/components/schemas/StoreSchedule"
                 required:
                   - "code"
                   - "msg"

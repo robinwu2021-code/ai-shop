@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.common.wx.WxAccessTokens;
 import ai.neargo.shop.channel.notify.port.WxUrlLinkGateway;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
@@ -31,7 +32,7 @@ class WxUrlLinkGatewayTest {
         });
         server.start();
         gateway = new WxUrlLinkGateway("http://127.0.0.1:" + server.getAddress().getPort(),
-                "fixture-appid", "fixture-secret", 30, "release");
+                "fixture-appid", "fixture-secret", 30, "release", new WxAccessTokens());
     }
 
     @AfterEach

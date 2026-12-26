@@ -725,7 +725,6 @@ My service confirmation　🔒
 | `durationMin` | `number` | 否 | SERVICE：服务时长（分钟） |
 | `durationByDefinition` | `boolean,null` | 否 | SERVICE：时长归服务定义管（只在 B 端详情下发）。已发布过服务定义的服务，时长由定义发布写、 商家保存不写，编辑页显示为只读。空 = 商家可改（TDD-美业域迁移新库 §2.8 P8）。 |
 | `storeName` | `string` | 否 | SERVICE：可核销门店 |
-| `slots` | [`AppointmentDaySlots`](#appointmentdayslots)\[\] | 否 | SERVICE + APPOINTMENT：可预约时段。**后端未下发** |
 | `card` | [`CardSpec`](#cardspec) | 否 | CARD。**后端未下发** |
 | `virtual` | [`VirtualSpec`](#virtualspec) | 否 | VIRTUAL。**后端未下发** |
 | `promotions` | [`Promotion`](#promotion)\[\] | 否 | 促销（一期只有买 N 送 M）。**2026-09-21 起商品详情下发**（优惠券全链路梳理 批 3）， 与下单算赠品同一个来源；列表页仍不下发。 |
@@ -1762,7 +1761,7 @@ My service confirmation　🔒
 | `addressChoices` | `object`（见下）\[\] | 否 | 逐商家覆盖收货地址（TDD-多地址下单）：不出现 = 全部用 addressId |
 | `appointmentAt` | `number` | 否 | APPOINTMENT：预约开始时间戳 |
 | `payMode` | `string` | 否 | 支付方式（`PAY_MODE`）。**不传按 ONLINE** —— 存量端上没有这个字段， 不能因为补了它就让老版本下不了单。 能不能选 OFFLINE 由 `orderCapability` 的 `usablePayModes` 说了算， 而后端在 create 里会**再判一次**：端上不该是唯一的闸。 |
-| `appointmentSlotNo` | `string` | 否 | APPOINTMENT：选定的**预约时段**。这家店开了时段就必填 —— 没开则忽略，走 `appointmentAt` 那条旧路（兼容期）。 |
+| `appointmentSlotNo` | `string` | 否 | APPOINTMENT：选定的**预约时段**。这家店开了时段就必填 —— 没开则不传，走 `appointmentAt` 那条旧路；传了就一定按时段判。 |
 | `idempotencyKey` | `string` | 是 | 幂等 key，防重复提交 |
 
 `items[]` 的字段：
@@ -2805,6 +2804,22 @@ Confirm frozen service and wallet　🔒
 | `size` | `integer` | 是 | — |
 
 
+#### GET `/mp/store/appointment-slots`
+
+门店可约时段　🔒
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`StoreSchedule`](#storeschedule)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `scheduled` | `boolean` | 是 | 用不用排期。false = 买家自己选时间；true = 必须从 `slots` 里挑，空的就是约满了 |
+| `slots` | [`AppointmentSlot`](#appointmentslot)\[\] | 是 | 还约得上的时段，按开始时间升序 |
+
+
 #### GET `/mp/store/by-code`
 
 扫码进店　🔒
@@ -3718,21 +3733,18 @@ Locate owned wallet by durable document　🔒
 - `REFUND_ONLY`
 - `RETURN_REFUND`
 
-### AppointmentDaySlots
-
-预约时段的**按天展示分组**（SERVICE + APPOINTMENT）。 ⚠️ <b>与  {@link  AppointmentSlot }  不是一回事</b>，别混：   · 这个是「一天 × 若干时间点」的**展示结构**，给选择器分组用   · 那个是排期的**一行**（有 slotNo，下单占的就是它） 它此前就叫 AppointmentSlot，而唯一的使用处是 `GoodsVO.slots?` —— 一个注释里明写着「后端从不下发」的幽灵字段。真排期落地时把名字让了出来。
+### AppointmentSlot
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `date` | `string` | 是 | YYYY-MM-DD（市场本地时区） |
-| `times` | `object`（见下）\[\] | 是 | 当天各时段的余量。`time` 形如 `14:00`，`left` 为剩余可约数，0 表示约满 |
-
-`times[]` 的字段：
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `time` | `string` | 是 | — |
-| `left` | `number` | 是 | — |
+| `slotNo` | `string` | 是 | 时段号。**下单占的是它** |
+| `storeNo` | `string` | 是 | 门店号 |
+| `startAt` | `number` | 是 | 开始时刻（毫秒） |
+| `endAt` | `number` | 是 | 结束时刻（毫秒） |
+| `capacity` | `number` | 是 | 这一档能约几个人 |
+| `booked` | `number` | 是 | 已约人数 |
+| `remaining` | `number` | 是 | 还能核几次 |
+| `status` | [`SlotStatus`](#slotstatus) | 是 | OPEN 可约 / CLOSED 停约。停约**不删行也不赶人** |
 
 ### BindCommunityReq
 
@@ -4131,7 +4143,7 @@ BuyerPointsEntry 的 bucket 取值域，按服务端契约校验。
 | `addressChoices` | `object`（见下）\[\] | 否 | 逐商家覆盖收货地址（TDD-多地址下单）：不出现 = 全部用 addressId |
 | `appointmentAt` | `number` | 否 | APPOINTMENT：预约开始时间戳 |
 | `payMode` | `string` | 否 | 支付方式（`PAY_MODE`）。**不传按 ONLINE** —— 存量端上没有这个字段， 不能因为补了它就让老版本下不了单。 能不能选 OFFLINE 由 `orderCapability` 的 `usablePayModes` 说了算， 而后端在 create 里会**再判一次**：端上不该是唯一的闸。 |
-| `appointmentSlotNo` | `string` | 否 | APPOINTMENT：选定的**预约时段**。这家店开了时段就必填 —— 没开则忽略，走 `appointmentAt` 那条旧路（兼容期）。 |
+| `appointmentSlotNo` | `string` | 否 | APPOINTMENT：选定的**预约时段**。这家店开了时段就必填 —— 没开则不传，走 `appointmentAt` 那条旧路；传了就一定按时段判。 |
 | `idempotencyKey` | `string` | 是 | 幂等 key，防重复提交 |
 
 `items[]` 的字段：
@@ -4278,7 +4290,6 @@ BuyerPointsEntry 的 bucket 取值域，按服务端契约校验。
 | `durationMin` | `number` | 否 | SERVICE：服务时长（分钟） |
 | `durationByDefinition` | `boolean,null` | 否 | SERVICE：时长归服务定义管（只在 B 端详情下发）。已发布过服务定义的服务，时长由定义发布写、 商家保存不写，编辑页显示为只读。空 = 商家可改（TDD-美业域迁移新库 §2.8 P8）。 |
 | `storeName` | `string` | 否 | SERVICE：可核销门店 |
-| `slots` | [`AppointmentDaySlots`](#appointmentdayslots)\[\] | 否 | SERVICE + APPOINTMENT：可预约时段。**后端未下发** |
 | `card` | [`CardSpec`](#cardspec) | 否 | CARD。**后端未下发** |
 | `virtual` | [`VirtualSpec`](#virtualspec) | 否 | VIRTUAL。**后端未下发** |
 | `promotions` | [`Promotion`](#promotion)\[\] | 否 | 促销（一期只有买 N 送 M）。**2026-09-21 起商品详情下发**（优惠券全链路梳理 批 3）， 与下单算赠品同一个来源；列表页仍不下发。 |
@@ -5609,6 +5620,15 @@ C 端点推送进店的回写结果。`counted=false` 不区分原因（对不�
 | `priceByMarket` | [`Record_string_number`](#record_string_number) | 否 | 各市场价（市场码 → 最小货币单位）。**只有商家侧 `/biz/goods/{no}` 下发，C 端恒空。** <p>编辑页按市场逐格填，而保存是**整份覆盖** —— 拿不到整张表就只能回填当前 那一格，于是改一次标题，其余市场的价格行就被删了，且不报错： 那两个市场的买家从此看不到这件商品。与 `titleI18n` 是同一个形状的故障。 |
 | `storePrice` | `number` | 否 | 本店单独定的价（最小货币单位）。**只在 B 端下发，空 = 同主体价**，不是 0。 <p>与门店库存回退方向相反：没设过价的店按主体价卖，没设过库存的店按 0 卖 —— 价格视为 0 就是白送。 |
 
+### SlotStatus
+
+预约时段状态。CLOSED 停约**不删行也不赶人** —— 已约的照常履约
+
+枚举取值：
+
+- `OPEN`
+- `CLOSED`
+
 ### SpecGroup
 
 规格维度，例：{ name: "重量", options: ["约5斤", "约10斤"] }
@@ -5756,6 +5776,15 @@ C 端门店卡片（TDD-C端门店化与门店门户）。**单位是门店，�
 | `lastOrderAt` | `number,null` | 否 | 最近一次成交时间（毫秒）。没买过为空 |
 | `lastViewAt` | `number,null` | 否 | 最近一次进店时间（毫秒）。只买过、没有进店记录的老单为空 |
 | `firstSource` | [`StoreVisitSource`](#storevisitsource) \| `null` | 否 | 首次进店来源 |
+
+### StoreSchedule
+
+一家店的排期，给买家看的（`/mp/store/appointment-slots`）
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `scheduled` | `boolean` | 是 | 用不用排期。false = 买家自己选时间；true = 必须从 `slots` 里挑，空的就是约满了 |
+| `slots` | [`AppointmentSlot`](#appointmentslot)\[\] | 是 | 还约得上的时段，按开始时间升序 |
 
 ### StoreShelf
 

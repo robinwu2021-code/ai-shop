@@ -10,7 +10,9 @@ const mock = vi.hoisted(() => ({
   preview: vi.fn(), post: vi.fn(),
 }));
 vi.mock("@dcloudio/uni-app", () => ({ onLoad: (handler: typeof mock.load) => { mock.load = handler; } }));
-vi.mock("@/stores/merchant", () => ({ useMerchantStore: () => ({ can: () => true }) }));
+vi.mock("@/stores/merchant", () => ({ useMerchantStore: () => ({
+  can: () => true, profile: { merchantNo: "M1" }, ensureProfile: async () => {},
+}) }));
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("@ai-shop/ui/prompt", () => ({ confirm: async () => true }));
 vi.mock("@shared/net/http-client", async importOriginal => ({
@@ -18,6 +20,7 @@ vi.mock("@shared/net/http-client", async importOriginal => ({
 }));
 vi.mock("@/api", async () => ({
   api: {
+    mManagementContext: async () => ({ actorKey: "U1", spaces: [] }),
     mCoupon: async () => ({ couponNo: "C1", benefitValue: 100, benefitMode: "CASH" }),
     mAudiencePreview: mock.preview,
     mIssueCoupon: (await import("@/api/http")).httpApi.mIssueCoupon,

@@ -169,7 +169,7 @@ public class GoodsVisionGateway implements GoodsVisionPort {
                     req.POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build(),
                     HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() / 100 != 2) {
-                log.warn("商品识别失败：HTTP {} {}", resp.statusCode(), abbreviate(resp.body()));
+                logHttpFailure("商品识别", resp);
                 return null;
             }
             String content = json.readTree(resp.body())
@@ -177,7 +177,7 @@ public class GoodsVisionGateway implements GoodsVisionPort {
             return parse(content, categories);
         } catch (Exception e) {
             // 识别不该让上传跟着失败 —— 主图这时候已经存好了
-            log.warn("商品识别异常：{}", e.toString());
+            log.warn("商品识别异常：{}", e.getClass().getSimpleName());
             return null;
         }
     }
@@ -224,14 +224,14 @@ public class GoodsVisionGateway implements GoodsVisionPort {
                     req.POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build(),
                     HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() / 100 != 2) {
-                log.warn("文字识别失败：HTTP {} {}", resp.statusCode(), abbreviate(resp.body()));
+                logHttpFailure("文字识别", resp);
                 return null;
             }
             String content = json.readTree(resp.body())
                     .path("choices").path(0).path("message").path("content").asText("");
             return parseExtract(content);
         } catch (Exception e) {
-            log.warn("文字识别异常：{}", e.toString());
+            log.warn("文字识别异常：{}", e.getClass().getSimpleName());
             return null;
         }
     }
@@ -395,14 +395,14 @@ public class GoodsVisionGateway implements GoodsVisionPort {
                     req.POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build(),
                     HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() / 100 != 2) {
-                log.warn("压缩包分类失败：HTTP {} {}", resp.statusCode(), abbreviate(resp.body()));
+                logHttpFailure("压缩包分类", resp);
                 return null;
             }
             String content = json.readTree(resp.body())
                     .path("choices").path(0).path("message").path("content").asText("");
             return parseZip(content);
         } catch (Exception e) {
-            log.warn("压缩包分类异常：{}", e.toString());
+            log.warn("压缩包分类异常：{}", e.getClass().getSimpleName());
             return null;
         }
     }
@@ -449,7 +449,7 @@ public class GoodsVisionGateway implements GoodsVisionPort {
         int start = s.indexOf('{');
         int end = s.lastIndexOf('}');
         if (start < 0 || end <= start) {
-            log.warn("压缩包分类：返回体里没有 JSON —— {}", abbreviate(content));
+            log.warn("压缩包分类：返回体里没有 JSON，长度 {}", length(content));
             return null;
         }
         try {
@@ -464,7 +464,7 @@ public class GoodsVisionGateway implements GoodsVisionPort {
             }
             return out;
         } catch (Exception e) {
-            log.warn("压缩包分类：JSON 解析失败 —— {}", abbreviate(content));
+            log.warn("压缩包分类：JSON 解析失败，长度 {}", length(content));
             return null;
         }
     }
@@ -559,7 +559,7 @@ public class GoodsVisionGateway implements GoodsVisionPort {
                     req.POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build(),
                     HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() / 100 != 2) {
-                log.warn("详情生成失败：HTTP {} {}", resp.statusCode(), abbreviate(resp.body()));
+                logHttpFailure("详情生成", resp);
                 return null;
             }
             String text = json.readTree(resp.body())
@@ -574,7 +574,7 @@ public class GoodsVisionGateway implements GoodsVisionPort {
             }
             return text.isBlank() ? null : text;
         } catch (Exception e) {
-            log.warn("详情生成异常：{}", e.toString());
+            log.warn("详情生成异常：{}", e.getClass().getSimpleName());
             return null;
         }
     }
@@ -618,7 +618,7 @@ public class GoodsVisionGateway implements GoodsVisionPort {
                     req.POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build(),
                     HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() / 100 != 2) {
-                log.warn("参数建议失败：HTTP {} {}", resp.statusCode(), abbreviate(resp.body()));
+                logHttpFailure("参数建议", resp);
                 return Map.of();
             }
             String text = json.readTree(resp.body())
@@ -641,7 +641,7 @@ public class GoodsVisionGateway implements GoodsVisionPort {
             }
             return picked;
         } catch (Exception ex) {
-            log.warn("参数建议异常：{}", ex.toString());
+            log.warn("参数建议异常：{}", ex.getClass().getSimpleName());
             return Map.of();
         }
     }
@@ -863,14 +863,14 @@ public class GoodsVisionGateway implements GoodsVisionPort {
                     req.POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build(),
                     HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() / 100 != 2) {
-                log.warn("经营范围识别失败：HTTP {} {}", resp.statusCode(), abbreviate(resp.body()));
+                logHttpFailure("经营范围识别", resp);
                 return null;
             }
             String content = json.readTree(resp.body())
                     .path("choices").path(0).path("message").path("content").asText("");
             return parseScope(json, content);
         } catch (Exception e) {
-            log.warn("经营范围识别异常：{}", e.toString());
+            log.warn("经营范围识别异常：{}", e.getClass().getSimpleName());
             return null;
         }
     }
@@ -937,7 +937,7 @@ public class GoodsVisionGateway implements GoodsVisionPort {
         int start = s.indexOf('{');
         int end = s.lastIndexOf('}');
         if (start < 0 || end <= start) {
-            log.warn("经营范围识别：返回体里没有 JSON —— {}", abbreviate(content));
+            log.warn("经营范围识别：返回体里没有 JSON，长度 {}", length(content));
             return null;
         }
         try {
@@ -969,15 +969,18 @@ public class GoodsVisionGateway implements GoodsVisionPort {
             return new GoodsVisionPort.ScopeExtract(node.path("unlimited").asBoolean(false),
                     List.copyOf(places), List.copyOf(unclear));
         } catch (Exception e) {
-            log.warn("经营范围识别：JSON 解析失败 —— {}", abbreviate(content));
+            log.warn("经营范围识别：JSON 解析失败，长度 {}", length(content));
             return null;
         }
     }
 
-    private static String abbreviate(String s) {
-        if (s == null) {
-            return "";
-        }
-        return s.length() <= 200 ? s : s.substring(0, 200) + "…";
+    /** 有的网关出错时把请求原样发回来，所以不写响应内容；异常也只写类型，解析报错的文字里会带原文片段 */
+    private static void logHttpFailure(String what, HttpResponse<String> resp) {
+        log.warn("{}失败：HTTP {} 长度={} trace={}", what, resp.statusCode(), length(resp.body()),
+                resp.headers().firstValue("X-Trace-Id").orElse(""));
+    }
+
+    private static int length(String s) {
+        return s == null ? 0 : s.length();
     }
 }

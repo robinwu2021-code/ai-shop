@@ -8,7 +8,7 @@
 > 而消费者没有角色 —— 照搬会得到一张全是空格的表。
 > C 端要回答的是另外两个问题：**要不要登录**、**画在哪一页**。
 
-统计：**130 个功能点**，其中 **35 个游客可用**；**12 个没有任何页面调用**。
+统计：**131 个功能点**，其中 **36 个游客可用**；**13 个没有任何页面调用**。
 
 ## ⚠️ 没有页面调用的功能点
 
@@ -27,6 +27,7 @@
 | `storeEnter` | POST | `/mp/store/:no/enter` | — |
 | `frequentItems` | GET | `/mp/store/:no/frequent` | — |
 | `storeGoods` | GET | `/mp/store/:no/goods` | — |
+| `appointmentSlots` | GET | `/mp/store/appointment-slots` | — |
 | `storedValueStores` | GET | `/mp/stored-value/stores` | — |
 | `track` | GET | `/mp/track` | — |
 | `trackMine` | GET | `/mp/track/mine` | — |
@@ -135,6 +136,7 @@
 | `storeEnter` | `POST /mp/store/:no/enter` | 是 | **无** | — |
 | `frequentItems` | `GET /mp/store/:no/frequent` | 是 | **无** | — |
 | `storeGoods` | `GET /mp/store/:no/goods` | 游客 | **无** | — |
+| `appointmentSlots` | `GET /mp/store/appointment-slots` | 游客 | **无** | — |
 | `storeByCode` | `GET /mp/store/by-code` | 游客 | store | — |
 | `myStores` | `GET /mp/store/mine` | 游客 | merchants · search | — |
 | `storeNearby` | `GET /mp/store/nearby` | 游客 | merchants · search | — |

@@ -125,22 +125,6 @@ export interface RateCard {
   /** 费率说明文案。**须写明「以下单时快照为准，调整不影响历史订单」** */
   note: string;
 }
-/**
- * 预约时段的**按天展示分组**（SERVICE + APPOINTMENT）。
- *
- * ⚠️ <b>与 {@link AppointmentSlot} 不是一回事</b>，别混：
- *   · 这个是「一天 × 若干时间点」的**展示结构**，给选择器分组用
- *   · 那个是排期的**一行**（有 slotNo，下单占的就是它）
- *
- * 它此前就叫 AppointmentSlot，而唯一的使用处是 `GoodsVO.slots?` ——
- * 一个注释里明写着「后端从不下发」的幽灵字段。真排期落地时把名字让了出来。
- */
-export interface AppointmentDaySlots {
-  /** YYYY-MM-DD（市场本地时区） */
-  date: string;
-  /** 当天各时段的余量。`time` 形如 `14:00`，`left` 为剩余可约数，0 表示约满 */
-  times: { time: string; left: number }[];
-}
 /** 自提点承接方类型。与 {@link PickupPointType} 不同：那个说「是什么点」，这个说「谁在承接」 */
 export type PickupOwnerType = "MERCHANT" | "USER" | "PLATFORM";
 /** 自提点作用域：常驻 / 团粒度（一团一销） */
@@ -166,6 +150,13 @@ export interface AppointmentSlot {
   remaining: number;
   /** OPEN 可约 / CLOSED 停约。停约**不删行也不赶人** */
   status: SlotStatus;
+}
+/** 一家店的排期，给买家看的（`/mp/store/appointment-slots`） */
+export interface StoreSchedule {
+  /** 用不用排期。false = 买家自己选时间；true = 必须从 `slots` 里挑，空的就是约满了 */
+  scheduled: boolean;
+  /** 还约得上的时段，按开始时间升序 */
+  slots: AppointmentSlot[];
 }
 // ---------------------------------------------------------------- 团长
 

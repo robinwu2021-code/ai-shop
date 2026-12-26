@@ -1,6 +1,8 @@
 package ai.neargo.shop.channel.notify.port;
 
 import ai.neargo.shop.common.codec.JsonText;
+import ai.neargo.shop.common.wx.WxAccessToken;
+import ai.neargo.shop.common.wx.WxAccessTokens;
 import ai.neargo.shop.spi.user.WxPhonePort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,8 +27,7 @@ import java.util.regex.Pattern;
  * 小程序码要「至少有一个可用页面」，而本通道要的是<b>已认证 + 非个人主体</b>，
  * 并且**按次计费**。合成一个开关，想先把便宜的用起来会被贵的拦在启动阶段。
  *
- * <p>token 与小程序码通道各管一份 {@code stable_token}：拿到的是同一个 token，无害；
- * 而共用一份会让两条通道的可用性绑在一起，那正是上面要避免的。
+ * <p>令牌取自公共的 {@link WxAccessTokens}，各通道的开关互不影响。
  */
 @Component("wxPhoneGateway")
 @ConditionalOnProperty(name = "shop.wx.phone.stub", havingValue = "false")
@@ -40,22 +41,18 @@ public class WxPhoneGateway implements WxPhonePort {
             .connectTimeout(Duration.ofSeconds(5)).build();
 
     private final String host;
-    private final String appid;
-    private final String secret;
-
-    private volatile String token;
-    private volatile long tokenExpireAt;
+    private final WxAccessToken accessToken;
 
     public WxPhoneGateway(@Value("${shop.wx.host:https://api.weixin.qq.com}") String host,
                           @Value("${shop.wx.appid:}") String appid,
-                          @Value("${shop.wx.secret:}") String secret) {
+                          @Value("${shop.wx.secret:}") String secret,
+                          WxAccessTokens accessTokens) {
         this.host = host;
-        this.appid = appid;
-        this.secret = secret;
         if (appid == null || appid.isBlank() || secret == null || secret.isBlank()) {
             throw new IllegalStateException(
                     "手机号快速验证已开启（shop.wx.phone.stub=false）但缺少 WX_APPID / WX_SECRET");
         }
+        this.accessToken = accessTokens.of(host, appid, secret);
         log.info("[wxphone] 手机号快速验证通道已启用 appid={}", appid);
     }
 
@@ -69,18 +66,13 @@ public class WxPhoneGateway implements WxPhonePort {
         if (code == null || code.isBlank()) {
             return null;
         }
-        String phone = request(code, accessToken(false));
-        if (phone == null) {
-            // 40001 = token 失效（另一个实例刷过）。强制刷一次再试，只重试一次
-            phone = request(code, accessToken(true));
-        }
-        return phone;
+        return request(code);
     }
 
     /** @return 手机号；失败返回 null（**不返回占位号**，理由见 StubWxPhoneGateway） */
-    private String request(String code, String accessToken) {
+    private String request(String code) {
         String body = "{\"code\":\"" + JsonText.escape(code) + "\"}";
-        String resp = postJson("/wxa/business/getuserphonenumber?access_token=" + accessToken, body);
+        String resp = postJson("/wxa/business/getuserphonenumber", body);
         int errcode = intOf(resp, "errcode");
         if (errcode != 0) {
             log.warn("[wxphone] 换手机号失败: {} {}", errcode, strOf(resp, "errmsg"));
@@ -95,36 +87,15 @@ public class WxPhoneGateway implements WxPhonePort {
         return pure == null || pure.isBlank() ? null : pure;
     }
 
-    private String accessToken(boolean forceRefresh) {
-        if (!forceRefresh && token != null && System.currentTimeMillis() < tokenExpireAt) {
-            return token;
-        }
-        synchronized (this) {
-            if (!forceRefresh && token != null && System.currentTimeMillis() < tokenExpireAt) {
-                return token;
-            }
-            String body = "{\"grant_type\":\"client_credential\",\"appid\":\"" + JsonText.escape(appid)
-                    + "\",\"secret\":\"" + JsonText.escape(secret) + "\""
-                    + (forceRefresh ? ",\"force_refresh\":true" : "") + "}";
-            String resp = postJson("/cgi-bin/stable_token", body);
-            String t = strOf(resp, "access_token");
-            if (t == null || t.isBlank()) {
-                throw new IllegalStateException("取 access_token 失败：" + resp);
-            }
-            token = t;
-            tokenExpireAt = System.currentTimeMillis() + (intOf(resp, "expires_in") - 300) * 1000L;
-            return token;
-        }
-    }
-
     private String postJson(String path, String body) {
         try {
-            return http.send(HttpRequest.newBuilder(URI.create(host + path))
+            return accessToken.call(token -> http.send(
+                    HttpRequest.newBuilder(URI.create(host + path + "?access_token=" + token))
                             .timeout(Duration.ofSeconds(10))
                             .header("Content-Type", "application/json")
                             .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                             .build(),
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)).body();
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))).body();
         } catch (java.io.IOException e) {
             throw new IllegalStateException("微信接口网络失败：" + e.getMessage(), e);
         } catch (InterruptedException e) {

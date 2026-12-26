@@ -2,6 +2,9 @@ package ai.neargo.shop.notify.port;
 
 import ai.neargo.shop.common.codec.JsonText;
 import ai.neargo.shop.common.time.BusinessCalendar;
+import ai.neargo.shop.common.wx.WxAccessToken;
+import ai.neargo.shop.common.wx.WxAccessTokens;
+import ai.neargo.shop.common.wx.WxTokenException;
 import ai.neargo.shop.spi.notify.SendResult;
 import ai.neargo.shop.spi.notify.WxSubscribePort;
 import java.util.HashSet;
@@ -30,9 +33,7 @@ import java.util.regex.Pattern;
  * <p><b>不引官方 SDK</b>：本项目一律 {@code mvn -o} 离线构建（同 {@link AliSmsGateway}）。
  * 订阅消息只有两个接口（取 token、发消息），请求与响应都是平铺 JSON，JDK 自带的够用。
  *
- * <p><b>access_token 用 {@code stable_token}</b> 而不是老的 {@code cgi-bin/token}：
- * 老接口每次调用都签发新 token 并挤掉旧的 —— 多实例部署时两个实例会互相踢对方的 token，
- * 表现为「随机的 40001」，极难排查。stable_token 在有效期内返回同一个，天然多实例安全。
+ * <p>令牌取自公共的 {@link WxAccessTokens}，与别的微信通道共用一份。
  *
  * <p><b>模板字段名写死在本类</b>（{@code thing/number/amount…}）：它们是 mp 后台报备
  * 模板时定下的通道概念，与阿里云短信的模板参数同理 —— 换模板改这里，不该惊动领域代码。
@@ -53,8 +54,7 @@ public class WxSubscribeGateway implements WxSubscribePort {
             .connectTimeout(Duration.ofSeconds(5)).build();
 
     private final String host;
-    private final String appid;
-    private final String secret;
+    private final WxAccessToken accessToken;
     private final String tplOrderArrived;
     private final String tplRefunded;
     private final String tplNewGoods;
@@ -92,14 +92,11 @@ public class WxSubscribeGateway implements WxSubscribePort {
     private record FieldedTpl(String templateId, Map<String, String> fields) {
     }
 
-    /** stable_token 缓存。到期前 5 分钟就换新，避免拿着一个正好过期的 token 去发。 */
-    private volatile String token;
-    private volatile long tokenExpireAt;
-
     /** 不带元器件场景的构造（元器件那个模板是可选的，缺了只是那一个场景关着）。测试直接 new 它 */
     public WxSubscribeGateway(String host, String appid, String secret, String tplOrderArrived, String tplRefunded,
-                              String tplNewGoods, String mpState, boolean loginStub) {
-        this(host, appid, secret, tplOrderArrived, tplRefunded, tplNewGoods, "", "", mpState, loginStub);
+                              String tplNewGoods, String mpState, boolean loginStub, WxAccessTokens accessTokens) {
+        this(host, appid, secret, tplOrderArrived, tplRefunded, tplNewGoods, "", "", mpState, loginStub,
+                accessTokens);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -113,10 +110,9 @@ public class WxSubscribeGateway implements WxSubscribePort {
                               @Value("${shop.wx.templates.elec-quoted-fields:character_string1,thing2,phrase3,thing4}")
                               String elecQuotedFields,
                               @Value("${shop.wx.mp-state:formal}") String mpState,
-                              @Value("${shop.wx.login.stub:true}") boolean loginStub) {
+                              @Value("${shop.wx.login.stub:true}") boolean loginStub,
+                              WxAccessTokens accessTokens) {
         this.host = host;
-        this.appid = appid;
-        this.secret = secret;
         this.tplOrderArrived = tplOrderArrived;
         this.tplRefunded = tplRefunded;
         this.tplNewGoods = tplNewGoods;
@@ -140,6 +136,7 @@ public class WxSubscribeGateway implements WxSubscribePort {
         }
         require(appid, "WX_APPID");
         require(secret, "WX_SECRET");
+        this.accessToken = accessTokens.of(host, appid, secret);
         /*
          * **到货通知是这条通道存在的理由，没有它就别开。**
          * 自提模式下「货到了没人知道」直接变成自提点压货。
@@ -269,8 +266,7 @@ public class WxSubscribeGateway implements WxSubscribePort {
     public boolean configuredForApp(String scene) {
         if (!SCENE_STORED_VALUE_REDEEMED.equals(scene)) { return templateId(scene) != null; }
         FieldedTpl t = fieldedTpls.get(scene);
-        return t != null && !appid.isBlank() && !secret.isBlank()
-                && t.fields().keySet().containsAll(Set.of("store", "title", "amount", "time"))
+        return t != null && t.fields().keySet().containsAll(Set.of("store", "title", "amount", "time"))
                 && t.fields().values().stream().allMatch(v -> v.matches(
                         "(?:thing|name|amount|time|date|character_string|phrase|number)[1-9][0-9]*"))
                 && new HashSet<>(t.fields().values()).size() == t.fields().size();
@@ -500,21 +496,11 @@ public class WxSubscribeGateway implements WxSubscribePort {
         }
         body.append("}}");
 
-        String resp = post("/cgi-bin/message/subscribe/send?access_token=" + accessToken(false),
-                body.toString());
+        String resp = post("/cgi-bin/message/subscribe/send", body.toString());
         if (!Pattern.compile(NUM_FIELD.formatted("errcode")).matcher(resp).find()) {
             throw new WxSubscribeException("微信发送结果缺少状态码", false, true);
         }
         int code = intField(resp, "errcode");
-        if (code == 40001 || code == 42001) {
-            // token 失效（后台改过 secret、或本地缓存跨过了有效期）：强刷一次再试，只试一次
-            resp = post("/cgi-bin/message/subscribe/send?access_token=" + accessToken(true),
-                    body.toString());
-            if (!Pattern.compile(NUM_FIELD.formatted("errcode")).matcher(resp).find()) {
-                throw new WxSubscribeException("微信发送结果缺少状态码", false, true);
-            }
-            code = intField(resp, "errcode");
-        }
         if (code != 0) {
             /*
              * 43101 = 用户未订阅或额度已用完。领域侧扣过额度才会走到这里，出现即说明
@@ -541,47 +527,22 @@ public class WxSubscribeGateway implements WxSubscribePort {
         return SendResult.of(strField(resp, "msgid"), templateId);
     }
 
-    /**
-     * @param forceRefresh 收到 40001 时置 true。stable_token 本身有 force_refresh 参数，
-     *                     但常规刷新**不要传** —— 传了就退化成老 token 接口的互踢行为
-     */
-    private String accessToken(boolean forceRefresh) {
-        if (!forceRefresh && token != null && System.currentTimeMillis() < tokenExpireAt) {
-            return token;
-        }
-        synchronized (this) {
-            if (!forceRefresh && token != null && System.currentTimeMillis() < tokenExpireAt) {
-                return token;
-            }
-            String resp = post("/cgi-bin/stable_token",
-                    "{\"grant_type\":\"client_credential\",\"appid\":\"" + JsonText.escape(appid)
-                            + "\",\"secret\":\"" + JsonText.escape(secret) + "\""
-                            + (forceRefresh ? ",\"force_refresh\":true" : "") + "}");
-            String t = strField(resp, "access_token");
-            if (t == null || t.isBlank()) {
-                throw new WxSubscribeException(
-                        "取 access_token 失败：" + intField(resp, "errcode") + " "
-                                + strField(resp, "errmsg"), false);
-            }
-            long expiresIn = Math.max(60, intField(resp, "expires_in"));
-            token = t;
-            tokenExpireAt = System.currentTimeMillis() + (expiresIn - 300) * 1000L;
-            return t;
-        }
-    }
-
+    /** 令牌被判失效时在里面换新重发一次；网络异常与非 2xx 都算结果未知，不重发 */
     private String post(String path, String jsonBody) {
         try {
-            HttpResponse<String> resp = http.send(HttpRequest.newBuilder(URI.create(host + path))
+            HttpResponse<String> resp = accessToken.call(token -> http.send(
+                    HttpRequest.newBuilder(URI.create(host + path + "?access_token=" + token))
                             .header("Content-Type", "application/json")
                             .timeout(Duration.ofSeconds(10))
                             .POST(HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8))
                             .build(),
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)));
             if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
                 throw new WxSubscribeException("微信接口HTTP状态：" + resp.statusCode(), false, true);
             }
             return resp.body();
+        } catch (WxTokenException e) {
+            throw new WxSubscribeException(e.getMessage(), false, !e.refused());
         } catch (java.io.IOException e) {
             throw new WxSubscribeException("微信接口网络失败：" + e.getMessage(), false, true);
         } catch (InterruptedException e) {

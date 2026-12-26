@@ -56,6 +56,7 @@
           {{ t("bizMall.checkout.submit") }}
         </view>
         <text v-if="placeError" class="sh-hint is-danger">{{ placeError }}</text>
+        <text v-else-if="pending && !placing" class="sh-hint">{{ t("bizMall.checkout.pendingHint") }}</text>
       </view>
     </template>
   </sh-scaffold>
@@ -65,15 +66,21 @@
 // 确认商城订单：服务端报价（线下转账口径）→ 有硬件时填收货地址 → 下单 → 发出付款指引 → 去订单详情付款。
 //
 // 下单与发指引是两步：下单成功、发指引失败时订单已经在了，**不能让商家再下一单**，
-// 直接带去订单详情，那里会重试发指引。幂等键在进页时生成一次，重复点不会下两单。
-import { computed, reactive, ref, watch } from "vue";
+// 直接带去订单详情，那里会重试发指引。
+//
+// 下单号跟着报价走，提交时生成并先存到设备上：结果没弄清之前（离开页面也算）只用原报价、原下单号，
+// 不重新报价；确定上次没下成才换新的。
+import { computed, reactive, ref, shallowRef, watch, type Ref } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
 import { countryOf, hasHardware, isMallCollectionMethod, mallErrorText, mallMoney, mallTime } from "@/shared/mall";
+import { findPlacedOrder, type PendingPlacement } from "@/shared/mall-pending";
 import { prompt } from "@ai-shop/ui/prompt";
+import { REJECTED_OR_BLOCKED_CODES, rejectedWith } from "@ai-shop/core/pending-command";
+import { uniPendingCommand } from "@shared/ports/pending-command";
 import { idempotencyKey } from "@shared/net/http-client";
 import type { MallCollectionMethod, MallQuote, MallShippingAddress } from "@/api/mall";
 
@@ -84,7 +91,7 @@ const err = (e: unknown) => mallErrorText(e, (k, v) => String(v ? t(k, v) : t(k)
 const methods = ref<MallCollectionMethod[]>(["BANK_TRANSFER"]);
 const collectionMethod = ref<MallCollectionMethod>("BANK_TRANSFER");
 function chooseMethod(method: MallCollectionMethod) {
-  if (placing.value || !methods.value.includes(method) || method === collectionMethod.value) return;
+  if (placing.value || pending.value || !methods.value.includes(method) || method === collectionMethod.value) return;
   collectionMethod.value = method;
   void requote();
 }
@@ -101,7 +108,15 @@ let quoteRequest = 0;
 const quoteError = ref("");
 const placing = ref(false);
 const placeError = ref("");
-const key = idempotencyKey();
+/** 这位操作员在这家店买这件商品、还没弄清结果的那一次。换店就换一份，先发出去的只动自己那份 */
+const box = shallowRef<ReturnType<typeof openBox> | null>(null);
+const pending = computed(() => box.value?.cell.value ?? null);
+function openBox(storeNo: string, actor: string) {
+  const cell: Ref<PendingPlacement | null> = ref(null);
+  const key = ["mall-checkout", merchant.profile?.merchantNo ?? "", storeNo, actor, sku.value, quantity.value, currency.value]
+    .map(encodeURIComponent).join(":");
+  return { cell, command: uniPendingCommand(cell, () => key) };
+}
 const address = reactive<MallShippingAddress>({ recipient: "", phone: "", city: "", addressLine: "", postalCode: "" });
 
 const needsAddress = computed(() => hasHardware(quote.value?.components));
@@ -111,6 +126,7 @@ const ready = computed(() =>
 async function requote() {
   const request = ++quoteRequest;
   quote.value = null;
+  box.value = null;
   upgrade.value = false;
   quoteError.value = "";
   quoting.value = true;
@@ -125,6 +141,19 @@ async function requote() {
   }
   try {
     const targetStore = store.value;
+    const [{ actorKey }] = await Promise.all([api.mManagementContext(), merchant.ensureProfile()]);
+    if (request !== quoteRequest) return;
+    box.value = openBox(targetStore, actorKey);
+    const saved = box.value.command.restore();
+    if (saved) {
+      const orderNo = await findPlacedOrder(targetStore, saved.quote);
+      if (request !== quoteRequest) return;
+      if (orderNo) return await openPlaced(orderNo);
+      collectionMethod.value = saved.collectionMethod;
+      upgrade.value = saved.upgrade;
+      quote.value = saved.quote;
+      return;
+    }
     const result = await api.mMallOfflineQuote(targetStore, {
       lines: [{ skuVersionNo: sku.value, quantity: quantity.value }],
       currency: currency.value, collectionMethod: collectionMethod.value,
@@ -159,27 +188,77 @@ async function ask(field: "recipient" | "phone" | "city" | "addressLine" | "post
   if (v != null) address[field] = v.trim();
 }
 
+/** 上次那一单其实下成了：带去看那一单，不再报价 */
+async function openPlaced(orderNo: string) {
+  uni.showToast({ title: String(t("bizMall.checkout.recovered")), icon: "none" });
+  await openOrder(orderNo);
+}
+
+async function openOrder(orderNo: string) {
+  const targetStore = store.value;
+  box.value?.command.clear();
+  // 指引发不出去不挡路：订单已建，详情页会再发
+  await api.mMallIssueInstructions(targetStore, orderNo).catch(() => undefined);
+  if (targetStore !== merchant.storeNo) return;
+  uni.redirectTo({ url: `${ROUTES.bizMallOrder}?orderNo=${encodeURIComponent(orderNo)}` });
+}
+
+/** 后端说得出原因的拒绝：整笔回滚，这一次没有下成。断网、超时、5xx 都不算 */
+function refused(e: unknown): boolean {
+  const reason = e instanceof Error ? e.message : "";
+  return rejectedWith(REJECTED_OR_BLOCKED_CODES)(e) || (/^[A-Z][A-Z0-9_]+$/.test(reason) && te(`bizMall.err.${reason}`));
+}
+
 async function place() {
-  if (!ready.value || placing.value) return;
-  placing.value = true;
+  const mine = box.value;
+  if (!ready.value || placing.value || !mine) return;
   placeError.value = "";
-  if (store.value !== merchant.storeNo) { placing.value = false; placeError.value = err(new Error("STORE_UNAVAILABLE")); return; }
+  if (store.value !== merchant.storeNo) { placeError.value = err(new Error("STORE_UNAVAILABLE")); return; }
+  const targetStore = store.value;
+  const shown = quote.value!;
+  let resent: boolean, sent: PendingPlacement;
   try {
-    const order = await api.mMallPlaceOrder(store.value, {
-      quoteNo: quote.value!.quoteNo!,
-      idempotencyKey: key,
+    resent = !!mine.command.restore();
+    sent = mine.command.begin(() => ({
+      key: idempotencyKey(), quote: shown, collectionMethod: collectionMethod.value, upgrade: upgrade.value,
+    }));
+  } catch {
+    placeError.value = String(t("bizMall.checkout.notSaved"));
+    return;
+  }
+  // 另一个页面已经发过一次：先弄清那一次，不拿眼前这份报价去下单
+  if (sent.quote.quoteNo !== shown.quoteNo) { await requote(); return; }
+  placing.value = true;
+  try {
+    const order = await api.mMallPlaceOrder(targetStore, {
+      quoteNo: sent.quote.quoteNo!,
+      idempotencyKey: sent.key,
       shippingAddress: needsAddress.value
         ? { ...address, countryCode: countryOf(currency.value), city: address.city || null, postalCode: address.postalCode || null, region: null }
         : null,
     });
-    // 指引发不出去不挡路：订单已建，详情页会再发
-    await api.mMallIssueInstructions(store.value, order.orderNo!).catch(() => undefined);
-    if (store.value !== merchant.storeNo) return;
-    uni.redirectTo({ url: `${ROUTES.bizMallOrder}?orderNo=${encodeURIComponent(order.orderNo!)}` });
+    if (!order?.orderNo) throw new Error("");
+    if (box.value === mine) await openOrder(order.orderNo);
+    else mine.command.clear();
   } catch (e) {
+    const moved = () => box.value !== mine;
+    if (!refused(e)) {
+      if (!moved()) placeError.value = String(t("bizMall.checkout.unknown"));
+      return;
+    }
+    const reason = e instanceof Error ? e.message : "";
+    // 重发被拒说明不了上一次；报价已用、同号内容不同（重填的地址不一样）更可能是已经下成。过期例外：成了就不会答过期
+    if ((resent && reason !== "QUOTE_EXPIRED") || /QUOTE_USED|IDEMPOTENCY_CONFLICT/.test(reason)) {
+      const found = await findPlacedOrder(targetStore, sent.quote).catch(() => undefined);
+      if (moved()) return;
+      if (found === undefined) { placeError.value = String(t("bizMall.checkout.unknown")); return; }
+      if (found) { await openPlaced(found); return; }
+    }
+    mine.command.clear();
+    if (moved()) return;
     placeError.value = err(e);
     // 报价过期 / 已用：重新报价，金额以新报价为准
-    if (/QUOTE_(EXPIRED|USED)|VERSION_CONFLICT/.test(e instanceof Error ? e.message : "")) await requote();
+    if (resent || /QUOTE_(EXPIRED|USED)|VERSION_CONFLICT/.test(reason)) await requote();
   } finally {
     placing.value = false;
   }

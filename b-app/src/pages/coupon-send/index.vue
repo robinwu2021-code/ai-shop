@@ -9,7 +9,7 @@
  * 按命中算的话，线索会员那几张永远发不出去，却让支出看起来比真实的大。
  * 从会员名单「对这批人」、人群详情「发给他们」过来时，受众已经预选好。
  */
-import { computed, ref } from "vue";
+import { computed, ref, shallowRef } from "vue";
 import { onLoad } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { api } from "@/api";
@@ -17,7 +17,9 @@ import { confirm } from "@ai-shop/ui/prompt";
 import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
 import { takePendingAudience } from "@/shared/audience";
+import { issueId, pendingIssues, type PendingIssue, type PendingIssues } from "@/shared/pending-coupon-issue";
 import { idempotencyKey } from "@shared/net/http-client";
+import { datetime } from "@shared/utils/datetime";
 import { money } from "@shared/utils/money";
 import type { AudienceItem, AudiencePreview, MerchantCoupon } from "@shared/types";
 
@@ -25,7 +27,8 @@ const { t } = useI18n();
 const tt = (k: string, a?: Record<string, unknown>) => String(t(k, a ?? {}));
 const merchant = useMerchantStore();
 
-let requestKey = idempotencyKey();
+/** 选人或开关每变一次加一：旧的试算、旧的确认框都作废 */
+let revision = 0;
 const couponNo = ref("");
 const c = ref<MerchantCoupon | null>(null);
 const failed = ref(false);
@@ -36,10 +39,19 @@ const items = ref<AudienceItem[]>([{ type: "ALL", value: "*" }]);
 const label = ref("");
 const preview = ref<AudiencePreview | null>(null);
 const reachableOnly = ref(false);
+/** 发出去、还没弄清结果的发放；存在设备上，按操作员和券分开 */
+const pending = ref<PendingIssues>({});
+const book = shallowRef<ReturnType<typeof pendingIssues> | null>(null);
+/** 现在选的这批人有没有一次没弄清的 */
+const waiting = computed(() => pending.value[issueId(items.value, reachableOnly.value)] ?? null);
 
 async function load() {
   if (!couponNo.value) return;
   try {
+    if (!book.value) {
+      const [{ actorKey }] = await Promise.all([api.mManagementContext(), merchant.ensureProfile()]);
+      book.value = pendingIssues(pending, merchant.profile!.merchantNo, actorKey, couponNo.value);
+    }
     c.value = await api.mCoupon(couponNo.value);
     failed.value = false;
     await recount();
@@ -49,23 +61,23 @@ async function load() {
 }
 
 async function recount() {
-  const key = requestKey;
+  const run = revision;
   preview.value = null;
   const counted = await api.mAudiencePreview({
     audiences: items.value,
     scene: reachableOnly.value ? "COUPON" : undefined,
   }).catch(() => null);
-  if (key === requestKey) preview.value = counted;
+  if (run === revision) preview.value = counted;
 }
 
 function setReachableOnly(value: boolean) {
   reachableOnly.value = value;
-  requestKey = idempotencyKey();
+  revision++;
   void recount();
 }
 
 function onPick(next: AudienceItem[], text: string) {
-  requestKey = idempotencyKey();
+  revision++;
   items.value = next;
   label.value = text;
   showPicker.value = false;
@@ -88,19 +100,39 @@ const maxSpend = computed(() => willIssue.value * perCoupon.value);
 
 async function send() {
   const x = c.value;
-  if (!x || busy.value || !willIssue.value) return;
-  const confirmedKey = requestKey;
+  if (!x || busy.value) return;
+  if (waiting.value) return issue(waiting.value);
+  if (!willIssue.value) return;
+  const run = revision;
+  const draft = { audiences: items.value, reachableOnly: reachableOnly.value, count: willIssue.value };
   const ok = await confirm({
     title: tt("couponSend.confirmTitle", { name: label.value }),
-    hint: tt("couponSend.confirmBody", { n: willIssue.value, title: x.title }),
+    hint: tt("couponSend.confirmBody", { n: draft.count, title: x.title }),
   });
-  if (!ok || confirmedKey !== requestKey || busy.value) return;
+  if (!ok || run !== revision || busy.value) return;
+  await issue(draft);
+}
+
+/** 发一次；这批人有没弄清的就用原来的号再问一次，后端认号，不会重复发 */
+async function issue(draft: Omit<PendingIssue, "key" | "at">) {
+  if (busy.value || !book.value) return;
+  const command = book.value(issueId(draft.audiences, draft.reachableOnly));
+  let sent: PendingIssue;
+  try {
+    sent = command.begin(() => ({ ...draft, key: idempotencyKey(), at: Date.now() }));
+  } catch {
+    uni.showToast({ title: tt("couponSend.notSaved"), icon: "none" });
+    return;
+  }
   busy.value = true;
   try {
-    const r = await api.mIssueCoupon(x.couponNo, null, items.value, confirmedKey, reachableOnly.value);
-    uni.redirectTo({ url: `${ROUTES.couponIssues}?couponNo=${x.couponNo}&issueNo=${r.issueNo}` });
+    const r = await api.mIssueCoupon(couponNo.value, null, sent.audiences, sent.key, sent.reachableOnly);
+    const url = `${ROUTES.couponIssues}?couponNo=${couponNo.value}&issueNo=${r.issueNo}`;
+    command.clear();
+    uni.redirectTo({ url });
   } catch (e) {
-    uni.showToast({ title: (e as Error).message, icon: "none" });
+    const refused = command.settle(e);
+    uni.showToast({ title: refused ? (e as Error).message : tt("couponSend.unknown"), icon: "none" });
   } finally {
     busy.value = false;
   }
@@ -125,6 +157,15 @@ onLoad((q) => {
 <template>
   <sh-scaffold title-key="couponSend.title" :denied="!merchant.can('biz:campaign')" :failed="failed" @retry="load">
     <template v-if="c">
+      <view v-if="Object.keys(pending).length" class="sh-card">
+        <text class="txt-strong">{{ $t("couponSend.pendingTitle") }}</text>
+        <text class="sh-hint">{{ $t("couponSend.pendingHint") }}</text>
+        <view v-for="p in pending" :key="p.key" class="sh-row sh-row--between sh-row--divided">
+          <text class="txt-caption sh-num">{{ $t("couponSend.pendingRow", { n: p.count, at: datetime(p.at) }) }}</text>
+          <text class="sh-link" :class="{ 'is-disabled': busy }" @tap="issue(p)">{{ $t("couponSend.check") }}</text>
+        </view>
+      </view>
+
       <view class="sh-cells">
         <view class="sh-cell sh-row sh-row--between">
           <text class="txt-body sh-muted">{{ $t("couponSend.coupon") }}</text>
@@ -167,8 +208,8 @@ onLoad((q) => {
       <sh-actionbar>
         <view class="sh-row bar">
           <view class="sh-btn sh-btn--muted sh-fill" @tap="back">{{ $t("common.cancel") }}</view>
-          <view class="sh-btn bar__main" :class="{ 'is-disabled': busy || !willIssue }" @tap="send">
-            {{ $t("couponSend.submitN", { n: willIssue }) }}
+          <view class="sh-btn bar__main" :class="{ 'is-disabled': busy || (!waiting && !willIssue) }" @tap="send">
+            {{ waiting ? $t("couponSend.check") : $t("couponSend.submitN", { n: willIssue }) }}
           </view>
         </view>
       </sh-actionbar>

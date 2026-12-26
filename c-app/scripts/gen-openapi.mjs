@@ -148,6 +148,7 @@ const RESPONSE_TYPES = {
   storeHome: "StoreHome",
   storeGoods: "PageResult<Goods>",
   storeAcode: "StoreCodeImage",
+  appointmentSlots: "StoreSchedule",
   storeByCode: "StoreHome",
   // boolean 没有对应 schema，用 object 兜底并在此说明，避免下次又有人以为是漏配
   toggleFavoriteStore: "object",

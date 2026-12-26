@@ -5,8 +5,9 @@ import { flushPromises, mount } from "@vue/test-utils";
 import "./component-setup";
 
 const api = vi.hoisted(() => ({ mMallOfflineQuote: vi.fn(), mMallPlaceOrder: vi.fn(),
-  mMallStorefront: vi.fn(), mMallSubscriptionVersion: vi.fn(), mMallOfflineUpgradeQuote: vi.fn() }));
-const merchant = reactive({ storeNo: "", can: () => true });
+  mMallStorefront: vi.fn(), mMallSubscriptionVersion: vi.fn(), mMallOfflineUpgradeQuote: vi.fn(),
+  mManagementContext: async () => ({ actorKey: "U1", spaces: [] }) }));
+const merchant = reactive({ storeNo: "", profile: { merchantNo: "M1" }, ensureProfile: async () => {}, can: () => true });
 let load: (query: Record<string, string>) => void;
 vi.mock("@/api", () => ({ api }));
 vi.mock("@/stores/merchant", () => ({ useMerchantStore: () => merchant }));
