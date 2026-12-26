@@ -58,6 +58,11 @@ export function orderMoney(minorAmount: number, currency?: string | null) {
     : new Intl.NumberFormat(localeTag(), { minimumFractionDigits: 2 }).format(minorToMajor(minorAmount ?? 0));
 }
 
+/** 图表刻度用的金额缩写。入参同 {@link money} 是分；简体「2.2万」、繁体「2.2萬」、英文「22K」，不带货币符号。 */
+export function compactAmount(minorAmount: number) {
+  return new Intl.NumberFormat(localeTag(), { notation: "compact", maximumFractionDigits: 1 }).format(minorToMajor(minorAmount));
+}
+
 /** 表单里按元填的金额 → 分。填的不是「非负、最多两位小数」就给 null，由调用方拦住提交。 */
 export function yuanToMinor(input: string): number | null {
   return /^\d+(\.\d{1,2})?$/.test(input.trim()) ? majorToMinor(input) : null;

@@ -31,8 +31,6 @@ const zh = {
 
   chartTrend: "GMV 与订单趋势",
   chartFunnel: "获客漏斗",
-  /** Y 轴刻度：万元。`{n}` 是数值 */
-  axisWan: "{n}万",
 
   funnelScan: "扫码",
   funnelEnterStore: "进店",
@@ -76,7 +74,6 @@ const en: typeof zh = {
 
   chartTrend: "GMV & order trend",
   chartFunnel: "Acquisition funnel",
-  axisWan: "{n}0k",
 
   funnelScan: "Scan",
   funnelEnterStore: "Enter store",
