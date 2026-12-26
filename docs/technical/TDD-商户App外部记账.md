@@ -48,7 +48,7 @@
 | AC8 | 店员能记、能看，不能改、不能作废；店长四个都能；店主全有 | 7-20～7-23「角色」列 | `BizPerms` 两个新码 + 角色模板 |
 | AC9 | 新模型门店不被 70006 `CONTACT_ADMIN` 拦 | §3 常用错误码、附录 B | `ShopStoreMemberRoutes` 已有 `/biz/payment(?:/.*)?`，**不改**；`StoreScopedDailyRoutesFlowTest` 加用例锁住 |
 | AC10 | 金额用最小单位整数 + 币种，币种与小数位跟门店市场（台湾 TWD 小数位 2：NT$480 存 `48000`），且必须是整元 | 交接文档 §3 金额约定、§7 待决第 1 条；评审开头表第 6 行 | `amountMinor`(long) + `currency`；服务端按主体市场取币种与 `currencyScale` 校验（§2「金额与小数位」） |
-| AC11 | Given 先吃后付的点菜单（`order_kind=DINE_BATCH`）还没结账 When 带它的单号记现金或其他付款、出收款码、发付款链接、「＋收款」 Then 一律拒绝，回 20052「这张单还没结账，请先结账，再在结账单上收款」，不留记录，也不动它名下已有的收款。已结账的点菜单、结账单、先付单、零售单收现金照旧 | 餐饮任务清单 X79（2026-12-25） | `OfflineRecordServiceImpl#record` 在作废收款码之前判 `StoreOrderGate#awaitingBill`；`StoreOrderCollectionService#collectableOrder` 同一条件 |
+| AC11 | Given 先吃后付的点菜单（`order_kind=DINE_BATCH`） When 带它的单号记现金或其他付款（不管结没结账），或还没结账时出收款码、发付款链接、「＋收款」 Then 一律拒绝，回 20052「点菜单不能单独收款，请结账后在结账单上收款」，不留记录，也不动它名下已有的收款。以前已记下的，同一请求重送、更正、作废照旧。结账单、先付单、零售单收现金照旧 | 餐饮任务清单 X79（2026-12-25）、丙24（2026-12-26 用户定） | `OfflineRecordServiceImpl#record` 在作废收款码之前判 `StoreOrderGate#billed`；`StoreOrderCollectionService#collectableOrder` 判 `StoreOrderGate#awaitingBill`，已结账的回 20024 |
 
 **孤立项**：
 - 没落点的 AC：无。
@@ -243,7 +243,7 @@ App 收款 Tab **已经**在客户端把支付单与外部记录合并显示（`
 | 请求体 | `amountMinor`(long, 必填) · `currency`(必填) · `method`(必填) · `orderNo?`(≤64) · `note?`(≤100 字) · `receivedAt?`(ISO 8601；不传 = 服务器当前时间；不得晚于现在 +2 分钟；不得早于**门店市场时区**「今天 − 31 天」的 00:00 —— App 时间选择器按同一下限限制) |
 | `orderNo` 是什么 | `GET /biz/order` 返回的订单号，即子单号（`ord_sub_order.sub_order_no`）；App 两个来源（订单详情入口、记账页「選擇訂單」走 `/biz/order?caller=RETAIL`）都是它。校验条件同 `MerchantOrderServiceImpl#require`（主体 + 当前门店 + 子单号）。不在 `ord_sub_order` 里的号（手填的其他单据号、主单号）→ 10404。App 手填框保留，但 10404 时提示「找不到這張訂單，可不填訂單號」 |
 | 响应 | `OfflineRecordView` |
-| 错误 | 10400 参数不合法 / 币种不是门店币种 / 金额不在币种步长上 / `receivedAt` 越界 / 未知字段（含旧字段 `requestId`）；10404 `orderNo` 不是本店的订单；20024 `orderNo` 是零售线上单、还在等顾客线上付款（2026-12-25 加）；20052 `orderNo` 是还没结账的后付点菜单（2026-12-25 加，AC11）；10409 同一幂等键但请求体不同；70006 无权限 |
+| 错误 | 10400 参数不合法 / 币种不是门店币种 / 金额不在币种步长上 / `receivedAt` 越界 / 未知字段（含旧字段 `requestId`）；10404 `orderNo` 不是本店的订单；20024 `orderNo` 是零售线上单、还在等顾客线上付款（2026-12-25 加）；20052 `orderNo` 是后付点菜单（2026-12-25 加，2026-12-26 起已结账的也拒，AC11）；10409 同一幂等键但请求体不同；70006 无权限 |
 | 幂等 | 唯一键 `(tenant_no, entity_no, store_no, idem_key_hash)`；命中且请求摘要相同 → 原样返回第一次那条（HTTP 200、`code=0`）；摘要不同 → 10409。并发双写靠唯一键兜底：`DuplicateKeyException` 后重查一次（同 `OfflineReceiptServiceImpl#confirm`） |
 
 #### 2. `GET /biz/payment/offline-records` —— 列表
@@ -288,6 +288,7 @@ App 收款 Tab **已经**在客户端把支付单与外部记录合并显示（`
 
 - **D3（2026-12-25 补）**：带的 `orderNo` 是零售线上单、还在等顾客线上付款时拒收，回 20024；其余仍只作引用。
 - **D3（2026-12-25 再补，X79）**：带的 `orderNo` 是还没结账的后付点菜单时拒收，回 20052。钱由结账单收；单独记一笔，点菜单仍是未付，之后结账会再收一次，收款汇总比餐饮日结多出这一笔。现在的代码里没有正当的单独收款路径：点菜单的合并支付单一直是 `WAIT_PAY`，「当面收款确认」只认 `WAIT_OFFLINE_PAY`；投影里判 `paid_at` 非空，只为兼容更早单独收过款的旧单。
+- **D3（2026-12-26 改，丙24）**：已结账的点菜单也拒收，同样回 20052。钱已经由结账单收过，再记一笔，收款汇总会比餐饮日结多出来。结账单、先付单、零售单不变。
 - **收款码、付款链接、「＋收款」（X79）**：出码与付款链接原来回 10404，现在回 20052；「＋收款」原来不认得这张单，会当成别的业务单号另建一笔挂不上订单的收款，现在同样拒。已结账的点菜单走这三样回 20024。指定终端收款与储值付款原来就拒，没动。
 - **端上要跟的（X79）**：Pocket 登记收款遇到不认得的码只显示「登記收款失敗，請稍後再試」，要给 20052 配一句（`OrderManualActions.kt` 的 `manualText`）。b-app 没有页面用记一笔，不用改。
 - **D3-D**：列表加 `orderNo?`（精确匹配），订单详情据此判断「已有外部記錄」、隐藏 / 置灰「記一筆」。C（记完再问是否标已付、调已有 `confirm-offline-pay`）全在 App 侧，后端不改。
