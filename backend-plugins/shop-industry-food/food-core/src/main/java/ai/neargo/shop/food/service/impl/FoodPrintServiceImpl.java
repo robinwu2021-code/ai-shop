@@ -212,7 +212,8 @@ public class FoodPrintServiceImpl implements FoodPrintService {
         made.forEach(task -> byStation.computeIfAbsent(task.getStationNo(), ignored -> new ArrayList<>()).add(task));
         var parts = parts(entity, made, lines);
         String table = tableLabel(entity, batch);
-        Instant at = utc(batch.getAcceptedAt());
+        // 定时出品按下厨这一刻记：受理可能在几小时前，中间改过打印设定的话，打印中心会当成设定之前的单不出
+        Instant at = batch.getScheduledAt() == null ? utc(batch.getAcceptedAt()) : Instant.now();
         var rows = new ArrayList<FnbPrintFact>();
         byStation.forEach((station, tasks) -> {
             var fields = new TreeMap<String, Object>();
