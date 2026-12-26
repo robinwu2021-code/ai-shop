@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
@@ -28,6 +29,7 @@ import ai.neargo.shop.food.service.BusinessCloseService;
 import ai.neargo.shop.food.service.BusinessReturnApprovalService;
 import ai.neargo.shop.food.service.BusinessReturnService;
 import ai.neargo.shop.food.service.CatalogService;
+import ai.neargo.shop.food.service.CheckRegroupService;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.food.service.DiningOrderService;
@@ -49,6 +51,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
@@ -57,6 +60,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -130,6 +134,12 @@ class FoodRolePermissionTest {
 
     private static final Call CANCEL_CHECK = post("/biz/x/food/check/cancel",
             "{\"checkNo\":\"C1\",\"version\":0,\"reason\":\"客人走了\"}");
+    private static final List<Call> REGROUP = List.of(
+            post("/biz/x/food/check/merge", """
+                    {"source":{"checkNo":"C2","version":1},"target":{"checkNo":"C1","version":2},"reason":"拼桌"}"""),
+            post("/biz/x/food/check/line/split", """
+                    {"source":{"checkNo":"C1","version":2},"target":{"checkNo":"C2","version":1},"reason":"分开付",
+                    "items":[{"foodLineNo":"L1","qty":1}]}"""));
     private static final Call ONE_TABLE = post("/biz/x/food/table/occupancy/list", "{\"tableNo\":\"T1\"}");
     private static final Call ALL_TABLES = post("/biz/x/food/table/occupancy/list", "{}");
     private static final Call DAY_REPORT = post("/biz/x/food/business-day/report/get", DAY);
@@ -218,11 +228,13 @@ class FoodRolePermissionTest {
     }
 
     @Test
-    @DisplayName("并台、拆单只给店长：收银员、服务员没有这个权限")
+    @DisplayName("并台、拆单只有老板与店长行；收银员、服务员连服务都到不了，桌台与账单不会变")
     void onlyTheManagerMergesAndSplits() {
-        assertThat(seeded("FNB_MANAGER")).contains(BizPerms.POS_DINE_MERGE);
-        assertThat(seeded("FNB_CASHIER")).doesNotContain(BizPerms.POS_DINE_MERGE);
-        assertThat(seeded("FNB_WAITER")).doesNotContain(BizPerms.POS_DINE_MERGE);
+        verify("OWNER", REGROUP, OK);
+        verify("FNB_MANAGER", REGROUP, OK);
+        for (String actor : List.of("FNB_CASHIER", "FNB_WAITER", BizPerms.VERIFY)) {
+            verify(actor, REGROUP, NO_PERMISSION, context -> verifyNoInteractions(context.getBean(CheckRegroupService.class)));
+        }
     }
 
     @Test
@@ -399,8 +411,12 @@ class FoodRolePermissionTest {
         verify(BizPerms.ORDER_VIEW, List.of(paid), NO_PERMISSION);
     }
 
-    /** {@code actor} 是模板码或单个权限码。 */
+    /** {@code actor} 是 {@code OWNER}、模板码或单个权限码。 */
     private void verify(String actor, List<Call> calls, int expected) {
+        verify(actor, calls, expected, context -> { });
+    }
+
+    private void verify(String actor, List<Call> calls, int expected, Consumer<ApplicationContext> after) {
         runner.run(context -> {
             assertThat(context).hasNotFailed();
             var mvc = MockMvcBuilders.webAppContextSetup(context)
@@ -411,6 +427,7 @@ class FoodRolePermissionTest {
                 assertThat(code(mvc, call, token)).as("%s → %s %s", actor, call.method(), call.path())
                         .isEqualTo(expected);
             }
+            after.accept(context);
         });
     }
 
@@ -473,7 +490,7 @@ class FoodRolePermissionTest {
         @Bean
         SecurityFilterChain chain(HttpSecurity http, MemoryTokenStore tokens) throws Exception {
             var context = new BizContextFilter((actor, requested) -> new BizContext("E", Set.of(), Set.of(),
-                    Set.of("A"), "A", false, Map.of(),
+                    Set.of("A"), "A", "OWNER".equals(actor), Map.of(),
                     Map.of("A", actor.startsWith("FNB_") ? seeded(actor) : actor.equals("PRICER")
                             ? Set.of(BizPerms.ORDER_CREATE, BizPerms.ORDER_REPRICE) : Set.of(actor))));
             return http.csrf(csrf -> csrf.disable()).authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
@@ -522,6 +539,11 @@ class FoodRolePermissionTest {
         @Bean
         DiningSessionService sessions() {
             return mock(DiningSessionService.class);
+        }
+
+        @Bean
+        CheckRegroupService regroups() {
+            return mock(CheckRegroupService.class);
         }
 
         @Bean

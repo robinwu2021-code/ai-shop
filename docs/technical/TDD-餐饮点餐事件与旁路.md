@@ -267,7 +267,7 @@ M10 是旁路，**不改主链**：主链模块在已有的事务里多发几种
 | 路由登记 | `DINING_SETTLEMENT_CHANGED` 从只归档移到 `DELIVERY_TARGETS`，`food-print-v1` 加进受理事件、`BUSINESS_PRINT_FACT_READY` 加 `print-fact-ready` | `FoodOutboxRouting` 不动 | 嵌入部署按已注册的消费者自动路由，只归档名单只在没有消费者时才跳过；独立部署没有 `food-print-v1`，登记进去事件会积成「无消费者」 |
 | 预结单 | 冻结后同样发就绪事件 | 只冻结、回单据号，不发 | 场景目录里 `PRE_BILL` 不自动出纸（`autoTrigger=false`、`CURRENT_VERSION`）：前端拿单据号调 `POST /biz/print/requests`（场景 `PRE_BILL`、来源 `FOOD_BILL`、`factNo`）出纸 |
 | 预结单的时机 | 发起结帐时 | 要先有正在收款的结帐单，否则冲突 | 方案定的：应收与明细取结帐时冻结的门店订单行；结帐前要打的「暂结单」另议 |
-| 定时出品 | 一并出单 | 没到点（无出品单或出品单为 SCHEDULED）不打 | 到点派单没有事件，留到 P2b 跟「出品单下达」事件一起做 |
+| 定时出品 | 一并出单 | 没到点（无出品单或出品单为 SCHEDULED）不打 | 到点由 `food-scheduled-dispatch` 建好任务后直接登记（丙7，12-26 补；原来没人再触发，永远不出票）。同一批同一工位只有一份，登记失败下一轮重来。票上时刻记下厨那一刻：记受理时刻的话，中间改过打印设定就不会自动出纸。跑这个任务的进程也要开 `shop.print.enabled` |
 | 启动校验 | — | 校验器不查 `fnb_print_fact` | 嵌入部署不开打印中心时这张表用不上；缺表只会让打印消费者重试、预结单报错，不挡启动 |
 | 接口清单 | 更新 `API清单` | 没改 | 那一目录有别的会话未提交的改动，没有可单独跑的生成器；留给提交时一并补 |
 
@@ -542,7 +542,7 @@ M10 是旁路，**不改主链**：主链模块在已有的事务里多发几种
 P1 没有单独测试的：审批通过、顾客申请退菜、协作的挪动与冻结（现有测试照跑通过，事件没断言）。
 `FoodServerProducerOutboxTest` 把只归档的数量从 6 改成 9。整套餐饮测试：接口 264、渠道 42、api 51 全过；核心 852 只有原来的 2 个失败；
 服务端只有原来的 9 失败 + 2 错误。
-| AC3 | `FoodPrintServiceTest#firstBatchPrintsOneKitchenTicketPerStationAndReplaysTheSame`（两个工位两张、内容与摘要、重放不多出）、`#laterBatchOfTheSameCheckIsAnAddition`、`#ticketNotBuiltYetIsRetriedAndScheduledBatchWaits`（消费者交回重试、定时出品不打） | ✅ `FoodPrintServiceTest` 6 条全过 |
+| AC3 | `FoodPrintServiceTest#firstBatchPrintsOneKitchenTicketPerStationAndReplaysTheSame`（两个工位两张、内容与摘要、重放不多出）、`#laterBatchOfTheSameCheckIsAnAddition`、`#ticketNotBuiltYetIsRetriedAndScheduledBatchWaits`（消费者交回重试、定时出品没到点不打）、`#scheduledBatchPrintsOnceWhenItIsDue`、`#scheduledBatchStillReachesTheKitchenWithoutPrinting`（丙7） | ✅ `FoodPrintServiceTest` 6 条全过 |
 | AC4 | 结帐单 `FoodPrintServiceTest#settledCheckoutPrintsTheBillWithItsPayment`；预结单 `#preBillNeedsACollectingCheckoutAndIsFrozenOnce`；退菜单、催菜单 `#kitchenVoidAndUrgePointAtTheOriginalKitchenFact`；换台单 `#tableTransferListsOnlyUnfinishedDishesPerStation`；消费者 `FoodPrintStandaloneTest#consumerFreezesVoidUrgeAndTransfer` | ✅（H2；并桌不出换台单，见 P2b 餐饮侧记录） |
 | AC5 | `CheckApiTest#preBillUsesPrintSubmitAndFailsCleanlyWithoutPrintCenter`（权限、没有打印实现时的回复、请求体取单号）；来源端口 `FoodPrintServiceTest#sourcePortScansPagesAndRefusesAmbiguousReferences`（分页扫描、按单据号找回、只给批次号时拒绝、别的门店读不到）；重打走打印中心现有补印 | ✅ |
 | AC6 | `FoodTableSyncTest#consumerTurnsEachEventIntoTheCheckOrTableItTouches`（事件 → 正确的单或桌）、`#customerStreamPushesOnlyItsCheckAndTableAndClosesWhenTheSessionIsRevoked`、`#posStreamPushesEveryTableSignalOfItsStoreAndNeedsOrderView`；桌面视图 `CartServiceTest#tableViewFollowsTheCartRulesAndSummarisesTheCheck`（只看得到自己的车） | ✅ 7 条、20 条全过；多实例未测 |
