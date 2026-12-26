@@ -3,6 +3,7 @@ package ai.neargo.shop.portal.biz;
 import ai.neargo.shop.auth.BizPerms;
 import org.springframework.security.access.prepost.PreAuthorize;
 import ai.neargo.shop.auth.BizContext;
+import ai.neargo.shop.reportbridge.ReportCurrency;
 import ai.neargo.shop.trade.rfq.service.GroupRequestService;
 import ai.neargo.shop.product.review.ReviewService;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
@@ -39,6 +40,7 @@ public class BizDashboardController {
     private final ReviewService reviewService;
     private final GroupRequestService requestService;
     private final MerchantQueryPort merchantPort;
+    private final ReportCurrency currencies;
     private final MerchantStoreService storeService;
     private final StoreCodeService storeCodeService;
     private final ai.neargo.shop.merchant.service.StoreLinkService storeLinkService;
@@ -50,9 +52,10 @@ public class BizDashboardController {
                                   MerchantQueryPort merchantPort, MerchantStoreService storeService,
                                   StoreCodeService storeCodeService,
                                   ai.neargo.shop.merchant.service.StoreLinkService storeLinkService,
-                                  PosterService posterService,
+                                  PosterService posterService, ReportCurrency currencies,
                                   ai.neargo.shop.promotion.service.StoreVisitService storeVisitService) {
         this.storeService = storeService;
+        this.currencies = currencies;
         this.storeCodeService = storeCodeService;
         this.storeLinkService = storeLinkService;
         this.posterService = posterService;
@@ -116,7 +119,7 @@ public class BizDashboardController {
         long since7d = System.currentTimeMillis() - 7L * 24 * 3600 * 1000;
         var visits = storeVisitService.recentVisits(merchantNo, since7d);
         return new StatsVO(s.todayOrders(), s.todayGmvMinor(), s.monthOrders(), s.monthGmvMinor(),
-                "CNY", rating, reviewService.list(null, merchantNo).size(), s.ownedTrafficRate(),
+                currencies.of(merchantNo), rating, reviewService.list(null, merchantNo).size(), s.ownedTrafficRate(),
                 visits.pv(), visits.uv());
     }
 
