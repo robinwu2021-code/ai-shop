@@ -1,4 +1,5 @@
 // 平台商城页面共用的小工具：金额展示、时间展示、按字节认图片类型、读本地图片字节、错误原因码转文案。
+import { REJECTED_OR_BLOCKED_CODES, rejectedWith } from "@ai-shop/core/pending-command";
 import { groupedMajorOfMinorText, minorUnitsOf } from "@ai-shop/core/money";
 import type { MallCollectionMethod, MallMoney, MallReadiness } from "@/api/mall";
 import { datetime } from "@shared/utils/datetime";
@@ -84,4 +85,10 @@ export function mallErrorText(
   const code = e instanceof Error ? e.message : "";
   if (/^[A-Z][A-Z0-9_]+$/.test(code) && te(`bizMall.err.${code}`)) return t(`bizMall.err.${code}`);
   return code ? t("bizMall.err.generic", { code }) : t("bizMall.err.network");
+}
+
+/** 后端说得出原因的拒绝：整笔回滚，这一次没有成。断网、超时、5xx 都不算 */
+export function mallRefused(e: unknown, te: (key: string) => boolean): boolean {
+  const reason = e instanceof Error ? e.message : "";
+  return rejectedWith(REJECTED_OR_BLOCKED_CODES)(e) || (/^[A-Z][A-Z0-9_]+$/.test(reason) && te(`bizMall.err.${reason}`));
 }
