@@ -11,7 +11,7 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**59 个权限码 × 6 个角色 × 629 个受控功能点**
+统计：**59 个权限码 × 6 个角色 × 630 个受控功能点**
 （另有 0 个登录即可、70 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
@@ -26,7 +26,7 @@
 | `biz:goods` | `GOODS` | 建/改商品、上下架、规格模板、识图 | 51 | ✅ | — | — | — | — | — |
 | `biz:campaign` | `CAMPAIGN` | 营销活动、开团、报价 | 51 | ✅ | — | — | — | — | — |
 | `biz:customer` | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 32 | ✅ | — | — | — | — | — |
-| `biz:store` | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 27 | ✅ | — | — | — | — | — |
+| `biz:store` | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 28 | ✅ | — | — | — | — | — |
 | `biz:finance` | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 25 | ✅ | — | — | — | — | — |
 | `biz:verify` | `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | — | — | — | — | — |
 | `biz:order:view` | `ORDER_VIEW` | 订单列表与详情、工作台待办 | 17 | ✅ | ✅ | — | — | — | — |
@@ -441,6 +441,7 @@
 
 | 功能点 | 方法 | 端点 | 契约方法 | 页面 |
 |---|---|---|---|---|
+| 工作台要不要显示预约排期入口 | GET | `/biz/appointment-slot/entry` | `mAppointmentEntry` | home |
 | 停约 | POST | `/biz/appointment-slots/:slotNo/close` | `mCloseAppointmentSlot` | schedule |
 | 我提报过的小区 | GET | `/biz/communities/applies` | `mMyCommunityApplies` | store-scope |
 | 提报平台还没有的小区 | POST | `/biz/communities/apply` | `mApplyCommunity` | — |
@@ -1018,7 +1019,7 @@
 | `group` | `biz:campaign` | `biz:campaign` | 老板 | — |
 | `group-open` | `biz:campaign` | `biz:campaign`、`biz:stock` | 老板 | — |
 | `groups` | `biz:campaign` | `biz:campaign` | 老板 | — |
-| `home` | **无** | `biz:customer`、`biz:finance`、`biz:store`、`biz:stock` | 老板、店长、店员、理货员、配送员、客服 | 店长（缺 biz:customer、biz:finance、biz:store）　店员（缺 biz:customer、biz:finance、biz:store、biz:stock）　理货员（缺 biz:customer、biz:finance、biz:store）　配送员（缺 biz:customer、biz:finance、biz:store、biz:stock）　客服（缺 biz:customer、biz:finance、biz:store、biz:stock） |
+| `home` | **无** | `biz:store`、`biz:customer`、`biz:finance`、`biz:stock` | 老板、店长、店员、理货员、配送员、客服 | 店长（缺 biz:store、biz:customer、biz:finance）　店员（缺 biz:store、biz:customer、biz:finance、biz:stock）　理货员（缺 biz:store、biz:customer、biz:finance）　配送员（缺 biz:store、biz:customer、biz:finance、biz:stock）　客服（缺 biz:store、biz:customer、biz:finance、biz:stock） |
 | `income` | `biz:finance` | `biz:finance` | 老板 | — |
 | `invoice-setup` | `biz:invoice:setup` | `biz:invoice:read`、`biz:invoice:setup` | 老板 | — |
 | `locations` | `biz:store:admin` | `biz:stock`、`biz:store:admin` | 老板 | — |

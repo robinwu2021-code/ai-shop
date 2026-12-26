@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
@@ -42,8 +43,14 @@ import ai.neargo.shop.food.mapper.FoodMappers.StationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
+import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
+import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
 import ai.neargo.shop.food.port.FoodPrintSourceFactsPortImpl;
 import ai.neargo.shop.food.service.impl.FoodPrintServiceImpl;
+import ai.neargo.shop.food.service.impl.ScheduledDiningDispatchServiceImpl;
+import ai.neargo.shop.food.service.FoodPrintService;
+import ai.neargo.shop.food.service.KitchenTaskService;
+import ai.neargo.shop.food.service.ScheduledDiningDispatchService;
 import ai.neargo.shop.print.api.BusinessPrintFactReady;
 import ai.neargo.shop.print.api.PrintFactCursor;
 import ai.neargo.shop.print.api.PrintFactRef;
@@ -65,10 +72,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -437,6 +446,85 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
             assertThat(c.service().kitchen("E", "A", "B3")).isEmpty();
             assertThat(c.facts()).isZero();
         });
+    }
+
+    /** 丙7：受理时没到点不打；到点建出品任务后才登记，之后再触发、受理事件重投、登记失败后重来都还是这一张。 */
+    @Test void scheduledBatchPrintsOnceWhenItIsDue() {
+        run(c -> {
+            var db = c.f().sql();
+            LocalDateTime due = FIRST.plusHours(3);
+            scheduled(c, due);
+            var kitchen = mock(KitchenTaskService.class);
+            when(kitchen.accepted(any(), any(), any(), any())).thenAnswer(call -> {
+                // 与真的一样：第一次把定时出品单改成排队并建任务，之后只查回
+                if (db.update("UPDATE fnb_kitchen_ticket SET status='QUEUED',version=version+1 "
+                        + "WHERE batch_no='B3' AND status='SCHEDULED'") == 1)
+                    task(db, "TK9", db.queryForObject("SELECT ticket_no FROM fnb_kitchen_ticket WHERE batch_no='B3'",
+                            String.class), "FL9", "ST1", "1");
+                return null;
+            });
+            var broken = new AtomicBoolean(true);
+            var prints = mock(FoodPrintService.class);
+            when(prints.freezeKitchen(any(), any(), any())).thenAnswer(call -> {
+                if (broken.getAndSet(false)) throw new IllegalStateException("行业库断了一下");
+                return c.service().freezeKitchen(call.getArgument(0), call.getArgument(1), call.getArgument(2));
+            });
+
+            assertThat(c.service().freezeKitchen("E", "A", "B3")).as("受理时还没到点").isTrue();
+            assertThat(dispatch(c, kitchen, prints, due.minusSeconds(1)).completed()).isZero();
+            assertThat(c.facts()).isZero();
+
+            // 到点：任务建了、登记没成，留着下一轮重来
+            assertThat(dispatch(c, kitchen, prints, due).pending()).isOne();
+            assertThat(c.facts()).isZero();
+            assertThat(dispatch(c, kitchen, prints, due.plusMinutes(5)).completed()).isOne();
+            assertThat(c.facts()).isOne();
+            assertThat(c.published()).hasSize(1);
+            var ref = c.published().getFirst().factRef();
+            assertThat(c.document(ref).path("lines").get(0).path("title").asString()).isEqualTo("宫保鸡丁");
+            // 打印设定在受理之后改过也要出：打印中心拿这个时刻跟设定的修改时刻比
+            assertThat(c.port().snapshot(ref).occurredAt()).isAfter(FIRST.plusMinutes(30).toInstant(ZoneOffset.UTC));
+
+            // 再到一轮没有待下达的；受理事件这时重投读回同一张
+            assertThat(dispatch(c, kitchen, prints, due.plusMinutes(10)).completed()).isZero();
+            assertThat(c.service().kitchen("E", "A", "B3")).containsExactly(ref);
+            assertThat(c.facts()).isOne();
+        });
+    }
+
+    /** 没开打印的店照样到点下厨。 */
+    @Test void scheduledBatchStillReachesTheKitchenWithoutPrinting() {
+        run(c -> {
+            LocalDateTime due = FIRST.plusHours(3);
+            scheduled(c, due);
+            var kitchen = mock(KitchenTaskService.class);
+            assertThat(dispatch(c, kitchen, null, due).completed()).isOne();
+            verify(kitchen).accepted("E", "A", "B3", "SCHEDULED_DISPATCH:B3");
+            assertThat(c.facts()).isZero();
+        });
+    }
+
+    /** B3 改成预约取餐，按真实建表登记一张定时出品单。 */
+    private static void scheduled(Context c, LocalDateTime due) {
+        var db = c.f().sql();
+        db.execute("DROP TABLE fnb_kitchen_ticket");
+        db.execute("CREATE ALIAS IF NOT EXISTS UTC_TIMESTAMP FOR "
+                + "'ai.neargo.shop.food.scenario.ServiceEntitlementPersistenceTest.utc'");
+        IndustrySchema.create(c.f().source(), "fnb_kitchen_ticket");
+        db.execute("CREATE TABLE fnb_capacity_claim(id BIGINT,entity_no VARCHAR(32),store_no VARCHAR(32),"
+                + "slot_no VARCHAR(64),batch_no VARCHAR(64),status VARCHAR(24))");
+        db.execute("CREATE TABLE fnb_service_slot(entity_no VARCHAR(32),slot_no VARCHAR(64),dispatch_at DATETIME(3))");
+        db.update("UPDATE fnb_order_batch SET scheduled_at=?,fulfillment='TAKEAWAY',check_no=NULL WHERE batch_no='B3'",
+                due.plusMinutes(30));
+        line(db, "FL9", "B3", "G1", "S1", "1");
+        new FoodIndustryOperationsMapper(c.f().source()).createScheduledDispatch("E", "A", "B3", due, "actor");
+    }
+
+    private static ScheduledDiningDispatchService.Report dispatch(Context c, KitchenTaskService kitchen,
+            FoodPrintService prints, LocalDateTime now) {
+        return new ScheduledDiningDispatchServiceImpl(new FoodBusinessOperationsMapper(c.f().source()),
+                new FoodIndustryOperationsMapper(c.f().source()), new DataSourceTransactionManager(c.f().source()),
+                kitchen, () -> prints, Clock.fixed(now.toInstant(ZoneOffset.UTC), ZoneOffset.UTC)).runDue(10);
     }
 
     @Test void settledCheckoutPrintsTheBillWithItsPayment() {

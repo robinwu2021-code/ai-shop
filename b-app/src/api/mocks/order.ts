@@ -5,7 +5,7 @@
 
 import { assertTransition, db, delay, paginate, persist, pushMessage } from "@shared/mock/db";
 import type { AppointmentSlot, PickingRow } from "@shared/types";
-import { SETTLE } from "@shared/utils/constants";
+import { FULFILLMENT, SETTLE } from "@shared/utils/constants";
 import {
   PICKUP_LIKE,
   belongsToMerchant,
@@ -13,6 +13,7 @@ import {
   deliveryOverrides,
   findOrder,
   findOrderByAfterSale,
+  myGoods,
   pickupView,
   pushTimeline,
   scopedToStore,
@@ -43,6 +44,7 @@ export const orderMock: Pick<MerchantApi,
   | "mBookExpress"
   | "mExpressPickup"
   | "mCancelExpress"
+  | "mAppointmentEntry"
   | "mAppointmentSlots"
   | "mOpenAppointmentSlot"
   | "mCloseAppointmentSlot"
@@ -339,6 +341,13 @@ export const orderMock: Pick<MerchantApi,
   },
 
   // ---------------------------------------------------------------- 预约排期
+
+  async mAppointmentEntry(storeNo) {
+    return delay({
+      hasAppointmentGoods: myGoods().some((g) => g.fulfillments.includes(FULFILLMENT.APPOINTMENT)),
+      hasSlots: db.appointmentSlots.some((s) => s.storeNo === storeNo),
+    });
+  },
 
   async mAppointmentSlots(storeNo, from, to) {
     return delay(

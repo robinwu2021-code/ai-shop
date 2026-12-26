@@ -42,7 +42,7 @@ public class BizCheckRegroupController {
     }
 
     @PostMapping("/biz/x/food/check/merge")
-    @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.POS_DINE_MERGE + "')")
     public CheckMergeVO merge(@Valid @RequestBody MergeReq req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
         var context = scope.current(request);
@@ -50,7 +50,7 @@ public class BizCheckRegroupController {
     }
 
     @PostMapping("/biz/x/food/check/line/split")
-    @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.POS_DINE_MERGE + "')")
     public LineSplitVO split(@Valid @RequestBody SplitReq req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
         var context = scope.current(request);
