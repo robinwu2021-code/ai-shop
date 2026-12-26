@@ -17,6 +17,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +46,9 @@ public class WxConfirmReceiveService {
 
     /** 微信只对「物流快递」允许提醒确认收货 */
     private static final int LOGISTICS_EXPRESS = 1;
+
+    /** 扫描作业每 30 分钟一轮，签收后这么久仍失败就停 */
+    private static final Duration LEGACY_RETRY_WINDOW = Duration.ofDays(3);
 
     private final LogisticsService logistics;
     private final WxShippingPort shipping;
@@ -128,9 +132,15 @@ public class WxConfirmReceiveService {
                 new WxShippingPort.ConfirmCmd(row.getOutTradeNo(), signedAtMillis / 1000L));
         if (!result.success()) {
             if (result.retryable()) {
-                if (!legacy && result.code() != 40001 && result.code() != 40014 && result.code() != 42001
-                        && result.code() != 45009) {
-                    return new Attempt(false, DeliveryResult.unknown(Integer.toString(result.code())));
+                /*
+                 * 没拿到答复时微信可能已经提醒过买家，仍然重投：每单只能提醒一次由微信把关，
+                 * 重复的那次只会被拒，不会再打扰买家；不重投，则一次网络抖动就永远不提醒。
+                 * 统一投递由框架封顶次数（RetryPolicy）；扫描作业没有次数可记，按签收时间收尾。
+                 */
+                if (legacy && signedAtMillis < System.currentTimeMillis() - LEGACY_RETRY_WINDOW.toMillis()) {
+                    log.error("[wxconfirm] 签收超过 {} 天仍未提醒成功，不再重试 orderNo={} code={}",
+                            LEGACY_RETRY_WINDOW.toDays(), orderNo, result.code());
+                    markNotified(row.getId());
                 }
                 return new Attempt(false, DeliveryResult.retry("CHANNEL_RETRYABLE", Integer.toString(result.code())));
             }
