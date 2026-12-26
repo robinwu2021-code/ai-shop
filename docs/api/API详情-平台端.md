@@ -10528,14 +10528,14 @@ getOrder
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `orderNo` | `string` | 是 | 子订单号。**列表展示的就是子订单** —— 分账、售后、结算都以它为单位 |
-| `parentNo` | `string` | 是 | 父单号（同一次结算拆出的子订单共享） |
+| `parentNo` | `string,null` | 是 | 父单号（同一次结算拆出的子订单共享）。门店单没有合并支付，为 null |
 | `status` | [`OrderStatus`](#orderstatus) | 是 | 订单状态。允许的流转见 `ORDER_TRANSITIONS` |
 | `merchantNo` | `string` | 是 | 归属商家。一个子订单只属于一个商家 |
-| `merchantName` | `string` | 是 | 商家名快照 |
+| `merchantName` | `string,null` | 是 | 商家名快照。门店单建单时没有写，为 null，界面退到商家编号 |
 | `communityNo` | `string` | 是 | 归属社区。运营按社区做数据域隔离 |
 | `communityName` | `string` | 是 | 社区名快照 |
 | `pickupNo` | `string` | 否 | 自提点编号；配送/快递单为空 |
-| `fulfillType` | [`FulfillmentType`](#fulfillmenttype) | 是 | 履约方式 |
+| `fulfillType` | [`FulfillmentType`](#fulfillmenttype) \| `null` | 是 | 履约方式。门店单当面交付，为 null |
 | `trafficSource` | [`TrafficSource`](#trafficsource) | 是 | 流量来源。**决定平台费率档**（P-12.1.7） |
 | `buyerNickname` | `string` | 是 | 买家昵称 |
 | `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
@@ -10563,14 +10563,14 @@ getOrder
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `orderNo` | `string` | 是 | 子订单号。**列表展示的就是子订单** —— 分账、售后、结算都以它为单位 |
-| `parentNo` | `string` | 是 | 父单号（同一次结算拆出的子订单共享） |
+| `parentNo` | `string,null` | 是 | 父单号（同一次结算拆出的子订单共享）。门店单没有合并支付，为 null |
 | `status` | [`OrderStatus`](#orderstatus) | 是 | 订单状态。允许的流转见 `ORDER_TRANSITIONS` |
 | `merchantNo` | `string` | 是 | 归属商家。一个子订单只属于一个商家 |
-| `merchantName` | `string` | 是 | 商家名快照 |
+| `merchantName` | `string,null` | 是 | 商家名快照。门店单建单时没有写，为 null，界面退到商家编号 |
 | `communityNo` | `string` | 是 | 归属社区。运营按社区做数据域隔离 |
 | `communityName` | `string` | 是 | 社区名快照 |
 | `pickupNo` | `string` | 否 | 自提点编号；配送/快递单为空 |
-| `fulfillType` | [`FulfillmentType`](#fulfillmenttype) | 是 | 履约方式 |
+| `fulfillType` | [`FulfillmentType`](#fulfillmenttype) \| `null` | 是 | 履约方式。门店单当面交付，为 null |
 | `trafficSource` | [`TrafficSource`](#trafficsource) | 是 | 流量来源。**决定平台费率档**（P-12.1.7） |
 | `buyerNickname` | `string` | 是 | 买家昵称 |
 | `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
@@ -10615,14 +10615,14 @@ getOrder
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `orderNo` | `string` | 是 | 子订单号。**列表展示的就是子订单** —— 分账、售后、结算都以它为单位 |
-| `parentNo` | `string` | 是 | 父单号（同一次结算拆出的子订单共享） |
+| `parentNo` | `string,null` | 是 | 父单号（同一次结算拆出的子订单共享）。门店单没有合并支付，为 null |
 | `status` | [`OrderStatus`](#orderstatus) | 是 | 订单状态。允许的流转见 `ORDER_TRANSITIONS` |
 | `merchantNo` | `string` | 是 | 归属商家。一个子订单只属于一个商家 |
-| `merchantName` | `string` | 是 | 商家名快照 |
+| `merchantName` | `string,null` | 是 | 商家名快照。门店单建单时没有写，为 null，界面退到商家编号 |
 | `communityNo` | `string` | 是 | 归属社区。运营按社区做数据域隔离 |
 | `communityName` | `string` | 是 | 社区名快照 |
 | `pickupNo` | `string` | 否 | 自提点编号；配送/快递单为空 |
-| `fulfillType` | [`FulfillmentType`](#fulfillmenttype) | 是 | 履约方式 |
+| `fulfillType` | [`FulfillmentType`](#fulfillmenttype) \| `null` | 是 | 履约方式。门店单当面交付，为 null |
 | `trafficSource` | [`TrafficSource`](#trafficsource) | 是 | 流量来源。**决定平台费率档**（P-12.1.7） |
 | `buyerNickname` | `string` | 是 | 买家昵称 |
 | `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
@@ -10705,14 +10705,14 @@ _无字段_
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `orderNo` | `string` | 是 | 子订单号。**列表展示的就是子订单** —— 分账、售后、结算都以它为单位 |
-| `parentNo` | `string` | 是 | 父单号（同一次结算拆出的子订单共享） |
+| `parentNo` | `string,null` | 是 | 父单号（同一次结算拆出的子订单共享）。门店单没有合并支付，为 null |
 | `status` | [`OrderStatus`](#orderstatus) | 是 | 订单状态。允许的流转见 `ORDER_TRANSITIONS` |
 | `merchantNo` | `string` | 是 | 归属商家。一个子订单只属于一个商家 |
-| `merchantName` | `string` | 是 | 商家名快照 |
+| `merchantName` | `string,null` | 是 | 商家名快照。门店单建单时没有写，为 null，界面退到商家编号 |
 | `communityNo` | `string` | 是 | 归属社区。运营按社区做数据域隔离 |
 | `communityName` | `string` | 是 | 社区名快照 |
 | `pickupNo` | `string` | 否 | 自提点编号；配送/快递单为空 |
-| `fulfillType` | [`FulfillmentType`](#fulfillmenttype) | 是 | 履约方式 |
+| `fulfillType` | [`FulfillmentType`](#fulfillmenttype) \| `null` | 是 | 履约方式。门店单当面交付，为 null |
 | `trafficSource` | [`TrafficSource`](#trafficsource) | 是 | 流量来源。**决定平台费率档**（P-12.1.7） |
 | `buyerNickname` | `string` | 是 | 买家昵称 |
 | `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
@@ -17657,14 +17657,14 @@ SKU 版本行；PUBLISHED 之后只读
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `orderNo` | `string` | 是 | 子订单号。**列表展示的就是子订单** —— 分账、售后、结算都以它为单位 |
-| `parentNo` | `string` | 是 | 父单号（同一次结算拆出的子订单共享） |
+| `parentNo` | `string,null` | 是 | 父单号（同一次结算拆出的子订单共享）。门店单没有合并支付，为 null |
 | `status` | [`OrderStatus`](#orderstatus) | 是 | 订单状态。允许的流转见 `ORDER_TRANSITIONS` |
 | `merchantNo` | `string` | 是 | 归属商家。一个子订单只属于一个商家 |
-| `merchantName` | `string` | 是 | 商家名快照 |
+| `merchantName` | `string,null` | 是 | 商家名快照。门店单建单时没有写，为 null，界面退到商家编号 |
 | `communityNo` | `string` | 是 | 归属社区。运营按社区做数据域隔离 |
 | `communityName` | `string` | 是 | 社区名快照 |
 | `pickupNo` | `string` | 否 | 自提点编号；配送/快递单为空 |
-| `fulfillType` | [`FulfillmentType`](#fulfillmenttype) | 是 | 履约方式 |
+| `fulfillType` | [`FulfillmentType`](#fulfillmenttype) \| `null` | 是 | 履约方式。门店单当面交付，为 null |
 | `trafficSource` | [`TrafficSource`](#trafficsource) | 是 | 流量来源。**决定平台费率档**（P-12.1.7） |
 | `buyerNickname` | `string` | 是 | 买家昵称 |
 | `items` | [`OrderItem`](#orderitem)\[\] | 是 | 订单行 |
