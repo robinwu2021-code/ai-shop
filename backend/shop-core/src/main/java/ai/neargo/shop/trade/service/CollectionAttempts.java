@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service;
 
+import ai.neargo.shop.job.RecoveryBatch;
 import java.time.Instant;
 
 /**
@@ -72,14 +73,14 @@ public interface CollectionAttempts {
     /** 这个调用方单号是哪个入口发起的（{@link CollectionEntry}）；没有这次尝试为空 */
     java.util.Optional<String> entryOf(String attemptNo);
 
-    /** 合并对账（ADR-071 第 4 条）：未决的收款码 / 付款链接按 near-pay 现状收尾；返回收尾笔数 */
-    int reconcile(int limit);
+    /** 合并对账（ADR-071 第 4 条）：未决的收款码 / 付款链接按 near-pay 现状收尾；还没有结果的算待办，没查成的算失败 */
+    RecoveryBatch.Tally reconcile(int limit);
 
     /**
      * 已过期、已作废的收款码 / 付款链接在了结后一天内继续回查：渠道当时没有结果，之后仍可能付成，而推送不一定送到。
      * 查到付成就入账（订单已收齐记重复收款，已取消记晚到）；越查越稀，最多隔一小时。
      *
-     * @return 这一轮查到付成的笔数
+     * @return 查到付成的算完成，仍没付的算待办，没查成的算失败
      */
-    int recheckEnded(int limit);
+    RecoveryBatch.Tally recheckEnded(int limit);
 }

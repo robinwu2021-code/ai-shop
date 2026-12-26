@@ -3825,7 +3825,7 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
-    public int autoConfirmReceipt(long now, int shippedDays) {
+    public RecoveryBatch.Tally autoConfirmReceipt(long now, int shippedDays) {
         return autoConfirmReceipt(now, shippedDays, 0);
     }
 
@@ -3834,16 +3834,13 @@ public class OrderServiceImpl implements OrderService {
      *                   （与接签收之前逐字相同）
      */
     @Override
-    public int autoConfirmReceipt(long now, int shippedDays, int signedDays) {
+    public RecoveryBatch.Tally autoConfirmReceipt(long now, int shippedDays, int signedDays) {
         if (shippedDays <= 0) {
-            return 0;
+            return new RecoveryBatch.Tally(0, 0, 0);
         }
         List<OrdSubOrder> candidates = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
                         .eq(OrdSubOrder::getStatus, OrdSubOrder.FULFILLING)));
-        if (candidates.isEmpty()) {
-            return 0;
-        }
         /*
          * 自提类排除：超时没来取要的是退款或催取，不是替买家签收。
          * 挤进同一个 job 的话，「超时未取」会被静默结算掉 —— 而那笔钱本该退。
@@ -3851,15 +3848,12 @@ public class OrderServiceImpl implements OrderService {
         List<OrdSubOrder> shipped = candidates.stream()
                 .filter(x -> !Fulfillments.isPickup(x.getFulfillment()))
                 .toList();
-        if (shipped.isEmpty()) {
-            return 0;
-        }
         // Each child transaction re-reads all current package deadlines and after-sale facts.
         // 单笔代理事务已回滚；一张异常单不截断后续到期订单。
         return RecoveryBatch.run(shipped,
                 sub -> RecoveryBatch.Outcome.of(
                         receiptCompleter.completeAuto(sub.getStoreOrderNo(), now, shippedDays, signedDays)),
-                (sub, e) -> log.error("[order] 自动收货失败 subOrder={}", sub.getStoreOrderNo(), e)).done();
+                (sub, e) -> log.error("[order] 自动收货失败 subOrder={}", sub.getStoreOrderNo(), e));
     }
 
     // ---------------------------------------------------------------- 拆单

@@ -7,6 +7,7 @@ import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.idem.IdempotencyScope;
+import ai.neargo.shop.job.RecoveryBatch;
 import ai.neargo.shop.spi.marketing.StoredValueReturnPort;
 import ai.neargo.shop.spi.marketing.TimesCardSalePort;
 import ai.neargo.shop.spi.pay.CollectionRefundPort;
@@ -218,15 +219,24 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     }
 
     @Override
-    public int reconcile(int limit) {
+    public RecoveryBatch.Tally reconcile(int limit) {
         var due = unscoped(() -> plans.due(clock.millis(), Math.max(1, limit)));
-        for (var d : due) {
+        var refunds = RecoveryBatch.run(due, d -> {
+            var leg = leg(d.executionNo(), d.id());
+            if (leg == null) return RecoveryBatch.Outcome.SKIPPED;
             var scope = new Scope(d.entityNo(), d.storeNo(), d.operatorNo(), false, false, false);
-            unscoped(() -> plans.legs(d.executionNo())).stream().filter(x -> num(x, "id") == d.id()).findFirst()
-                    .ifPresent(leg -> refresh(scope, orderOf(d.storeOrderNo()), leg));
-        }
-        int resources = afterSales == null ? 0 : afterSales.recoverResources(Math.max(1, limit));
-        return due.size() + resources;
+            if (!recheck(scope, orderOf(d.storeOrderNo()), leg)) return RecoveryBatch.Outcome.FAILED;
+            return RecoveryBatch.Outcome.of(!OPEN.contains(col(leg(d.executionNo(), d.id()), "state")));
+        }, (d, e) -> log.warn("[store-order-refund] 补偿 {} {} 失败", d.storeOrderNo(), d.executionNo(), e));
+        if (afterSales == null) return refunds;
+        var resources = afterSales.recoverResources(Math.max(1, limit));
+        return new RecoveryBatch.Tally(refunds.done() + resources.done(), refunds.pending() + resources.pending(),
+                refunds.failed() + resources.failed());
+    }
+
+    /** 计划里的这一笔；没有为空 */
+    private Map<String, Object> leg(String executionNo, long id) {
+        return unscoped(() -> plans.legs(executionNo)).stream().filter(x -> num(x, "id") == id).findFirst().orElse(null);
     }
 
     // ------------------------------------------------------------------ 替售后退
@@ -489,7 +499,8 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
 
     // ------------------------------------------------------------------ 执行
 
-    private void execute(Scope scope, OrdSubOrder sub, Map<String, Object> leg, String reason) {
+    /** @return {@code false} 没问到结果或没记成账，留在处理中下次再来；退成、被拒、执行方还在处理都是 {@code true} */
+    private boolean execute(Scope scope, OrdSubOrder sub, Map<String, Object> leg, String reason) {
         long id = num(leg, "id");
         String kind = (String) col(leg, "kind"), source = (String) col(leg, "source_no");
         String payOrderNo = (String) col(leg, "pay_order_no");
@@ -506,7 +517,9 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
                             OrderPaymentTimes.utc(clock.instant()), scope.operatorNo()));
                     mark(id, SUCCEEDED, legKey, null);
                 }
-                case STORED_VALUE -> returnStoredValue(sub, leg, legKey, scope.operatorNo());
+                case STORED_VALUE -> {
+                    return returnStoredValue(sub, leg, legKey, scope.operatorNo());
+                }
                 case CARD -> {
                     var port = terminal.getIfAvailable();
                     if (port == null) throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
@@ -533,9 +546,9 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
                         log.warn("[store-order-refund] {} 原路退 {} 结果不明，待回查：{}", sub.getStoreOrderNo(), payOrderNo,
                                 unknown.toString());
                         mark(id, PROCESSING, null, null);
-                        return;
+                        return false;
                     }
-                    collectionDone(sub, leg, r, scope.operatorNo());
+                    return collectionDone(sub, leg, r, scope.operatorNo());
                 }
             }
         } catch (BizException e) {
@@ -545,10 +558,11 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
             if (!CASH.equals(kind) && col(leg, "authority_proof") != null) throw e;
             mark(id, FAILED, null, e.errorCode().name());
         }
+        return true;
     }
 
     /** 先加回余额再记退款行。两步都能重做，哪一步断了都按处理中留给对账任务，不判失败 */
-    private void returnStoredValue(OrdSubOrder sub, Map<String, Object> leg, String legKey, String operator) {
+    private boolean returnStoredValue(OrdSubOrder sub, Map<String, Object> leg, String legKey, String operator) {
         long id = num(leg, "id");
         String paymentNo = (String) col(leg, "pay_order_no");
         mark(id, PROCESSING, legKey, null);
@@ -559,13 +573,15 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
                     (String) col(leg, "source_no"), num(leg, "amount_minor"), RefundKind.REFUND,
                     OrderPaymentTimes.utc(clock.instant()), operator));
             mark(id, SUCCEEDED, legKey, null);
+            return true;
         } catch (RuntimeException e) {
             log.warn("[store-order-refund] {} 储值付款 {} 还没退完，对账任务会接着做", sub.getStoreOrderNo(), paymentNo, e);
+            return false;
         }
     }
 
-    private void collectionDone(OrdSubOrder sub, Map<String, Object> leg, CollectionRefundPort.Result r,
-                                String operator) {
+    private boolean collectionDone(OrdSubOrder sub, Map<String, Object> leg, CollectionRefundPort.Result r,
+                                   String operator) {
         long id = num(leg, "id"), amount = num(leg, "amount_minor");
         String payOrderNo = (String) col(leg, "pay_order_no");
         String state = SUCCEEDED.equals(r.status()) ? SUCCEEDED : FAILED.equals(r.status()) ? FAILED : PROCESSING;
@@ -586,7 +602,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
                 // 钱已经退出去了，不能算退失败（再退一次就多退了）：留在处理中，对账任务用同一个退款号再问、再记
                 log.error("[store-order-refund] {} 退款 {} 已成功，记账没成：{}", sub.getStoreOrderNo(), r.refundNo(),
                         unrecorded.errorCode());
-                return;
+                return false;
             }
         }
         mark(id, state, r.refundNo(), switch (state) {
@@ -596,6 +612,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         });
         // 成功事件比这次应答先到时，流水已经记上了
         if (PROCESSING.equals(state)) settlements.closeRefund(sub.getStoreOrderNo());
+        return true;
     }
 
     private void terminalDone(OrdSubOrder sub, long id, String proof, StoreTerminalRefundService.RefundView view) {
@@ -655,26 +672,33 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
 
     /** 在途的一笔回查：刷卡看终端退款尝试；还没拿到执行方单号的、原路退的，用同一个退款号重发（幂等，回当前状态） */
     private Map<String, Object> refresh(Scope scope, OrdSubOrder sub, Map<String, Object> leg) {
+        recheck(scope, sub, leg);
+        var now = leg((String) col(leg, "execution_no"), num(leg, "id"));
+        return now == null ? leg : now;
+    }
+
+    /** @return {@code false} 这次没问到结果或没记成账 */
+    private boolean recheck(Scope scope, OrdSubOrder sub, Map<String, Object> leg) {
         long id = num(leg, "id");
+        boolean answered = true;
         String proof = (String) col(leg, "authority_proof");
         try {
             if (CARD.equals(col(leg, "kind")) && proof != null) {
                 var port = terminal.getIfAvailable();
-                if (port == null) return leg;
+                if (port == null) return true;
                 var view = port.get(new StoreTerminalRefundService.Scope(scope.entityNo(), scope.storeNo(),
                         scope.operatorNo(), true), sub.getStoreOrderNo(), proof, true);
                 terminalDone(sub, id, proof, view);
             } else {
-                execute(scope, sub, leg, null);
+                answered = execute(scope, sub, leg, null);
             }
             closeLines(sub);
+            return answered;
         } catch (RuntimeException e) {
             log.info("[store-order-refund] 回查 {} {} 失败，下次再查：{}", sub.getStoreOrderNo(), proof, e.toString());
             unscoped(() -> plans.postpone(id, clock.millis()));
-            return leg;
+            return false;
         }
-        return unscoped(() -> plans.legs((String) col(leg, "execution_no"))).stream()
-                .filter(x -> num(x, "id") == id).findFirst().orElse(leg);
     }
 
     // ------------------------------------------------------------------ 工具

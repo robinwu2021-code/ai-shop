@@ -233,6 +233,8 @@ class InvoiceServiceMysqlTest {
         provider.blanks.clear();
         provider.trackFailCode = null;
         provider.revokeStates.clear();
+        provider.revokeFails = null;
+        gateway.pollFails = false;
         provider.revokeChecks.clear();
         provider.declared = FakeProvider.DEFAULT_PROFILE;
         provider.preflightReason = null;
@@ -1272,7 +1274,7 @@ class InvoiceServiceMysqlTest {
         sources.paid("SO1", 1_000);
         var r = issue("SO1");
         provider.seen.clear();
-        assertEquals(1, transmissions.transmitDue(10));
+        assertEquals(1, transmissions.transmitDue(10).done());
         assertEquals("pos-secret", provider.seen.getFirst().secret(), "上传时现解账号");
         assertEquals("P-" + r.invoiceNo(), svc.queryForObject(
                 "SELECT gateway_ref FROM ivc_transmission WHERE ref_no=?", String.class, r.invoiceNo()));
@@ -1622,7 +1624,7 @@ class InvoiceServiceMysqlTest {
         assertEquals(0, svc.queryForObject("SELECT COUNT(*) FROM ivc_transmission WHERE ref_no=? AND status<>'SENT'",
                 Integer.class, r1.invoiceNo()));
 
-        assertEquals(1, transmissions.transmitDue(10), "定时任务只剩另一张");
+        assertEquals(1, transmissions.transmitDue(10).done(), "定时任务只剩另一张");
     }
 
     @Test
@@ -1649,7 +1651,7 @@ class InvoiceServiceMysqlTest {
         assertTrue(late.oldestDeadlineAt() != null);
         assertEquals(0, transmissions.backlog(new Scope("T1", "E1", "S2", "U1")).pending(), "积压按门店");
 
-        assertEquals(1, transmissions.transmitDue(10));
+        assertEquals(1, transmissions.transmitDue(10).done());
         var clear = transmissions.backlog(SCOPE);
         assertEquals(0, clear.pending() + clear.overdue() + clear.dueSoon(), "送达后退出积压");
     }
@@ -1721,7 +1723,7 @@ class InvoiceServiceMysqlTest {
         var first = issue("SO1");
         issue("SO2");
         provider.sendCode = "invalid";
-        assertEquals(0, transmissions.transmitDue(10));
+        assertEquals(0, transmissions.transmitDue(10).done());
         assertEquals(1, provider.sends.get(), "第一张认证失败后，同主体的第二张不再打到服务商");
         assertEquals(2, countStatus("HELD"));
         assertEquals("prov invalid", svc.queryForObject(
@@ -1730,7 +1732,7 @@ class InvoiceServiceMysqlTest {
 
         sources.paid("SO3", 1_000);
         issue("SO3");
-        assertEquals(0, transmissions.transmitDue(10));
+        assertEquals(0, transmissions.transmitDue(10).done());
         assertEquals(1, provider.sends.get(), "暂停期间新开的票也直接转 HELD");
         assertEquals(3, countStatus("HELD"));
         assertTrue(setup.profile(SCOPE).orElseThrow().providerHoldReason() != null, "B 端能看到暂停原因");
@@ -1738,7 +1740,7 @@ class InvoiceServiceMysqlTest {
         provider.sendCode = null;
         setup.verifyProvider(SCOPE);
         assertEquals(null, setup.profile(SCOPE).orElseThrow().providerHoldReason(), "核验通过即解除暂停");
-        assertEquals(3, transmissions.transmitDue(10), "积压的 3 张一次补发");
+        assertEquals(3, transmissions.transmitDue(10).done(), "积压的 3 张一次补发");
     }
 
     @Test
@@ -1756,7 +1758,7 @@ class InvoiceServiceMysqlTest {
         assertCode(ErrorCode.INVOICE_NOT_FOUND,
                 () -> transmissions.retry(new Scope("T1", "E1", "S2", "U1"), r.invoiceNo()));   // 不是本店的票
         assertEquals(1, transmissions.retry(SCOPE, r.invoiceNo()));
-        assertEquals(1, transmissions.transmitDue(10));
+        assertEquals(1, transmissions.transmitDue(10).done());
         assertEquals("SENT", invoices.get(SCOPE, r.invoiceNo()).uploadStatus());
         assertCode(ErrorCode.INVOICE_STATE_INVALID, () -> transmissions.retry(SCOPE, r.invoiceNo()));
 
@@ -1851,9 +1853,53 @@ class InvoiceServiceMysqlTest {
 
     static final Duration TEN_MIN = Duration.ofMinutes(10), DAY = Duration.ofHours(24), FIVE_DAYS = Duration.ofDays(5);
 
+    /** 传不成、查不到注销进度、取不到回执都报失败；服务商还在处理的不算 */
+    @Test
+    void transmissionJobReportsWhatItCouldNotDeliverOrQuery() {
+        var job = new ai.neargo.shop.invoice.job.InvoiceTransmissionJob(transmissions,
+                mock(ai.neargo.shop.job.JobSupport.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(job, "limit", 10);
+        org.springframework.test.util.ReflectionTestUtils.setField(job, "receiptLookbackHours", 72);
+        org.springframework.test.util.ReflectionTestUtils.setField(job, "revokePendingAlertHours", 24);
+        useProvider();
+        var first = issuedAndSent("SO1");
+        var second = issuedAndSent("SO2");
+        invoices.revoke(SCOPE, first, "x");
+        invoices.revoke(SCOPE, second, "x");
+        provider.sendCode = "error";
+        assertJob(job, ai.neargo.job.api.JobStatus.FAILED, "2 条没传成");
+
+        provider.sendCode = null;
+        svc.update("UPDATE ivc_transmission SET next_attempt_at=UTC_TIMESTAMP(3) - INTERVAL 1 SECOND WHERE status='FAILED'");
+        assertJob(job, ai.neargo.job.api.JobStatus.SUCCESS, "sent=2");
+
+        // 查第一张时出错：第二张照查、照样注销完成，回执照取
+        backdateRevoking();
+        provider.revokeFails = new IllegalStateException("down");
+        provider.revokeStates.add(RevokeStatusCapability.RevokeState.DONE);
+        gateway.pollFails = true;
+        assertJob(job, ai.neargo.job.api.JobStatus.FAILED, "1 张注销没查成，1 个通道的回执没取到");
+        assertEquals(1, svc.queryForObject("SELECT COUNT(*) FROM ivc_invoice WHERE status='REVOKED'", Integer.class));
+
+        gateway.pollFails = false;
+        backdateRevoking();
+        assertJob(job, ai.neargo.job.api.JobStatus.SUCCESS, "revoked=0");
+    }
+
+    private void assertJob(ai.neargo.shop.invoice.job.InvoiceTransmissionJob job, ai.neargo.job.api.JobStatus status,
+            String detail) {
+        var result = job.run(null);
+        assertEquals(status, result.status(), result.detail());
+        assertTrue(result.detail().contains(detail), result.detail());
+    }
+
+    private void backdateRevoking() {
+        svc.update("UPDATE ivc_invoice SET updated_at = DATE_SUB(updated_at, INTERVAL 1 HOUR) WHERE status='REVOKING'");
+    }
+
     /** 每次查进度前把注销中的发票 updated_at 拨回，模拟「距上次检查已超过间隔」。 */
     private int[] checkRevocationsNow() {
-        svc.update("UPDATE ivc_invoice SET updated_at = DATE_SUB(updated_at, INTERVAL 1 HOUR) WHERE status='REVOKING'");
+        backdateRevoking();
         return transmissions.checkRevocations(Instant.now(), TEN_MIN, DAY, FIVE_DAYS);
     }
 
@@ -1911,12 +1957,12 @@ class InvoiceServiceMysqlTest {
         var fiscal = invoices.get(SCOPE, no).fiscalNumber();
         int nextBefore = svc.queryForObject("SELECT next_no FROM ivc_number_range", Integer.class);
         invoices.revoke(SCOPE, no, "買方填錯");
-        assertArrayEquals(new int[] {0, 0, 0}, checkRevocationsNow(), "注销报文还没送达：不查");
+        assertArrayEquals(new int[] {0, 0, 0, 0}, checkRevocationsNow(), "注销报文还没送达：不查");
         transmissions.transmitDue(10);
 
-        assertArrayEquals(new int[] {0, 0, 0}, checkRevocationsNow(), "PENDING：不动");
+        assertArrayEquals(new int[] {0, 0, 0, 0}, checkRevocationsNow(), "PENDING：不动");
         provider.revokeStates.add(RevokeStatusCapability.RevokeState.DONE);
-        assertArrayEquals(new int[] {1, 0, 0}, checkRevocationsNow());
+        assertArrayEquals(new int[] {1, 0, 0, 0}, checkRevocationsNow());
         assertEquals(fiscal + "@" + TwPeriods.local(Instant.now()).toLocalDate(), provider.revokeChecks.getLast());
         assertEquals("REVOKED", invoices.get(SCOPE, no).status());
         assertEquals(null, svc.queryForObject("SELECT active_fiscal_key FROM ivc_invoice WHERE invoice_no=?", String.class, no));
@@ -1944,7 +1990,7 @@ class InvoiceServiceMysqlTest {
         invoices.revoke(SCOPE, no, "第一次");
         transmissions.transmitDue(10);
         provider.revokeStates.add(RevokeStatusCapability.RevokeState.FAILED);
-        assertArrayEquals(new int[] {0, 1, 0}, checkRevocationsNow());
+        assertArrayEquals(new int[] {0, 1, 0, 0}, checkRevocationsNow());
         var back = invoices.get(SCOPE, no);
         assertEquals("ISSUED", back.status());
         assertEquals("provider revoke failed", back.revocation().revokeError());
@@ -1974,17 +2020,17 @@ class InvoiceServiceMysqlTest {
         // updated_at 同时是轮询时钟。显式固定它，避免夹具修改触发数据库的 ON UPDATE 时间。
         svc.update("UPDATE ivc_invoice SET revoke_requested_at=?, updated_at=? WHERE invoice_no=?", requestedUtc, requestedUtc, no);
         var overdue = requested.plus(DAY).plusSeconds(1);
-        assertArrayEquals(new int[] {0, 0, 1}, transmissions.checkRevocations(overdue, TEN_MIN, DAY, FIVE_DAYS),
+        assertArrayEquals(new int[] {0, 0, 1, 0}, transmissions.checkRevocations(overdue, TEN_MIN, DAY, FIVE_DAYS),
                 "注销中超过 24 小时");
-        assertArrayEquals(new int[] {0, 0, 0}, transmissions.checkRevocations(overdue.plus(TEN_MIN), TEN_MIN, DAY, FIVE_DAYS),
+        assertArrayEquals(new int[] {0, 0, 0, 0}, transmissions.checkRevocations(overdue.plus(TEN_MIN), TEN_MIN, DAY, FIVE_DAYS),
                 "只提醒一次");
 
         provider.revokeStates.add(RevokeStatusCapability.RevokeState.DONE);
-        assertArrayEquals(new int[] {1, 0, 0}, transmissions.checkRevocations(overdue.plus(TEN_MIN.multipliedBy(2)), TEN_MIN,
+        assertArrayEquals(new int[] {1, 0, 0, 0}, transmissions.checkRevocations(overdue.plus(TEN_MIN.multipliedBy(2)), TEN_MIN,
                 DAY, FIVE_DAYS));
-        assertArrayEquals(new int[] {0, 0, 1}, transmissions.checkRevocations(end.minus(Duration.ofDays(1)), TEN_MIN, DAY,
+        assertArrayEquals(new int[] {0, 0, 1, 0}, transmissions.checkRevocations(end.minus(Duration.ofDays(1)), TEN_MIN, DAY,
                 FIVE_DAYS), "期末前未重开提醒");
-        assertArrayEquals(new int[] {0, 0, 0}, transmissions.checkRevocations(end.minus(Duration.ofHours(1)), TEN_MIN, DAY,
+        assertArrayEquals(new int[] {0, 0, 0, 0}, transmissions.checkRevocations(end.minus(Duration.ofHours(1)), TEN_MIN, DAY,
                 FIVE_DAYS));
 
         assertEquals(1, setup.reportBlankRanges(end.plus(Duration.ofHours(1))));
@@ -2125,7 +2171,7 @@ class InvoiceServiceMysqlTest {
         sources.paid("SO1", 1_000);
         var r = issue("SO1");
         gateway.fail.set(true);
-        assertEquals(0, transmissions.transmitDue(10));
+        assertEquals(0, transmissions.transmitDue(10).done());
         var failed = svc.queryForMap("SELECT status, attempts, next_attempt_at > UTC_TIMESTAMP(3) AS later,"
                 + " last_error FROM ivc_transmission WHERE ref_no=?", r.invoiceNo());
         assertEquals("FAILED", failed.get("status"));
@@ -2133,7 +2179,7 @@ class InvoiceServiceMysqlTest {
         assertEquals(1L, ((Number) failed.get("later")).longValue());
         gateway.fail.set(false);
         svc.update("UPDATE ivc_transmission SET next_attempt_at=UTC_TIMESTAMP(3) - INTERVAL 1 SECOND");
-        assertEquals(1, transmissions.transmitDue(10));
+        assertEquals(1, transmissions.transmitDue(10).done());
         assertEquals("SENT", invoices.get(SCOPE, r.invoiceNo()).uploadStatus());
         assertEquals(1, gateway.payloads.size(), "same payload, sent once successfully");
         assertTrue(gateway.payloads.getFirst().matches("(?s).*\"mig\":\\s*\"F0401\".*"), gateway.payloads.getFirst());
@@ -2167,7 +2213,7 @@ class InvoiceServiceMysqlTest {
                 assertEquals(SCOPE.actorNo(), committed.actorNo());
                 svc.update("UPDATE ivc_transmission SET updated_at=UTC_TIMESTAMP(3) - INTERVAL 11 MINUTE WHERE ref_no=?",
                         invoice.invoiceNo());
-                assertEquals(1, transmissions.transmitDue(10));
+                assertEquals(1, transmissions.transmitDue(10).done());
             } finally {
                 release.countDown();
             }
@@ -2254,7 +2300,7 @@ class InvoiceServiceMysqlTest {
     void receiptsMoveDeliveredUploadsAndKeepAnAttemptRecord() {
         sources.paid("SO1", 1_000);
         var r = issue("SO1");
-        assertEquals(1, transmissions.transmitDue(10));
+        assertEquals(1, transmissions.transmitDue(10).done());
         String ref = svc.queryForObject("SELECT gateway_ref FROM ivc_transmission WHERE ref_no=?", String.class,
                 r.invoiceNo());
         var past = java.time.Instant.now().minus(java.time.Duration.ofHours(1));
@@ -2264,14 +2310,14 @@ class InvoiceServiceMysqlTest {
         // 旧回执（早于任务送达）与对不上的回执号：不改任务
         gateway.receipts.add(new ai.neargo.shop.invoice.gateway.ReceiptCapability.Receipt(ref, Rejected, "old", past));
         gateway.receipts.add(new ai.neargo.shop.invoice.gateway.ReceiptCapability.Receipt("G-404", Rejected, "x", later));
-        assertArrayEquals(new int[] {0, 0, 1}, transmissions.pollReceipts(past.minusSeconds(60)));
+        assertArrayEquals(new int[] {0, 0, 1, 0}, transmissions.pollReceipts(past.minusSeconds(60)));
         assertEquals("SENT", invoices.get(SCOPE, r.invoiceNo()).uploadStatus());
 
         // 新的退件：转待人工、带原因、回到期限巡检
         gateway.receipts.clear();
         gateway.receipts.add(new ai.neargo.shop.invoice.gateway.ReceiptCapability.Receipt(ref, Rejected,
                 "TURNKEY_ERR:F0401_X.xml", later));
-        assertArrayEquals(new int[] {1, 0, 0}, transmissions.pollReceipts(past));
+        assertArrayEquals(new int[] {1, 0, 0, 0}, transmissions.pollReceipts(past));
         assertEquals("REVIEW", invoices.get(SCOPE, r.invoiceNo()).uploadStatus());
         var row = svc.queryForMap("SELECT last_error, deadline_level FROM ivc_transmission WHERE ref_no=?",
                 r.invoiceNo());
@@ -2281,7 +2327,7 @@ class InvoiceServiceMysqlTest {
                 .anyMatch(a -> a.operation().equals("RECEIPT") && a.outcome().equals("REJECTED")));
 
         // 同一条再扫一遍：已是待人工，不重复处理
-        assertArrayEquals(new int[] {0, 0, 0}, transmissions.pollReceipts(past));
+        assertArrayEquals(new int[] {0, 0, 0, 0}, transmissions.pollReceipts(past));
 
         // 对方事后确认收下：补记已送达
         assertArrayEquals(new int[] {0, 1, 0}, transmissions.applyReceipts("TEST", List.of(
@@ -2864,9 +2910,11 @@ class InvoiceServiceMysqlTest {
     static final class FlakyGateway implements InvoiceGateway, ai.neargo.shop.invoice.gateway.ReceiptCapability {
         final AtomicBoolean fail = new AtomicBoolean();
         /** 测试里排好的回执：拉取时按 since 过滤 */
+        volatile boolean pollFails;
         final List<Receipt> receipts = new java.util.concurrent.CopyOnWriteArrayList<>();
 
         public List<Receipt> pollReceipts(java.time.Instant since) {
+            if (pollFails) throw new IllegalStateException("down");
             return receipts.stream().filter(r -> r.at() == null || r.at().isAfter(since)).toList();
         }
         final List<String> payloads = new ArrayList<>();
@@ -2895,6 +2943,8 @@ class InvoiceServiceMysqlTest {
             ai.neargo.shop.invoice.gateway.TrackCapability, ai.neargo.shop.invoice.gateway.BlankRangeCapability,
             RevokeStatusCapability {
         /** Z11 依次回的进度；空 = PENDING */
+        /** 下一次查注销进度抛这个 */
+        volatile RuntimeException revokeFails;
         final java.util.Deque<RevokeState> revokeStates = new java.util.concurrent.ConcurrentLinkedDeque<>();
         final List<String> revokeChecks = new ArrayList<>();
         final List<ai.neargo.shop.invoice.gateway.TrackCapability.TrackUpload> uploads = new ArrayList<>();
@@ -3006,6 +3056,9 @@ class InvoiceServiceMysqlTest {
                 java.time.LocalDate invoiceDate) {
             seen.add(account);
             revokeChecks.add(fiscalNumber + "@" + invoiceDate);
+            var broken = revokeFails;
+            revokeFails = null;
+            if (broken != null) throw broken;
             var next = revokeStates.poll();
             return next == null ? RevokeState.PENDING : next;
         }

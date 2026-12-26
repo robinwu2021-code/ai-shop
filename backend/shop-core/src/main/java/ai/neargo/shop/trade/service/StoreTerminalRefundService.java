@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service;
 
+import ai.neargo.shop.job.RecoveryBatch;
 import java.time.Instant;
 import java.util.List;
 
@@ -62,5 +63,5 @@ public interface StoreTerminalRefundService {
     void succeeded(String refundNo);
 
     /** 补偿：预建结果不明的重发预建；过了执行时限的回查，查不到就置 EXPIRED */
-    int reconcile(int limit);
+    RecoveryBatch.Tally reconcile(int limit);
 }

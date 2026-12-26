@@ -28,8 +28,9 @@ public class IndustryTransactionRecoveryJob implements JobHandler {
     @Override public String name() { return NAME; }
     @Override public JobResult run(JobInvocation invocation) {
         var result=recovery.recoverDue(System.currentTimeMillis(),200);
-        return JobResult.ok("claimed="+result.claimed()+", complete="+result.complete()
-                +", pending="+result.pending()+", failed="+result.failed());
+        String detail="claimed="+result.claimed()+", complete="+result.complete()
+                +", pending="+result.pending()+", failed="+result.failed();
+        return result.failed()>0 ? JobResult.failed(detail,"INDUSTRY_TRANSACTION_RECOVERY_INCOMPLETE") : JobResult.ok(detail);
     }
     @Bean public JobDeclaration industryTransactionRecoveryDeclaration() {
         return new JobDeclaration(NAME,"Industry transaction recovery",
