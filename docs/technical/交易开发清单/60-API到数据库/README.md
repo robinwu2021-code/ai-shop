@@ -6,7 +6,7 @@
 
 ## 1 统计
 
-- 端点 **2818** 个，触达库表 **1907** 个；触达门店交易库 **854** 个，其中交易库表全走生成 Mapper **247** 个、仍有旧 Mapper **607** 个。（读别库——商户、评价、账号等——经端口走各库自己的 Mapper，不算「旧」。）
+- 端点 **2825** 个，触达库表 **1915** 个；触达门店交易库 **856** 个，其中交易库表全走生成 Mapper **248** 个、仍有旧 Mapper **608** 个。（读别库——商户、评价、账号等——经端口走各库自己的 Mapper，不算「旧」。）
 - 被触达的表 **347** 张；其中设计表（n_trade_full）**51** / 64 张。
 - 旧商品实体 / 旧 `ProductMappers` 仍有生产使用者的类型 **6** 个（[legacy.tsv](legacy.tsv)）。
 - 判定口径：Mapper 定义在 `shop-store-mybatis` 的 `store` 包 = 生成；方法上带 `@Select/@Update/...` = 手写 SQL；其余实体 Mapper = 旧。调用经端口（Port/Facade）跨模块的只记端口名，不再展开。
@@ -15,8 +15,8 @@
 
 | 端 | 端点 | 触达门店交易库 | 交易库全走新 Mapper | 交易库仍有旧 Mapper |
 |---|---:|---:|---:|---:|
-| B端 | 1379 | 428 | 120 | 308 |
-| 内部 | 597 | 191 | 55 | 136 |
+| B端 | 1383 | 429 | 121 | 308 |
+| 内部 | 600 | 192 | 55 | 137 |
 | 运营端 | 595 | 129 | 61 | 68 |
 | C端 | 219 | 101 | 11 | 90 |
 | device | 6 | 0 | 0 | 0 |
@@ -42,7 +42,7 @@
 | `cmt_arrival_batch` |  |  | 0 |
 | `cmt_period` |  | ✓ | 33 |
 | `cmt_pickup_point` |  | ✓ | 116 |
-| `ord_after_sale` |  | ✓ | 79 |
+| `ord_after_sale` |  | ✓ | 77 |
 | `ord_after_sale_item` |  | ✓ | 26 |
 | `ord_business_day` |  |  | 1 |
 | `ord_cart` |  |  | 0 |
@@ -63,7 +63,7 @@
 | `ord_refund_obligation` |  |  | 52 |
 | `ord_split_plan` | ✓ |  | 5 |
 | `ord_split_share` | ✓ |  | 5 |
-| `ord_store_order` |  | ✓ | 200 |
+| `ord_store_order` |  | ✓ | 198 |
 | `ord_terminal_payment` | ✓ |  | 48 |
 | `ord_terminal_refund` | ✓ |  | 13 |
 | `ord_visit` |  |  | 0 |
@@ -76,7 +76,7 @@
 | `prd_catalog_schedule` | ✓ |  | 16 |
 | `prd_category` | ✓ |  | 86 |
 | `prd_fulfillment_requirement` | ✓ |  | 16 |
-| `prd_goods` | ✓ |  | 256 |
+| `prd_goods` | ✓ |  | 257 |
 | `prd_goods_revision` | ✓ |  | 29 |
 | `prd_sales_quota` | ✓ |  | 27 |
 | `prd_sellable_rule` | ✓ |  | 9 |
