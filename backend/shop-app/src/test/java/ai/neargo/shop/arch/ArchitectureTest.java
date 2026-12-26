@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import net.javacrumbs.shedlock.core.LockConfiguration;
@@ -1345,6 +1346,77 @@ class ArchitectureTest {
     }
 
     private static final Path DIRECT_DAY_START_BASELINE = Path.of("..", "known-direct-day-start.txt");
+
+    /**
+     * 列表接口收 {@code size / pageSize / limit} 就得有上下限：{@code @Max}，或在同一个方法里交给 {@code PageBounds.size}
+     * （TDD-公共组件提取 B 组）。漏一处，传个大数就能一次取走整张表。服务层自己拦的留在基线里，原因写在文件头。
+     */
+    @Test
+    @DisplayName("控制器的分页条数必须夹过：@Max 或 PageBounds.size（存量只减不增）")
+    void pageSizesAreBounded() throws IOException {
+        Pattern param = Pattern.compile(
+                "((?:@\\w+(?:\\([^)]*\\))?\\s+)+)(?:final\\s+)?(?:long|int|Long|Integer)\\s+(size|pageSize|limit)\\s*[,)]");
+        Pattern nextEndpoint = Pattern.compile("@(?:Get|Post|Put|Delete|Patch|Request)Mapping");
+        Path repo = Path.of("..", "..").toAbsolutePath().normalize();
+        Map<String, Integer> counts = new TreeMap<>();
+        Map<String, List<String>> hits = new TreeMap<>();
+        for (String root : List.of("backend", "backend-plugins")) {
+            try (var paths = Files.walk(repo.resolve(root))) {
+                for (Path f : paths.filter(x -> x.toString().endsWith(".java"))
+                        .filter(x -> x.toString().contains("/src/main/")).toList()) {
+                    String text = Files.readString(f, StandardCharsets.UTF_8);
+                    if (!text.contains("@RestController")) {
+                        continue;
+                    }
+                    String key = repo.relativize(f).toString();
+                    param.matcher(text).results()
+                            .filter(m -> m.group(1).contains("@RequestParam") && !m.group(1).contains("@Max"))
+                            .filter(m -> {
+                                var next = nextEndpoint.matcher(text);
+                                String body = text.substring(m.end(), next.find(m.end()) ? next.start() : text.length());
+                                return !Pattern.compile("PageBounds\\.size\\(\\s*" + m.group(2) + "\\b").matcher(body).find();
+                            })
+                            .forEach(m -> {
+                                counts.merge(key, 1, Integer::sum);
+                                hits.computeIfAbsent(key, k -> new ArrayList<>())
+                                        .add("第 " + text.substring(0, m.start(2)).lines().count() + " 行 " + m.group(2));
+                            });
+                }
+            }
+        }
+        ArchBaseline.assertCountsOnlyShrink(counts, hits, UNBOUNDED_PAGE_SIZE_BASELINE,
+                "用 ai.neargo.shop.common.PageBounds.size(size, 上限) 夹一下，或在参数上写 @Min/@Max");
+    }
+
+    private static final Path UNBOUNDED_PAGE_SIZE_BASELINE = Path.of("..", "known-unbounded-page-size.txt");
+
+    /**
+     * 请求里用文本传的时刻走 {@code TimeInputs}：各写一份，有的填错返回 null 让条件失效，有的按 JVM 时区差 8 小时
+     * （TDD-公共组件提取 B 组）。日期参数直接声明成 {@code @DateTimeFormat LocalDate}。
+     */
+    @Test
+    @DisplayName("时间文本只走 TimeInputs，不得裸调 LocalDate(Time).parse（存量只减不增）")
+    void timeTextGoesThroughTimeInputs() throws IOException {
+        ArchBaseline.assertMatchesOnlyShrink(
+                Pattern.compile("\\b(?:LocalDate|LocalDateTime|OffsetDateTime|ZonedDateTime)\\s*\\.\\s*parse\\("),
+                "ai/neargo/shop/common/time/TimeInputs.java", DIRECT_TIME_PARSE_BASELINE,
+                "请求参数改用 ai.neargo.shop.common.time.TimeInputs；纯日期参数声明成 @DateTimeFormat LocalDate");
+    }
+
+    private static final Path DIRECT_TIME_PARSE_BASELINE = Path.of("..", "known-direct-time-parse.txt");
+
+    /** 手机号格式按用途从 {@code Phones} 里选：各写一份正则，迟早有一处把登录收紧、存量账号登不进来（TDD-公共组件提取 B 组）。 */
+    @Test
+    @DisplayName("手机号格式只走 Phones，不得自写正则（存量只减不增）")
+    void phoneFormatsGoThroughPhones() throws IOException {
+        ArchBaseline.assertMatchesOnlyShrink(
+                Pattern.compile("\"[^\"\\n]*(?:1\\[3-9]|09\\[0-9]|09\\\\\\\\d|\\\\\\\\d\\{11}|1\\\\\\\\d\\{10}"
+                        + "|\\\\\\\\\\+\\?\\\\\\\\d\\{|\\\\\\\\\\+\\[1-9])[^\"\\n]*\""),
+                "ai/neargo/shop/common/Phones.java", DIRECT_PHONE_REGEX_BASELINE,
+                "按用途用 ai.neargo.shop.common.Phones 的 valid / loginAcceptable / validStaffLogin / isCnMobile");
+    }
+
+    private static final Path DIRECT_PHONE_REGEX_BASELINE = Path.of("..", "known-direct-phone-regex.txt");
 
     /**
      * 独立服务的骨架只有一份：安全链走 {@code InternalServerSecurity}，访问日志走 {@code ApiAccessLogFilter.registration}，

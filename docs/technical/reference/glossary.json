@@ -58624,6 +58624,14 @@
       "module": "shop-base"
     },
     {
+      "host": "PageBounds",
+      "name": "LIST_MAX",
+      "type": "int",
+      "value": "200",
+      "zh": "原先没有上限的后台列表统一用这个数：三端与 pocket 现有调用最多传 200",
+      "module": "shop-base"
+    },
+    {
       "host": "PayChannels",
       "name": "NO_CHANNEL_ACCOUNT",
       "type": "Set<String>",
@@ -58693,6 +58701,22 @@
       "type": "String",
       "value": "\"^\\\\+?\\\\d{3,20}$\"",
       "zh": "海外号码的**宽判据**：3–20 位数字（可带一个前导 +）。",
+      "module": "shop-base"
+    },
+    {
+      "host": "Phones",
+      "name": "TW_LOCAL_MOBILE",
+      "type": "String",
+      "value": "\"09[0-9]{8}\"",
+      "zh": "台湾手机号的本地写法。",
+      "module": "shop-base"
+    },
+    {
+      "host": "Phones",
+      "name": "E164",
+      "type": "String",
+      "value": "\"\\\\+[1-9]\\\\d{6,14}\"",
+      "zh": "带区号的完整写法（E.164，最多 15 位）。",
       "module": "shop-base"
     },
     {
