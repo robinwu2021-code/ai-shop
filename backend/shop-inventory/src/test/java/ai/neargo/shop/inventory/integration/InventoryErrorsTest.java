@@ -22,13 +22,15 @@ class InventoryErrorsTest {
         assertThat(InventoryErrors.toShop(InventoryError.STOCK_SHORT)).isEqualTo(ErrorCode.STOCK_SHORT_ITEMS);
         assertThat(InventoryErrors.toShop(InventoryError.COUNT_ALREADY_OPEN)).isEqualTo(ErrorCode.COUNT_ALREADY_OPEN);
         assertThat(InventoryErrors.toShop(InventoryError.INTERNAL)).isEqualTo(ErrorCode.INTERNAL_ERROR);
-        // 搬迁前就存在的八个码：一一对应，彼此不撞
+        // 服务不认的是商城的系统凭证，与登录的人无关：不能回 10401，App 会把店员登出
+        assertThat(InventoryErrors.toShop(InventoryError.UNAUTHORIZED)).isEqualTo(ErrorCode.INTERNAL_ERROR);
+        // 搬迁前就存在的其余七个码：一一对应，彼此不撞
         Set<ErrorCode> legacy = EnumSet.noneOf(ErrorCode.class);
         for (InventoryError e : EnumSet.range(InventoryError.BAD_REQUEST, InventoryError.COUNT_ALREADY_OPEN)) {
             legacy.add(InventoryErrors.toShop(e));
         }
         legacy.add(InventoryErrors.toShop(InventoryError.INTERNAL));
-        assertThat(legacy).hasSize(8);
+        assertThat(legacy).hasSize(7);
         for (InventoryError e : InventoryError.values()) {
             assertThat(InventoryErrors.toShop(e)).as(e.name()).isNotNull();
         }

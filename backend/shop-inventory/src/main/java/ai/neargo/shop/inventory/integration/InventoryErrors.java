@@ -4,16 +4,20 @@ import ai.neargo.inventory.api.InventoryError;
 import ai.neargo.inventory.api.InventoryException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 进销存错误码 → 商城错误码。
  *
- * <p><b>一一对应、逐个与改造前相同</b>：进销存搬出 ai-shop 之前，领域代码抛的就是这些商城码，
+ * <p><b>除 {@code UNAUTHORIZED} 外，一一对应、逐个与改造前相同</b>：进销存搬出 ai-shop 之前，领域代码抛的就是这些商城码，
  * B 端按码显示文案、调用方按码分支（例：缺货 {@code STOCK_SHORT_ITEMS} 决定下单失败的提示）。
  * 翻译错一个，界面不报错、只是提示变了 —— 所以表里每个枚举值都必须有去处，
  * {@code switch} 不写 default，新增码时编译期就会漏不过去。
  */
 public final class InventoryErrors {
+
+    private static final Logger log = LoggerFactory.getLogger(InventoryErrors.class);
 
     private InventoryErrors() {
     }
@@ -21,7 +25,8 @@ public final class InventoryErrors {
     public static ErrorCode toShop(InventoryError error) {
         return switch (error) {
             case BAD_REQUEST -> ErrorCode.BAD_REQUEST;
-            case UNAUTHORIZED -> ErrorCode.UNAUTHORIZED;
+            // 服务不认的是商城的系统凭证，不是登录的人；回 10401 的话 App 会把店员登出
+            case UNAUTHORIZED -> ErrorCode.INTERNAL_ERROR;
             case FORBIDDEN -> ErrorCode.FORBIDDEN;
             case NOT_FOUND -> ErrorCode.NOT_FOUND;
             case CONFLICT -> ErrorCode.CONFLICT;
@@ -41,6 +46,9 @@ public final class InventoryErrors {
     }
 
     public static BizException toShop(InventoryException e) {
+        if (e.error() == InventoryError.UNAUTHORIZED) {
+            log.error("库存服务不认商城的系统凭证，请核对 shop.inventory.service.app-key / app-secret");
+        }
         BizException translated = BizException.of(toShop(e.error()), e.args());
         translated.initCause(e);
         return translated;

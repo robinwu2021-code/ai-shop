@@ -1097,6 +1097,7 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 | AC-36.3 | 服务形态 | 调 40 个商家后台端点、运营库存查询 | 行为与 §2.24 AC-50 相同（经 `InventoryConsoleGateway` 转发），返回结构不变 |
 | AC-36.4 | 服务形态 | 线上下单、退货、POS 卖出、餐饮生产扣料、美业留存、商品投影 | 行为与 §2.26–§2.35 各 AC 相同 |
 | AC-36.5 | 服务不可达 / 业主未开户 | 任一 Gateway 调用 | 分别回「进销存服务不可用」与「商家未开通进销存」两个错误码；写操作不自动重试 |
+| AC-36.8 | 库存服务不认商城的系统凭证（2026-12-26 补） | 登录着的人调任一库存端点 | 回 `INTERNAL_ERROR`（与服务不可用同码），不回 10401，App 不会把人登出；日志记一条 ERROR，写明是库存服务的凭证，不写凭证内容。没登录仍回 10401；开放接口的第三方钥匙不对仍回 10401（AC-31.7） |
 | AC-36.6 | 任何模块 | 编译 / 架构测试 | `shop-*` 与 `backend-plugins` 的 pom 不依赖 `inventory-domain` / `inventory-svc` / `inventory-guard`；ArchUnit：只有 `shop.inventory.integration` 可 import `ai.neargo.inventory.client` |
 | AC-36.7 | 关闭形态 | 应用启动 | 起得来，没有进销存入口（与 §2.24 相同） |
 
@@ -1143,6 +1144,7 @@ I1 ~ I4 挂 `.githooks/pre-push`；I5、I6 进后端测试。
 
 **未覆盖 / 遗留**
 
+- AC-36.8 由 `InventoryCredentialFlowTest`、`InventoryErrorsTest`、`InventoryRemoteTraceAndOpenApiTest` 覆盖。开放接口校验钥匙时，服务对「商城凭证失效」与「对方钥匙不对」回同一个 401，商城分不出来，两种都回 10401。
 - AC-36.5 的「业主未开户」与「服务不可用」两个错误码分开：沿用 `InventoryErrors` 现有映射，没有单独加测试。
 - 运营端「主动触达商家」（`/ops/merchant/{no}/nudge`）后端仍在，唯一的界面入口在链条画像里，随之没了入口。
 - `food-embedded` 测试源集在本次之前已因商城渠道代码删除而编译不过；其中两处进销存引用（`FoodInventorySyncTestServer`、`FoodNonPaymentNativeHttpIT`）未改，留给餐饮会话一并处理。`food-channel` 是独立进程、自带客户端，不在本节范围。

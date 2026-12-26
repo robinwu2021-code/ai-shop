@@ -1,5 +1,9 @@
 package ai.neargo.shop.inventory.api.open;
 
+import ai.neargo.inventory.api.InventoryError;
+import ai.neargo.inventory.api.InventoryException;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.inventory.api.console.InventoryVOs.BalanceVO;
 import ai.neargo.inventory.api.console.InventoryVOs.LedgerPageVO;
@@ -109,9 +113,18 @@ public class OpenInventoryController {
                 c -> c.post("/platform/stock-sync", req, SyncResult.class));
     }
 
-    /** 凭证交服务校验，回它所属账本的商家号；服务上任何「不认」都是 401 */
+    /** 凭证交服务校验，回它所属账本的商家号；这里的「不认」说的是对方自己的钥匙，仍是 401 */
     private String entityOf(String key, String secret, String scope) {
-        return route.system(c -> c.verifyOpenCredential(key, secret, scope)).ownerRef();
+        return route.system(c -> {
+            try {
+                return c.verifyOpenCredential(key, secret, scope);
+            } catch (InventoryException e) {
+                if (e.error() == InventoryError.UNAUTHORIZED) {
+                    throw BizException.of(ErrorCode.UNAUTHORIZED);
+                }
+                throw e;
+            }
+        }).ownerRef();
     }
 
     /** @param requestId 调用方给的幂等键，落到操作人上，出了事查得到是哪一次推送 */
