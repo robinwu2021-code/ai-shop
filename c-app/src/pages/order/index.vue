@@ -5,10 +5,10 @@ import { useRecipientName } from "@/shared/recipient-name";
 const recipientName = useRecipientName();
 // 订单详情：码 → 状态时间线 → 商品 → 金额 → 履约信息 → 操作。
 // 码放最上面：待取货的用户打开订单，十有八九就是来看码的。
-import { computed, ref } from "vue";
+import { computed, onUnmounted, ref } from "vue";
 import { codeLabelKey, orderView, showVerifyCode, statusTone } from "@shared/strategies/order-view";
 import { useI18n } from "vue-i18n";
-import { onShow, onLoad, onShareAppMessage, onPullDownRefresh } from "@dcloudio/uni-app";
+import { onHide, onShow, onLoad, onShareAppMessage, onPullDownRefresh } from "@dcloudio/uni-app";
 import { buildShareMessage, canNativeShare } from "@shared/ports/share";
 import { api } from "@/api";
 import { CATEGORY_TYPE, ROUTES } from "@shared/utils/constants";
@@ -62,6 +62,9 @@ const statusBg = computed(() => {
   return "head--active";
 });
 
+/** 倒计时的「现在」。每次都取系统时间而不是自己减一秒，切后台回来自然是准的 */
+const now = ref(Date.now());
+
 /**
  * 待付款的剩余时间（状态头右上）。**只在还没过期时给** —— 过期了后端会把单关掉，
  * 这时再显示一个负数倒计时比不显示更糟。非待付款态恒空。
@@ -69,7 +72,7 @@ const statusBg = computed(() => {
 const payLeft = computed(() => {
   const o = order.value;
   if (!o || o.status !== "WAIT_PAY" || !o.payDeadlineAt) return "";
-  const left = o.payDeadlineAt - Date.now();
+  const left = o.payDeadlineAt - now.value;
   return left > 0 ? countdown(left) : "";
 });
 
@@ -211,7 +214,7 @@ async function loadEarning() {
  */
 const grp = ref<GroupBuy | null>(null);
 const nativeShare = canNativeShare();
-const grpOpen = computed(() => !!grp.value && grp.value.status === "OPEN" && grp.value.expireAt > Date.now());
+const grpOpen = computed(() => !!grp.value && grp.value.status === "OPEN" && grp.value.expireAt > now.value);
 const orderNo = ref("");
 
 /**
@@ -331,7 +334,7 @@ const canCancel = computed(
  * 截单时刻由后端给（`cancellableUntil`），过了它就不再给，端上只看「有没有」且没过点。
  */
 const batchCancellable = computed(
-  () => !!order.value?.cancellableUntil && order.value.cancellableUntil > Date.now(),
+  () => !!order.value?.cancellableUntil && order.value.cancellableUntil > now.value,
 );
 function batchTime(ms: number): string {
   const d = new Date(ms);
@@ -612,8 +615,52 @@ onLoad((q) => {
   orderNo.value = orderNoOf(payment || (q?.orderNo as string) || "");
 });
 
+let timer: ReturnType<typeof setInterval> | undefined;
+/** 到点后下一次该去问后端的时刻。0 = 还没到点 */
+let nextCheckAt = 0;
+let checksLeft = 0;
+/** 关单任务每分钟整点跑一次：隔 10 秒问一次、问 8 次，盖得住一整轮 */
+const MAX_CHECKS = 8;
+
+/**
+ * 每秒走一下；付款或拼团到点了就重拉订单。
+ *
+ * 关单是后端定时任务做的，会比到点晚一会儿 —— 只拉一次的话，页面会停在「待付款」、
+ * 倒计时没了、「去支付」还在。所以没变就隔 10 秒再问，问够次数为止。
+ */
+function tick() {
+  now.value = Date.now();
+  const o = order.value;
+  const g = grp.value;
+  const due = (o?.status === "WAIT_PAY" && !!o.payDeadlineAt && o.payDeadlineAt <= now.value)
+    || (g?.status === "OPEN" && g.expireAt <= now.value);
+  if (!due) {
+    nextCheckAt = 0;
+    checksLeft = MAX_CHECKS;
+    return;
+  }
+  if (checksLeft <= 0 || now.value < nextCheckAt) return;
+  checksLeft--;
+  nextCheckAt = now.value + 10_000;
+  void load();
+}
+function stopTick() {
+  clearInterval(timer);
+  timer = undefined;
+}
+
 // 用 onShow 而非 onLoad 加载：从售后页返回时状态会变，必须重新拉
-onShow(load);
+onShow(() => {
+  stopTick();
+  now.value = Date.now();
+  // onShow 自己会拉一次；已经过点的单从 10 秒后再接着问
+  checksLeft = MAX_CHECKS;
+  nextCheckAt = now.value + 10_000;
+  timer = setInterval(tick, 1000);
+  return load();
+});
+onHide(stopTick);
+onUnmounted(stopTick);
 
 // 下拉刷新：页面一直开着时，商家发了货等状态变化也能主动拉到最新
 onPullDownRefresh(async () => {
@@ -740,7 +787,7 @@ onPullDownRefresh(async () => {
         <text class="txt-caption sh-num">{{ grp.joinedCount }} / {{ grp.minCount }}</text>
       </view>
       <text v-if="grpOpen" class="txt-caption txt-quiet sh-num">
-        {{ $t("order.groupLeft", { t: countdown(grp.expireAt - Date.now()) }) }}
+        {{ $t("order.groupLeft", { t: countdown(grp.expireAt - now) }) }}
       </text>
       <button v-if="grpOpen && nativeShare" class="sh-btn sh-btn--sm grpcard__invite" open-type="share" @tap.stop>
         {{ $t("group.invite") }}
