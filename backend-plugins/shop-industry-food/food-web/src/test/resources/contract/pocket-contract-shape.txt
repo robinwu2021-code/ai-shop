@@ -12,7 +12,7 @@ GET /biz/x/food/checks/{checkNo}/lines
   -> CheckLinesVO{checkNo:String,checkVersion:long,lines:[CheckLineVO{foodLineNo:String,batchNo:String,batchStatus:String,goodsNo:String,skuNo:String,name:String,qty:BigDecimal,unit:String,seatNo:String,courseNo:String,kitchenStatus:String,orderedAt:Instant,tasks:[KitchenTaskVO{taskNo:String,stationNo:String,taskRole:String,status:String,version:long,urgeCount:int,lastUrgedAt:Instant,componentTitle:String,componentOptionText:String,bundleItems:[String],bundleQty:BigDecimal,qty:BigDecimal}],options:[String],note:String,orderNote:String,portions:[PortionVO{portionNo:String,qty:BigDecimal,returnedQty:BigDecimal,giftNo:String}],unitPriceMinor:Long,returnedQty:BigDecimal}]}
 GET /biz/x/food/reservations/{reservationNo}
   path String
-  -> DetailVO{reservation:ReservationVO{reservationNo:String,partySize:int,startAt:Instant,endAt:Instant,status:String,depositRef:String,checkNo:String,version:long},tableNos:[String]}
+  -> DetailVO{reservation:ReservationVO{reservationNo:String,partySize:int,startAt:Instant,endAt:Instant,status:String,depositRef:String,checkNo:String,version:long,contactRef:String,contactPhone:String,noShowFrom:Instant},tableNos:[String]}
 GET /biz/x/food/stores/{storeNo}/batches
   path String
   query ListDiningBatchesQuery{page:Integer,size:Integer,originalCheckNo:String,checkNo:String,status:String,businessDate:LocalDate,orderSource:String}
@@ -39,7 +39,7 @@ GET /biz/x/food/stores/{storeNo}/policy
 GET /biz/x/food/stores/{storeNo}/reservations
   path String
   query ListReservationsQuery{page:Integer,size:Integer,from:Instant,to:Instant,status:String}
-  -> PageData{records:[ReservationVO{reservationNo:String,partySize:int,startAt:Instant,endAt:Instant,status:String,depositRef:String,checkNo:String,version:long}],total:long,page:long,size:long}
+  -> PageData{records:[ReservationVO{reservationNo:String,partySize:int,startAt:Instant,endAt:Instant,status:String,depositRef:String,checkNo:String,version:long,contactRef:String,contactPhone:String,noShowFrom:Instant}],total:long,page:long,size:long}
 GET /biz/x/food/stores/{storeNo}/sales-restrictions
   path String
   query SalesRestrictionQuery{page:Integer,size:Integer,skuNo:String,status:String}
@@ -102,12 +102,12 @@ POST /biz/x/food/reservations/{reservationNo}:arrive
   path String
   body ArriveReq{version:Long,tables:[TableVersionReq{tableNo:String,version:Long}]}
   header Idempotency-Key:String
-  -> DetailVO{reservation:ReservationVO{reservationNo:String,partySize:int,startAt:Instant,endAt:Instant,status:String,depositRef:String,checkNo:String,version:long},tableNos:[String]}
+  -> DetailVO{reservation:ReservationVO{reservationNo:String,partySize:int,startAt:Instant,endAt:Instant,status:String,depositRef:String,checkNo:String,version:long,contactRef:String,contactPhone:String,noShowFrom:Instant},tableNos:[String]}
 POST /biz/x/food/reservations/{reservationNo}:no-show
   path String
   body TransitionReq{version:Long,reason:String}
   header Idempotency-Key:String
-  -> DetailVO{reservation:ReservationVO{reservationNo:String,partySize:int,startAt:Instant,endAt:Instant,status:String,depositRef:String,checkNo:String,version:long},tableNos:[String]}
+  -> DetailVO{reservation:ReservationVO{reservationNo:String,partySize:int,startAt:Instant,endAt:Instant,status:String,depositRef:String,checkNo:String,version:long,contactRef:String,contactPhone:String,noShowFrom:Instant},tableNos:[String]}
 POST /biz/x/food/returns/{returnNo}/kitchen
   path String
   body HandleReq{version:Long,decisions:[ItemDecision{returnItemNo:String,disposition:String}],reason:String}
@@ -135,9 +135,9 @@ POST /biz/x/food/stores/{storeNo}/quotes
   -> QuoteVO{quoteNo:String,status:String,expiresAt:String,sourceVersion:long,sourceHash:String,currency:String,lines:[LineVO{sourceLineNo:String,componentRef:String,invoiceLineRef:String,kind:String,goodsNo:String,skuNo:String,quantityStart:BigDecimal,quantityEnd:BigDecimal,goodsMinor:long,netMinor:long,taxMinor:long,receivableMinor:long,feeMinor:Long,quoteLineNo:String}],totals:TotalsVO{goodsMinor:long,discountMinor:long,netMinor:long,taxMinor:long,receivableMinor:long,remainingDueMinor:long,feeMinor:Long},confirmationDigest:String,discounts:[Discount{kind:String,refNo:String,name:String,amountMinor:long}],manual:Manual{kind:String,amountMinor:Long,payableRateBp:Integer,reason:String}}
 POST /biz/x/food/stores/{storeNo}/reservations
   path String
-  body CreateReq{partySize:Integer,startAt:Instant,endAt:Instant,contactRef:String,tables:[TableVersionReq{tableNo:String,version:Long}]}
+  body CreateReq{partySize:Integer,startAt:Instant,endAt:Instant,contactRef:String,tables:[TableVersionReq{tableNo:String,version:Long}],contactPhone:String}
   header Idempotency-Key:String
-  -> DetailVO{reservation:ReservationVO{reservationNo:String,partySize:int,startAt:Instant,endAt:Instant,status:String,depositRef:String,checkNo:String,version:long},tableNos:[String]}
+  -> DetailVO{reservation:ReservationVO{reservationNo:String,partySize:int,startAt:Instant,endAt:Instant,status:String,depositRef:String,checkNo:String,version:long,contactRef:String,contactPhone:String,noShowFrom:Instant},tableNos:[String]}
 POST /biz/x/food/stores/{storeNo}/sales-restrictions
   path String
   body SalesRestrictionReq{skuNo:String,mode:String,restrictionNo:String,version:Long,quota:BigDecimal,businessDate:LocalDate,startsAt:Instant,expiresAt:Instant,reason:String,orderSource:String,fulfillment:String}
