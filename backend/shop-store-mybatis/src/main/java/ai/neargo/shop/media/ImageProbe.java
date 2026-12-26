@@ -18,6 +18,7 @@ import java.util.Set;
  *
  * <p>这里的两个方法原本是 {@code BizUploadController} 的 private static，
  * 搬过来时一个字节都没改（它们是纯函数，不读配置、不碰上下文）。
+ * 直传入口要的整套检查（大小、后缀、文件头）在 {@link ImageUploadCheck}。
  */
 public final class ImageProbe {
 
@@ -64,21 +65,32 @@ public final class ImageProbe {
         } catch (IOException e) {
             return false;
         }
-        return switch (ext) {
-            // FF D8 FF
-            case "jpg", "jpeg" -> (h[0] & 0xFF) == 0xFF && (h[1] & 0xFF) == 0xD8 && (h[2] & 0xFF) == 0xFF;
-            // 89 50 4E 47 0D 0A 1A 0A
-            case "png" -> (h[0] & 0xFF) == 0x89 && h[1] == 'P' && h[2] == 'N' && h[3] == 'G'
-                    && (h[4] & 0xFF) == 0x0D && (h[5] & 0xFF) == 0x0A
-                    && (h[6] & 0xFF) == 0x1A && (h[7] & 0xFF) == 0x0A;
-            // "GIF87a" / "GIF89a"
-            case "gif" -> h[0] == 'G' && h[1] == 'I' && h[2] == 'F' && h[3] == '8'
-                    && (h[4] == '7' || h[4] == '9') && h[5] == 'a';
-            // "RIFF"????"WEBP"
-            case "webp" -> h[0] == 'R' && h[1] == 'I' && h[2] == 'F' && h[3] == 'F'
-                    && h[8] == 'W' && h[9] == 'E' && h[10] == 'B' && h[11] == 'P';
-            default -> false;
-        };
+        String format = formatOf(h);
+        return !format.isEmpty() && format.equals("jpeg".equals(ext) ? "jpg" : ext);
+    }
+
+    /** 文件头说它是哪种图：{@code jpg / png / gif / webp}，都不是返回空串。不看文件名，也不看后面的内容。 */
+    public static String formatOf(byte[] b) {
+        // FF D8 FF
+        if (b.length > 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF) {
+            return "jpg";
+        }
+        // 89 50 4E 47 0D 0A 1A 0A
+        if (b.length > 8 && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G'
+                && b[4] == 0x0D && b[5] == 0x0A && b[6] == 0x1A && b[7] == 0x0A) {
+            return "png";
+        }
+        // "GIF87a" / "GIF89a"
+        if (b.length > 5 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8'
+                && (b[4] == '7' || b[4] == '9') && b[5] == 'a') {
+            return "gif";
+        }
+        // "RIFF"????"WEBP"
+        if (b.length > 11 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F'
+                && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') {
+            return "webp";
+        }
+        return "";
     }
 
     /**

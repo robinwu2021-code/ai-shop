@@ -1,9 +1,7 @@
 package ai.neargo.shop.portal.mp;
 
 import ai.neargo.shop.auth.SecurityUtils;
-import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.media.ImageProbe;
+import ai.neargo.shop.media.ImageUploadCheck;
 import ai.neargo.shop.media.MediaStore;
 import ai.neargo.shop.media.SysMediaAsset;
 import ai.neargo.shop.media.MediaUploadService;
@@ -82,21 +80,7 @@ public class MpAvatarController {
          */
         String userNo = SecurityUtils.currentUserNo();
 
-        if (file == null || file.isEmpty() || file.getSize() > MAX_BYTES) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        String ext = ImageProbe.extensionOf(file.getOriginalFilename());
-        if (!ImageProbe.ALLOWED_EXT.contains(ext)) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        /*
-         * 后缀白名单只认文件名，而文件名是客户端说了算的 ——
-         * 真正的类型判定看头几个字节。少了这一道，任意字节都能以 image/png
-         * 落进**公开**目录并公开取回（见 ImageProbe#looksLikeImage）。
-         */
-        if (!ImageProbe.looksLikeImage(file::getInputStream, ext)) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
+        String ext = ImageUploadCheck.requireImage(file, MAX_BYTES);
 
         /*
          * 归属两列都用 _USER 哨兵，具体是谁记在 uploaded_by ——

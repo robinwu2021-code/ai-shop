@@ -8,7 +8,7 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.auth.TokenStores;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.media.ImageProbe;
+import ai.neargo.shop.media.ImageUploadCheck;
 import ai.neargo.shop.media.MediaStore;
 import ai.neargo.shop.media.MediaUploadService;
 import ai.neargo.shop.media.SysMediaAsset;
@@ -50,13 +50,7 @@ import java.util.Set;
 @RestController
 public class BizUploadController {
 
-    /**
-     * 只认这几种 —— 判据与 C 端头像上传<b>共用同一份</b>（{@link ImageProbe#ALLOWED_EXT}）。
-     * 各自一份常量表会漂：一端补了格式另一端没补，症状是「换个入口就说格式不对」。
-     */
-    private static final Set<String> ALLOWED = ImageProbe.ALLOWED_EXT;
-
-    /** 用途白名单。同样不用黑名单 —— 它决定文件落进公开目录还是私有目录。 */
+    /** 用途白名单，不用黑名单 —— 它决定文件落进公开目录还是私有目录。 */
     private static final Set<String> BIZ_TYPES =
             Set.of(SysMediaAsset.GOODS, SysMediaAsset.QUAL, SysMediaAsset.AFTERSALE);
 
@@ -100,26 +94,7 @@ public class BizUploadController {
         if (receiptUploader == null && !BIZ_TYPES.contains(type)) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        if (file == null || file.isEmpty() || file.getSize() > MAX_BYTES) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        String ext = ImageProbe.extensionOf(file.getOriginalFilename());
-        if (!ALLOWED.contains(ext)) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        /*
-         * **后缀白名单只认文件名，而文件名是客户端说了算的。**
-         * 实测：一段纯文本改名 `x.png` 传进来，白名单放行、`dimensionsOf()` 读不出尺寸
-         * 也不拦（它的注释明说「读不出尺寸不该让上传失败」—— 对尺寸而言没错），
-         * 于是任意字节以 `Content-Type: image/png` 落进**公开桶**并可公开取回。
-         * 记账表里 width/height 是 NULL，但没有任何人会去看那两列。
-         *
-         * 所以真正的类型判定放在这里：看头几个字节。它与 `dimensionsOf` 是两件事 ——
-         * 那个答的是「多大」，这个答的是「是不是图」，后者不该因为前者失败而放行。
-         */
-        if (!ImageProbe.looksLikeImage(file::getInputStream, ext)) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
+        String ext = ImageUploadCheck.requireImage(file, MAX_BYTES);
 
         String entityNo =
                 receiptUploader == null
