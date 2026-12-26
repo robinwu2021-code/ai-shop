@@ -1,6 +1,5 @@
 package ai.neargo.shop.trade.api.biz;
 
-import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -50,9 +49,8 @@ public class BizAbnormalPaymentController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_REFUND + "')")
     public Result confirm(@RequestBody @Valid ReturnBody body) {
         String merchantNo = BizContext.requireMerchantNo();
-        var user = SecurityUtils.requireUser();
         return payments.confirm(merchantNo, BizContext.requireStoreNo(), body.payOrderNo(),
-                operators.staffNo(merchantNo, user.userNo(), user.subjectKind() == SubjectKind.MCH));
+                SecurityUtils.staffNo(operators, merchantNo));
     }
 
     public record ReturnBody(@NotBlank @Size(max = 64) String payOrderNo) { }
