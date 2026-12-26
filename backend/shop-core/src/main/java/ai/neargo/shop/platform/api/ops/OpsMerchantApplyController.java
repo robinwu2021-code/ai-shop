@@ -1,5 +1,6 @@
 package ai.neargo.shop.platform.api.ops;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.platform.LegacyApplyGuard;
 import org.springframework.beans.factory.annotation.Autowired;
 import ai.neargo.shop.auth.Perms;
@@ -80,7 +81,7 @@ public class OpsMerchantApplyController {
     public PageData<MerchantApplyVO> search(@RequestParam(required=false) String status,
             @RequestParam(required=false) String keyword, @RequestParam(defaultValue="1") long page,
             @RequestParam(defaultValue="20") long size) {
-        return opsService.searchApplies(status,keyword,page,Math.min(size, 100),true);
+        return opsService.searchApplies(status,keyword,page,PageBounds.size(size, 100),true);
     }
 
     /**

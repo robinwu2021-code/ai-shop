@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.IsoTime;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.entity.MktAttributionLog;
@@ -99,9 +100,9 @@ public class OpsGrowthController {
                 .eq(source != null && !source.isBlank(), MktAttributionLog::getSource, source)
                 .orderByDesc(MktAttributionLog::getId);
         Page<MktAttributionLog> p = DataScopeContext.executeWithoutScope(() ->
-                logMapper.selectPage(Page.of(page, Math.min(size, 100)), w));
+                logMapper.selectPage(Page.of(page, PageBounds.size(size, 100)), w));
         List<TraceVO> rows = p.getRecords().stream().map(OpsGrowthController::toTraceVO).toList();
-        return PageData.of(rows, p.getTotal(), page, size);
+        return PageData.of(rows, p.getTotal(), page, p.getSize());
     }
 
     private static TraceVO toTraceVO(MktAttributionLog l) {
@@ -137,7 +138,8 @@ public class OpsGrowthController {
             @RequestParam(defaultValue = "false") boolean enabledOnly,
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
-        return PageData.ofAll(fissionService.list(enabledOnly), page, size);
+        return PageData.ofAll(fissionService.list(enabledOnly), page,
+                PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     /** 建/改裂变活动。**奖励只能是券**，所以入参里没有奖励类型这一项。 */

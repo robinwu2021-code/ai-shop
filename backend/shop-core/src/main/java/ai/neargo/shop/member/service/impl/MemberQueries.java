@@ -1,6 +1,7 @@
 package ai.neargo.shop.member.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.dto.MemberVOs;
@@ -112,8 +113,9 @@ class MemberQueries {
         // 沉睡的排最前：那是店主唯一能立刻行动的信号，埋在列表底部等于没有
         w.last("order by case when level = 'SLEEPING' then 0 else 1 end, last_order_at desc");
 
-        long pageNo = Math.max(q.page(), 1);
-        long size = q.size() <= 0 ? 20 : Math.min(q.size(), 100);
+        long pageNo = PageBounds.page(q.page());
+        // 0 = 端上没传（MemberQuery 是基本类型，JSON 缺省落成 0）
+        long size = PageBounds.size(q.size() == 0 ? 20 : q.size(), 100);
         Page<MbrMember> page = memberMapper.selectPage(Page.of(pageNo, size), w);
         List<GradeThreshold> tiers = tiersFor(page.getRecords());
         List<MemberVO> rows = withTagNames(entityNo,

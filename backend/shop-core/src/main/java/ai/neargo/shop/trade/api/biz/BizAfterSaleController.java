@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.api.biz;
 import ai.neargo.shop.auth.BizPerms;
 import org.springframework.security.access.prepost.PreAuthorize;
 import ai.neargo.shop.auth.BizContext;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.trade.dto.AfterSaleVO;
 import ai.neargo.shop.trade.service.AfterSaleService;
 import ai.neargo.shop.trade.service.MerchantOrderService;
@@ -48,8 +49,8 @@ public class BizAfterSaleController {
                                       @RequestParam(defaultValue = "1") long page,
                                       @RequestParam(defaultValue = "20") long size) {
         var ctx = BizContext.current();
-        long boundedPage = Math.max(1, page);
-        long boundedSize = Math.max(1, Math.min(size, 50));
+        long boundedPage = PageBounds.page(page);
+        long boundedSize = PageBounds.size(size, 50);
         PageData<AfterSaleVO> result = afterSaleService.merchantPage(ctx.requireMerchantNo(),
                 ctx.currentStoreNo(), pending, boundedPage, boundedSize);
         return PageData.of(result.records().stream()

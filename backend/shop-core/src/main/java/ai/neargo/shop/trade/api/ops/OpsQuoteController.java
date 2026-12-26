@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.api.ops;
 
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.trade.rfq.service.GroupRequestService;
 import ai.neargo.shop.trade.rfq.dto.GroupRequestVOs.OpsQuoteVO;
@@ -47,7 +48,8 @@ public class OpsQuoteController {
                                   @RequestParam(defaultValue = "1") long page,
                                   @RequestParam(defaultValue = "50") long size) {
         // 运营端列表页按 {records,total} 渲染 —— 返回裸数组会被当成空页
-        return PageData.ofAll(requestService.opsQuotes(status, keyword), page, size);
+        return PageData.ofAll(requestService.opsQuotes(status, keyword), page,
+                PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     /** 平台改价（P-8.2.4）。留痕与商家改价同一条路径，公示同一份价格历史。 */
@@ -91,7 +93,8 @@ public class OpsQuoteController {
                                       @RequestParam(required = false) String keyword,
                                       @RequestParam(defaultValue = "1") long page,
                                       @RequestParam(defaultValue = "50") long size) {
-        return PageData.ofAll(requestService.opsDemands(status, keyword), page, size);
+        return PageData.ofAll(requestService.opsDemands(status, keyword), page,
+                PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     /**

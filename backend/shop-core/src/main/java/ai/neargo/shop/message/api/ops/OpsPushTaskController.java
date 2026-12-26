@@ -5,6 +5,7 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.IsoTime;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.message.entity.NotifyPushTask;
@@ -51,7 +52,7 @@ public class OpsPushTaskController {
     public PageData<PushTaskVO> list(@RequestParam(required = false) String status,
                                      @RequestParam(defaultValue = "1") long page,
                                      @RequestParam(defaultValue = "20") long size) {
-        PageData<NotifyPushTask> tasks = service.list(status, page, Math.min(size, 100));
+        PageData<NotifyPushTask> tasks = service.list(status, page, PageBounds.size(size, 100));
         return PageData.of(tasks.records().stream().map(PushTaskVO::of).toList(),
                 tasks.total(), tasks.page(), tasks.size());
     }

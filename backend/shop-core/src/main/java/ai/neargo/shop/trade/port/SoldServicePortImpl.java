@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.port;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.trade.SoldServicePort;
 import ai.neargo.shop.store.entity.OrdFulfillmentUnit;
@@ -56,7 +57,7 @@ public class SoldServicePortImpl implements SoldServicePort {
 
     @Override
     public Page list(String entityNo, String storeNo, String cursor, int size) {
-        int limit = Math.clamp(size, 1, MAX_PAGE);
+        int limit = PageBounds.size(size, MAX_PAGE);
         return DataScopeContext.executeWithoutScope(() -> {
             // 按订单翻页，不按份：一张单的几份不会被拆到两页
             var heads = units.selectList(new QueryWrapper<OrdFulfillmentUnit>()

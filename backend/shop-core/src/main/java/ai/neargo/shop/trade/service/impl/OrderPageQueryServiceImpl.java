@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.spi.user.OpsCustomerDirectoryPort;
 import ai.neargo.shop.store.entity.OrdTerminalPayment;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
@@ -107,7 +108,7 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
             LocalDateTime at = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(c[0]), zone());
             w.and(x -> x.lt(time, at).or(y -> y.eq(time, at).lt("id", c[1])));
         }
-        int size = Math.max(1, Math.min(q.size(), 50));
+        int size = PageBounds.size(q.size(), 50);
         w.orderByDesc(time).orderByDesc("id").last("LIMIT " + (size + 1));
         List<OrdSubOrder> rows = unscoped(() -> subOrders.selectList(w));
         String next = null;
@@ -153,7 +154,7 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
             });
         }
         if (q.cursor() != null) w.lt("id", decode(q.cursor())[1]);
-        int size = Math.max(1, Math.min(q.size(), 100));
+        int size = PageBounds.size(q.size(), 100);
         // 订单行走数据域：配了商家域的运营只看得到自己域里的
         List<OrdSubOrder> rows = subOrders.selectList(w.orderByDesc("id").last("LIMIT " + (size + 1)));
         boolean more = rows.size() > size;

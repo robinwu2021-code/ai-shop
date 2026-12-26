@@ -1,5 +1,6 @@
 package ai.neargo.shop.product.api.ops;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.product.dto.GoodsVO;
@@ -68,7 +69,7 @@ public class OpsGoodsController {
          * 而 prd_goods 只有 MERCHANT 锚点，接上就是 1=0）；
          * 而这一条只有运营调，要接 —— 配了商家域的审核员只看自己负责那几家的待审商品。
          */
-        return goodsQuery.auditQueue(page, Math.min(size, 100));
+        return goodsQuery.auditQueue(page, PageBounds.size(size, 100));
     }
 
     /**
@@ -86,7 +87,8 @@ public class OpsGoodsController {
             @RequestParam(required = false) String storeNo,
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
-        return goodsQuery.listForOps(merchantNo, categoryNo, keyword, status, storeNo, page, Math.min(size, 100));
+        return goodsQuery.listForOps(merchantNo, categoryNo, keyword, status, storeNo, page,
+                PageBounds.size(size, 100));
     }
 
     /**

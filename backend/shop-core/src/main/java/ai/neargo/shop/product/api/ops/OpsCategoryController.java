@@ -1,6 +1,7 @@
 package ai.neargo.shop.product.api.ops;
 
 import ai.neargo.shop.auth.Perms;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.product.dto.OpsCategoryVO;
 import ai.neargo.shop.product.service.CategoryService;
 import ai.neargo.shop.spi.platform.AuditLogPort;
@@ -31,6 +32,9 @@ import java.util.List;
 @Validated
 public class OpsCategoryController {
 
+    /** 类目是一棵树，页面一次取齐（ops-web 固定传 500），所以比别的列表放得宽 */
+    private static final int CATEGORY_MAX = 1000;
+
     private final CategoryService categoryService;
     private final AuditLogPort auditLogPort;
 
@@ -47,7 +51,8 @@ public class OpsCategoryController {
                                      @RequestParam(defaultValue = "1") long page,
                                      @RequestParam(defaultValue = "50") long size) {
         // 运营端列表页按 {records,total} 渲染 —— 返回裸数组会被当成空页
-        return ai.neargo.shop.common.PageData.ofAll(categoryService.list(keyword, template, showArchived), page, size);
+        return ai.neargo.shop.common.PageData.ofAll(categoryService.list(keyword, template, showArchived), page,
+                PageBounds.size(size, CATEGORY_MAX));
     }
 
     /** 新建或更新（{@code categoryNo} 为空即新建）。 */

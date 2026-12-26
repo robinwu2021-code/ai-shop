@@ -1,5 +1,7 @@
 package ai.neargo.shop.product.review.impl;
 
+import ai.neargo.shop.common.PageBounds;
+import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.shop.product.review.ReviewService;
 
@@ -88,11 +90,7 @@ public class ReviewServiceImpl implements ReviewService {
         List<RvwReview> rows = visibleRows(goodsNo, merchantNo, storeNo);
         rows = rows.stream().filter(r -> matches(r, filter)).toList();
 
-        int p = Math.max(1, page);
-        int sz = Math.min(Math.max(1, size), ReviewService.MAX_PAGE_SIZE);
-        int from = Math.min((p - 1) * sz, rows.size());
-        int to = Math.min(from + sz, rows.size());
-        rows = rows.subList(from, to);
+        rows = PageData.ofAll(rows, PageBounds.page(page), PageBounds.size(size, MAX_PAGE_SIZE)).records();
 
         Set<String> likedByMe = likedByCurrentUser(rows);
         Map<String, RvwAppeal> appeals = appealsOf(rows);
@@ -371,8 +369,8 @@ public class ReviewServiceImpl implements ReviewService {
 
     @Override
     public List<ReviewVO> merchantAppeals(String merchantNo, int page, int size) {
-        int limit = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
-        long offset = ((long) Math.max(1, page) - 1) * limit;
+        int limit = PageBounds.size(size, MAX_PAGE_SIZE);
+        long offset = (PageBounds.page(page) - 1) * limit;
         List<RvwAppeal> appeals = DataScopeContext.executeWithoutScope(() ->
                 appealMapper.selectList(Wrappers.<RvwAppeal>lambdaQuery()
                         .eq(RvwAppeal::getEntityNo, merchantNo)

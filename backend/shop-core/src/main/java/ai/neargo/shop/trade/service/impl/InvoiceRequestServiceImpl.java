@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.numbering.BizNumber;
 import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.shop.trade.entity.OrdInvoiceRequest;
@@ -123,7 +124,7 @@ public class InvoiceRequestServiceImpl implements InvoiceRequestService {
                 // 先到先开：手工处理时顺序就是公平性
                 .orderByAsc(OrdInvoiceRequest::getId);
         return DataScopeContext.executeWithoutScope(() ->
-                        mapper.selectPage(new Page<>(Math.max(page, 1), Math.max(size, 1)), w))
+                        mapper.selectPage(new Page<>(PageBounds.page(page), size), w))
                 .getRecords().stream().map(this::toVO).toList();
     }
 

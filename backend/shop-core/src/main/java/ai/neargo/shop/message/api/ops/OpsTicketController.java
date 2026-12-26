@@ -2,6 +2,7 @@ package ai.neargo.shop.message.api.ops;
 
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.message.MessageService;
 import ai.neargo.shop.message.dto.MessageVOs.DiagnosticVO;
 import ai.neargo.shop.message.dto.MessageVOs.TicketVO;
@@ -64,7 +65,8 @@ public class OpsTicketController {
             @RequestParam(required = false) String source,
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
-        return ai.neargo.shop.common.PageData.ofAll(messageService.opsTickets(status, source), page, size);
+        return ai.neargo.shop.common.PageData.ofAll(messageService.opsTickets(status, source), page,
+                PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     /**

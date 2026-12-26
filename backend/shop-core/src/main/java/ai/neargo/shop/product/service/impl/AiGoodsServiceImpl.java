@@ -1,6 +1,7 @@
 package ai.neargo.shop.product.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.store.entity.PrdStoreSku;
@@ -65,7 +66,7 @@ public class AiGoodsServiceImpl implements AiGoodsService {
         w.orderByDesc(PrdGoods::getId);
         // 全限定：本接口有个同名的 Page 记录
         var req = new com.baomidou.mybatisplus.extension.plugins.pagination.Page<PrdGoods>(
-                Math.max(1, pageNum), Math.min(100, Math.max(1, pageSize)));
+                PageBounds.page(pageNum), PageBounds.size(pageSize, 100));
         var page = DataScopeContext.executeWithoutScope(() -> goodsMapper.selectPage(req, w));
         return new Page(rows(merchantNo, storeNo, page.getRecords()), page.getTotal());
     }

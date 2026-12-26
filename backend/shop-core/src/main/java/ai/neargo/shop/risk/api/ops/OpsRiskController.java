@@ -2,6 +2,7 @@ package ai.neargo.shop.risk.api.ops;
 
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.risk.RiskService;
 import ai.neargo.shop.risk.dto.BlacklistVO;
@@ -57,7 +58,7 @@ public class OpsRiskController {
                                             @RequestParam(required = false) String keyword,
                                             @RequestParam(defaultValue = "1") long page,
                                             @RequestParam(defaultValue = "50") long size) {
-        return riskService.events(type, status, keyword, page, Math.min(size, 100));
+        return riskService.events(type, status, keyword, page, PageBounds.size(size, 100));
     }
 
     /**
@@ -81,7 +82,7 @@ public class OpsRiskController {
                                             @RequestParam(required = false) String keyword,
                                             @RequestParam(defaultValue = "1") long page,
                                             @RequestParam(defaultValue = "50") long size) {
-        return riskService.blacklists(subjectType, "1".equals(activeOnly), keyword, page, Math.min(size, 100));
+        return riskService.blacklists(subjectType, "1".equals(activeOnly), keyword, page, PageBounds.size(size, 100));
     }
 
     /**

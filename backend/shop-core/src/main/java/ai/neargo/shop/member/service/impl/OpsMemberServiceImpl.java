@@ -3,6 +3,7 @@ package ai.neargo.shop.member.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.dto.MemberVOs.OpsMemberVO;
@@ -82,8 +83,8 @@ public class OpsMemberServiceImpl implements OpsMemberService {
 
     @Override
     public PageData<OpsMemberVO> members(String entityNo, String phoneTail, long page, long size) {
-        long pageNo = Math.max(page, 1);
-        long pageSize = size <= 0 ? 20 : Math.min(size, 100);
+        long pageNo = PageBounds.page(page);
+        long pageSize = PageBounds.size(size, 100);
         // 接数据域（2026-08-29）：mbr_member 有 MERCHANT 锚点，entityNo 这个入参是**过滤**，
         // 数据域是**边界** —— 两者不是一回事：没有数据域时，不传 entityNo 就是全平台会员库。
         var w = MemberRows.entityRows()
