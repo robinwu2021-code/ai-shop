@@ -2,6 +2,9 @@ package ai.neargo.shop.beauty.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.beauty.BeautyReasons;
@@ -10,6 +13,7 @@ import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.MyWorkOrderBillVO;
 import ai.neargo.shop.beauty.dto.PayMyWorkOrderReq;
 import ai.neargo.shop.beauty.dto.ReceiveWalkInReq;
+import ai.neargo.shop.beauty.dto.RedeemedWorkOrderVO;
 import ai.neargo.shop.beauty.dto.RegisterGuestReq;
 import ai.neargo.shop.beauty.dto.WorkOrderVO;
 import ai.neargo.shop.beauty.service.CustomerCheckoutService;
@@ -19,6 +23,8 @@ import ai.neargo.shop.beauty.service.WorkOrderPassService;
 import ai.neargo.shop.beauty.service.WorkOrderService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.user.StoreDirectoryPort;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
@@ -29,6 +35,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -115,6 +123,38 @@ class WorkOrderPassIT extends StoreSaleFixture {
                     .isEqualTo("REGISTERED");
             // 没扫过的人照样看不到
             missing(() -> bill(context, "USR3", opened.workOrderNo()));
+        });
+    }
+
+    /** 扫码就知道是哪家店，不带地址电话；门店资料读不到时两项为空，码照样兑换得了（AC15）。 */
+    @Test
+    void redeemingSaysWhichStore() {
+        var stores = mock(StoreDirectoryPort.class);
+        when(stores.cards(any())).thenAnswer(call -> {
+            outside();
+            return Map.of("S", new StoreDirectoryPort.StoreCard("S", "信義店", "E", null, "ACTIVE", true, "",
+                    "信義路 1 號", null, null, 0, 0, "02-2345-6789"));
+        });
+        var markets = mock(MarketPort.class);
+        when(markets.find("TW")).thenReturn(Optional.of(
+                new MarketPort.MarketBrief("TW", "台灣", "TWD", 2, "Asia/Taipei", 1, true)));
+        store().withBean(StoreDirectoryPort.class, () -> stores)
+                .withBean("switchableMarkets", MarketPort.class, () -> markets, bean -> bean.setPrimary(true))
+                .run(context -> {
+            customersMayPay();
+            var opened = guestOrder(context);
+            String code = issue(context, opened);
+            customer("USR2");
+            var seen = passes(context).redeem("USR2", code);
+            assertThat(seen.storeName()).isEqualTo("信義店");
+            assertThat(seen.timezone()).isEqualTo("Asia/Taipei");
+            assertThat(json.writeValueAsString(seen)).doesNotContain("信義路", "2345", "林小姐");
+            assertThat(bill(context, "USR2", opened.workOrderNo()).storeName()).isEqualTo("信義店");
+
+            when(stores.cards(any())).thenThrow(new IllegalStateException("controlled store directory outage"));
+            when(markets.find(any())).thenThrow(new IllegalStateException("controlled market outage"));
+            assertThat(passes(context).redeem("USR2", code))
+                    .isEqualTo(new RedeemedWorkOrderVO(opened.workOrderNo(), seen.accessUntil(), null, null));
         });
     }
 

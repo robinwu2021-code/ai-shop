@@ -7,10 +7,11 @@ import java.util.List;
 /**
  * A null arrangementRevision denotes preserved legacy data without a verified current arrangement.
  *
- * <p>{@code customer} 起的几项只给商家（清单与详情）；顾客自己的详情里为空。
+ * <p>{@code customer} 起的几项只给商家（清单与详情）；顾客自己的详情里只有 {@code workOrderNo}，其余为空。
  *
  * @param customer        没有顾客资料权限、或没登记过顾客的为空，是哪一种看 {@code customerState}
  * @param items           当前安排的每一项，含到店后加的；作废的不在里面
+ * @param workOrderNo     这笔预约的服务单；还没开单、或作废了为空
  * @param workOrderStatus 服务单状态（OPEN / IN_SERVICE / FINISHED / CLOSED）；还没开单为空
  * @param paymentState    {@link #UNPAID} 等三种；已取消、爽约、没排定的，或查不出来的为空。
  *                        「待关单」就是 FINISHED 且 {@link #PAID}

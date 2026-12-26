@@ -121,7 +121,7 @@ class BeautyBookingIngressTest {
         var beans = new DefaultListableBeanFactory();
         var checkout = mock(CustomerCheckoutService.class);
         when(checkout.bill("C", "BTWO1")).thenReturn(new MyWorkOrderBillVO("BTWO1", 3, "TWD", List.of(), 1000L, 0, 0,
-                MyWorkOrderBillVO.PAYABLE, null));
+                MyWorkOrderBillVO.PAYABLE, null, null, null, "信義店", "Asia/Taipei"));
         when(checkout.pay("C", new PayMyWorkOrderReq("BTWO1", 3L, 1000L), "K1")).thenReturn(
                 new WorkOrderPaymentLinkVO("SO1", "https://pay/x", null, 1000, 0));
         var mvc = MockMvcBuilders.standaloneSetup(new MpWorkOrderController(
@@ -150,6 +150,8 @@ class BeautyBookingIngressTest {
         verifyNoInteractions(checkout);
         as(LoginUser.consumer("C", "c"), () -> {
             mvc.perform(bill).andExpect(jsonPath("$.dueMinor").value(1000))
+                    .andExpect(jsonPath("$.storeName").value("信義店"))
+                    .andExpect(jsonPath("$.timezone").value("Asia/Taipei"))
                     .andExpect(jsonPath("$.blockReason").doesNotExist());
             mvc.perform(payment(body).header("Idempotency-Key", "K1"))
                     .andExpect(jsonPath("$.storeOrderNo").value("SO1")).andExpect(jsonPath("$.payMinor").value(1000));
@@ -186,7 +188,7 @@ class BeautyBookingIngressTest {
         var beans = new DefaultListableBeanFactory();
         var passes = mock(WorkOrderPassService.class);
         beans.registerSingleton("passes", passes);
-        when(passes.redeem("C", "SECRET")).thenReturn(new RedeemedWorkOrderVO("BTWO1", null));
+        when(passes.redeem("C", "SECRET")).thenReturn(new RedeemedWorkOrderVO("BTWO1", null, "信義店", null));
         var mvc = MockMvcBuilders.standaloneSetup(new MpWorkOrderPassController(
                 beans.getBeanProvider(WorkOrderPassService.class)))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
@@ -195,7 +197,9 @@ class BeautyBookingIngressTest {
         mvc.perform(redeem).andExpect(status().isUnauthorized());
         verifyNoInteractions(passes);
         as(LoginUser.consumer("C", "c"), () -> {
-            mvc.perform(redeem).andExpect(jsonPath("$.workOrderNo").value("BTWO1"));
+            mvc.perform(redeem).andExpect(jsonPath("$.workOrderNo").value("BTWO1"))
+                    .andExpect(jsonPath("$.storeName").value("信義店"))
+                    .andExpect(jsonPath("$.timezone").doesNotExist());
             mvc.perform(post("/mp/x/beauty/work-order-pass/redeem").contentType("application/json").content("{}"))
                     .andExpect(jsonPath("$.code").value(10400));
         });

@@ -12,6 +12,7 @@ import ai.neargo.shop.beauty.dto.AppointmentItemReq;
 import ai.neargo.shop.beauty.dto.AppointmentQuery;
 import ai.neargo.shop.beauty.dto.AppointmentSummaryVO;
 import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
+import ai.neargo.shop.beauty.dto.CancelWorkOrderReq;
 import ai.neargo.shop.beauty.dto.ChangeAppointmentReq;
 import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.MyAppointmentQuery;
@@ -26,8 +27,10 @@ import ai.neargo.shop.beauty.dto.ReceiveWalkInReq;
 import ai.neargo.shop.beauty.dto.StaffBriefVO;
 import ai.neargo.shop.beauty.service.AppointmentAvailabilityService;
 import ai.neargo.shop.beauty.service.AppointmentService;
+import ai.neargo.shop.beauty.service.CustomerCheckoutService;
 import ai.neargo.shop.beauty.service.ReceptionService;
 import ai.neargo.shop.beauty.service.StaffDirectoryService;
+import ai.neargo.shop.beauty.service.WorkOrderItemService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
@@ -255,6 +258,48 @@ class CustomerBookingIT extends StoreSaleFixture {
     private static MyBookingVO row(List<MyAppointmentVO> rows, MyAppointmentVO booked) {
         return rows.stream().filter(row -> row.appointmentNo().equals(booked.appointmentNo())).findFirst().orElseThrow()
                 .booking();
+    }
+
+    /** 开了单，本人从预约详情拿得到服务单号、看得到账单；没开单、作废了没有（TDD-美业顾客自助付款与加项确认 AC14）。 */
+    @Test
+    void detailLeadsToTheWorkOrder() {
+        business().run(context -> {
+            var service = context.getBean(AppointmentService.class);
+            String kept = bookWith(context, "P1", start, "KEPT").appointmentNo();
+            String dropped = bookWith(context, "P2", start, "DROPPED").appointmentNo();
+            assertThat(workOrderNo(context, kept)).isNull();
+
+            String order = arrive(context, kept).workOrderNo();
+            assertThat(workOrderNo(context, kept)).isEqualTo(order);
+            assertThat(context.getBean(CustomerCheckoutService.class).bill("USR1", order).workOrderNo())
+                    .isEqualTo(order);
+            // 商家才看得到的几项照旧不给
+            assertThat(service.getMyAppointment("USR1", kept).appointment()).satisfies(seen -> {
+                assertThat(seen.workOrderStatus()).isNull();
+                assertThat(seen.customer()).isNull();
+                assertThat(seen.customerState()).isNull();
+            });
+            assertThat(json.writeValueAsString(mine(context, 1, 20))).doesNotContain(order);
+            customer("USR2");
+            fails(ErrorCode.NOT_FOUND, null, () -> service.getMyAppointment("USR2", kept));
+
+            var voided = arrive(context, dropped);
+            context.getBean(WorkOrderItemService.class).cancel("E", "S", "A", voided.workOrderNo(),
+                    new CancelWorkOrderReq(sql.queryForObject("SELECT version FROM bty_work_order WHERE work_order_no=?",
+                            Long.class, voided.workOrderNo()), List.of(), "不做了"), "VOID");
+            assertThat(sql.queryForObject("SELECT status FROM bty_work_order WHERE work_order_no=?", String.class,
+                    voided.workOrderNo())).isEqualTo("VOIDED");
+            assertThat(workOrderNo(context, dropped)).isNull();
+
+            sql.update("UPDATE bty_work_order SET status='CLOSED' WHERE work_order_no=?", order);
+            assertThat(workOrderNo(context, kept)).isEqualTo(order);
+        });
+    }
+
+    private String workOrderNo(ApplicationContext context, String appointmentNo) {
+        customer("USR1");
+        return context.getBean(AppointmentService.class).getMyAppointment("USR1", appointmentNo).appointment()
+                .workOrderNo();
     }
 
     /** AC3、AC7：过了免费取消的时间就不给「取消」，硬提交说得出原因；到店开了单只剩付款，付清后什么都没有。 */

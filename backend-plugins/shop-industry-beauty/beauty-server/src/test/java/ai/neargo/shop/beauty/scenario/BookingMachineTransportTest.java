@@ -92,12 +92,9 @@ class BookingMachineTransportTest {
                                                         BeautyReceptionInternalApi.class,
                                                         Duration.ofSeconds(2)),
                                                 new InternalBindings("machine-key"));
-                                assertThat(
-                                                appointments
-                                                        .getMyAppointment(user.userNo(), "A")
-                                                        .appointment()
-                                                        .appointmentNo())
-                                        .isEqualTo("A");
+                                var mine = appointments.getMyAppointment(user.userNo(), "A").appointment();
+                                assertThat(mine.appointmentNo()).isEqualTo("A");
+                                assertThat(mine.workOrderNo()).isEqualTo("W");
                                 assertThatThrownBy(
                                                 () ->
                                                         appointments.getMyAppointment(
@@ -198,7 +195,8 @@ class BookingMachineTransportTest {
                                 }
                                 return new MyAppointmentDetailVO(
                                         new AppointmentSummaryVO(
-                                                "A", "S", 1, "CONFIRMED", null, null, 1L),
+                                                "A", "S", 1, "ARRIVED", null, null, 1L, null, null,
+                                                "W", null, null, null, null, null),
                                         List.of(),
                                         List.of(),
                                         List.of());

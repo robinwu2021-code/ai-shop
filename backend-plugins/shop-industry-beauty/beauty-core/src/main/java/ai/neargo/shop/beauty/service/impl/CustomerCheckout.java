@@ -97,10 +97,12 @@ public final class CustomerCheckout implements CustomerCheckoutService {
             refunded += all ? received : view == null ? 0 : view.refundedMinor();
         }
         var proposal = visit.consents() ? proposals.waiting(books.root().order()) : null;
-        return new MyWorkOrderBillVO(number, books.root().order().getVersion(), prices.currency(order.getEntityNo()),
+        var market = prices.market(order.getEntityNo());
+        return new MyWorkOrderBillVO(number, books.root().order().getVersion(), market.currency(),
                 items(books, account), account.due(), paid, refunded, account.state(), account.reason(), proposal,
                 proposal == null || account.due() == null ? null
-                        : Long.valueOf(Math.addExact(account.due(), proposal.priceMinor())));
+                        : Long.valueOf(Math.addExact(account.due(), proposal.priceMinor())),
+                names.storeName(order.getStoreNo()), market.timeZone());
     }
 
     @Override
