@@ -121,6 +121,8 @@ export const messageMock: Pick<MerchantApi,
 
   async mSaveNotifyWecom(webhook) {
     // 只记「配过没有」—— 替身也不留 URL，与后端「永不回显」同一个口径
+    const url = webhook.trim();
+    if (url && !/^https:\/\/qyapi\.weixin\.qq\.com\/[\w./-]+\?key=[\w-]+$/.test(url)) throw new Error("群机器人地址格式不对");
     const at = currentStoreNo();
     wecomByStore[at] = webhook.trim().length > 0;
     return delay(notifySettingSnapshot(at));

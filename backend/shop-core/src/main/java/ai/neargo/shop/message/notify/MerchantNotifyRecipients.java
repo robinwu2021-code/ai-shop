@@ -33,6 +33,9 @@ public class MerchantNotifyRecipients {
     private static final Pattern PHONE = Pattern.compile("^1[3-9]\\d{9}$");
     /** 够用的邮箱形状判断。严格校验靠发信本身 —— 这里拦的是「明显填错」 */
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s.]+\\.[^@\\s]+$");
+    /** 企微群机器人地址：固定主机，{@code key} 后面是机器人密钥 */
+    private static final Pattern WECOM_WEBHOOK =
+            Pattern.compile("https://qyapi\\.weixin\\.qq\\.com/[\\w./-]+\\?key=[\\w-]+");
 
     private final MchNotifyRecipientMapper mapper;
 
@@ -113,14 +116,15 @@ public class MerchantNotifyRecipients {
     /**
      * 存企微群地址。
      *
-     * <p>**前缀必须对**：填错的后果是「开关开着却永远收不到」，
-     * 而那时没有任何线索指向这一格 —— 企微那边连请求都收不到，日志里什么都没有。
+     * <p>**整条地址的格式必须对**：填错的后果是「开关开着却永远收不到」，
+     * 而那时没有任何线索指向这一格 —— 企微那边连请求都收不到。只看开头不够：
+     * 复制时夹进空格、换行或说明文字，开头仍然是对的。
      */
     @Transactional(transactionManager = ModuleDataSources.NOTIFICATION_TX_MANAGER)
     public void setWecom(String storeNo, String webhook, String operator) {
         String clean = webhook == null ? "" : webhook.trim();
-        if (!clean.isEmpty() && !clean.startsWith("https://qyapi.weixin.qq.com/")) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
+        if (!clean.isEmpty() && !WECOM_WEBHOOK.matcher(clean).matches()) {
+            throw BizException.of(ErrorCode.NOTIFY_WEBHOOK_INVALID);
         }
         upsert(storeNo, operator, r -> r.setWecomWebhook(clean.isEmpty() ? null : clean));
     }

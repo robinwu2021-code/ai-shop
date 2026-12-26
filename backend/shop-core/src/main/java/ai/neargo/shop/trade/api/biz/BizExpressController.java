@@ -61,9 +61,10 @@ public class BizExpressController {
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.SHIP + "')")
     @PostMapping("/biz/order/{subOrderNo}/express/cancel")
-    public PickupVO cancel(@PathVariable String subOrderNo) {
+    public PickupVO cancel(@PathVariable String subOrderNo, @RequestBody(required = false) CancelReq req) {
         var ctx = BizContext.current();
-        return expressPickupService.cancel(ctx.requireMerchantNo(), ctx.currentStoreNo(), subOrderNo);
+        return expressPickupService.cancel(ctx.requireMerchantNo(), ctx.currentStoreNo(), subOrderNo,
+                req != null && Boolean.TRUE.equals(req.verifiedNotBooked()));
     }
 
     /**
@@ -88,6 +89,10 @@ public class BizExpressController {
     public java.util.List<FreightPort.Template> freightTemplates() {
         BizContext.current().requireMerchantNo();
         return freightPort.activeTemplates();
+    }
+
+    /** @param verifiedNotBooked 叫件结果未知的单：已向平台核实没有下单，要关闭它。其它情况不用传 */
+    public record CancelReq(Boolean verifiedNotBooked) {
     }
 
     /** @param carrier 微信 delivery_id；@param weightKg 申报重量（公斤），0.1–30 */

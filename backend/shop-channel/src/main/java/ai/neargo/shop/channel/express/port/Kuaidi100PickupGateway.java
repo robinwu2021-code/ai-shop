@@ -12,9 +12,11 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.ConnectException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -26,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 快递100 商家寄件（上门取件 · 线上支付）。文档：api.kuaidi100.com「上门取件API（线上支付）」。
@@ -50,6 +53,9 @@ public class Kuaidi100PickupGateway implements ExpressPickupPort {
      * 放进来的话，这一单取件、扣了运费，却报不上发货，货款一直冻着（TDD §0「本期不做」）。
      */
     static final Map<String, String> CODES = orderedCodes();
+
+    /** 不能说明有没有收单的返回码。200 在这里指「说成功却没给任务号」 */
+    private static final Set<String> UNDECIDED_CODES = Set.of("200", "500", "501");
 
     private static Map<String, String> orderedCodes() {
         Map<String, String> m = new LinkedHashMap<>();
@@ -159,22 +165,44 @@ public class Kuaidi100PickupGateway implements ExpressPickupPort {
         p.put("salt", salt);
         p.put("thirdOrderId", cmd.thirdOrderNo());
         try {
-            JsonNode resp = post("bOrder", p.toString(), Duration.ofSeconds(10), cmd.sandbox());
-            if (!ok(resp)) {
-                String msg = reason(resp, "下单失败");
-                log.warn("[kd100] 下单被拒 no={} code={} msg={}", cmd.thirdOrderNo(),
-                        resp.path("returnCode").asText(), msg);
-                return Booked.fail(msg);
-            }
-            JsonNode d = resp.path("data");
+            return booked(cmd, post("bOrder", p.toString(), Duration.ofSeconds(10), cmd.sandbox()));
+        } catch (ConnectException | HttpConnectTimeoutException e) {
+            // 连接都没建起来，请求没有发出去：对方不可能收单
+            log.warn("[kd100] 下单没连上 no={}：{}", cmd.thirdOrderNo(), e.getClass().getSimpleName());
+            return Booked.fail("快递100 暂时连不上，请稍后再试");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return unknown(cmd, "Interrupted");
+        } catch (Exception e) {
+            // 超时、断线、回应不是 JSON：请求可能已经被处理
+            return unknown(cmd, e.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * 只有对方给出明确的拒绝码才算失败。500（服务器错误）与 501（重复提交）文档没说有没有收单，
+     * 说成功却没给任务号、回应里没有返回码，也都无从判断 —— 一律按结果未知（TDD §10）。
+     */
+    private static Booked booked(CreateCmd cmd, JsonNode resp) {
+        JsonNode d = resp.path("data");
+        String code = resp.path("returnCode").asText("");
+        if (ok(resp) && text(d, "taskId") != null) {
             log.info("[kd100] 下单成功 no={} taskId={}{}", cmd.thirdOrderNo(), d.path("taskId").asText(),
                     cmd.sandbox() ? "（测试环境）" : "");
             return new Booked(true, text(d, "taskId"), text(d, "orderId"), text(d, "kuaidinum"),
                     resp.path("message").asText(null));
-        } catch (Exception e) {
-            log.warn("[kd100] 下单异常 no={}：{}", cmd.thirdOrderNo(), e.toString());
-            return Booked.fail("快递100 暂时连不上，请稍后再试");
         }
+        if (code.isBlank() || UNDECIDED_CODES.contains(code)) {
+            return unknown(cmd, "returnCode=" + code + " " + resp.path("message").asText(""));
+        }
+        String msg = reason(resp, "下单失败");
+        log.warn("[kd100] 下单被拒 no={} code={} msg={}", cmd.thirdOrderNo(), code, msg);
+        return Booked.fail(msg);
+    }
+
+    private static Booked unknown(CreateCmd cmd, String why) {
+        log.warn("[kd100] 下单结果未知 no={}：{}", cmd.thirdOrderNo(), why);
+        return Booked.unknown(why);
     }
 
     @Override
@@ -223,7 +251,7 @@ public class Kuaidi100PickupGateway implements ExpressPickupPort {
             return Optional.of(new Callback(signedTaskId, text(d, "orderId"), status, tracking,
                     grams(d.path("weight").asText(null)), minor(d.path("freight").asText(null)),
                     minor(d.path("defPrice").asText(null)), text(d, "courierName"), text(d, "courierMobile"),
-                    firstText(d, root, "message")));
+                    firstText(d, root, "message"), text(d, "thirdOrderId")));
         } catch (Exception e) {
             log.warn("[kd100] 回调报文解析失败 taskId={}：{}", taskId, e.toString());
             return Optional.empty();

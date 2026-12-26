@@ -503,6 +503,12 @@ export interface ExpressQuotesQuery {
   weightKg: number;
 }
 
+/** 取消取件（`mCancelExpress`） */
+export interface CancelExpressReq {
+  /** 叫件结果未知的单：已向平台核实没有下单，要关闭它。其它情况不用传 */
+  verifiedNotBooked?: boolean;
+}
+
 /** 叫快递（`mBookExpress`）。重量公斤，0.1–30 */
 export interface BookExpressReq {
   /** 微信 delivery_id */

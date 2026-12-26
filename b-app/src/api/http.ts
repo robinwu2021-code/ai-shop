@@ -34,7 +34,7 @@ import type {
   AddStaffReq,
   AppealReviewReq,
   AppointmentSlotOpenReq,
-  BookExpressReq,
+  BookExpressReq, CancelExpressReq,
   CreateGroupReq,
   CrossStoreCompareQuery,
   DescribeGoodsReq,
@@ -577,7 +577,9 @@ export const httpApi: MerchantApi = {
     http.post<ExpressPickup>(buildPath(E.mBookExpress.path, { orderNo }),
       { carrier, weightKg } satisfies BookExpressReq),
   mExpressPickup: (orderNo) => http.get<ExpressPickup | null>(buildPath(E.mExpressPickup.path, { orderNo })),
-  mCancelExpress: (orderNo) => http.post<ExpressPickup>(buildPath(E.mCancelExpress.path, { orderNo }), {}),
+  mCancelExpress: (orderNo, verifiedNotBooked) =>
+    http.post<ExpressPickup>(buildPath(E.mCancelExpress.path, { orderNo }),
+      { verifiedNotBooked } satisfies CancelExpressReq),
   mShipSetting: (storeNo) => http.get<ShipSetting>(buildPath(E.mShipSetting.path, { storeNo })),
   mFreightTemplate: (storeNo) =>
     http.get<StoreFreightTemplate | null>(buildPath(E.mFreightTemplate.path, { storeNo })),

@@ -469,6 +469,42 @@ async function cancelPickup() {
   }
 }
 
+/** 叫件结果未知：用原来那张取件单再问一次，后端保证不会重复叫件 */
+async function confirmPickup() {
+  const p = pickup.value;
+  if (!order.value || !p || busy.value) return;
+  busy.value = true;
+  try {
+    pickup.value = await api.mBookExpress(order.value.orderNo, p.carrier, p.weightG / 1000);
+  } catch (e) {
+    uni.showToast({ title: (e as Error).message, icon: "none" });
+  } finally {
+    busy.value = false;
+  }
+}
+
+/** 核实过对方没有收到这一单，关闭它。没核实就关、再叫一次，会来两个快递员 */
+async function closeUnconfirmedPickup() {
+  const p = pickup.value;
+  if (!order.value || !p || busy.value) return;
+  const ok = await confirm({
+    title: String(t("order.expressCloseAsk")),
+    hint: String(t("order.expressCloseHint", { no: p.pickupNo })),
+    confirmText: String(t("order.expressCloseOk")),
+    cancelText: String(t("order.expressKeep")),
+    danger: true,
+  });
+  if (!ok) return;
+  busy.value = true;
+  try {
+    pickup.value = await api.mCancelExpress(order.value.orderNo, true);
+  } catch (e) {
+    uni.showToast({ title: (e as Error).message, icon: "none" });
+  } finally {
+    busy.value = false;
+  }
+}
+
 onLoad(async (q) => {
   const no = q?.orderNo;
   if (!no) return;
@@ -717,7 +753,7 @@ function openPrintCenter(){if(order.value)uni.navigateTo({url:ROUTES.printCenter
             <text v-if="pickup.sandbox" class="sh-chip sh-chip--warning">{{ $t("order.expressSandbox") }}</text>
           </view>
           <text class="sh-chip" :class="pickup.status === 'PICKED' || pickup.status === 'DONE' ? 'sh-chip--primary' : ''">
-            {{ $t(`order.expressStatus.${pickup.status}`) }}
+            {{ $t(pickup.unconfirmed ? "order.expressUnconfirmed" : `order.expressStatus.${pickup.status}`) }}
           </text>
         </view>
         <view v-if="pickup.courierName" class="line sh-row sh-row--between">
@@ -744,7 +780,16 @@ function openPrintCenter(){if(order.value)uni.navigateTo({url:ROUTES.printCenter
           <text class="sh-muted">{{ $t(freightGap.subsidy ? "order.freightSubsidy" : "order.freightSurplus") }}</text>
           <text class="sh-num" :class="freightGap.subsidy ? 'is-danger' : ''">{{ money(freightGap.amount) }}</text>
         </view>
-        <view v-if="canCancelPickup" class="sh-btn sh-btn--danger sh-mt-sm" @tap="cancelPickup">
+        <template v-if="pickup.unconfirmed">
+          <text class="txt-caption sh-muted blk sh-mt-sm">
+            {{ $t("order.expressUnconfirmedHint", { no: pickup.pickupNo }) }}
+          </text>
+          <view class="sh-btn sh-mt-sm" @tap="confirmPickup">{{ $t("order.expressConfirm") }}</view>
+          <view class="sh-btn sh-btn--danger sh-mt-sm" @tap="closeUnconfirmedPickup">
+            {{ $t("order.expressClose") }}
+          </view>
+        </template>
+        <view v-else-if="canCancelPickup" class="sh-btn sh-btn--danger sh-mt-sm" @tap="cancelPickup">
           {{ $t("order.expressCancel") }}
         </view>
       </view>
