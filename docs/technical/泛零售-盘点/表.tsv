@@ -6,7 +6,7 @@
 商品域	prd_catalog_schedule	PrdCatalogSchedule	shop-store-mybatis	store.entity	18	现行设计 DDL	05-n_trade.sql	无	有	16	目录的生效时段	
 商品域	prd_category	PrdCategory	shop-store-mybatis	store.entity	21	现行设计 DDL	05-n_trade.sql	无	有	86	平台类目	
 商品域	prd_fulfillment_requirement	PrdFulfillmentRequirement	shop-store-mybatis	store.entity	26	现行设计 DDL	05-n_trade.sql	无	有	16	交付要求	
-商品域	prd_goods	PrdGoods	shop-store-mybatis	store.entity	58	现行设计 DDL	05-n_trade.sql	无	有	256	商品	
+商品域	prd_goods	PrdGoods	shop-store-mybatis	store.entity	58	现行设计 DDL	05-n_trade.sql	无	有	257	商品	
 商品域	prd_goods_revision	PrdGoodsRevision	shop-store-mybatis	store.entity	22	现行设计 DDL	05-n_trade.sql	无	有	29	商品修订	
 商品域	prd_sales_quota	PrdSalesQuota	shop-store-mybatis	store.entity	24	现行设计 DDL	05-n_trade.sql	无	有	27	限量与估清	
 商品域	prd_sellable_rule	PrdSellableRule	shop-store-mybatis	store.entity	13	现行设计 DDL	05-n_trade.sql	无	有	9	可售量规则	
@@ -26,7 +26,7 @@
 商品域	prd_store_stock_sync	PrdStoreStockSync	shop-core	product.legacy	14	实体字段（含基类）	无	无	无	9		表名是库存；方案 §2 库存只画边界；实体在 legacy 包
 商品域	prd_topic	PrdTopic	shop-store-mybatis	store.entity	22	现行设计 DDL	05-n_trade.sql	有	有	12	专题与运营位	专题表；方案 §2 的商品域起点清单没有列它
 商品域	prd_topic_goods	PrdTopicGoods	shop-store-mybatis	store.entity	13	现行设计 DDL	05-n_trade.sql	有	有	9	专题下的商品	专题表；方案 §2 的商品域起点清单没有列它
-订单域	ord_after_sale	OrdAfterSale；OrdAfterSale	shop-core；shop-store-mybatis	trade.entity；store.entity	57	现行设计 DDL	05-n_trade.sql	无	有	79	售后单	
+订单域	ord_after_sale	OrdAfterSale；OrdAfterSale	shop-core；shop-store-mybatis	trade.entity；store.entity	57	现行设计 DDL	05-n_trade.sql	无	有	77	售后单	
 订单域	ord_after_sale_item	OrdAfterSaleItem；OrdAfterSaleItem	shop-core；shop-store-mybatis	trade.order.entity；store.entity	25	现行设计 DDL	05-n_trade.sql	无	有	26	售后行	
 订单域	ord_business_day	OrdBusinessDay	shop-store-mybatis	store.entity	17	现行设计 DDL	05-n_trade.sql	无	有	1	营业日	营业日；零售日结与餐饮切日共用（CashShiftCodes 的注释）
 订单域	ord_cart	OrdCart	shop-store-mybatis	store.entity	25	现行设计 DDL	05-n_trade.sql	无	有	0	购物车	
@@ -83,7 +83,7 @@
 订单域	ord_split_plan	OrdSplitPlan	shop-store-mybatis	store.entity	28	现行设计 DDL	05-n_trade.sql	无	有	5	分帐方案	
 订单域	ord_split_share	OrdSplitShare	shop-store-mybatis	store.entity	24	现行设计 DDL	05-n_trade.sql	无	有	5	分摊份额	
 订单域	ord_status_log	OrdStatusLog	shop-core	trade.entity	13	模块迁移	无	有	无	50	订单状态时间线，只追加	
-订单域	ord_store_order	OrdSubOrder；OrdStoreOrder	shop-core；shop-store-mybatis	trade.entity；store.entity	106	现行设计 DDL	05-n_trade.sql	无	有	200	商家订单	
+订单域	ord_store_order	OrdSubOrder；OrdStoreOrder	shop-core；shop-store-mybatis	trade.entity；store.entity	106	现行设计 DDL	05-n_trade.sql	无	有	198	商家订单	
 订单域	ord_store_order_appointment	—	—	—	11	目标形态	无	无	有	0	门店订单的预约信息	
 订单域	ord_store_order_delivery	—	—	—	15	目标形态	无	无	有	0	门店订单的收货与快递信息	
 订单域	ord_store_order_fee	—	—	—	12	目标形态	无	无	有	0	门店订单的分润与手续费快照	
