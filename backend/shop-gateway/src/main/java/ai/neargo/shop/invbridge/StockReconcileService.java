@@ -2,6 +2,7 @@ package ai.neargo.shop.invbridge;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.product.service.InvManagedService;
@@ -181,7 +182,7 @@ public class StockReconcileService {
             return List.of();
         }
         int safePage = Math.max(0, page);
-        int safeSize = Math.min(100, Math.max(1, size));
+        int safeSize = PageBounds.size(size, 100);
         String sql = "SELECT operation_no,sku_no,reason,status,result_json,updated_at FROM prd_stock_sync_operation " +
                 "WHERE entity_no=? AND store_no=?" + (skuNo == null || skuNo.isBlank() ? "" : " AND sku_no=?") +
                 " ORDER BY updated_at DESC, operation_no DESC LIMIT ? OFFSET ?";

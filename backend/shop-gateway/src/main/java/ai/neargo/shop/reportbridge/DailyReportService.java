@@ -1,5 +1,6 @@
 package ai.neargo.shop.reportbridge;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -162,7 +163,7 @@ public class DailyReportService {
                 ? ReportDailyGoodsDao.OrderBy.AMOUNT
                 : ReportDailyGoodsDao.OrderBy.QTY;
         List<DailyGoodsRow> rows = dailyGoodsDao.rank(merchantNo, storeNos, from, to, by,
-                Math.min(Math.max(limit, 1), 50));
+                PageBounds.size(limit, 50));
         String through = watermarkDao.find(ReportDailyRollupJob.GOODS_WATERMARK_KEY)
                 .map(Watermark::lastStatDate).map(LocalDate::toString).orElse(null);
         return new GoodsRank(days, by.name().toLowerCase(), currencies.of(merchantNo), through,

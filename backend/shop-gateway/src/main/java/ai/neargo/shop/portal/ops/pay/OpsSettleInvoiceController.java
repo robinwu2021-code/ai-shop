@@ -1,6 +1,7 @@
 package ai.neargo.shop.portal.ops.pay;
 
 import ai.neargo.shop.auth.Perms;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.pay.dto.FinanceVOs.SettleInvoiceVO;
 import ai.neargo.shop.payclient.OpsSettleInvoiceAppService;
@@ -40,7 +41,7 @@ public class OpsSettleInvoiceController {
                                           @RequestParam(required = false) String keyword,
                                           @RequestParam(defaultValue = "1") long page,
                                           @RequestParam(defaultValue = "20") long size) {
-        return app.list(status, keyword, page, size);
+        return app.list(status, keyword, page, PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     /** 开票。三道校验防的都是虚开，校验在独立支付服务 near-pay。 */

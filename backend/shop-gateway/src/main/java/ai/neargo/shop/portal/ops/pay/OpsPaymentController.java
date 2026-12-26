@@ -3,6 +3,7 @@ package ai.neargo.shop.portal.ops.pay;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.paybridge.approval.PayApprovalSupport;
 import ai.neargo.shop.paybridge.approval.PlatformKeyEnableApprovalSubject;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -73,7 +74,8 @@ public class OpsPaymentController {
                                  @RequestParam(required = false) String bizType,
                                  @RequestParam(defaultValue = "1") int page,
                                  @RequestParam(defaultValue = "20") int size) {
-        return app.orders(new OrderFilter(status, payOrderNo, outOrderNo, storeId, bizType), page, size);
+        return app.orders(new OrderFilter(status, payOrderNo, outOrderNo, storeId, bizType), page,
+                PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     @GetMapping("/ops/payments/orders/{payOrderNo}")
@@ -86,7 +88,7 @@ public class OpsPaymentController {
     @PreAuthorize("@perm.can('" + Perms.PAY_REFUND_VIEW + "')")
     public List<RefundRow> refunds(@RequestParam(required = false) String status,
                                    @RequestParam(defaultValue = "50") int limit) {
-        return app.refunds(status, limit);
+        return app.refunds(status, PageBounds.size(limit, PageBounds.LIST_MAX));
     }
 
     @PostMapping("/ops/payments/refunds/{payRefundNo}/review")
@@ -99,7 +101,7 @@ public class OpsPaymentController {
     @PreAuthorize("@perm.can('" + Perms.PAY_ORDER_VIEW + "')")
     public List<ExceptionRow> exceptions(@RequestParam(required = false) String status,
                                          @RequestParam(defaultValue = "50") int limit) {
-        return app.exceptions(status, limit);
+        return app.exceptions(status, PageBounds.size(limit, PageBounds.LIST_MAX));
     }
 
     @PostMapping("/ops/payments/exceptions/{id}/refund")
@@ -118,7 +120,7 @@ public class OpsPaymentController {
     @PreAuthorize("@perm.can('" + Perms.PAY_LOG_VIEW + "')")
     public List<NotifyRow> notifies(@RequestParam(required = false) String status,
                                     @RequestParam(defaultValue = "50") int limit) {
-        return app.notifies(status, limit);
+        return app.notifies(status, PageBounds.size(limit, PageBounds.LIST_MAX));
     }
 
     @PostMapping("/ops/payments/notifies/{id}/resend")
@@ -176,7 +178,8 @@ public class OpsPaymentController {
                                            @RequestParam(required = false) Long toMs,
                                            @RequestParam(defaultValue = "1") int page,
                                            @RequestParam(defaultValue = "20") int size) {
-        return app.requestLogs(new RequestLogFilter(entry, appNo, sourceService, traceId, outcome, fromMs, toMs), page, size);
+        return app.requestLogs(new RequestLogFilter(entry, appNo, sourceService, traceId, outcome, fromMs, toMs), page,
+                PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     @GetMapping("/ops/payments/request-logs/{id}")
@@ -191,7 +194,7 @@ public class OpsPaymentController {
     @PreAuthorize("@perm.can('" + Perms.PAY_QR_MANAGE + "')")
     public List<QrRow> qrCodes(@RequestParam(required = false) Long storeId, @RequestParam(required = false) String status,
                                @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int size) {
-        return app.qrCodes(storeId, status, page, size);
+        return app.qrCodes(storeId, status, page, PageBounds.size(size, PageBounds.LIST_MAX));
     }
 
     // ---- 平台证书与密钥（M5b.3）：启用两人（密钥模块强制） ----

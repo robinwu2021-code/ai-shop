@@ -1,5 +1,6 @@
 package ai.neargo.shop.portal.mp;
 
+import ai.neargo.shop.common.PageBounds;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.product.dto.GoodsVO;
 import ai.neargo.shop.product.service.GoodsFavoriteService;
@@ -25,7 +26,7 @@ import java.util.List;
 public class MpFavoriteController {
 
     private static final long DEFAULT_SIZE = 20;
-    private static final long MAX_SIZE = 50;
+    private static final int MAX_SIZE = 50;
 
     private final GoodsFavoriteService goodsFavoriteService;
     private final StoreFavoriteService storeFavoriteService;
@@ -46,7 +47,7 @@ public class MpFavoriteController {
     @GetMapping("/mp/favorite/goods")
     public PageData<GoodsVO> goods(@RequestParam(defaultValue = "1") long page,
                                    @RequestParam(defaultValue = "" + DEFAULT_SIZE) long size) {
-        return goodsFavoriteService.page(page, Math.min(size, MAX_SIZE));
+        return goodsFavoriteService.page(page, PageBounds.size(size, MAX_SIZE));
     }
 
     /** 我的收藏 · 店铺：只有收藏，不混入归因店 */
