@@ -279,7 +279,7 @@
         "color": "var(--sh-ink)"
       },
       "usage": {
-        "b-app": 501,
+        "b-app": 502,
         "c-app": 104
       }
     },
@@ -1907,7 +1907,7 @@
         "margin-top": "8px"
       },
       "usage": {
-        "b-app": 151,
+        "b-app": 152,
         "c-app": 3
       }
     },
@@ -5187,9 +5187,9 @@
         "sh-empty",
         "sh-scaffold"
       ],
-      "libClassHits": 37,
-      "localSelectors": 3,
-      "localCssLines": 12,
+      "libClassHits": 39,
+      "localSelectors": 4,
+      "localCssLines": 15,
       "rolled": []
     },
     {

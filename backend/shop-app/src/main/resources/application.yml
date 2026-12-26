@@ -486,7 +486,7 @@ shop:
     # 人工联调期间每次手动刷新都查微信；结束后可设为 10 恢复间隔。自动页面读取仍保留原节流。
     manual-refresh-cache-minutes: ${SHOP_LOGISTICS_MANUAL_REFRESH_CACHE_MINUTES:0}
     wx-bind:
-      # 微信查询组件 token 在发货信息上报成功后立即尝试绑定；未收录（9300559）
+      # 微信发货信息上报已下线（2026-12-03），这一触发现在不会发生。原设计：上报成功后立即尝试绑定查询组件 token；未收录（9300559）
       # 保持 WAITING，后续揽收事件再触发。物流消息 follow_waybill 的 token 单独存放。
       trigger: ${SHOP_LOGISTICS_WXBIND_TRIGGER:on-ship}
 

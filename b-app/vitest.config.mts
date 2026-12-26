@@ -38,5 +38,7 @@ export default defineConfig({
   },
   test: {
     include: ["tests/**/*.test.ts"],
+    // 不内联的话 pinia 用的是另一份 Vue，store 变了页面不会跟着刷新
+    server: { deps: { inline: ["pinia"] } },
   },
 });
