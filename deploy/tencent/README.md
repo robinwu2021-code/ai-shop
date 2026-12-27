@@ -196,19 +196,13 @@ b-app/
 ### 发布一版
 
 ```bash
-# 1) 打包（本机）
-cd android-shell && ./gradlew :app:assembleMerchantRelease
+# 1) 打包 + 体检（本机，DCloud 离线工程），产物在 ~/Downloads
+b-app/offline/build-apk.sh
 
-# 2) 上传（需要 COS 密钥；coscli 或控制台均可）
-VER=0.1.0
-coscli cp app/build/outputs/apk/merchant/release/app-merchant-release.apk \
-  cos://hxmall-download-1301656997/b-app/hxmall-merchant-$VER.apk \
-  --meta "Content-Type:application/vnd.android.package-archive"
-coscli cp cos://hxmall-download-1301656997/b-app/hxmall-merchant-$VER.apk \
-  cos://hxmall-download-1301656997/b-app/latest.apk \
-  --meta "Content-Type:application/vnd.android.package-archive#Cache-Control:public, max-age=300"
+# 2) 验包、传 COS 与服务器 /dl/、改 latest 与 site.config
+scripts/release-bapp-apk.sh ~/Downloads/虹选商家-<版本>-<versionCode>.apk
 
-# 3) 官网：填 site.config.download.merchantAndroid 与 merchantAndroidVersion，重新部署
+# 3) 重新部署官网
 ```
 
 
@@ -476,7 +470,7 @@ ssh soukmind-tx-root   # 救火通道
    这也是改用 acme.sh 的原因之一：它自己写 TXT、自己轮询、自己清理。原
    `setup-tls.sh` 已被 [setup-tls-acme.sh](setup-tls-acme.sh) 取代，保留仅作参考。
 7. **无演示数据** —— 需要的话加 `shop.seed.enabled=true`（2 社区 / 2 自提点 / 2 商家 / 4 商品）。
-8. **android-shell 未部署** —— rsync 时排除了，客户端打包不属服务器部署范围。
+8. **App 安装包不属服务器部署范围** —— 商家 App 走 `b-app/offline/build-apk.sh`。
 9. **pay-svc 空跑，是无业务价值的攻击面**（2026-10-25 · 支付 I1 F11 / Review R11）—— `ai-shop-pay` 直连主库、
    持内部密钥、暴露储值 / 迁移写端点，而主应用今天一个都不调它（`shop.pay.deployment` 仍是内嵌）。
    代码侧已把它唯一一处非常量时间的令牌比较改掉（R12），但**进程本身该停**。需人工在服务器执行：

@@ -297,7 +297,6 @@ export function initPush(navigate: (link: string) => void): void {
    * 通知点击的深链路由统一走全局 `__onPushClick`：
    * - 个推原生直连（离线包）：`GetuiIntentService.onNotificationMessageClicked` 取出
    *   payload.link，用 evaluateJavascript 调 `window.__onPushClick(link)`；
-   * - WebView 壳（android-shell）：原生 PushBridge 同样调它；
    * - 普通浏览器：没人调，挂着无害。
    */
   (globalThis as unknown as { __onPushClick?: (link: string) => void }).__onPushClick = (

@@ -27,17 +27,9 @@ docs/**/*.html
 # keystore.properties.example 是模板，被跟踪；填了真密码的那份永远不进来。
 *.jks
 *.keystore
+b-app/offline/signing/keystore.properties
+# 旧位置（android-shell 已于 2026-12-27 删除）。别的机器上这份未跟踪的密码文件可能还在，这条不能删。
 android-shell/signing/keystore.properties
-
-# Android 壳的构建产物（gradle 随时重建，含几十 MB 的中间产物与 APK）
-android-shell/.gradle/
-android-shell/build/
-android-shell/app/build/
-# WebView 壳的 H5 资源是从 b-app/c-app 的 dist 拷进来的构建产物（一构建就变，可重建）
-android-shell/app/src/*/assets/h5/
-
-# Android 本机 SDK 路径 —— 每台机器不同，进库只会互相覆盖
-android-shell/local.properties
 
 # Task-local implementation ledger
 .superpowers/

@@ -72,8 +72,6 @@ GROUPS = [
     ("App 图标 · 位图", "iOS 1024 不得带 alpha 通道，带了 App Store 直接拒", "formal",
      [("ios/AppIcon-c.appiconset/icon-1024.png", "iOS · C 端 1024", 96),
       ("ios/AppIcon-b.appiconset/icon-1024.png", "iOS · B 端 1024", 96),
-      ("../android-shell/app/src/consumer/res/mipmap-xxxhdpi/ic_launcher.png", "Android C · 192", 72),
-      ("../android-shell/app/src/merchant/res/mipmap-xxxhdpi/ic_launcher.png", "Android B · 192", 72),
       ("store/play-c-512.png", "Play · C 端 512", 72),
       ("store/play-b-512.png", "Play · B 端 512", 72)]),
     ("小程序", "微信端自动裁圆，源不预切圆角", "formal",
@@ -244,9 +242,7 @@ def build():
       <div class="k2">L3 — Formal</div>
       <h2>正式交付物 · {total} 项</h2>
       <p class="lede">下面这些可以直接用。色板另见
-      <code>tokens.json</code> / <code>tokens.css</code> / <code>tokens.ts</code>；
-      启动页与通知图标是 Android XML，不出缩略图，落在
-      <code>android-shell/app/src/main/res/</code>。</p>
+      <code>tokens.json</code> / <code>tokens.css</code> / <code>tokens.ts</code>。</p>
       {body}
     </div></section>""")
 

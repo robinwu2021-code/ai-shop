@@ -35,7 +35,7 @@ VNAME=$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<<"$BADGING" | head -1)
 LABEL=$(sed -n "s/^application-label:'\(.*\)'/\1/p" <<<"$BADGING" | head -1)
 ICON=$(grep -c "^application-icon-" <<<"$BADGING" || true)
 
-[ "$PKG" = "top.hxmall.bapp" ] || { echo "✗ 包名是 $PKG，不是 top.hxmall.bapp（拿成 android-shell 预览壳了？）"; exit 1; }
+[ "$PKG" = "top.hxmall.bapp" ] || { echo "✗ 包名是 $PKG，不是 top.hxmall.bapp"; exit 1; }
 [ -n "$LABEL" ] || { echo "✗ 应用名是空的 —— 重解压 www 时被清掉了"; exit 1; }
 [ "$ICON" -gt 0 ] || { echo "✗ 没有图标 —— 同上"; exit 1; }
 

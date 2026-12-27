@@ -11,9 +11,6 @@
 2026-08-28 这次发版是靠翻工程现状反推出来的：产物路径、www 换装位置、
 两处版本号、体检脚本的用法，每一条都得现找。下一个人不该再找一遍。
 
-> ⚠️ **不要用 `android-shell/`。** 那是开发预览用的 WebView 壳，`applicationId`
-> 与正式包**同名**，装上去会顶掉真包，而且不报错。见 ADR-018。
-
 ---
 
 ## 先看这个：整条链路已经有一条命令
@@ -49,7 +46,7 @@ b-app/offline/build-apk.sh --install <真机序列号>  # 再装机自检
 | --- | --- | --- |
 | 离线 SDK 工程 | `~/Downloads/最新版/5.24/**sdk/**Android-SDK@5.24.82669_20260813/HBuilder-Integrate-AS` | **别重解压**：`sdk` 是目录，与同名 .zip 并列，ls 到 zip 容易误以为工程没了。工程**真的**不见了才解压那个 zip —— 解出来是厂商默认工程，应用名/图标/高德 key/各 aar 全要重配 |
 | 离线 AppKey | `simpleDemo` 的 AndroidManifest（`dcloud_appkey`） | 丢了能从旧包取回，命令见 §5 的 `AAPT` 那一行 |
-| 签名 keystore | `~/keys/hxmall-release.jks` | 密码在 `android-shell/signing/keystore.properties`（未跟踪） |
+| 签名 keystore | `~/keys/hxmall-release.jks` | 密码在 `b-app/offline/signing/keystore.properties`（未跟踪） |
 | Android 命令行工具 | `/opt/homebrew/share/android-commandlinetools` | `local.properties` 指向它；`verify-apk.sh` 也读这个路径 |
 | 高德 Android Key | `b-app/.env.local` 的 `AMAP_KEY_ANDROID` | 注入逻辑在 `b-app/offline/amap-key.gradle`，工程里只有一行 `apply from:` |
 
@@ -231,7 +228,7 @@ adb -s <序列号> shell 'curl -s --max-time 12 http://106.55.27.246/actuator/he
 | 真机上每个列表都「网络异常」，模拟器正常 | §2 的 `.env.production` 被改成了 `10.0.2.2` |
 | 定位报错误码 7、地图白屏 | 高德 key 没进包 —— §5 的第一项会拦住 |
 | 装上叫「HBuilder」、图标是小机器人 | 重解压 SDK 覆盖了应用名与图标 —— §5 会拦住 |
-| 装不上，提示签名冲突 | 机上装的是 `android-shell` 那个预览壳（同包名），先卸载 |
+| 装不上，提示签名冲突 | 机上装的是以前的预览壳（`android-shell`，已删，同包名），先卸载 |
 | 弹「不匹配的版本可能造成应用异常」 | App 资源的编译器版本与离线 SDK 不一致，要对齐 `@dcloudio/*` 版本重编 |
 | 包只有 30M（真包 55M）、装上叫 HBuilder | 用了重解压出来的厂商默认工程 —— `build-apk.sh` 的 §0 会拦住 |
 | 定位报错误码 7，而体检脚本说 key 在 | 体检的是产物，构建期两道闸门却没跑（工程里少了 `apply from:` 两行）|

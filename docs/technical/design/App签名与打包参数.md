@@ -30,9 +30,6 @@
 **三端（安卓/iOS/鸿蒙）用同一个发布标识**是有意的：iOS 与鸿蒙都允许与安卓同名，
 而个推、微信开放平台这类后台的结构是「一个应用、多个平台」，同名最省事。
 
-> `android-shell/app/build.gradle` 里那个 `applicationId "ai.neargo.shop.b"`
-> **不用改**：那是开发预览用的 WebView 壳，不是要上架的包（见 ADR-018）。
-
 ## 2. 正式签名
 
 | | |
@@ -67,13 +64,13 @@ App Links 的 `assetlinks.json` 要 SHA256；华为/荣耀推送要 SHA256。
 - 密钥：`~/keys/hxmall-release.jks`。**这是整条链路上唯一不可逆的东西** ——
   丢了，`top.hxmall.bapp` 这个包名就再也发不出可信更新，只能换包名重新上架。
   必须有至少两处离线备份。
-- 密码：`android-shell/signing/keystore.properties`（明文、600、`.gitignore` 已挡）。
+- 密码：`b-app/offline/signing/keystore.properties`（2026-12-27 前在 `android-shell/signing/`，本机有旧文件的要搬过来；明文、600、`.gitignore` 已挡）。
   **同时记进密码管理器** —— 这台机器换了，密码就跟着没了，而密码没了等于密钥没了。
 
 ### 重新生成指纹
 
 ```bash
-cd android-shell && ./gen-release-keystore.sh
+b-app/offline/gen-release-keystore.sh
 ```
 
 已存在就跳过生成、只打指纹。脚本从证书 DER 字节算三个摘要，
@@ -121,12 +118,7 @@ SHA256: 2D:33:A1:46:12:BE:AF:22:E9:F7:DD:45:06:C9:8A:C0:3D:CA:41:18:78:5A:A9:2E:
   `sdkConfigs.push.unipush.offline` 改 `true`，后端零改动；
 - ~~iOS 的 APNs 证书，依赖 Apple 开发者账号~~ —— **2026-09-28 已办**，见 §7。
 
-**不要把新的原生 SDK 手写进 `android-shell/`。** 那个壳是开发预览用的 WebView 壳
-（见 `android-shell/README.md`），注定不是上架的那个包 ——
-写进去的集成代码不会跟着上架，到时候要在离线包里重做一遍。
-
-（个推是例外：壳里**已经**接了原生个推 + `PushBridge` JS 桥，为的是在没有离线包的
-那段时间能验推送。）
+开发预览用的 WebView 壳 `android-shell/` 已于 2026-12-27 删除，要看旧代码从 tag `v2-20261227` 取。
 
 > ⚠️ **这里原先写着「上架那条路仍然走 uni-push 2.0，端上不写原生代码」，已被实现推翻。**
 > 实际走的是**个推原生直连**：`b-app/src/manifest.json` 刻意**不声明** uni-push 模块

@@ -2,7 +2,7 @@
 """虹选品牌资产生成器 —— 单一真源。
 
 改这里的参数，`python3 brand/build.py` 一跑，各端产物全部重生成。
-矢量、位图、Android VectorDrawable、iOS AppIcon 集合都从同一组几何参数派生，
+矢量、位图、iOS AppIcon 集合都从同一组几何参数派生，
 所以不会出现「某一端的图标和别处不一样」这种事。
 
 依赖：headless Chrome（渲 PNG）。macOS 默认路径已内置，可用 CHROME 环境变量覆盖。
@@ -266,7 +266,7 @@ def adaptive_fg_svg(glyph, arc=None):
 
 APPS = {
     "c": dict(name="虹选好物", label="虹选 · 好物", plate=RED, glyph=PAPER, arc=PAPER,
-              flavor="consumer", pkg="ai.neargo.shop.c"),
+              pkg="ai.neargo.shop.c"),
     # B 端：**红底 + 中文字标「虹选」**（2026-08-20 拍板）。
     #
     # 走过的两版都记在这里，免得再绕：
@@ -284,7 +284,7 @@ APPS = {
     # 本来就横跨 h 与 x。48dp 下甲的弧只占左半边，重心明显偏左；乙压住整个字组，
     # 缩到桌面尺寸仍然是一个完整的方块。
     "b": dict(name="虹选商家", label="虹选 · 商家", plate=RED, glyph=PAPER, arc=PAPER,
-              cn="虹选", cn_span="虹选", flavor="merchant", pkg="ai.neargo.shop.b"),
+              cn="虹选", cn_span="虹选", pkg="ai.neargo.shop.b"),
 }
 
 # ─────────────────────────────────────────── PNG 渲染（headless Chrome）
@@ -375,10 +375,6 @@ def app_adaptive_fg_svg(a):
     return adaptive_fg_svg(a["glyph"], a["arc"])
 
 
-def app_android_fg_paths(a):
-    return android_fg_paths(a["glyph"], a["arc"])
-
-
 def build_vectors():
     d = ROOT / "logo"
     files = {
@@ -446,66 +442,13 @@ def build_tokens():
 
 
 
-def android_fg_paths(glyph, arc):
-    """Android 自适应前景的 VectorDrawable 路径。
-
-    **与 adaptive_fg_svg 用同一个 glyph_metrics** —— 两条产物链各算一遍的话，
-    迟早出现「矢量图标和位图图标不一样」，而那正是这套管线要消灭的问题。
-    圆形遮罩会削角，所以内容排在 72 的安全区里再整体居中到 108。
-    """
-    inner = 72
-    off = (108 - inner) / 2
-    m = glyph_metrics(inner, "HX")
-    letters = "".join(
-        f'        <path android:fillColor="{glyph}" android:pathData="{d}" />\n'
-        for d in hx_paths(m))
-    return (f'    <group android:translateX="{f(off)}" android:translateY="{f(off)}">\n'
-            f'        <path android:strokeColor="{arc or glyph}" '
-            f'android:strokeWidth="{f(m["aw"])}" android:fillColor="#00000000" '
-            f'android:pathData="{arc_path(m)}" />\n'
-            f'{letters}'
-            f'    </group>\n')
-
-
-def build_android():
-    """Android：v26+ 走自适应（矢量，永不失真），旧版用位图兜底。"""
-    DENS = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
-    n = 0
+def build_play():
+    """Google Play 商店图，两端各一张。"""
     for k, a in APPS.items():
-        res = REPO / "android-shell/app/src" / a["flavor"] / "res"
-        # 旧版位图
-        for dens, px in DENS.items():
-            render_png(app_icon_svg(a), px,
-                       res / f"mipmap-{dens}" / "ic_launcher.png")
-            render_png(app_icon_svg(a), px,
-                       res / f"mipmap-{dens}" / "ic_launcher_round.png")
-            n += 2
-        # 自适应：前景用 VectorDrawable，缩放到任何密度都不糊
-        write(res / "drawable" / "ic_launcher_foreground.xml",
-              '<?xml version="1.0" encoding="utf-8"?>\n'
-              '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
-              '    android:width="108dp" android:height="108dp"\n'
-              '    android:viewportWidth="108" android:viewportHeight="108">\n'
-              + app_android_fg_paths(a)
-              + '</vector>\n')
-        write(res / "values" / "ic_launcher_background.xml",
-              '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
-              f'    <color name="ic_launcher_background">{a["plate"]}</color>\n</resources>\n')
-        for fn in ("ic_launcher.xml", "ic_launcher_round.xml"):
-            write(res / "mipmap-anydpi-v26" / fn,
-                  '<?xml version="1.0" encoding="utf-8"?>\n'
-                  '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
-                  '    <background android:drawable="@color/ic_launcher_background" />\n'
-                  '    <foreground android:drawable="@drawable/ic_launcher_foreground" />\n'
-                  '    <monochrome android:drawable="@drawable/ic_launcher_foreground" />\n'
-                  '</adaptive-icon>\n')
-        n += 4
-        # Play 商店图
         # 走分派器而不是直接 icon_svg：直接调会跳过 APPS 里的 `cn`，
         # 于是 B 端在 Play 商店那张图上仍是 HX，而桌面上是「虹选」—— 同一个 app 两张脸
         render_png(app_icon_svg(a), 512, ROOT / "store" / f"play-{k}-512.png")
-        n += 1
-    return n
+    return len(APPS)
 
 
 def build_ios():
@@ -554,60 +497,6 @@ def build_app_static():
     out = REPO / "c-app/src/static/brand"
     render_png(app_icon_svg(APPS["c"]), 144, out / "store-self.png")
     return 1
-
-
-def build_splash():
-    """启动页。**缺了它就是冷启动白屏** —— 用户第一眼看到的东西。
-
-    ⚠️ 不用 androidx `core-splashscreen`：这个仓库没有那个依赖，
-    继承 `Theme.SplashScreen` 会直接编译不过（resource style/Theme.SplashScreen not found）。
-    改用**平台属性** `android:windowSplashScreenBackground` / `...AnimatedIcon` ——
-    它们是 API 31+ 自带的，compileSdk 34 下能解析，不引入任何新依赖。
-    31 以下退回一张 layer-list 当 windowBackground。
-
-    两端共用 src/main 的主题，底色 `@color/splash_background` 按 flavor 各给各的。
-    """
-    res = REPO / "android-shell/app/src/main/res"
-    n = 0
-    write(res / "values" / "themes.xml",
-          '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
-          '    <!-- 31 以下：一张静态图当窗口背景，避免冷启动白屏 -->\n'
-          '    <style name="Theme.Shell.Splash" parent="Theme.AppCompat.NoActionBar">\n'
-          '        <item name="android:windowBackground">@drawable/splash</item>\n'
-          '    </style>\n</resources>\n')
-    write(res / "values-v31" / "themes.xml",
-          '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
-          '    <!-- 31+：交给系统的 SplashScreen，图标复用自适应前景（矢量，任何密度不糊）。\n'
-          '         用平台属性而非 androidx 库 —— 本仓库没有 core-splashscreen 依赖。 -->\n'
-          '    <style name="Theme.Shell.Splash" parent="Theme.AppCompat.NoActionBar">\n'
-          '        <item name="android:windowSplashScreenBackground">@color/splash_background</item>\n'
-          '        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>\n'
-          '    </style>\n</resources>\n')
-    write(res / "drawable" / "splash.xml",
-          '<?xml version="1.0" encoding="utf-8"?>\n'
-          '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">\n'
-          '    <item android:drawable="@color/splash_background" />\n'
-          '    <item android:gravity="center">\n'
-          '        <bitmap android:src="@mipmap/ic_launcher" android:gravity="center" />\n'
-          '    </item>\n</layer-list>\n')
-    n += 3
-    # 通知栏：**去弧线、仅 H 单字符**，白色剪影（系统会重新着色，带颜色的图标会被压成白块）
-    m = glyph_metrics(24, "H")
-    write(res / "drawable" / "ic_notification.xml",
-          '<?xml version="1.0" encoding="utf-8"?>\n'
-          '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
-          '    android:width="24dp" android:height="24dp"\n'
-          '    android:viewportWidth="24" android:viewportHeight="24">\n'
-          f'    <path android:fillColor="#FFFFFFFF" android:pathData="'
-          f'{_h_at(m, m["cx"] - m["gw"] / 2, m["cx"] + m["gw"] / 2)}" />\n'
-          '</vector>\n')
-    n += 1
-    for k, a in APPS.items():
-        write(REPO / "android-shell/app/src" / a["flavor"] / "res/values/splash.xml",
-              '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
-              f'    <color name="splash_background">{a["plate"]}</color>\n</resources>\n')
-        n += 1
-    return n
 
 
 def build_miniprogram():
@@ -740,8 +629,7 @@ def build_dist():
             n += put(end, src, name)
 
     notes = {
-        "c-app": "C 端（虹选好物）。`icon.svg` 是矢量母版；Android 位图由 build.py 直接写进 "
-                 "`android-shell/app/src/consumer/res/`，这里只放矢量与 H5 那套。",
+        "c-app": "C 端（虹选好物）。`icon.svg` 是矢量母版，另有商店图与 H5 那套。",
         "b-app": "B 端（虹选商家）。同 C 端。⚠️ 底色与 C 端相同，两端图标目前只靠桌面名区分。",
         "mini-program": "小程序。方形源**不预切圆角** —— 微信端自动裁圆，预切会二次圆角。"
                         "中文版用「虹选」双字方章。",
@@ -868,12 +756,11 @@ if __name__ == "__main__":
         sys.exit(f"找不到 Chrome：{CHROME}\n用 CHROME=/path/to/chrome 指定")
     print(f"矢量      {build_vectors()} 个")
     build_tokens(); print("色板      tokens.json / .css / .ts")
-    print(f"Android   {build_android()} 个产物")
+    print(f"Play 商店 {build_play()} 个产物")
     print(f"iOS       {build_ios()} 个产物")
     print(f"Web       {build_web()} 个产物")
     print(f"官网      {build_site()} 个产物（hxmall + hxtech 两套）")
     print(f"小程序包内 {build_app_static()} 个产物（c-app/src/static/brand）")
-    print(f"启动页    {build_splash()} 个产物")
     print(f"小程序    {build_miniprogram()} 个产物")
     print(f"商标稿    {build_trademark()} 个产物")
     print(f"分发目录  {build_dist()} 个文件 → brand/dist/<端>/")

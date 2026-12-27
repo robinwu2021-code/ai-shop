@@ -67,27 +67,16 @@ python3 brand/build.py
 
 | 端 | 路径 |
 |---|---|
-| Android C 端 | `android-shell/app/src/consumer/res/` |
-| Android B 端 | `android-shell/app/src/merchant/res/` |
 | iOS | `brand/ios/AppIcon-{c,b}.appiconset/` |
 | C 端 H5 | `c-app/public/` |
 | B 端 H5 | `b-app/public/` |
 | 运营端 | `ops-web/public/` |
 | **官网** | `site/public/`（含 `favicon.ico` / `site.webmanifest` / `og.png` / `share-300.png`） |
 | 应用商店 · 小程序 | `brand/store/` |
-| **启动页 · 通知图标** | `android-shell/app/src/main/res/{values,values-v31,drawable}/` |
 | **商标申报稿** | `brand/trademark/`（黑白 + 反白 × H / HX / 虹选） |
-
-Android 走 **v26+ 自适应（矢量前景，永不失真）+ 旧版位图兜底**双轨。
-`AndroidManifest.xml` 已挂 `android:icon` / `android:roundIcon` / `android:theme`。
-
-**启动页不引 `core-splashscreen`**：这个仓库没有那个依赖，继承 `Theme.SplashScreen`
-会直接编译不过。改用平台属性 `android:windowSplashScreenBackground` / `...AnimatedIcon`
-（API 31+ 自带，compileSdk 34 可解析），31 以下退回 `drawable/splash.xml` 当窗口背景。
-底色 `@color/splash_background` 按 flavor 各给各的。
 
 ## 上架前还要注意
 
 - **iOS 1024 不得带 alpha 通道** —— 带了 App Store 直接拒。当前产物已是 RGB 无 alpha，改管线时别破坏这一点。
 - **图标源不烘焙圆角** —— iOS 与 Android 各自套遮罩，预切会二次圆角，边缘被削一圈。
-- 桌面显示名与图标是两件事。当前 `app_name` 仍是「社区好物 / 邻里商家」，改名见品牌方案 §4.3。
+- 桌面显示名与图标是两件事。改名见品牌方案 §4.3。

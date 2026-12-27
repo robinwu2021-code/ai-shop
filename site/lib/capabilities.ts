@@ -26,7 +26,7 @@ export type Surface = {
  *
  * C 端与 B 端同一套 uni-app 代码分别编译到微信小程序、Android App 与 H5
  * （见两端 manifest.json 的 `mp-weixin` / `app-plus` / `h5`）。
- * **iOS 标规划中**：uni 支持这个目标，但仓库里只有 android-shell，
+ * **iOS 标规划中**：uni 支持这个目标，但仓库里
  * 没有 iOS 的壳工程与证书链路 —— 写「支持 iOS」就是承诺一件还没做的事。
  */
 export const SURFACES: readonly Surface[] = [

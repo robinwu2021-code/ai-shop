@@ -310,14 +310,8 @@ PENDING = [
 SCENARIOS = [
     ("C 端 · 虹选好物（消费者）", "红底 + 白 HX + 白弧", [
         ("App 图标 · iOS", "HX", "满幅方章", "1024²", "brand/ios/AppIcon-c.appiconset/icon-1024.png", "不得带 alpha"),
-        ("App 图标 · Android 前景", "HX", "矢量前景", "108dp", "android-shell/app/src/consumer/res/drawable/ic_launcher_foreground.xml", "内容缩到安全圆 72"),
-        ("App 图标 · Android 背景", "—", "纯色红", "—", "android-shell/app/src/consumer/res/values/ic_launcher_background.xml", "—"),
-        ("App 图标 · 位图兜底", "HX", "满幅方章", "48–192 五档", "android-shell/app/src/consumer/res/mipmap-xxxhdpi/ic_launcher.png", "方形 + 圆形各一套"),
         ("Play 商店图", "HX", "满幅方章", "512²", "brand/store/play-c-512.png", "—"),
-        ("启动页 · Android 12+", "HX", "居中 + 红底", "288dp 图层", "android-shell/app/src/main/res/values-v31/themes.xml", "缺则冷启动白屏"),
-        ("启动页 · Android 旧版", "HX", "居中 + 红底", "—", "android-shell/app/src/main/res/drawable/splash.xml", "layer-list"),
         ("启动页 · iOS", "HX", "居中 + 红底", "—", "（Capacitor 工程内）", "storyboard"),
-        ("通知栏图标", "H", "单色白、无弧", "76 / 48", "android-shell/app/src/main/res/drawable/ic_notification.xml", "16px 要能辨"),
         ("H5 favicon", "H", "圆章", "svg + 32", "c-app/public/favicon.svg", "—"),
         ("H5 触屏图标", "HX", "满幅方章", "180 / 192 / 512", "c-app/public/apple-touch-icon.png", "—"),
         ("小程序 · 方形", "HX", "满幅方章", "144²", "brand/store/mp-c-hx-144.png", "微信端自动裁圆"),
@@ -325,12 +319,7 @@ SCENARIOS = [
     ]),
     ("B 端 · 虹选商家", "底色待定：红 or 深板岩 + 亮红弧", [
         ("App 图标 · iOS", "HX", "满幅方章", "1024²", "brand/ios/AppIcon-b.appiconset/icon-1024.png", "不得带 alpha"),
-        ("App 图标 · Android 前景", "HX", "矢量前景", "108dp", "android-shell/app/src/merchant/res/drawable/ic_launcher_foreground.xml", "—"),
-        ("App 图标 · Android 背景", "—", "纯色（待定）", "—", "android-shell/app/src/merchant/res/values/ic_launcher_background.xml", "见上方待定项 1"),
-        ("App 图标 · 位图兜底", "HX", "满幅方章", "48–192 五档", "android-shell/app/src/merchant/res/mipmap-xxxhdpi/ic_launcher.png", "—"),
         ("Play 商店图", "HX", "满幅方章", "512²", "brand/store/play-b-512.png", "—"),
-        ("启动页 · Android 12+", "HX", "居中 + 底色", "288dp 图层", "android-shell/app/src/main/res/values-v31/themes.xml", "与 C 端共用 main，需按 flavor 覆盖"),
-        ("通知栏图标", "H", "单色白、无弧", "76 / 48", "android-shell/app/src/main/res/drawable/ic_notification.xml", "两端共用"),
         ("H5 favicon", "H", "圆章", "svg + 32", "b-app/public/favicon.svg", "—"),
         ("H5 触屏图标", "HX", "满幅方章", "180 / 192 / 512", "b-app/public/apple-touch-icon.png", "—"),
         ("小程序 · 方形", "HX", "满幅方章", "144²", "brand/store/mp-b-hx-144.png", "—"),
@@ -584,10 +573,7 @@ def build_page():
       <p class="lede" style="margin-top:30px">下面按端组织。「现状」列不是手写的 ——
       每一行都去文件系统上查过，清单和实际脱节是这类表格最常见的死法。</p>
       {blocks}
-      <div class="note"><b>缺的那些里，优先级最高的是启动页。</b>
-      现在 <code>android-shell</code> 的 theme 还是 <code>Theme.AppCompat.NoActionBar</code>，
-      没有任何 splash 资源 —— 冷启动就是白屏，这是用户第一眼看到的东西。<br><br>
-      字标那四个 SVG（虹选 / 虹选 · 好物 / 虹选科技 / 域名）<b>不用重画</b>，
+      <div class="note">字标那四个 SVG（虹选 / 虹选 · 好物 / 虹选科技 / 域名）<b>不用重画</b>，
       hxmall 素材里已经有了，转轮廓后入库即可。</div>
     </div></section>""")
 
