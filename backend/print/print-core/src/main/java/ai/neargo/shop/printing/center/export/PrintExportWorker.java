@@ -60,6 +60,16 @@ public class PrintExportWorker {
      * 超时后旧生成者的回写因此落空。
      */
     public PrintWorkReport generateNext(PrintWorkerBudget budget) {
+        return generate(budget, null);
+    }
+
+    /** 提交回调只认领刚创建的文件，避免队列中的旧任务抢走这一次生成机会。 */
+    public PrintWorkReport generateCreated(String exportNo) {
+        return generate(new PrintWorkerBudget(1, java.time.Duration.ofSeconds(5), "print-direct"),
+                java.util.Objects.requireNonNull(exportNo));
+    }
+
+    private PrintWorkReport generate(PrintWorkerBudget budget, String exportNo) {
         int done = 0, failed = 0;
         long deadline = System.nanoTime() + budget.timeBudget().toNanos();
         while (done + failed < budget.maxItems() && System.nanoTime() < deadline) {
@@ -70,6 +80,7 @@ public class PrintExportWorker {
                                         exports.selectOne(
                                                 new QueryWrapper<FileExport>()
                                                         .eq("module", "PRINT")
+                                                        .eq(exportNo != null, "export_no", exportNo)
                                                         .in("status", List.of("PENDING", "FAILED"))
                                                         .le("next_retry_at", UtcTime.now())
                                                         .lt("retry_count", 5)

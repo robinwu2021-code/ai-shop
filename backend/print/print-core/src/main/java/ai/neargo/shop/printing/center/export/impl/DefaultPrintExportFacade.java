@@ -244,14 +244,15 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
                                     + ".pdf");
                     row.setContentType("application/pdf");
                     row.setRetryCount(0);
-                    row.setNextRetryAt(UtcTime.now());
+                    // DATETIME(3) 向上舍入会让提交后的首次认领误判为尚未到期。
+                    row.setNextRetryAt(UtcTime.nowTruncatedToMillis());
                     row.setExpiresAt(UtcTime.now().plusDays(7));
                     row.setCreatedAt(UtcTime.now());
                     row.setCreatedBy(a.actorNo());
                     row.setUpdatedAt(UtcTime.now());
                     exports.insert(row);
                     AfterCommit.runOutsideTransaction("print-artifact "+no,transactionManager,
-                            ()->artifactWorker.getObject().generateNext(new PrintWorkerBudget(1,Duration.ofSeconds(5),"print-direct")));
+                            ()->artifactWorker.getObject().generateCreated(no));
 
                     return exportOperation(operationNo, no, createdAt);
                 });
