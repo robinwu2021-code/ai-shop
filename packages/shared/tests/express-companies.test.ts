@@ -80,7 +80,7 @@ describe("快递公司表：端上与后端对账", () => {
     expect(grouped, "Java 里有 Company 不属于任何 BY_MARKET 里的表").toBe(javaCompanyCount());
   });
 
-  it("大陆那份就是 EXPRESS_COMPANIES（b-app / c-app 现有引用不动）", () => {
+  it("大陆那份就是 EXPRESS_COMPANIES", () => {
     expect(EXPRESS_COMPANIES).toBe(EXPRESS_COMPANIES_BY_MARKET.CN);
   });
 

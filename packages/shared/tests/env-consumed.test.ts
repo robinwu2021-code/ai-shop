@@ -23,7 +23,7 @@ const ROOT = join(__dirname, "../../..");
 
 /** 扫哪些地方算「有人读」。**刻意不含 docs/** —— 文档写了不等于接上了，那正是①的成因 */
 const CODE_DIRS = [
-  "b-app/src", "b-app/offline", "c-app/src", "ops-web/app", "ops-web/lib",
+  "checkout-h5/src", "ops-web/app", "ops-web/lib",
   "ops-web/components", "packages", "backend/shop-app/src/main", "backend/shop-core/src/main",
   "backend/shop-base/src/main", "scripts", "site",
 ];
@@ -32,7 +32,6 @@ const CODE_DIRS = [
 const APP_DIRS = CODE_DIRS.filter((d) => !d.startsWith("scripts") && d !== "site");
 
 const TEMPLATES = [
-  "b-app/.env.local.example",
   "ops-web/.env.local.example",
   "backend/.env.local.example",
 ];
@@ -131,12 +130,6 @@ describe("环境变量：声明与消费要对得上", () => {
      * 前端没有这个机制：读不到就是 undefined，而症状往往是「白框」「空列表」，不报错。
      */
     const declaredAll = new Set(TEMPLATES.flatMap((t) => declared(t).map((d) => d.name)));
-    // 进仓库的 `.env` / `.env.production` 带的是**默认值**，本身就是声明
-    for (const f of ["b-app/.env", "c-app/.env", "b-app/.env.production", "c-app/.env.production"]) {
-      for (const m of readFileSync(join(ROOT, f), "utf8").matchAll(/^#?\s*([A-Z][A-Z0-9_]*)=/gm)) {
-        declaredAll.add(m[1]);
-      }
-    }
     const used = new Set<string>();
     let out = "";
     try {

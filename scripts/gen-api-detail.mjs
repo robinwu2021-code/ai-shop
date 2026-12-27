@@ -21,8 +21,8 @@ import YAML from "yaml";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const DOMAINS = [
-  { label: "C 端", file: "docs/api/openapi.yaml", out: "docs/api/API详情-C端.md", who: "c-app（消费者小程序 / H5）", prefix: "/mp" },
-  { label: "B 端", file: "docs/api/openapi-b.yaml", out: "docs/api/API详情-B端.md", who: "b-app（商家端）", prefix: "/biz" },
+  { label: "C 端", file: "docs/api/openapi.yaml", out: "docs/api/API详情-C端.md", who: "消费者契约快照", prefix: "/mp" },
+  { label: "B 端", file: "docs/api/openapi-b.yaml", out: "docs/api/API详情-B端.md", who: "商家契约快照", prefix: "/biz" },
   { label: "平台端", file: "docs/api/openapi-ops.yaml", out: "docs/api/API详情-平台端.md", who: "ops-web（运营后台）", prefix: "/ops" },
 ];
 

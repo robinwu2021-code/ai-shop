@@ -1,4 +1,4 @@
-# B 端 API 详情 · b-app（商家端）
+# B 端 API 详情 · 商家契约快照
 
 > 由 `npm run gen:api-detail` 从 OpenAPI 生成，**请勿手改**。
 > 契约源：[`openapi-b.yaml`](openapi-b.yaml)　总表：[API 清单](API清单.md)

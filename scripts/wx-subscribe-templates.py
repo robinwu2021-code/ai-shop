@@ -138,7 +138,7 @@ def add(tid: str, kid_list: str, scene: str):
     print(f"priTmplId = {d['priTmplId']}")
     print("\n把它写进两处，**必须同值**：")
     print("  后端  WX_TPL_*（服务器 shop-app.env）")
-    print("  前端  VITE_WX_TPL_*（c-app/.env.production）")
+    print("  前端  VITE_WX_TPL_*（独立仓库 c-miniapp）")
     print("不同值的症状是「用户点了允许、额度记下了、一条都发不出去」，两边各自看都像配好了。")
 
 

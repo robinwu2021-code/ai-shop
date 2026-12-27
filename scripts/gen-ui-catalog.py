@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""把三端的界面扫成一份清单（JSON + 可发布的 HTML）。
+"""把运营端和收银台的界面扫成一份清单（JSON + 可发布的 HTML）。
 
 用法：
   python3 scripts/gen-ui-catalog.py            重新生成
   python3 scripts/gen-ui-catalog.py --check    只校验（pre-push 闸门用；不一致就退出 1）
 
 来源都是**代码里已有的真源**，不手工维护第二份：
-  · b-app / c-app → `src/pages.json`（路由 + 导航栏标题 + tabBar）。元器件小程序已迁到 ai-hxkey（2026-09-30），不在这份清单里
+  · checkout-h5 → 收银台路由
   · ops-web        → `lib/nav.ts`（模块 → 子功能，带权限码与矩阵编号）
   · 原型 → prototypes/registry.json（每一屏挂的端与路由；路由还没建的列成「原型」行）
 
@@ -54,117 +54,12 @@ DOMAINS = [
     ("店铺与逛", ["merchant", "merchants", "community"]),
 ]
 
-# 标题由页面在运行时设（商品名、订单号…），pages.json 与 scaffold 上都取不到
-FALLBACK_TITLES = {
-    "b-app": {
-        "pages/goods-edit/index": "编辑商品",
-        # 同一页服务两种人：第一次开店（入驻申请）与已在营业的再加一张证照。
-        # 清单里记前者 —— 那是这一页的主用途，也是从工作台点进来时的那个名字。
-        "pages/apply/index": "入驻申请",
-    },
-    "c-app": {
-        "pages/goods/index": "商品详情", "pages/search/index": "搜索",
-        "pages/pay/index": "收银台", "pages/orders/index": "我的订单",
-        "pages/order/index": "订单详情", "pages/after-sale/index": "申请售后",
-        "pages/merchant/index": "商家主页", "pages/merchants/index": "附近商家",
-        "pages/group/index": "团购详情", "pages/groups/index": "拼团",
-        "pages/request/index": "求团详情", "pages/request-create/index": "发起求团",
-        "pages/order-confirm/index": "确认订单", "pages/cards/index": "我的卡包",
-        "pages/coupons/index": "我的券", "pages/points/index": "我的积分",
-        "pages/messages/index": "消息", "pages/address/index": "收货地址",
-        "pages/address-pick/index": "选择收货地址",
-        "pages/store/index": "店铺主页", "pages/category/index": "分类",
-        "pages/cart/index": "购物车", "pages/legal/index": "协议与条款",
-    },
-}
-
-
 def domain_of(path: str, app: str = "") -> str:
     seg = path.split("/")[1] if path.startswith("pages/") else path.strip("/")
     for name, prefixes in DOMAINS:
         if seg in prefixes:
             return name
     return "其它"
-
-
-def locale_map(app: str) -> dict[str, str]:
-    """把 zh-CN.ts 拍平成 `a.b.c -> 文案`。只为取标题，不求全对。"""
-    f = ROOT / app / "src/i18n/locale/zh-CN.ts"
-    if not f.exists():
-        return {}
-    flat: dict[str, str] = {}
-    stack: list[str] = []
-    for raw in f.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
-        if line.startswith("//") or line.startswith("*") or line.startswith("/*"):
-            continue
-        for k, v in re.findall(r'(\w+):\s*"((?:[^"\\]|\\.)*)"', line):
-            flat[".".join(stack + [k])] = v
-        m = re.match(r'(\w+):\s*\{\s*$', line)
-        if m:
-            stack.append(m.group(1))
-        elif line.startswith("}") and stack:
-            stack.pop()
-    return flat
-
-
-def scaffold_title(app: str, path: str, loc: dict[str, str]) -> tuple[str, str]:
-    """页面标题多数写在 `<sh-scaffold title-key="x.y">` 上，pages.json 里是空的。
-
-    返回 `(词条 key, 译文)`。**key 也要带回来** —— 两边对不上时要能说出
-    该改哪一条，只说「不一致」的报错，人只会去把它跳过。
-    """
-    vue = ROOT / app / "src" / f"{path}.vue"
-    if not vue.exists():
-        return ("", "")
-    m = re.search(r'title-key="([\w.]+)"', vue.read_text(encoding="utf-8"))
-    return (m.group(1), loc.get(m.group(1), "")) if m else ("", "")
-
-
-#: 标题两个真源对不上的地方。见 `read_uni` 里那段注释。
-TITLE_DRIFT: list[str] = []
-
-
-def read_uni(app: str) -> list[dict]:
-    data = json.loads((ROOT / app / "src/pages.json").read_text(encoding="utf-8"))
-    loc = locale_map(app)
-    tabs = {t.get("pagePath") for t in data.get("tabBar", {}).get("list", [])}
-    out = []
-    for p in data.get("pages", []):
-        path = p["path"]
-        json_title = p.get("style", {}).get("navigationBarTitleText", "").strip()
-        key, key_title = scaffold_title(app, path, loc)
-        # 标题有**两个真源**：`pages.json` 的 navigationBarTitleText（切语言不会变，
-        # 但小程序/App 的原生标题栏读它）与 `<sh-scaffold title-key>` 指的词条。
-        #
-        # 此前这里是 `json_title or key_title` —— pages.json 赢，词条只兜底。
-        # 于是**改了词条没改 pages.json，清单安静地显示旧标题**，闸门照样绿。
-        # 2026-08-28「单据 ↔ 按单查」那次就是这么来回了一趟。
-        #
-        # 现在两边都有值且不一致就报红，并把该改的两处都说出来 ——
-        # 不选边（谁赢都会让另一处悄悄失效），而是逼人当场对齐。
-        if json_title and key_title and json_title != key_title:
-            TITLE_DRIFT.append(
-                f"{app}/{path}\n"
-                f"      pages.json  navigationBarTitleText = 「{json_title}」\n"
-                f"      词条        {key} = 「{key_title}」")
-        out.append({
-            "app": app,
-            "route": "/" + path,
-            "title": (json_title
-                      or key_title
-                      or FALLBACK_TITLES.get(app, {}).get(path)
-                      or path.split("/")[1]),
-            "domain": domain_of(path, app),
-            "tab": path in tabs,
-            "status": "已实现",
-            # proto 仍是锚点（JSON 形状不变，外部消费者不受影响）；
-            # protoUrl 是新增的一列，只在指到非默认那份时才不同
-            "proto": proto_of(app, path)[0],
-            "protoUrl": proto_of(app, path)[1],
-            "preview": DEV_ORIGIN[app] + "/" + path,
-        })
-    return out
 
 
 def read_ops() -> list[dict]:
@@ -265,23 +160,23 @@ def proto_of(app, path):
 
 
 # 本机 dev server 端口（mock 模式）。点「预览」直接进那一页，不用自己拼路由
-DEV_ORIGIN = {"b-app": "http://localhost:5175/#", "c-app": "http://localhost:5176/#",
-              "ops-web": "http://localhost:3000",
+DEV_ORIGIN = {
+              "ops-web": "http://localhost:3100",
               # 收银台 H5 本机用假接口起（npm run dev:mock -w ai-shop-checkout-h5）；路由带参数，预览落到参数占位上
               "checkout-h5": "http://localhost:5177"}
 
 
 def main() -> None:
     check = "--check" in sys.argv
-    rows = read_uni("b-app") + read_uni("c-app") + read_ops() + read_checkout()
-    # 登记了路由、页面还没建的屏：列成「原型」行。落地之后它自然从 pages.json / nav.ts 里出现，
+    rows = read_ops() + read_checkout()
+    # 登记了路由、页面还没建的屏：列成「原型」行。落地之后它自然从 路由与导航 里出现，
     # 这里不用删任何东西 —— 判据是路由存不存在，不是人记不记得
     have = {(r["app"], r["route"]) for r in rows}
     rows += [{"app": a, "route": "/" + r, "title": t, "domain": domain_of(r, a), "tab": False, "status": "原型",
               "proto": proto_of(a, r)[0], "protoUrl": proto_of(a, r)[1], "preview": None}
-             for a, r, t in PROTO_SCREENS if (a, "/" + r) not in have]
+             for a, r, t in PROTO_SCREENS if a in DEV_ORIGIN and (a, "/" + r) not in have]
 
-    apps = {"b-app": "商家 App", "c-app": "买家小程序", "ops-web": "运营端", "checkout-h5": "收银台 H5", "pocket": "Pocket 手持端"}
+    apps = {"ops-web": "运营端", "checkout-h5": "收银台 H5"}
     catalog: dict = {"apps": [], "total": len(rows)}
     for app, app_label in apps.items():
         mine = [r for r in rows if r["app"] == app]
@@ -294,19 +189,6 @@ def main() -> None:
         })
 
     fresh = json.dumps(catalog, ensure_ascii=False, indent=2) + "\n"
-
-    # **两种模式都拦。** 生成一份已知是错的清单，与放它过闸门一样糟 ——
-    # 前者更糟一点：它会把错的标题写进产物，下一个人拿它去对齐。
-    if TITLE_DRIFT:
-        print("✗ 页面标题有两个真源，而它们对不上：", file=sys.stderr)
-        for d in TITLE_DRIFT:
-            print(f"    {d}", file=sys.stderr)
-        print("\n  两处都要改成同一个。改哪一边取决于你想要哪个名字 ——",
-              file=sys.stderr)
-        print("  但**只改一边不会报错**，只是原生标题栏与页内标题各说各的，",
-              file=sys.stderr)
-        print("  而清单会照着 pages.json 那一边写进产物。", file=sys.stderr)
-        sys.exit(1)
 
     if check:
         old = OUT_JSON.read_text(encoding="utf-8") if OUT_JSON.exists() else ""
@@ -375,7 +257,7 @@ def render(cat: dict) -> str:
     return TEMPLATE.replace("{{BODY}}", "".join(parts)).replace("{{TOTAL}}", str(cat["total"]))
 
 
-TEMPLATE = """<title>三端界面清单</title>
+TEMPLATE = """<title>运营端和收银台界面清单</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Mono:wght@400&display=swap">
 <style>
 :root{--sheet:#F4F3F0;--ink:#16161A;--muted:#6C6B66;--rule:#DFDDD8;--card:#fff;
@@ -424,14 +306,12 @@ footer{margin-top:70px;border-top:1px solid var(--rule);padding-top:16px;
 <div class="wrap">
 <header>
   <div class="eyebrow">ai-shop · 界面清单 · 由代码生成</div>
-  <h1>三端界面清单</h1>
-  <p class="sub">共 {{TOTAL}} 个界面。来源是代码本身：两个 App 读 <code>pages.json</code>，
-  运营端读 <code>lib/nav.ts</code>；只有还没建页面的原型是手写的，落地后从脚本里删掉，
-  它就会从真源里自然出现。<br>重新生成：<code>python3 scripts/gen-ui-catalog.py</code></p>
+  <h1>运营端和收银台界面清单</h1>
+  <p class="sub">共 {{TOTAL}} 个界面。运行 <code>python3 scripts/gen-ui-catalog.py</code> 更新。</p>
 </header>
 {{BODY}}
 <footer>已实现 = 路由已存在　原型 = 只有设计稿　待建 = 导航里登记了但页面未建<br>
-「原型」跳设计稿对应的那一屏；「预览」跳本机 dev server（b-app 5175 / c-app 5176 / ops-web 3000 / 收银台 H5 5177，需先启动）<br>
+「原型」跳设计稿对应的那一屏；「预览」跳本机 dev server（ops-web 3100 / 收银台 H5 5177，需先启动）<br>
 清单不手工维护：加了一页而清单没变，说明该重新跑一次生成器</footer>
 </div>
 """

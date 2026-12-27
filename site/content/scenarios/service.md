@@ -3,14 +3,14 @@ title: 到店与上门服务
 slug: /scenarios/service/
 description: 美业、维修、家政、宠物洗护、洗衣、摄影。顾客线上付款后生成核销码，到店扫码核销或按时段预约上门，时间与地址为必填项。
 audience: 美业美甲、家电维修、家政、宠物洗护、洗衣、摄影
-goal: 免费开店
+goal: 开店咨询
 ---
 
 ## 先付款，后履约
 
 ```yaml
 type: hero
-cta: [免费开店, 查看套餐]
+cta: [开店咨询, 查看套餐]
 ctaHref: ["{{site.merchantEntry}}", "/#plans"]
 image: 到店核销 · 16:11 · 待产出
 ```
@@ -70,6 +70,6 @@ type: faq
 ```yaml
 type: cta
 tone: brand
-cta: [免费开店, 查看套餐]
+cta: [开店咨询, 查看套餐]
 ctaHref: ["{{site.merchantEntry}}", "/#plans"]
 ```

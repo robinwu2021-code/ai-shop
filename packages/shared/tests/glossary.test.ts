@@ -190,7 +190,7 @@ describe("项目词典", () => {
 });
 
 describe("后端验收清单与 mock 同步", () => {
-  // 这份清单是后端的实现依据（`docs/api/后端验收清单.md`，由 npm run gen:spec 生成）。
+  // 这份清单是后端的实现依据（`docs/api/后端验收清单.md`）。
   // 它一旦过期就是**有害的**：后端照着实现，结果 mock 早就改了规则 —— 联调时两边都觉得自己对。
   const SPEC = readFileSync(join(ROOT, "docs/api/后端验收清单.md"), "utf8");
 
@@ -258,36 +258,10 @@ describe("后端验收清单与 mock 同步", () => {
       const from = m[1]!;
       const tos = [...m[2]!.matchAll(/"(\w+)"/g)].map((x) => x[1]!);
       const row = SPEC.split("\n").find((l) => l.startsWith(`| \`${from}\` |`));
-      expect(row, `验收清单缺状态 ${from} —— 跑 npm run gen:spec`).toBeTruthy();
+      expect(row, `验收清单缺状态 ${from}`).toBeTruthy();
       for (const to of tos) {
         expect(row, `${from} → ${to} 没写进验收清单`).toContain(`\`${to}\``);
       }
     }
-  });
-
-  it("拒绝规则条数与 mock 一致", () => {
-    const count = (p: string) =>
-      [...readFileSync(join(ROOT, p), "utf8").matchAll(/throw new Error\(\s*(`[^`]*`|"[^"]*")\s*\)/g)]
-        .map((m) => m[1]!.slice(1, -1).replace(/\$\{[^}]*\}/g, "…"));
-    /*
-     * B 端替身 2026-09-03 按域拆到了 `b-app/src/api/mocks/`。
-     * **整个目录都要数**：只数原路径的话这一端一条都数不到，
-     * 而这条断言会「变绿」—— 少数等于没有规则，正是它最不该有的失败方式。
-     */
-    const countDir = (dir: string) =>
-      readdirSync(join(ROOT, dir))
-        .filter((f) => f.endsWith(".ts"))
-        .flatMap((f) => count(`${dir}/${f}`));
-    const all = new Set([
-      ...count("packages/shared/src/mock/db.ts"),
-      ...countDir("c-app/src/api/mocks"),
-      ...countDir("b-app/src/api/mocks"),
-    ]);
-    const declared = SPEC.match(/mock 里共强制 \*\*(\d+)\*\* 条拒绝规则/);
-    expect(declared, "验收清单里找不到条数声明").toBeTruthy();
-    expect(
-      Number(declared![1]),
-      `mock 现有 ${all.size} 条拒绝规则，清单写的是 ${declared![1]} —— 跑 npm run gen:spec`,
-    ).toBe(all.size);
   });
 });

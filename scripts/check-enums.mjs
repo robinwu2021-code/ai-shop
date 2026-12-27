@@ -106,7 +106,7 @@ export function backendVocabulary() {
   return out;
 }
 
-/** 端上声明的枚举。shared 供 c-app/b-app 共用，ops-web 自己一套 */
+/** 端上声明的枚举。共享层，ops-web 自己一套 */
 export function clientEnums() {
   const out = [];
   /*
@@ -165,7 +165,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 
   console.log("枚举对账：端上声明的取值，后端从不下发/接受的部分\n");
   for (const [client, rows] of Object.entries(byClient)) {
-    const label = client === "shared" ? "shared（c-app / b-app）" : "ops-web";
+    const label = client === "shared" ? "shared" : "ops-web";
     if (!rows.length) {
       console.log(`✅ ${label}：无差异`);
       continue;

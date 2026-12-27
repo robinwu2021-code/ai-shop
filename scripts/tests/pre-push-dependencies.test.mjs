@@ -11,7 +11,7 @@ test('clean HEAD resolves an OPS private package before running shared guards', 
   t.after(() => rmSync(temp, { recursive: true, force: true }));
   const source = join(temp, 'source');
   const head = join(temp, 'head');
-  for (const scope of ['', 'b-app', 'c-app', 'ops-web']) {
+  for (const scope of ['', 'ops-web', 'site', 'checkout-h5']) {
     mkdirSync(join(source, scope, 'node_modules'), { recursive: true });
     mkdirSync(join(head, scope), { recursive: true });
   }
@@ -24,7 +24,7 @@ test('clean HEAD resolves an OPS private package before running shared guards', 
   const imported = spawnSync(process.execPath, ['--input-type=module', '-e', 'import { Converter } from "opencc-js/cn2t"; console.log(Converter());'], { cwd: join(head, 'ops-web'), encoding: 'utf8' });
   assert.equal(imported.status, 0, imported.stderr);
   assert.equal(imported.stdout.trim(), 'private-dependency');
-  for (const scope of ['', 'b-app', 'c-app', 'ops-web']) {
+  for (const scope of ['', 'ops-web', 'site', 'checkout-h5']) {
     assert.equal(realpathSync(join(head, scope, 'node_modules')), realpathSync(join(source, scope, 'node_modules')));
   }
 });

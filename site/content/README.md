@@ -90,13 +90,13 @@ title: 生鲜果蔬                    # <title> 与面包屑
 slug: /scenarios/fresh/
 description: …                     # <meta description>，60–120 字
 audience: 社区果蔬店、菜店、水果店   # 内部用：这一页写给谁
-goal: 免费开店                      # 内部用：这一页要促成的动作
+goal: 开店咨询                      # 内部用：这一页要促成的动作
 ---
 
 ## 卖完就下架，不做「预计三天后到货」
 ```yaml
 type: hero
-cta: [免费开店, 看看怎么算账]
+cta: [开店咨询, 看看怎么算账]
 ```
 
 正文段落。**加粗**、列表、表格都可以用。

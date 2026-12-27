@@ -22,7 +22,7 @@ class PricingConfigContractTest(unittest.TestCase):
                     self.assertFalse(errors, str(errors))
 
     def test_published_operations_match_real_handlers_and_have_no_consumer_configuration(self):
-        spec = importlib.util.spec_from_file_location('contract', ROOT / 'scripts/check-app-contract.py')
+        spec = importlib.util.spec_from_file_location('contract', ROOT / 'scripts/backend_delivery.py')
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         handlers = set(module.backend())

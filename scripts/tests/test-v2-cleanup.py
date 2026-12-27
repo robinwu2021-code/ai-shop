@@ -8,17 +8,31 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class CleanupTest(unittest.TestCase):
     def test_clients(self):
-        for app in ('b-app', 'c-app'):
-            manifest = (ROOT / app / 'src/manifest.json').read_text()
-            for key in ('"ios"', '"mp-weixin"', '"h5"'):
-                self.assertIn(key, manifest)
-            self.assertNotIn('"android"', manifest)
-            self.assertNotIn('@capacitor/android', (ROOT / app / 'package.json').read_text())
-        for lock in ('package-lock.json', 'c-app/package-lock.json'):
-            self.assertNotIn('@capacitor/android', (ROOT / lock).read_text())
-        self.assertTrue((ROOT / 'b-app/offline/ios/verify-ipa.py').is_file())
-        self.assertFalse(list((ROOT / 'b-app/offline').rglob('*.gradle')))
-        self.assertFalse((ROOT / 'scripts/release-bapp-apk.sh').exists())
+        pkg = json.loads((ROOT / 'package.json').read_text())
+        web = ['ops-web', 'checkout-h5', 'site']
+        self.assertCountEqual(pkg['workspaces'], web + ['packages/core', 'packages/shared'])
+        for app in web:
+            self.assertTrue((ROOT / app / 'package.json').is_file())
+        lock = json.loads((ROOT / 'package-lock.json').read_text())['packages']
+        for app in ('b-app', 'c-app', 'packages/ui'):
+            self.assertFalse((ROOT / app / 'package.json').exists())
+            self.assertNotIn(app, lock)
+        for name in lock:
+            self.assertNotIn('node_modules/@capacitor/', name)
+            self.assertNotIn('node_modules/@dcloudio/', name)
+        self.assertNotIn('build:mp', pkg['scripts'])
+
+    def test_distribution(self):
+        nginx = (ROOT / 'deploy/tencent/nginx/www.hxmall.top.conf').read_text()
+        for route in ('/ops-web/', '/c/'):
+            self.assertIn('location ^~ ' + route + ' {', nginx)
+        for route in ('/b/', '/dl/'):
+            self.assertNotIn('location ^~ ' + route, nginx)
+        self.assertNotIn('android.package-archive', nginx)
+        for file in ('scripts/deploy-frontend.sh', 'brand/build.py', 'brand/gen-index.py'):
+            source = (ROOT / file).read_text()
+            for name in ('b-app', 'c-app'):
+                self.assertNotIn(name, source)
 
     def test_migrations(self):
         ddl = ROOT / 'docs/technical/design/schema/ddl'

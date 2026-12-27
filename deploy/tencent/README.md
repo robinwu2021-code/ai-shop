@@ -23,7 +23,6 @@
 ```
 nginx(443/80) ──┬─ /            → /data/app/ai-shop/web/site     静态（Next.js export·官网）
    唯一入口     ├─ /c/          → /data/app/ai-shop/web/c-app    静态（uni-app H5·社区好物）
-                ├─ /b/          → /data/app/ai-shop/web/b-app    静态（uni-app H5·邻里商家）
                 ├─ /ops-web/    → /data/app/ai-shop/web/ops-web  静态（Next.js export·平台运营端）
                 ├─ /s/<code>    → 302 /c/                   老店铺码链接的退路
                 └─ /mp /biz /ops /actuator → 127.0.0.1:8081  shop-app.jar (systemd)
@@ -48,14 +47,13 @@ MySQL 9.7.2 LTS（本机 3307 · 库 ai_shop / ai_shop_inv / ai_shop_job · Flyw
 |---|---|
 | `/data/app/ai-shop/shop-app/` | 后端（`systemd: ai-shop`）：`shop-app-<时间>-<SHA>.jar` 若干版 + `shop-app.jar` 软链指当前版 · `shop-app.env`（600，含真实凭据）· `env-backup/` · `certs/`（微信支付证书，700）· `state/` · `deploy.log`（回滚读它，不轮转） |
 | `/data/app/ai-shop/shop-job/` · `pay-svc/` | 定时任务（`ai-shop-job`，`job.env`）· 支付服务（`ai-shop-pay`，`pay.env`，端口 8083），结构同上 |
-| `/data/app/ai-shop/web/{site,c-app,b-app,ops-web,dl}` | 前端静态产物；`dl/` 是 APK 直出 |
+| `/data/app/ai-shop/web/{site,c-app,ops-web}` | 前端静态产物，其中 C 端 H5 由 c-miniapp 发布 |
 | `/data/app/ai-shop/ops/` | 运维脚本：`backup-to-cos.sh`、`cos_put.py`、[`housekeeping.sh`](housekeeping.sh)（每日清理，**现在只列清单**）、[`logwatch.sh`](logwatch.sh)（每小时巡检盘与日志） |
 | `/data/log/ai-shop/{shop-app,shop-job,pay-svc}/` | 应用日志。**logback 自己滚动、总量封顶**（测试档 100M / 30M / 50M），参数在各服务单元的 `Environment=` 里；控制台只留 ERROR，进 journal |
 | `/data/log/ai-shop/ops/` | 备份等运维日志，`/etc/logrotate.d/ai-shop` 管（7 份） |
 | `/data/log/ai-shop/incident/2026-09-14/` | 盘满事故留档：`app.log` 从未轮转、被刷到 41.6G 写满根分区 |
 | `/data/backup/ai-shop/{db,predeploy,legacy}` | 本机短留：每日导出（3 天）· 迁移前导出 · 版本化部署之前手工留的 jar 备份（待清） |
 | `/data/build/ai-shop/src` · `/data/build/ai-neargo/src` | 服务器构建快照。后端已改本机打包、前端已改本机构建（见 §4），只剩地基升级那段还用 |
-| `/data/build/ai-shop/mp-upload` | 小程序上传工作区（[`release-mp.sh`](../../c-app/scripts/release-mp.sh)） |
 | `/etc/systemd/system/ai-shop{,-job,-pay}.service` | 服务单元。源文件：[`systemd/`](systemd/)（ai-shop、ai-shop-pay）· [`backend/deploy/tencent/ai-shop-job.service`](../../backend/deploy/tencent/ai-shop-job.service) |
 | `/etc/nginx/sites-available/www.hxmall.top` · `ai-shop-ip` | 站点配置，源文件在 [`nginx/`](nginx/) |
 | `/etc/logrotate.d/ai-shop` · `/etc/systemd/journald.conf.d/00-size.conf` | 日志兜底（logrotate 只管 `ops/`；journal 200M）。源文件在 [`logrotate/`](logrotate/) 与 [`journald/`](journald/)，**重建服务器要装回去** |
@@ -84,7 +82,6 @@ sudo tail -20 /data/log/ai-shop/ops/backup.log        # 看结果
 
 ## 商家端发布
 
-商家端 iOS 见[操作手册](../../docs/technical/design/App离线打包-iOS操作手册.md)。官网不再分发 APK。
 
 ## 4. 部署流程
 
@@ -94,7 +91,7 @@ sudo tail -20 /data/log/ai-shop/ops/backup.log        # 看结果
 scripts/deploy-backend.sh                 # 后端 shop-app
 scripts/deploy-backend.sh pay-svc         # 支付服务
 # 电子元器件 elec-svc：2026-09-30 迁到独立项目 ai-hxkey，在那边发（cd ../ai-hxkey && scripts/deploy.sh）
-scripts/deploy-frontend.sh <site|ops-web|c-app|b-app>
+scripts/deploy-frontend.sh <site|ops-web>
 backend/deploy/tencent/deploy-job.sh      # 定时任务；要先自己 mvn package -pl shop-job -am
 ```
 
@@ -202,73 +199,13 @@ ssh soukmind-tx 'curl -sk -H "Host: www.hxmall.top" https://localhost/ops-web/ |
 |---|---|---|
 | `https://www.hxmall.top/s/<code>`（店铺码，后端 `SHOP_WEB_BASE_URL` 拼的） | nginx `location ^~ /s/ { return 302 /c/$is_args$args; }` | 路径服务器可见，能重定向。这些码可能已经印在包装上 |
 | `https://www.hxmall.top/#/pages/…`（C 端分享） | 官网 `<head>` 里的内联脚本判 `location.hash`，跳 `/c/#/pages/…` | **hash 不发给服务器**，nginx 看不见，只能在浏览器里判 |
-
-回滚（两步，不用重新构建官网）：
-
-```bash
-ssh soukmind-tx 'sudo cp /etc/nginx/sites-available/www.hxmall.top.bak-<stamp> \
-  /etc/nginx/sites-available/www.hxmall.top && sudo nginx -t && sudo systemctl reload nginx'
-ssh soukmind-tx 'cd /data/build/ai-shop/src && H5_BASE=/ npm run build:h5 -w ai-shop-c-app && \
-  sudo rsync -a --delete c-app/dist/build/h5/ /data/app/ai-shop/web/c-app/'
-```
-
-上线时的 c-app 备份在 `/data/app/ai-shop/web/c-app.bak-<stamp>`（stamp 见部署当天），
-nginx 旧配置在 `/etc/nginx/sites-available/www.hxmall.top.bak-<stamp>`。
-
-### 备案未过期间：用 IP 直连
-
-`http://106.55.27.246/` 是 `ai-shop-ip`（`default_server`，只有 80，不跳 https ——
-证书是 `*.hxmall.top`，用 IP 走 443 必然告警）。它的 location **与 `www.hxmall.top` 逐条对齐**：
-
-| 路径 | IP 入口 | 域名入口 |
-|---|---|---|
-| `/` | 官网 | 官网 |
-| `/c/` `/b/` `/ops-web/` | 同 | 同 |
-| `/s/<code>` | 302 → `/c/` | 同 |
-| `/mp /biz /ops /actuator /uploads /media` | 反代 8081 | 同 |
-
-**改一处必须改两处。** 2026-08-19 官网接管根路径时就漏改过这份：`/` 还指向 c-app，
-而 c-app 已改成 `/c/` 基址 —— 结果 `index.html` 出得来、`/c/assets/*.js` 被 `try_files`
-兜成 HTML，页面白屏而所有状态码都是 200。
-
-> **`sites-enabled/ai-shop-ip` 曾经是实体文件副本，不是软链。**
-> 于是改 `sites-available/ai-shop-ip` 后 `nginx -t` 通过、reload 成功、行为纹丝不动 ——
-> 因为 nginx 读的是 `sites-enabled` 里那份陈旧副本。已改成软链（2026-08-19）。
-> 排查时先跑：`diff /etc/nginx/sites-enabled/X /etc/nginx/sites-available/X`。
-
-验证（**不能只在服务器上 curl 127.0.0.1**，那绕开了真实链路）：
-
-```bash
-curl --noproxy '*' -s -o /dev/null -w "%{http_code}\n" http://106.55.27.246/
-curl --noproxy '*' -s http://106.55.27.246/ | grep -o '<title>[^<]*</title>'
-```
-
-2026-08-19 实测：`/` 200「虹选 · 好物 — 社区邻里电商」· `/c/` 200「社区好物」·
-C 端资源 `application/javascript` 424 KB · 官网 CSS `text/css` 30 KB ·
-`/s/X` 302 → `/c/` · `/nope/` 404 · `/actuator/health` UP。**80 端口未见劫持或注入。**
-
-**地基升级时**（ai-neargo 的 commons 有改动）：
-
-```bash
-rsync -az --exclude 'target/' ~/work/ai/ai-neargo/pom.xml ~/work/ai/ai-neargo/commons \
-  soukmind-tx:/data/build/ai-neargo/src/
-ssh soukmind-tx 'cd /data/build/ai-neargo/src && JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 mvn -N install -DskipTests && \
-  cd commons && JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 mvn install -DskipTests -B'
-```
-
-> ⚠️ 这段是服务器还能自己编译时的做法。后端已改本机打包（§4），这段只在要恢复服务器构建时才有用。
->
-> `/data/build/ai-neargo/src/commons/pom.xml` 是**部署侧生成的聚合 pom**（仓库里没有），
-> 让 Maven 自己算 9 个 commons 模块的构建顺序。rsync 时勿用 `--delete` 覆盖掉它。
-
-## 5. 三个**必须由部署侧覆盖**的配置
+## 5. **必须由部署侧覆盖**的配置
 
 仓库默认值直接上生产是错的，已在部署侧处理，改动构建流程时勿丢：
 
 | 配置 | 仓库默认 | 生产必须 | 原因 |
 |---|---|---|---|
 | `SPRING_FLYWAY_PLACEHOLDER_REPLACEMENT` | （未设） | `false` | 见 §7 缺陷 ① |
-| `c-app/.env.production`·`b-app/.env.production` 的 `VITE_API_BASE` | `.env` 里写死 `http://127.0.0.1:8081` | 留空（同源） | Vite 的 `VITE_*` 只从 `.env` 文件读，**shell 环境变量覆盖不了**；不覆盖就把本地回环地址烧进生产包 |
 | ops-web 的 `NEXT_PUBLIC_API_BASE` | — | 留空（同源） | 经 nginx 反代到 `/ops/**`，后端刻意没配 CORS |
 
 ## 6. 凭据
@@ -366,7 +303,7 @@ ssh soukmind-tx 'sudo journalctl -u ai-shop -p err --since -1h'      # 只有 ER
 ssh soukmind-tx 'systemctl status ai-shop ai-shop-job ai-shop-pay mysql97 nginx'
 ```
 
-上线时实测：`/` `/b/` `/ops-web/` `/actuator/health` `/mp/community/nearby` 均 200，
+历史记录：`/` `/ops-web/` `/actuator/health` `/mp/community/nearby` 均 200，
 `/ops/media` 401（路由在、要鉴权），三端 title 分别为「社区好物」「邻里商家」「邻里购 · 平台运营端」。
 
 ## 10. 证书（2026-08-18 起全自动）

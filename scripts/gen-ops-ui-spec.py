@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """运营端界面规范（`docs/technical/design/规范-运营端.md`）。**全部从产物生成，不手写。**
 
-为什么再加一份：`gen-ui-spec.py` 出的三份（字体 / 版面 / 组件）上游是
-`packages/shared` + `packages/ui` + b-app/c-app 的 90 个页面 —— **那是端上的规范**。
 运营端有自己的一套 token（`ops-web/app/globals.css`）、自己的组件库
 （`ops-web/components/`）和自己的闸门（`ops-web/lib/design-tokens.test.ts`），
 在 `docs/technical/design/` 里此前一份都没有。

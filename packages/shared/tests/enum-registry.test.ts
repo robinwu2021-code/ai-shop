@@ -82,8 +82,6 @@ function declaredEnums(): { decl: string; values: string[] }[] {
     ),
     "ops-web",
   );
-  scan(walk(join(ROOT, "c-app/src/api"), ".ts"), "c-app");
-  scan(walk(join(ROOT, "b-app/src/api"), ".ts"), "b-app");
   return out;
 }
 
@@ -201,8 +199,6 @@ describe("枚举登记表", () => {
       ),
       "ops-web",
     );
-    scan(walk(join(ROOT, "c-app/src/api"), ".ts"), "c-app");
-    scan(walk(join(ROOT, "b-app/src/api"), ".ts"), "b-app");
     expect(
       offenders,
       "这些字段内联了字面量联合，要提取成具名类型：\n  " +

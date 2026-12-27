@@ -1,4 +1,4 @@
-# C 端 API 详情 · c-app（消费者小程序 / H5）
+# C 端 API 详情 · 消费者契约快照
 
 > 由 `npm run gen:api-detail` 从 OpenAPI 生成，**请勿手改**。
 > 契约源：[`openapi.yaml`](openapi.yaml)　总表：[API 清单](API清单.md)
@@ -403,7 +403,7 @@
 | `features` | [`Record_string_boolean`](#record_string_boolean) | 是 | 平台开关。取值见各自的使用点 |
 | `minAppVer` | `string` | 是 | 低于它要提示升级 |
 | `serviceHours` | `string` | 是 | 客服在线时段，形如 `09:00-21:00`。只用于展示，不参与任何判断 |
-| `merchantApp` | `object`（见下） | 否 | 商家版 App 的下载地址，按平台各一条。 **由后端下发，端上不写死域名** —— 写在端上就有两处真源（官网一份、小程序一份）， 而这个项目已经错过一次：商家端链接曾写死成 `shop.example.com`，印了贴纸才发现。 **空的那一档不显示**，不是显示一个点不开的地址。iOS 版在苹果审核队列里， 上架前那一档是 TestFlight 公开链接，现在是空的。 |
+| `merchantApp` | `object`（见下） | 否 | 商家端 iOS 下载链接。旧客户端需要的两个兼容字段保持为空。 |
 | `customerService` | `object`（见下） | 否 | 微信客服（企业微信那款）的接入参数，给 `wx.openCustomerServiceChat` 用。 **两个都有才算配好**：缺一个端上就回落到小程序原生的 `open-type="contact"`。 拿半截参数去调那个 API，失败是**静默**的 —— 界面上与「压根没配」一模一样， 所以回落要整体判，不能一个一个判。 **为什么随冷启动发，而不是点的时候现拉**：那个 API 在 iOS 上要求由用户手势 **直接**触发，先 `await` 再调会被判「并非点击触发」；Android 却能过， 于是这个坑只在 iOS 真机上现形。值必须在点击之前就在端上。 |
 
 `merchantApp` 的字段：
@@ -412,7 +412,7 @@
 |---|---|:---:|---|
 | `android` | `string` | 是 | — |
 | `ios` | `string` | 是 | — |
-| `androidVersion` | `string` | 否 | 安卓包的**最新版本号**，后端从发版脚本写的 `/dl/latest.json` 读。 **端上不要再写一份** —— 版本号此前写死在三处（官网 site.config、 服务器 env、人的记性），每处都要手工跟，于是每处都会掉队： 2026-09-30 查出服务器那处停在 0.4.98，而官网已经 0.5.21，差二十多版。 掉队时下载照样 200、照样装得上，只是功能旧，**没有任何信号**。 空串 = 后端也没读到清单，端上就不显示版本号（不显示好过显示一个猜的值）。 |
+| `androidVersion` | `string` | 否 | — |
 
 `customerService` 的字段：
 
@@ -3772,7 +3772,7 @@ Locate owned wallet by durable document　🔒
 | `features` | [`Record_string_boolean`](#record_string_boolean) | 是 | 平台开关。取值见各自的使用点 |
 | `minAppVer` | `string` | 是 | 低于它要提示升级 |
 | `serviceHours` | `string` | 是 | 客服在线时段，形如 `09:00-21:00`。只用于展示，不参与任何判断 |
-| `merchantApp` | `object`（见下） | 否 | 商家版 App 的下载地址，按平台各一条。 **由后端下发，端上不写死域名** —— 写在端上就有两处真源（官网一份、小程序一份）， 而这个项目已经错过一次：商家端链接曾写死成 `shop.example.com`，印了贴纸才发现。 **空的那一档不显示**，不是显示一个点不开的地址。iOS 版在苹果审核队列里， 上架前那一档是 TestFlight 公开链接，现在是空的。 |
+| `merchantApp` | `object`（见下） | 否 | 商家端 iOS 下载链接。旧客户端需要的两个兼容字段保持为空。 |
 | `customerService` | `object`（见下） | 否 | 微信客服（企业微信那款）的接入参数，给 `wx.openCustomerServiceChat` 用。 **两个都有才算配好**：缺一个端上就回落到小程序原生的 `open-type="contact"`。 拿半截参数去调那个 API，失败是**静默**的 —— 界面上与「压根没配」一模一样， 所以回落要整体判，不能一个一个判。 **为什么随冷启动发，而不是点的时候现拉**：那个 API 在 iOS 上要求由用户手势 **直接**触发，先 `await` 再调会被判「并非点击触发」；Android 却能过， 于是这个坑只在 iOS 真机上现形。值必须在点击之前就在端上。 |
 
 `merchantApp` 的字段：
@@ -3781,7 +3781,7 @@ Locate owned wallet by durable document　🔒
 |---|---|:---:|---|
 | `android` | `string` | 是 | — |
 | `ios` | `string` | 是 | — |
-| `androidVersion` | `string` | 否 | 安卓包的**最新版本号**，后端从发版脚本写的 `/dl/latest.json` 读。 **端上不要再写一份** —— 版本号此前写死在三处（官网 site.config、 服务器 env、人的记性），每处都要手工跟，于是每处都会掉队： 2026-09-30 查出服务器那处停在 0.4.98，而官网已经 0.5.21，差二十多版。 掉队时下载照样 200、照样装得上，只是功能旧，**没有任何信号**。 空串 = 后端也没读到清单，端上就不显示版本号（不显示好过显示一个猜的值）。 |
+| `androidVersion` | `string` | 否 | — |
 
 `customerService` 的字段：
 

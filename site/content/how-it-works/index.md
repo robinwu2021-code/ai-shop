@@ -3,14 +3,14 @@ title: 怎么开店
 slug: /how-it-works/
 description: 选择行业与身份后提交申请，人工审核，通过后即可上架。收款需单独申请一次。可用身份由行业决定。
 audience: 想知道具体要做什么的店主
-goal: 免费开店
+goal: 开店咨询
 ---
 
 ## 提交申请，审核通过后上架
 
 ```yaml
 type: hero
-cta: [免费开店, 查看套餐]
+cta: [开店咨询, 查看套餐]
 ctaHref: ["{{site.merchantEntry}}", "/#plans"]
 ```
 
@@ -85,6 +85,6 @@ type: faq
 ```yaml
 type: cta
 tone: brand
-cta: [免费开店, 查看支持的行业]
+cta: [开店咨询, 查看支持的行业]
 ctaHref: ["{{site.merchantEntry}}", "/scenarios/"]
 ```

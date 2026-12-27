@@ -14,8 +14,4 @@ class NumberRolloutGuard(unittest.TestCase):
         self.assertIn('numbers.bind(',text)
         text=(ROOT/'backend/shop-gateway/src/main/java/ai/neargo/shop/invbridge/StockAlignmentService.java').read_text()
         self.assertIn('DocumentType.INVENTORY_ALIGNMENT',text)
-    def test_stored_value_default_detail_does_not_show_internal_hash(self):
-        text=(ROOT/'b-app/src/pages/stored-value-record/index.vue').read_text()
-        self.assertNotIn('{{record.businessNo}}',text)
-        self.assertIn('record.documentNo',text)
 if __name__=='__main__': unittest.main()

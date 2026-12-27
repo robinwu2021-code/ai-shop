@@ -66,15 +66,6 @@ def globs(rel, pat, note="", w=72):
 GROUPS = [
     ("标识矢量", "brand/logo/ · 全部由 build.py 派生，<b>不要手改单个文件</b>", "formal", logos()),
     ("字标与域名", "含中文，交印刷厂或商标申报前<b>必须转轮廓</b>", "formal", wordmarks()),
-    ("App 图标 · 位图", "iOS 1024 不得带 alpha 通道，带了 App Store 直接拒", "formal",
-     [("ios/AppIcon-c.appiconset/icon-1024.png", "iOS · C 端 1024", 96),
-      ("ios/AppIcon-b.appiconset/icon-1024.png", "iOS · B 端 1024", 96),
-      ("store/play-c-512.png", "Play · C 端 512", 72),
-      ("store/play-b-512.png", "Play · B 端 512", 72)]),
-    ("小程序", "微信端自动裁圆，源不预切圆角", "formal",
-     [("store/mp-c-hx-144.png", "C 端 144", 64),
-      ("store/mp-b-hx-144.png", "B 端 144", 64),
-      ("store/mp-c-cn-144.png", "C 端中文版 144", 64)]),
     ("官网 site/public/", "唯一对外的公开入口。缺分享图 = 发链接没有缩略图", "formal",
      [("../site/public/favicon.svg", "favicon.svg", 56),
       ("../site/public/apple-touch-icon.png", "触屏 180", 56),
@@ -101,9 +92,6 @@ GROUPS = [
 
 
 DIST_NOTE = {
-    "c-app": "C 端 App 与 H5",
-    "b-app": "B 端 App 与 H5",
-    "mini-program": "微信小程序（两端 + 中文版）",
     "ops-web": "运营端",
     "site-hxmall": "<b>子业务官网 hxmall.top</b> · 白底 + 红方章",
     "site-hxtech": "<b>母品牌官网 hxtech.top</b> · 墨底 + 亮红弧",
@@ -245,17 +233,6 @@ def build():
 
     # L3：各端方案
     ENDS = [
-        ("C 端 · 虹选好物", "红底 + 白 HX + 白弧", "HX / H / 虹选",
-         "dist/c-app", [("logo/icon-c.svg", "App 图标", 84),
-                        ("../c-app/public/favicon.svg", "favicon", 56),
-                        ("store/mp-c-hx-144.png", "小程序方形", 56),
-                        ("store/mp-c-cn-a-144.png", "小程序中文 · 甲", 56),
-                        ("store/mp-c-cn-b-144.png", "小程序中文 · 乙", 56)]),
-        ("B 端 · 虹选商家", "底色<b>待定</b>（现状同 C 端红底）", "HX / H",
-         "dist/b-app", [("logo/icon-b.svg", "App 图标", 84),
-                        ("../b-app/public/favicon.svg", "favicon", 56),
-                        ("store/mp-b-hx-144.png", "小程序方形", 56),
-                        ("store/play-b-512.png", "Play 商店图", 56)]),
         ("运营端 · ops-web", "沿用 B 端那副冷静的脸", "HX / H",
          "dist/ops-web", [("../ops-web/public/favicon.svg", "favicon", 56),
                           ("../ops-web/public/apple-touch-icon.png", "触屏图标", 56),
@@ -304,7 +281,7 @@ def build():
       <table><thead><tr><th>目录</th><th>文件数</th><th>谁用</th></tr></thead>
       <tbody>{rows_d}</tbody></table>
       <div class="cmp"><b>小程序、印刷、母品牌官网三组只有 dist 一个家</b> ——
-      仓库里没有对应的工程目录，不像 c-app / b-app / ops-web / site 那样有
+      仓库里没有对应的工程目录，不像 ops-web / site 那样有
       <code>public/</code> 可放。</div>
     </div></section>""")
 

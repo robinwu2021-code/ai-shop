@@ -1,18 +1,13 @@
 // 写死左右的 CSS —— 阿语下不会跟着翻。
 //
-// 三端支持中/英/阿，阿语是 RTL。方向本身是接好的：`applyDirection` 写根节点
-// `dir="rtl"`，`base.css` 的 `.sh-root.is-rtl { direction: rtl }` 让 flex 行、
-// 文本流、**逻辑**内边距整体镜像，`sh-icon` 的方向性图标另做 `scaleX(-1)`。
-//
 // **但 `direction: rtl` 管不到写死的物理方向属性**：
 // `padding-left`、`margin-right`、`border-left`、`text-align: right`
 // 在阿语下原地不动，于是数字列贴错边、强调竖杠留在错的一侧、内边距左右不对称。
 //
 // **为什么值得一道闸**（2026-08-29 加）：这一类<b>不报错、不崩、闸门全绿</b>，
 // 只有真的把语言切成阿语、逐屏看过才会发现 —— 而没人会为了改一行样式去切阿语。
-// 当天实测 b-app 有 28 处、packages/ui 3 处，全是这么长出来的。
 //
-// 判据：`.vue` 的 `<style>` 里不允许出现物理方向属性，写逻辑属性：
+// 判据：收银台样式 里不允许出现物理方向属性，写逻辑属性：
 //   padding-left  → padding-inline-start      左右一样 → padding-inline
 //   margin-right  → margin-inline-end
 //   border-left   → border-inline-start
@@ -31,7 +26,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 // checkout-h5 是纯 CSS（不是 .vue）：整份文件当一个样式块（2026-10-26 收银台 H5 加入，F35 的 RTL 闸门）
-const DIRS = ["b-app/src", "c-app/src", "packages/ui/src", "checkout-h5/src"];
+const DIRS = ["checkout-h5/src"];
 const BASELINE = join(ROOT, "known-rtl-physical.txt");
 
 const RULES = [

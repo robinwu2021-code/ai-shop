@@ -1,7 +1,7 @@
 # PRD · 商品快速录入：压缩包导图与文字识别
 
 > 状态：已确认（2026-10-05）
-> 落点：B 端 App 建品页 [goods-edit](../../b-app/src/pages/goods-edit/index.vue) + [photos.ts](../../b-app/src/pages/goods-edit/photos.ts)
+> 落点：B 端 App 建品页 goods-edit（见 v2-bak） + photos.ts（见 v2-bak）
 > 技术方案：[TDD-商品快速录入](../technical/design/TDD-商品快速录入.md)
 > 原型：待画
 

@@ -46,7 +46,7 @@ export function SiteFooter() {
             href={site.entry.merchant}
             className="mt-5 inline-flex min-h-11 items-center rounded-full bg-brand px-5 text-[15px] font-semibold text-white transition-colors hover:bg-brand-deep"
           >
-            免费开店
+            开店咨询
           </a>
         </div>
         {COLS.map((c) => (

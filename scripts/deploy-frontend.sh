@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
 #
-# 前端上线（ops-web / c-app / b-app）。与 scripts/deploy-backend.sh 同一套规矩：
+# 前端上线（ops-web / site）。与 scripts/deploy-backend.sh 同一套规矩：
 # 锁、干净 HEAD 副本、可读的版本标识、部署后校验、备份可回滚。
 #
 # 用法：
 #   scripts/deploy-frontend.sh ops-web
-#   scripts/deploy-frontend.sh c-app
-#   scripts/deploy-frontend.sh b-app
 #   DRY=1 scripts/deploy-frontend.sh ops-web   # 只构建与自检，不上传
 #
 # **为什么要有它**：此前前端是手工 rsync，于是
@@ -18,19 +16,10 @@ set -euo pipefail
 APP="${1:-}"
 case "$APP" in
     ops-web) BUILD_CMD='npm run build:prod'; OUT='out';           URL_PATH='/ops-web/' ;;
-    # ⚠️ **H5_BASE 必须给**：站点在 /c/ 下，不给的话产物里的资源写成 `/assets/…`，
-    # 而它们实际在 `/c/assets/…` —— 首页请求 JS 拿到 404，**整站白屏**。
-    # 而 index.html 本身是 200、`/c/VERSION` 也读得出来，所以部署脚本一路报成功。
-    # 2026-09-05 发现时它已经这样有一阵了（上一版备份里的路径一模一样）。
-    c-app)   BUILD_CMD='H5_BASE=/c/ npm run build:h5'; OUT='dist/build/h5'; URL_PATH='/c/' ;;
-    b-app)   BUILD_CMD='H5_BASE=/b/ npm run build:h5'; OUT='dist/build/h5'; URL_PATH='/b/' ;;
-    # 官网。**它此前只能手工发**，而手工发漏掉的恰恰是最后一步：
-    # 2026-08-28 包打好、装到测试机了，官网静静指着八天前的 0.1.0（5.7MB，真包 54MB），
-    # 从官网下载的商家八天里拿到的都是旧包，零报错。今天 0.4.35 又停了一整天。
     # 构建要读 site/content/**.md 与 brand/logo/mark-red.svg，两者都在仓库里，
     # 所以 worktree 副本自带；少任一个是构建期直接报错，不会静默出一个缺内容的站。
     site)    BUILD_CMD='npm run build';         OUT='out';           URL_PATH='/' ;;
-    *) echo "用法: $0 <ops-web|c-app|b-app|site>" >&2; exit 2 ;;
+    *) echo "用法: $0 <ops-web|site>" >&2; exit 2 ;;
 esac
 
 HOST="${HOST:-soukmind-tx}"
@@ -46,7 +35,7 @@ die() { printf '  \033[31m✗\033[0m %s\n' "$1" >&2; exit 1; }
 
 # 上线哪一版。默认 HEAD；**可以指定一个提交**：
 #
-#   REF=986da6a83 scripts/deploy-frontend.sh c-app
+#   REF=986da6a83 scripts/deploy-frontend.sh site
 #
 # 为什么需要它：这个目录常有五六个会话同时提交，HEAD 每隔几分钟就换一次。
 # 「我跑过闸门的那一版」与「此刻的 HEAD」因此不是同一个东西 ——
@@ -165,10 +154,6 @@ fi
 # ── 校验二：**首页引的资源真的取得到** ──────────────────────────────────
 #
 # VERSION 对上只说明「文件传上去了」，说明不了「页面能起来」。
-# 2026-09-05 撞的就是这个：c-app 的构建少了 `H5_BASE=/c/`，产物里的资源写成
-# `/assets/…` 而它们在 `/c/assets/…` —— 浏览器请求 JS 拿到 404、**整站白屏**，
-# 而这个脚本一路报成功（index.html 是 200、VERSION 也读得出来）。
-# 上一版备份里的路径一模一样，也就是说它已经这样有一阵了，没有任何人被挡住。
 #
 # ⚠️ 这一段的第一版**自己就假绿过一次**：资源清单是多行的，塞进 ssh 的命令串里
 # 被当成命令执行，报了语法错、循环一次都没跑，而 `BAD` 是空的于是照样打勾。
@@ -191,7 +176,6 @@ for u in $ASSETS; do
 done
 if [ -n "$BAD" ]; then
     die "上传了，但**首页引的资源取不到** —— 真人打开会是一片白：$BAD
-       多半是构建少给了 base（c-app 要 H5_BASE=/c/、b-app 要 /b/）。
     回滚：ssh $HOST \"sudo rsync -a --delete '$DEST.bak-$TS/' '$DEST/'\""
 fi
 ok "首页引的 $CHECKED 个资源逐个取过，都是 200"

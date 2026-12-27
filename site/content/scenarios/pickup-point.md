@@ -3,14 +3,14 @@ title: 社区自提点
 slug: /scenarios/pickup-point/
 description: 小区门口的店与代收点。代收、通知与核销按件计服务费，由供货方支付；不销售商品亦可承接。批量核销逐条回报，不显示金额与完整手机号。
 audience: 小区门口的便利店、快递代收点、物业服务点
-goal: 免费开店（勾选自提点意愿）
+goal: 开店咨询（勾选自提点意愿）
 ---
 
 ## 代收按件计服务费
 
 ```yaml
 type: hero
-cta: [免费开店, 查看服务费]
+cta: [开店咨询, 查看服务费]
 ctaHref: ["{{site.merchantEntry}}", "/#plans"]
 image: 自提点履约台 · 16:11 · 待产出
 ```
@@ -71,7 +71,7 @@ type: faq
 ```yaml
 type: cta
 tone: brand
-cta: [免费开店, 查看套餐]
+cta: [开店咨询, 查看套餐]
 ctaHref: ["{{site.merchantEntry}}", "/#plans"]
 ```
 

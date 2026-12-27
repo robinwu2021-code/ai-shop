@@ -96,35 +96,6 @@ describe("两套类型系统的词汇对齐", () => {
 });
 
 describe("端点前缀：文档与代码不许再对不上", () => {
-  // 这条断言的来历：ADR-007 原定 B 端走 `/mb/**`，后端独立实现成了 `/biz/**`，
-  // **发现时两边一条也对不上**。ADR 抬头改过了，但功能清单与 TDD 里仍写着 `/mb/**` ——
-  // 一份过期文档比没有文档更糟：照着它写后端，46 个端点会全部落空。
-  const read = (app: string) => readFileSync(join(ROOT, app, "src/api/endpoints.ts"), "utf8");
-  const paths = (src: string) => [...src.matchAll(/path:\s*"([^"]+)"/g)].map((m) => m[1]!);
-
-  /**
-   * `/common/**` 是**第三类端点**：跨端公共元数据（后端 `CommonMetaController`）。
-   *
-   * 行业/主体类型/支付通道这类主数据 C 端与 B 端要的是同一份，
-   * 给它造一个 `/biz/master-data` 别名只会得到两条路径服务同一件事 ——
-   * 而两条路径迟早返回不一样的东西。所以它显式豁免，不是漏网。
-   */
-  const SHARED_PREFIX = "/common/";
-
-  it("C 端全部 /mp/**，B 端全部 /biz/**（跨端公共元数据 /common/** 除外）", () => {
-    const bad: string[] = [];
-    for (const [app, prefix] of [
-      ["c-app", "/mp/"],
-      ["b-app", "/biz/"],
-    ] as const) {
-      for (const p of paths(read(app))) {
-        if (p.startsWith(SHARED_PREFIX)) continue;
-        if (!p.startsWith(prefix)) bad.push(`${app}: ${p}（应以 ${prefix} 开头）`);
-      }
-    }
-    expect(bad, `端点前缀不一致：\n${bad.join("\n")}`).toEqual([]);
-  });
-
   it("文档里不许把 /mb/** 当成现行口径", () => {
     // 允许**标注为历史**的提法（「原定 /mb/**，后端实现成了 /biz/**」）——
     // 那是有用的上下文；不允许的是把它当现行前缀写在待办或设计里。
@@ -132,7 +103,6 @@ describe("端点前缀：文档与代码不许再对不上", () => {
       "docs/requirements/B端功能清单.md",
       "docs/requirements/C端功能清单.md",
       "docs/requirements/平台端功能清单.md",
-      "docs/technical/design/TDD-b-app.md",
     ];
     const HISTORICAL = /原定|已废弃|历史|曾经|~~/;
     const bad: string[] = [];
@@ -145,30 +115,4 @@ describe("端点前缀：文档与代码不许再对不上", () => {
     }
     expect(bad, `以下位置把已废弃的 /mb/** 当成了现行口径：\n${bad.join("\n")}`).toEqual([]);
   });
-});
-
-describe("契约四件套：契约 / 端点表 / mock / http 必须一一对应", () => {
-  // 少一处的后果各不相同，但都不会在编译期暴露：
-  //   · 端点表缺 → 走真后端时抛「未知端点」，mock 下一切正常
-  //   · mock 缺 → 开发期该页直接空白
-  //   · http 缺 → 切到真后端才发现这个功能没接
-  // 逐条比对是唯一可靠的办法 —— 46+60 个方法靠人眼看不出来。
-  for (const app of ["c-app", "b-app"]) {
-    it(`${app}: 四处齐全`, () => {
-      const apiDir = join(ROOT, app, "src/api");
-      const methods = apiSurface(join(apiDir, "contract.ts"), app === "b-app" ? "MerchantApi" : "ShopApi");
-      const eps = apiSurface(join(apiDir, "endpoints.ts"), "ENDPOINTS");
-      const mocks = apiSurface(join(apiDir, "mock.ts"), "mockApi");
-      const https = apiSurface(join(apiDir, "http.ts"), "httpApi");
-
-      const gaps: string[] = [];
-      for (const m of methods) {
-        if (!eps.has(m)) gaps.push(`${m}: 端点表缺`);
-        if (!mocks.has(m)) gaps.push(`${m}: mock 缺`);
-        if (!https.has(m)) gaps.push(`${m}: http 缺`);
-      }
-      for (const e of eps) if (!methods.has(e)) gaps.push(`${e}: 端点表多出（契约里没有）`);
-      expect(gaps, `${app} 契约四件套对不上：\n${gaps.join("\n")}`).toEqual([]);
-    });
-  }
 });

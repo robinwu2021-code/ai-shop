@@ -2,7 +2,7 @@
 
 状态：草稿（基线已实测，生产数按实测外推）
 关联：[TDD-GraalVM与资源占用优化](TDD-GraalVM与资源占用优化.md) ·
-[小程序上线指南](小程序上线指南.md) §部署机型
+小程序上线指南（见 v2-bak） §部署机型
 实测日期：2026-08-14
 
 ---
@@ -221,7 +221,7 @@ HikariCP 与 MyBatis 内部都有 `synchronized` 路径，**必须压测确认�
 小程序包 724 KB 离微信主包 2 MB 的限制还很远，这条不构成约束。
 
 `dist/web/c`、`dist/web/b` 那两份 H5 产物是**开发预览用**，不是生产交付物 ——
-[`scripts/build-web.mjs`](../../../scripts/build-web.mjs) 文件头「两个域名各自部署」那段是按 H5 上线写的，
+`scripts/build-web.mjs`（见 v2-bak） 文件头「两个域名各自部署」那段是按 H5 上线写的，
 与现在的形态已经不一致，值得回头改一句说明。
 
 **有 nginx 就用 nginx。** sendfile + `gzip_static` 直接发预压缩文件，

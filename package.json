@@ -2,19 +2,16 @@
   "name": "ai-shop",
   "version": "0.1.0",
   "private": true,
-  "description": "邻里购物平台 · C 端 / B 端 / 平台端 同仓",
+  "description": "邻里购物平台 · 运营端、官网与收银台",
   "workspaces": [
-    "packages/*",
-    "c-app",
-    "b-app",
+    "packages/core",
+    "packages/shared",
     "ops-web",
     "site",
     "checkout-h5"
   ],
   "scripts": {
-    "dev:c": "npm run dev:h5 -w ai-shop-c-app",
-    "dev:b": "npm run dev:h5 -w ai-shop-b-app",
-    "type-check": "npm run type-check -w ai-shop-c-app && npm run type-check -w ai-shop-b-app",
+    "type-check": "npm run typecheck -w ops-web -w checkout-h5 -w site",
     "dev:p": "npm run dev -w ai-shop-ops-web -- --port 3100",
     "build:p": "npm run build -w ai-shop-ops-web",
     "check:p": "npm run check -w ai-shop-ops-web",
@@ -23,32 +20,30 @@
     "dev:site": "npm run dev -w ai-shop-site",
     "build:site": "npm run build -w ai-shop-site",
     "check:site": "npm run check -w ai-shop-site",
-    "test": "npm run test -w @ai-shop/core; k=$?; npm run test -w @ai-shop/shared; s=$?; npm run test -w ai-shop-c-app; c=$?; exit $(( k | s | c ))",
-    "gen:api": "npm run gen:api -w ai-shop-c-app && npm run gen:api -w ai-shop-b-app && npm run gen:api -w ai-shop-ops-web",
+    "test": "npm run test --workspaces --if-present",
+    "gen:api": "npm run gen:api -w ai-shop-ops-web",
     "check:api": "npm run gen:api && python3 backend/scripts/api-align.py",
-    "gen:skins": "npm run gen:skins -w @ai-shop/shared",
-    "postinstall": "node scripts/link-ui.mjs",
-    "build:web": "node scripts/build-web.mjs",
-    "build:mp": "npm run build:mp-weixin -w ai-shop-c-app && npm run build:mp-weixin -w ai-shop-b-app",
+    "build:web": "npm run build -w ops-web && npm run build -w checkout-h5 && npm run build -w site",
     "gen:rules": "node scripts/gen-rules-table.mjs",
-    "gen:spec": "node scripts/gen-behaviour-spec.mjs",
     "gen:api-index": "node scripts/gen-api-index.mjs",
     "gen:api-detail": "node scripts/gen-api-detail.mjs",
     "gen:model-align": "node scripts/gen-model-align.mjs",
     "gen:docs": "npm run gen:api && npm run gen:api-index && npm run gen:api-detail && npm run gen:model-align && npm run gen:erd && npm run gen:doc-html",
     "gen:erd": "node scripts/gen-erd.mjs",
-    "gen:delivery": "node scripts/gen-delivery-status.mjs",
     "gen:doc-html": "node scripts/gen-doc-html.mjs docs/technical/*.md docs/technical/*/*.md docs/technical/design/ops/*.md docs/technical/ADR/*.md && INDEX=docs/technical node scripts/gen-doc-html.mjs --index",
     "check:enums": "node scripts/check-enums.mjs",
     "check:enum-fields": "node scripts/check-enum-fields.mjs",
     "gen:perm-matrix": "node scripts/gen-perm-endpoint-matrix.mjs",
     "gen:industry-inventory": "node scripts/gen-industry-endpoint-inventory.mjs",
     "check:v2-docs": "node scripts/check-v2-docs.mjs",
-    "gen:biz-matrix": "node scripts/gen-biz-role-matrix.mjs && node scripts/gen-biz-feature-perm-matrix.mjs",
+    "gen:biz-matrix": "node scripts/gen-biz-role-matrix.mjs",
     "gen:glossary": "node scripts/gen-glossary.mjs",
     "check:glossary": "node scripts/gen-glossary.mjs --check"
   },
   "engines": {
     "node": ">=22"
+  },
+  "devDependencies": {
+    "yaml": "^2.8.0"
   }
 }

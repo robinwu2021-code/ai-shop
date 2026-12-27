@@ -13,7 +13,7 @@ set -euo pipefail
 # Explicit points operations release: a separate, bounded check plan.
 # The default all-project gate below is unchanged.
 if [ -n "${SHOP_RELEASE_PROFILE:-}" ]; then
-  case "$SHOP_RELEASE_PROFILE" in points-jobs|points-ops|points-bc|brand-p1|brand-p2|brand-p3|brand-p4|brand-p5|brand-p6) ;; *) echo "Unknown release profile" >&2; exit 1;; esac
+  case "$SHOP_RELEASE_PROFILE" in points-jobs|points-ops) ;; *) echo "Unknown release profile" >&2; exit 1;; esac
   PROFILE_ROOT="$(git rev-parse --show-toplevel)"
   PROFILE_TMP="$(mktemp -d)"
   trap 'git worktree remove --force "$PROFILE_TMP/head" >/dev/null 2>&1 || true; rm -rf "$PROFILE_TMP"' EXIT
@@ -28,12 +28,8 @@ if [ -n "${SHOP_RELEASE_PROFILE:-}" ]; then
     export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
     export PATH="$JAVA_HOME/bin:$PATH"
   fi
-  if [ "$SHOP_RELEASE_PROFILE" = "brand-p1" ] || [ "$SHOP_RELEASE_PROFILE" = "brand-p2" ] || [ "$SHOP_RELEASE_PROFILE" = "brand-p3" ] || [ "$SHOP_RELEASE_PROFILE" = "brand-p4" ] || [ "$SHOP_RELEASE_PROFILE" = "brand-p5" ] || [ "$SHOP_RELEASE_PROFILE" = "brand-p6" ]; then
-    (cd "$PROFILE_TMP/head" && node "scripts/release/$SHOP_RELEASE_PROFILE.mjs" < "$PROFILE_TMP/updates")
-  elif [ "$SHOP_RELEASE_PROFILE" = "points-jobs" ]; then
+  if [ "$SHOP_RELEASE_PROFILE" = "points-jobs" ]; then
     (cd "$PROFILE_TMP/head" && node scripts/release/points-jobs.mjs < "$PROFILE_TMP/updates")
-  elif [ "$SHOP_RELEASE_PROFILE" = "points-bc" ]; then
-    (cd "$PROFILE_TMP/head" && node scripts/release/points-bc.mjs < "$PROFILE_TMP/updates")
   else
     node "$PROFILE_TMP/head/scripts/release/points-ops.mjs" < "$PROFILE_TMP/updates"
   fi
@@ -50,17 +46,7 @@ ROOT="$(git rev-parse --show-toplevel)"
 # ── 下面两道闸都在 HEAD 的干净副本里跑 ──────────────────────────────────────
 #
 # ⚠️ **它们此前读的是工作区**，而这个目录常有多个会话同时在改。后果是：
-# 任何人手上有一个**未提交**的新页面，全员都推不动 —— 而被挡住的人看到的是
-# 「+ 新增 b-app/pages/schedule/index」，一个跟他毫不相干的页面名。
-# 他既不知道是谁的，也不该替对方跑生成器（跑了就等于把别人的半成品
-# 烘进一个已提交的产物）。2026-08-25 真的挡住了一个只改前端文案的会话。
-#
-# 与编译闸门是同一条教训：**闸门要判的是「推出去的那份对不对」，
-# 判据必须取自 HEAD，不是谁的工作区。** check-head-compiles.sh 一直是这么做的，
-# 这两道快闸漏了。
-#
-# 代价是一次 worktree（几百毫秒）。两道闸本身仍是纯读文件、几十毫秒，
-# 所以仍不做「没动过就跳过」的判断 —— 那种判断会漏掉「改了生成器本身」这一类。
+# 在干净的 HEAD 副本中验证提交，避免读取工作区中的改动。
 GATE_WT="$(mktemp -d)/head-gates"
 cleanup() { git worktree remove --force "$GATE_WT" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
@@ -91,8 +77,8 @@ if ! gate_run node scripts/tests/pre-push-dependencies.test.mjs; then
   exit 1
 fi
 
-# 界面清单闸门：清单是三端 UI 的唯一索引（docs/technical/design/ui-catalog.json），
-# 由 pages.json 与 nav.ts 生成。改了路由/标题/导航而没重跑生成器，这一条就红。
+# 界面清单闸门：清单记录运营端和收银台界面（docs/technical/design/ui-catalog.json），
+# 由 收银台路由与运营端导航 生成。改了路由/标题/导航而没重跑生成器，这一条就红。
 # 纯 python、不需要依赖，所以在 worktree 里能直接跑（那里没有 node_modules）。
 if ! gate_run python3 scripts/gen-ui-catalog.py --check; then
   echo "  ↑ 判据取自 HEAD。工作区里未提交的页面不会让你被挡住，也不会替别人放行。"
@@ -106,19 +92,6 @@ if ! gate_run python3 scripts/gen-proto-index.py --check; then
   echo "    python3 scripts/gen-proto-index.py      # 重生成总览，或修登记表"
   exit 1
 fi
-
-# 进销存界面清单闸门：上面那道看的是「有哪些页面」，这道看的是**那些页面上写了什么字**
-# （docs/technical/design/进销存-界面清单.md 的逐项表，从 .vue 与词条现抽）。
-#
-# 为什么单挂一道：那份清单自称「生成的，判据是跑一遍输出没变」，而**没有任何东西在跑它**。
-# 2026-08-28 → 09-02 之间它漏了整整一屏（供应商），外加十余处旧文案，
-# 期间上面那道 ui-catalog 闸门一直是绿的 —— 两把尺量的不是同一个东西。
-# 纯 python、几十毫秒，同样不需要 node_modules。
-if ! gate_run python3 scripts/gen-inv-ui-inventory.py --check; then
-  echo "  ↑ 判据取自 HEAD。本机重现：python3 scripts/gen-inv-ui-inventory.py --check"
-  exit 1
-fi
-
 # 门店交易库实体与 Mapper 闸门（重构方案 M0）：backend/shop-store-mybatis 下 ai.neargo.shop.store 的 69 个实体、
 # 14 个 Mapper 集合由设计 DDL 05-n_trade.sql（= .61 n_trade_full）生成。手改产物、或改了 DDL 没重跑，这一条就红。纯 python。
 if ! gate_run python3 backend/scripts/gen-trade-entities.py --check; then
@@ -161,53 +134,14 @@ if ! gate_run node scripts/check-ops-contract.mjs --check; then
   exit 1
 fi
 
-# 同一件事的另外两端。c-app / b-app 此前没有任何东西做这件事，失败方式不同
-# 但一样安静：两端的 http.ts 统一 catch，页面拿到空数组，**屏是空的但不报错**；
-# b-app 的 mFulfillmentImpact 干脆写着 `.catch(() => [])`，于是「关掉这条履约渠道
-# 会影响多少单」在线上恒为空，店主看到「影响 0 单」然后放心关掉。
-# 基线：app-known-missing-endpoints.txt，与运营端那份同一个棘轮。纯 python。
-if ! gate_run python3 scripts/check-app-contract.py --check; then
-  exit 1
-fi
-
-# **b/c 端的反向那一侧**：后端做了、端上没有入口。
-# 上面那道盯「画了没后端」（切真后端时 404，看得见），这道盯「做了没入口」——
-# 它不报任何错，表现成「这个功能我们做过啊」，而人点不到。
-# 运营端两个方向早就都有闸了（check-ops-contract / check-ops-orphan），
-# **b/c 端此前只有一个方向**，缺的偏偏是更难发现的那个。
-# 立闸当天扫出 33 条，其中 b 端 5 条里两条是功能洞（报价不能改、结算单没详情）。
-# 基线：known-app-backend-orphan.txt，两向都有闸（新增会红，修好没删也会红）。
 if ! gate_run python3 scripts/tests/test-backend-ui-delivery.py; then
   exit 1
 fi
-if ! gate_run python3 scripts/check-app-backend-orphan.py --check; then
-  exit 1
-fi
-
-# **动态键那一片**：结算单页的状态标签写成 `$t(`settle.status${b.status}`)`，
-# 上面那几道 i18n 闸扫的是字面量键，这一整片它们一个字都看不见 ——
-# 缺词条不报错、不回退，直接把键名原样渲染给店主。
-# 2026-09-29 线上实测：虹选合并证照转自营后，结算单上明晃晃写着
-# `settle.statusPENDING_RECON`，而当时 14 道闸全绿。
-# 这道闸换个方向量：从 StlBill.STATUS_ALL 出发，要求每个状态三语都有文案。
-if ! gate_run python3 scripts/check-settle-status-i18n.py; then
-  exit 1
-fi
-
 # 反向那一侧：**后端做了、运营端没有入口**。两个方向都要盯 ——
 # 「画了没后端」在切真后端时会 404，看得见；「做了没入口」不报任何错，
 # 它表现为「这个功能我们做过啊」，而运营点不到。
 # 2026-08-26 首扫 18 条，其中 13 条是整条自营应付+发票链路，
 # 而那是当时唯一真能把钱付出去的路。
-# 同一条判据的 App 端：**页面注册了、app 里没有一处跳得过去**。
-# 2026-08-26 一天撞三次（my-specs 更早那次、income 已随包上了线、
-# sku-identity 装到真机才发现）。三次都不报错 —— 页面是好的、路由是对的、
-# 包也打进去了，只是点不到；而在 H5 上验页面时直接改 hash 进去，
-# 「有没有门」这件事从来不在验证路径上。
-if ! gate_run node scripts/check-app-orphan.mjs --check; then
-  exit 1
-fi
-
 if ! gate_run node scripts/tests/backend-ui-delivery.test.mjs; then
   exit 1
 fi
@@ -215,20 +149,6 @@ if ! gate_run node scripts/check-ops-orphan.mjs --check; then
   exit 1
 fi
 
-# 词条与代码的**双向**对账。已有的 i18n-keys-exist 只管「用了但没有」，
-# 而且只走 .vue；这条把「有了但没人用」也盯上，并且扫 .ts。
-# 2026-08-29 全站盘点时一次清出 70 条死词条（goods-edit 规格 UI 重写留下的）。
-# 死词条不报错，害处在改稿时：分不清哪条还在生效，
-# 于是「改了半天线上没变」或者「以为改全了其实漏了在用的那条」。
-if ! gate_run node scripts/check-i18n-orphan.mjs --check; then
-  exit 1
-fi
-
-# 写死左右的 CSS —— 阿语是 RTL，`direction: rtl` 管不到 padding-left /
-# border-left / text-align: right 这些物理方向属性，它们在阿语下原地不动。
-# 2026-08-29 一次清了 40 处（b-app 28 / packages/ui 3 / c-app 12）：
-# 数字列贴错边、强调竖杠留在错的一侧。**中英文下一切正常，闸门全绿** ——
-# 只有真把语言切成阿语逐屏看才发现，而没人会为了改一行样式去切阿语。
 if ! gate_run node scripts/check-rtl-physical.mjs --check; then
   exit 1
 fi
@@ -341,85 +261,8 @@ else
   echo "⚠ 跳过共享守卫：本机没有 node_modules（跑一次 npm i 就会启用）"
 fi
 
-# 自造件棘轮：**新页面不许自造库里已经有的件**。
-#
-# 为什么这一刻才立：2026-08-26 这一轮把缺件补齐（库 14 → 27 个组件，
-# 缺口 16 类 → 1 类）。闸门要立在刚清完的时候 —— 早了是恒红，晚了就又长回来。
-# `sh-tabs` 的方块 tab 收编过一次，没有闸门，后来新页面又各画各的。
-#
-# 判据不在这里，在 gen-ui-lib.py 的 ROLLED 表 —— 所以这里先重跑生成器再判，
-# 免得清单本身是陈的。纯 python，worktree 里不需要依赖。
-# 已知的 33 处欠账记在 known-handrolled-ui.txt，**只准变短**：
-# 修好了不删那一行，那个页面将来又自造起来也不会有人发现。
-if gate_run python3 scripts/gen-ui-lib.py >/dev/null 2>&1; then
-  # 逐页体检：页面有没有照三份规范写（字阶 / 圆角与间距 / 颜色）。
-  # 与上面那道「有件不用」是两件事：这道管的是「自己写了一行 font-size」。
-  if ! gate_run python3 scripts/check-page-spec.py --check >/dev/null 2>&1; then
-    echo "✗ 有页面没照规范写（字阶 / 圆角与间距 / 颜色）。看是哪一页："
-    echo "    python3 scripts/check-page-spec.py --check"
-    echo "  清单：known-page-spec-debt.txt（只准变短）"
-    exit 1
-  fi
 
-  if ! gate_run node scripts/check-handrolled-ui.mjs --check --root="$GATE_WT"; then
-    exit 1
-  fi
-else
-  echo "⚠ 跳过自造件棘轮：ui-lib 生成器在 HEAD 副本里跑不起来"
-fi
-
-# 类型检查（两端 uni-app：b-app / c-app；元器件小程序 2026-09-30 迁到 ai-hxkey，在它自己的 pre-push 里查）。**这一条是被一个真缺陷催出来的**：
-# 仓库里一直有 `npm run type-check` 脚本，却没挂在任何闸门上，于是
-# `stock-check` 与 `transfer` 把 showModal 换成 confirm() 时留下了 `content:` ——
-# ConfirmOptions 没这个字段，**说明文字被静默丢掉**：盘点看不到差异件数、
-# 收货看不到数量和去向。页面照样跑、H5 照样构建、没有任何报错。
-#
-# 两端加起来不到 5 秒，比下面的后端编译便宜得多，所以不做「没动过就跳过」。
-# worktree 里要把两端各自的 node_modules 也软链过去（npm workspaces 没把
-# uni-app 那套类型全提到根上）。
 if [ -d "$ROOT/node_modules" ]; then
-  ln -sfn "$ROOT/b-app/node_modules" "$GATE_WT/b-app/node_modules" 2>/dev/null
-  ln -sfn "$ROOT/c-app/node_modules" "$GATE_WT/c-app/node_modules" 2>/dev/null
-  for app in b-app c-app; do
-    if ! (cd "$GATE_WT/$app" && npx vue-tsc --noEmit 2>&1); then
-      echo "✗ $app 类型检查没过（上面是原始输出）。本机重现："
-      echo "    cd $app && npx vue-tsc --noEmit"
-      echo "  判据取自 HEAD —— 工作区里没提交的改动不会让你被挡住。"
-      exit 1
-    fi
-  done
-
-  # c-app 的 vitest。**此前一道都没跑**：check-shared-guards 只覆盖 packages/shared
-  # 与 ops-web，两端 uni-app 只做类型检查。于是 145 条用例里有 3 条红了不知道多久 ——
-  # 根因是两次 markup 改动（`show` → `visible`、提交按钮从原生 <button> 换成 .sh-btn），
-  # 而类型检查看不见「测试按标签选元素」这种事。
-  #
-  # 挂之前先修绿：145 条全过，所以这里**不设基线**，红就是红。
-  #
-  # ⚠️ **2026-09-06 当天它就红了一次，16 条**，而挂上去时是绿的 —— 中间两个提交把
-  # 提示条/密排清单/搜索框/步进器收进了 packages/ui。真因不是那两个提交改错了，是
-  # **c-app 的测试里 `<sh-*>` 从来就没渲染过**：它们靠 uni 的 easycom 解析，
-  # 而 vitest 不走那套、也没有 @ai-shop/ui 别名，于是被当成未知自定义元素 ——
-  # 标签在、内容不在。以前断言的都是页面自己那部分 DOM，所以看不出来；
-  # 内容一搬进库件，断言就落在空字符串上。
-  # 修法是让测试按应用的真实方式解析库件（vitest.config.mts 的别名 + tests/setup.ts
-  # 里按 easycom 规则全局注册），**不是**把断言改去迁就一个没渲染的组件树。
-  # 代价要说清楚：库件改了会让 c-app 变红 —— 那正是它该做的事，
-  # 这 16 条本该在收件的那两个提交上就被拦住。
-  #
-  # ⚠️ **b-app 2026-09-06 起也在这里**（此前是「一个测试文件都没有，不是跳过是没有
-  # 可跑的」）。第一批只有纯函数（`src/utils` / `src/shared`）：那些是一个值进、
-  # 一个值出的业务规则，出错的后果具体（提交载荷少一半、覆盖被后端清掉），
-  # 而且不会跟正在进行的 UI 重构撞车 —— c-app 那边正是撞在这上面。
-  for app in c-app b-app; do
-    if ! (cd "$GATE_WT/$app" && npm test --silent 2>&1); then
-      echo "✗ $app 单元测试没过（上面是原始输出）。本机重现："
-      echo "    cd $app && npm test"
-      echo "  判据取自 HEAD —— 工作区里没提交的改动不会让你被挡住。"
-      exit 1
-    fi
-  done
-
   # ops-web 的 Hook 规则（ESLint react-hooks/rules-of-hooks，只开这一条）。
   #
   # 2026-09-24 线上白屏：侧栏的两个 Hook 写在 `return null` 之后，从看板点进商户页

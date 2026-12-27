@@ -86,7 +86,7 @@ type: faq
 ```yaml
 type: cta
 tone: brand
-cta: [咨询开通, 先免费开店]
+cta: [咨询开通, 先开店咨询]
 ctaHref: ["mailto:{{site.email}}", "{{site.merchantEntry}}"]
 ```
 

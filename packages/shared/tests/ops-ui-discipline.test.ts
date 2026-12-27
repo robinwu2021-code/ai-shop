@@ -318,7 +318,7 @@ describe("公共核心包：换算与校验不再各写一份", () => {
       name: "除以 100",
       re: /\/ ?(?:100(?![\d_.])|10 ?\*\*)/,
       use: "@ai-shop/core/money 的 formatMoney / toMajorText / minorToMajor，万分比用 percentOfBp / bpToPercent",
-      ok: { "b-app/src/components/biz/biz-pay-qr.vue": "二维码格子尺寸取两位小数，不是金额" },
+      ok: {},
     },
     {
       name: "乘以 100",
@@ -341,11 +341,8 @@ describe("公共核心包：换算与校验不再各写一份", () => {
     {
       name: "手写待确认命令（同一文件里既生成键又落盘）",
       re: /^(?=[\s\S]*(?:idempotencyKey\(|randomUUID\(|Math\.random\(\)))(?=[\s\S]*(?:setStorageSync|(?:local|session)Storage\.setItem))/,
-      use: "@shared/ports/pending-command 的 uniPendingCommand，或 @ai-shop/core/pending-command 自己接存储",
+      use: "@ai-shop/core/pending-command 自己接存储",
       ok: {
-        "c-app/src/shared/checkout-key.ts": "按结算内容认同一次下单、带有效期，规则与待确认命令不同，全仓只此一份",
-        "c-app/src/pages/store/index.vue": "存的是访客编号，不是命令",
-        "b-app/src/pages/management/index.vue": "存的是所选管理空间；新建空间的键只在内存",
       },
     },
     {
@@ -363,9 +360,8 @@ describe("公共核心包：换算与校验不再各写一份", () => {
   ];
 
   const files = [
-    ...globSync("{b-app,c-app}/src/**/*.{ts,vue}", { cwd: ROOT }),
     ...globSync("ops-web/{app,lib,components}/**/*.{ts,tsx}", { cwd: ROOT }),
-    ...globSync("packages/{ui,shared}/src/**/*.{ts,vue}", { cwd: ROOT }),
+    ...globSync("packages/shared/src/**/*.{ts,vue}", { cwd: ROOT }),
   ].filter((f) => !/\.test\.|\.d\.ts$/.test(f) && !CATALOG.test(f));
   const sources = files.map((f) => [
     f,
@@ -373,7 +369,7 @@ describe("公共核心包：换算与校验不再各写一份", () => {
   ] as const);
 
   it("扫描面没有塌掉", () => {
-    for (const app of ["b-app/", "c-app/", "ops-web/", "packages/"])
+    for (const app of ["ops-web/", "packages/"])
       expect(files.filter((f) => f.startsWith(app)).length, app).toBeGreaterThan(30);
   });
 
@@ -393,17 +389,6 @@ describe("公共核心包：换算与校验不再各写一份", () => {
  */
 describe("公共核心包：日期时间不再各写一份", () => {
   const PENDING: Record<string, number> = {
-    "b-app/src/pages/income/index.vue": 7,
-    "b-app/src/pages/statement/index.vue": 4,
-    "b-app/src/pages/stock-report/index.vue": 5,
-    "b-app/src/pages/stored-value-summary/index.vue": 8,
-    "b-app/src/shared/quick-dates.ts": 4,
-    "c-app/src/components/biz/biz-coupon-strip.vue": 2,
-    "c-app/src/pages/coupon-code/index.vue": 2,
-    "c-app/src/pages/coupons/index.vue": 2,
-    "c-app/src/pages/goods/index.vue": 4,
-    "c-app/src/pages/order-confirm/index.vue": 2,
-    "c-app/src/pages/order/index.vue": 4,
     "checkout-h5/src/views/pay.ts": 1,
     "ops-web/app/finance/channel-message-tab.tsx": 1,
     "ops-web/app/mall/platform-cash-report.tsx": 3,
@@ -427,14 +412,9 @@ describe("公共核心包：日期时间不再各写一份", () => {
     "ops-web/components/layout/notify-bell.tsx": 4,
     "ops-web/lib/mall-offline-review.ts": 2,
     "ops-web/lib/utils.ts": 4,
-    "packages/ui/src/components/sh-trace.vue": 1,
   };
   /** 不用改的 */
   const KEEP: Record<string, [number, string]> = {
-    "c-app/src/shared/stored-value-time.ts": [1, "按门店时区名显示，固定偏移表里没有的时区只能走 Intl"],
-    "b-app/src/pages/reach-task/index.vue": [1, "按任务自己带的 scheduleZone 显示"],
-    "b-app/src/components/points/StorePointStatements.vue": [1, "日子已按门店当地算，只借设备语言的写法"],
-    "b-app/src/shared/stored-value-form.ts": [1, "校验「2026-02-30」这类不存在的日期，不显示"],
     "ops-web/lib/export-csv.ts": [1, "导出文件名取浏览器当天，偏移已交给公共件"],
   };
   const DEVICE_TIME = new RegExp([
@@ -445,16 +425,16 @@ describe("公共核心包：日期时间不再各写一份", () => {
   ].map((r) => r.source).join("|"), "g");
 
   const sources = [
-    ...globSync("{b-app,c-app,checkout-h5}/src/**/*.{ts,vue}", { cwd: ROOT }),
+    ...globSync("checkout-h5/src/**/*.{ts,vue}", { cwd: ROOT }),
     ...globSync("ops-web/{app,lib,components}/**/*.{ts,tsx}", { cwd: ROOT }),
-    ...globSync("packages/{ui,shared}/src/**/*.{ts,vue}", { cwd: ROOT }),
+    ...globSync("packages/shared/src/**/*.{ts,vue}", { cwd: ROOT }),
   ].filter((f) => !/\.test\.|\.d\.ts$|\/mocks?\/|\/mock\.ts$|^ops-web\/app\/dev\//.test(f)).map((f) => [
     f,
     readFileSync(join(ROOT, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, ""),
   ] as const);
 
   it("扫描面没有塌掉", () => {
-    for (const app of ["b-app/", "c-app/", "ops-web/", "packages/", "checkout-h5/"])
+    for (const app of ["ops-web/", "packages/", "checkout-h5/"])
       expect(sources.filter(([f]) => f.startsWith(app)).length, app).toBeGreaterThan(10);
   });
 

@@ -46,24 +46,24 @@
 共同的病根一句话：**页面门禁只写了一个权限码，`load()` 里却打了要另一个码的端点**。
 后端按方案正确返回 70006，前端把它渲染成「这家店什么都没有」。
 
-首页已经踩过并写下了结论（[home/index.vue:106-123](../../../b-app/src/pages/home/index.vue#L106)：
+首页已经踩过并写下了结论（home/index.vue:106-123（见 v2-bak）：
 「**把权限不足渲染成业务待办是最坏的一种失败**」），但这个结论没有推广到其它页。
 
 ### A1　配送页对 CLERK / COURIER 整页空　**P0**
 
-- **现场**：[delivery/index.vue:35](../../../b-app/src/pages/delivery/index.vue#L35)
+- **现场**：delivery/index.vue:35（见 v2-bak）
   `Promise.all([mDeliveryRule(), mOrderList()])`，无 catch。
 - **门禁**：`biz:ship`；**实际还需**：`biz:store`（`/biz/delivery/rule` GET+POST）、`biz:order:view`。
 - **谁撞上**：CLERK、COURIER（都有 `ship`，都没有 `store`）。
 - **为什么必然发生**：工作台「待配送」格子的 perm 正是 `biz:ship`
-  （[home/index.vue:78](../../../b-app/src/pages/home/index.vue#L78)），**主动把配送员送进这一页**。
+  （home/index.vue:78（见 v2-bak）），**主动把配送员送进这一页**。
 - **建议**：`mDeliveryRule` 用 `merchant.can('biz:store')` 包住并 `.catch(() => null)`，
   规则卡片按取到与否显示；配送员只需要「待送列表 + 标记送达」，那两个码他都有。
 - **验收**：以 COURIER 角色进配送页，看得到待送单，看不到规则卡片，无报错。
 
 ### A2　分拣页对 PICKER 整页空　**P0**
 
-- **现场**：[picking/index.vue:40](../../../b-app/src/pages/picking/index.vue#L40)
+- **现场**：picking/index.vue:40（见 v2-bak）
   `Promise.all([mPickingList(), mPickupOrders()])`，无 catch。
 - **门禁**：`biz:receive`；**实际还需**：`biz:verify`（`/biz/pickup/orders`）。
 - **谁撞上**：PICKER —— 而 `PICKER = {RECEIVE, STOCK}` 这个角色就是为这一页设的。
@@ -76,12 +76,12 @@
 
 ### A3　商品 tab 对 CS / COURIER 报错而非 denied 态　**P0**
 
-- **现场**：[goods-list/index.vue:47](../../../b-app/src/pages/goods-list/index.vue#L47)
+- **现场**：goods-list/index.vue:47（见 v2-bak）
   `mGoodsList()` 无条件调；页面**没有** `denied` 门禁，且它是 tabBar 四页之一
-  （[pages.json:174](../../../b-app/src/pages.json#L174)）。
+  （pages.json:174（见 v2-bak））。
 - **需要**：`biz:stock`（`/biz/goods`）。**谁撞上**：CS、COURIER。
 - **对照**：同页的新建/编辑/上下架/改库存按钮都已按 `can()` 裁
-  （[goods-list/index.vue:138-176](../../../b-app/src/pages/goods-list/index.vue#L138)）——
+  （goods-list/index.vue:138-176（见 v2-bak））——
   只有列表本身漏了。
 - **建议**：加 `:denied="!merchant.can('biz:stock')"`。
   另需确认 tabBar 是否该对这两个角色隐藏「商品」——custom tabBar 已开
@@ -90,7 +90,7 @@
 
 ### A4　订单页「售后」tab 对 CLERK / COURIER 报错　P1
 
-- **现场**：[orders/index.vue:57](../../../b-app/src/pages/orders/index.vue#L57)
+- **现场**：orders/index.vue:57（见 v2-bak）
   `mAfterSaleList()` 要 `biz:aftersale`，而页面门禁是 `biz:order:view`。
 - **谁撞上**：CLERK、COURIER（有 order:view，无 aftersale）。
 - **建议**：`TABS` 里给「售后」加 perm 字段，按 `can('biz:aftersale')` 过滤 —— 与工作台
@@ -98,7 +98,7 @@
 
 ### A5　订单详情的发货 / 送达按钮不判权　P1
 
-- **现场**：[order/index.vue:22-28](../../../b-app/src/pages/order/index.vue#L22)
+- **现场**：order/index.vue:22-28（见 v2-bak）
   `canShip` / `canDeliver` **只按 `fulfillment` 与 `status` 判，没有权限项**。
 - **谁撞上**：CS（有 `order:view` 能进详情，无 `ship`）——按钮画给他，点了 70006。
 - **建议**：`canShip = … && merchant.can('biz:ship')`，`canDeliver` 同。
@@ -109,15 +109,15 @@
 
 | 页面 | 需要 | 正常入口（已裁） |
 |---|---|---|
-| [goods-edit](../../../b-app/src/pages/goods-edit/index.vue) | `biz:goods`（保存/识图）、`biz:stock`（详情） | goods-list 的编辑按钮 |
-| [stats](../../../b-app/src/pages/stats/index.vue) | `biz:customer` | 我的页 cell |
-| [order](../../../b-app/src/pages/order/index.vue) | `biz:order:view` | 订单列表 |
+| goods-edit（见 v2-bak） | `biz:goods`（保存/识图）、`biz:stock`（详情） | goods-list 的编辑按钮 |
+| stats（见 v2-bak） | `biz:customer` | 我的页 cell |
+| order（见 v2-bak） | `biz:order:view` | 订单列表 |
 
 - **建议**：一律补 `:denied`，与其它 16 页一致。
 
 ### A7　工作台对无权角色必打 3 个注定 403 的请求　P3
 
-[home/index.vue:119-123](../../../b-app/src/pages/home/index.vue#L119) 的
+home/index.vue:119-123（见 v2-bak） 的
 `mStats` / `mPayments` / `mStore` 已各自 `catch`，**功能上没有问题**，
 但对店员等角色是每次进首页都发 3 个必失败的请求（日志噪音 + 首屏多 3 个 RTT）。
 
@@ -205,7 +205,7 @@
   而契约与后端都在。开错一个字的店名现在只能停用重建。
 
 > B1 + B2 合计 **13 个受控功能点在 b-app 上没有入口**。
-> 完整表见 [B端功能点-权限码-页面](../reference/B端功能点-权限码-页面.md) §四 与 §四之二。
+> 完整表见 B端功能点-权限码-页面（见 v2-bak） §四 与 §四之二。
 
 ---
 
@@ -336,7 +336,7 @@
 
 ### D6　这轮判权工作没进交付记录　P2
 
-[待完成功能清单.md](../../requirements/archive/待完成功能清单.md) 的「工程侧待办」有 E1–E29，
+待完成功能清单.md（见 v2-bak） 的「工程侧待办」有 E1–E29，
 既没有一条对应 B 端判权（不在待办），也没有一条记它已完成。
 按该文档的既有格式补一条（如 `E30 B 端六角色判权 ✅ 2026-08-12`），
 写清楚「守卫先红再变绿」这个手法 —— 运营端 ② 要复用它。
@@ -366,7 +366,7 @@
   「**店长不能管员工。** 授权别人 = 扩散权限，他能给自己加店、或把店员提成店长。」
 - **代码**：`BizPerms.ROLE_PERMS` 里 MANAGER 的 11 个码不含 `STORE_ADMIN`
 - **测试**：`BizPermsTest.managerTouchesNeitherMoneyNorStaff`（★★，已锁住）
-- **前端**：[staff/index.vue](../../../b-app/src/pages/staff/index.vue) 门禁
+- **前端**：staff/index.vue（见 v2-bak） 门禁
   `:denied="!merchant.can('biz:store:admin')"`，店长看到的是 denied 空态
 
 **老板实际能做的**（[BizMerchantController.java:387-424](../../../backend/shop-app/src/main/java/ai/neargo/shop/portal/biz/BizMerchantController.java#L387)）：
@@ -422,7 +422,7 @@
 - 三条判定规则（`*` 不走表 / 并集 / 空集=零权限）在
   [BizPerms.java:125](../../../backend/shop-base/src/main/java/ai/neargo/shop/auth/BizPerms.java#L125) 有实现且有测试
 - 角色跟门店走：`BizContext.staffRoles()` 按 `currentStoreNo` 取，切店重拉 `perms`
-  （[merchant.ts:106](../../../b-app/src/stores/merchant.ts#L106)）
+  （merchant.ts:106（见 v2-bak））
 - `ensureScope` 挂在 App 外壳上，解决「刷新后 perms 为空 → 界面自己锁死」
 - 汇总端点 `/biz/dashboard/todo` 用 `canAnyBiz`，粒度交给端上按 perms 裁
 - 前端 `can()` 在 perms 未加载时返回 false（fail-closed）

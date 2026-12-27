@@ -75,11 +75,11 @@ docs/technical/ADR/ADR-*.md     ← 只为不可逆决策
 
 | 闸门 | 怎么跑 | 管什么 |
 |---|---|---|
-| `.githooks/pre-push` 14 道 | push 时自动；提交后 `bash .githooks/pre-push </dev/null` 整套跑 | UI 清单 · 契约 · 孤儿页 · i18n（**只扫端上**）· RTL · Controller 内聚 · SQL 方言 · 生成文档 · vue-tsc · c-app 单测 · 后端编译 |
+| `.githooks/pre-push` | push 时自动执行 | 界面清单、运营端契约、RTL、后端检查、生成文档与共享测试 |
 | `ArchitectureTest` 16 条 | `mvn -pl shop-app -am test -Dtest=ArchitectureTest` | 域间依赖 · Controller 位置 · Service 接口化 · Controller 不碰 Mapper · Port 只在 spi |
 | `BackendI18nParityTest` 5 条 + `message-placeholder` 两向 | `mvn -pl shop-app -am test -Dtest=BackendI18nParityTest` · `packages/shared` vitest | **后端** i18n：三语键集一致 · 每个 ErrorCode 有文案 · 带 `{0}` 的码必传参。上一行的「i18n」管不到这些 |
 | `backend/known-*.txt` 5 份棘轮 | 各自的守卫 | 存量欠账**只准变短**。先读文件头 —— 「待办型」可减，「止血线型」一个字都改不得 |
-| `npx vue-tsc --noEmit` | `b-app` / `c-app` 各一次 | `.vue` 的类型。`npx tsc` 一行都不看，却会给你一个安静的空输出 |
+| `npm run type-check` | 仓库根目录 | 运营端、收银台与官网类型检查 |
 
 **闸门绿 ≠ 规则被遵守。** ArchitectureTest 的「不得用全限定名」扫 `shop-app`、`shop-gateway`、`shop-core`（`shop-core` 是 2026-12-22 才加的，存量 512 行记在 `backend/known-fully-qualified-refs.txt`），`shop-base`、`shop-merchant` 它仍然没看过。
 说「检查过了」之前，先说清扫了哪些目录 —— 扫描面就是结论的边界。

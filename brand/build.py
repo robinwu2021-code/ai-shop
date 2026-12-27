@@ -2,7 +2,7 @@
 """虹选品牌资产生成器 —— 单一真源。
 
 改这里的参数，`python3 brand/build.py` 一跑，各端产物全部重生成。
-矢量、位图、iOS AppIcon 集合都从同一组几何参数派生，
+矢量和位图都从同一组几何参数派生，
 所以不会出现「某一端的图标和别处不一样」这种事。
 
 依赖：headless Chrome（渲 PNG）。macOS 默认路径已内置，可用 CHROME 环境变量覆盖。
@@ -401,35 +401,9 @@ def build_tokens():
 
 
 
-def build_play():
-    """Google Play 商店图，两端各一张。"""
-    for k, a in APPS.items():
-        # 走分派器而不是直接 icon_svg：直接调会跳过 APPS 里的 `cn`，
-        # 于是 B 端在 Play 商店那张图上仍是 HX，而桌面上是「虹选」—— 同一个 app 两张脸
-        render_png(app_icon_svg(a), 512, ROOT / "store" / f"play-{k}-512.png")
-    return len(APPS)
-
-
-def build_ios():
-    """iOS：Xcode 14+ 接受单尺寸 1024 图集。1024 不得带透明通道，否则 App Store 拒。"""
-    n = 0
-    for k, a in APPS.items():
-        d = ROOT / "ios" / f"AppIcon-{k}.appiconset"
-        render_png(app_icon_svg(a), 1024, d / "icon-1024.png")   # 同上：必须走分派器
-        write(d / "Contents.json", json.dumps({
-            "images": [{"filename": "icon-1024.png", "idiom": "universal",
-                        "platform": "ios", "size": "1024x1024"}],
-            "info": {"author": "brand/build.py", "version": 1},
-        }, indent=2) + "\n")
-        n += 2
-    return n
-
-
 def build_web():
     """三个 Web 端各一套。SVG favicon 现代浏览器优先，PNG 兜底。"""
     targets = {
-        "c-app/public":   "c",
-        "b-app/public":   "b",
         "ops-web/public": "b",   # 运营端是内部工具，用 B 端那副冷静的脸
     }
     n = 0
@@ -442,43 +416,6 @@ def build_web():
             render_png(app_icon_svg(a), px, out / name)
             n += 1
         n += 1
-    return n
-
-
-def build_app_static():
-    """打进小程序包的品牌图。**`c-app/public/` 只进 H5，不进小程序包**，
-    小程序里要用的图必须落在 `c-app/src/static/` 下。
-
-    目前只有一张：**自营店的店铺头像**。自营店就是虹选自己的店，
-    头像用 C 端的品牌面（与 C 端 App 图标、网站图标同一个 HX 方章），
-    而不是 🏪 这类占位表情。144px：列表里显示 52px，三倍屏也够清楚，文件只有几 KB。
-    """
-    out = REPO / "c-app/src/static/brand"
-    render_png(app_icon_svg(APPS["c"]), 144, out / "store-self.png")
-    return 1
-
-
-def build_miniprogram():
-    """小程序：方形 HX + 中文双字版。微信端会自动裁圆，源**不预切圆角**。
-
-    出 144 / 512 / 1024 三档：144 是微信头像的最低要求，但上传大图由平台自己压
-    比我们先缩再传清楚 —— 缩过一次的图再被平台缩一次，笔画边缘会糊。
-    """
-    SIZES = (144, 512, 1024)
-    n = 0
-    for k, a in APPS.items():
-        for px in SIZES:
-            render_png(icon_svg(a["plate"], a["glyph"], a["arc"]), px,
-                       ROOT / "store" / f"mp-{k}-hx-{px}.png")
-            n += 1
-    # 中文版只出 C 端（面向消费者；商家侧没有中文图标的场景）。
-    # 甲 = 弧只压「虹」（守规范 §04）；乙 = 弧横跨两字（与 HX 方章同构）。
-    # 两版并存到定案为止 —— 定了就删掉没选的那个，别让人拿错。
-    for tag, span in (("a", "虹"), ("b", "虹选")):
-        for px in SIZES:
-            render_png(cn_icon_svg(RED, PAPER, text="虹选", span=span), px,
-                       ROOT / "store" / f"mp-c-cn-{tag}-{px}.png")
-            n += 1
     return n
 
 
@@ -555,20 +492,6 @@ def build_dist():
 
     n = 0
     plan = {
-        "c-app": [
-            (ROOT / "logo/icon-c.svg", "icon.svg"),
-            (ROOT / "ios/AppIcon-c.appiconset/icon-1024.png", "app-icon-1024.png"),
-            (ROOT / "store/play-c-512.png", "play-512.png"),
-        ] + [(REPO / f"c-app/public/{f}", None) for f in
-             ("favicon.svg", "favicon-32.png", "apple-touch-icon.png", "icon-192.png", "icon-512.png")],
-        "b-app": [
-            (ROOT / "logo/icon-b.svg", "icon.svg"),
-            (ROOT / "ios/AppIcon-b.appiconset/icon-1024.png", "app-icon-1024.png"),
-            (ROOT / "store/play-b-512.png", "play-512.png"),
-        ] + [(REPO / f"b-app/public/{f}", None) for f in
-             ("favicon.svg", "favicon-32.png", "apple-touch-icon.png", "icon-192.png", "icon-512.png")],
-        "mini-program": [(ROOT / "store/mp-c-hx-144.png", None), (ROOT / "store/mp-b-hx-144.png", None),
-                         (ROOT / "store/mp-c-cn-144.png", None), (ROOT / "logo/cn2-red.svg", None)],
         "ops-web": [(REPO / f"ops-web/public/{f}", None) for f in
                     ("favicon.svg", "favicon-32.png", "apple-touch-icon.png", "icon-512.png")],
         "site-hxmall": [(REPO / f"site/public/{f}", None) for f in
@@ -586,10 +509,6 @@ def build_dist():
             n += put(end, src, name)
 
     notes = {
-        "c-app": "C 端（虹选好物）。`icon.svg` 是矢量母版，另有商店图与 H5 那套。",
-        "b-app": "B 端（虹选商家）。同 C 端。⚠️ 底色与 C 端相同，两端图标目前只靠桌面名区分。",
-        "mini-program": "小程序。方形源**不预切圆角** —— 微信端自动裁圆，预切会二次圆角。"
-                        "中文版用「虹选」双字方章。",
         "ops-web": "运营端。内部工具，不进商店，只要 favicon 一套。",
         "site-hxmall": "**子业务官网 hxmall.top** · 白底 + 红方章。含 `favicon.ico`"
                        "（老浏览器与聚合器只认它）、`share-300.png`（微信只取正方形）、"
@@ -619,9 +538,6 @@ def build_dist():
           "> 真源是 `brand/build.py` 的参数；改参数重跑，这里全部刷新。\n"
           "> 往这里手放文件下次会被删掉 —— 需要新增产物请加进生成器。\n\n"
           "| 目录 | 谁用 |\n|---|---|\n"
-          "| `c-app/` | C 端 App 与 H5 |\n"
-          "| `b-app/` | B 端 App 与 H5 |\n"
-          "| `mini-program/` | 微信小程序（两端 + 中文版）|\n"
           "| `ops-web/` | 运营端 |\n"
           "| `site-hxmall/` | **子业务官网 hxmall.top**（白底 + 红方章）|\n"
           "| `site-hxtech/` | **母品牌官网 hxtech.top**（墨底 + 亮红弧）|\n"
@@ -713,12 +629,8 @@ if __name__ == "__main__":
         sys.exit(f"找不到 Chrome：{CHROME}\n用 CHROME=/path/to/chrome 指定")
     print(f"矢量      {build_vectors()} 个")
     build_tokens(); print("色板      tokens.json / .css / .ts")
-    print(f"Play 商店 {build_play()} 个产物")
-    print(f"iOS       {build_ios()} 个产物")
     print(f"Web       {build_web()} 个产物")
     print(f"官网      {build_site()} 个产物（hxmall + hxtech 两套）")
-    print(f"小程序包内 {build_app_static()} 个产物（c-app/src/static/brand）")
-    print(f"小程序    {build_miniprogram()} 个产物")
     print(f"商标稿    {build_trademark()} 个产物")
     print(f"分发目录  {build_dist()} 个文件 → brand/dist/<端>/")
     print("\n完成。产物均由参数派生，勿手改单个文件 —— 改 brand/build.py 顶部参数后重跑。")

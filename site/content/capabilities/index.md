@@ -10,7 +10,7 @@ goal: 回到首页套餐
 
 ```yaml
 type: hero
-cta: [查看套餐, 免费开店]
+cta: [查看套餐, 开店咨询]
 ctaHref: ["/#plans", "{{site.merchantEntry}}"]
 ```
 

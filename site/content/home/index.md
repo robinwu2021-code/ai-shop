@@ -3,14 +3,14 @@ title: 虹选 · 好物 — 社区门店的线上经营系统
 slug: /
 description: 面向社区门店的线上经营系统。支持四类经营模式、六种交付方式、多人协作与多门店；店铺码进店的订单不计佣金，可加购自有品牌入口。
 audience: 还没入驻的社区门店店主
-goal: 免费开店
+goal: 开店咨询
 ---
 
 ## 面向社区门店的线上经营系统
 
 ```yaml
 type: hero
-cta: [免费开店, 查看支持的行业]
+cta: [开店咨询, 查看支持的行业]
 ctaHref: ["{{site.merchantEntry}}", "/scenarios/"]
 chips: [无入驻费, 无押金, 无年费]
 image: 商家端工作台真机图 · 4:5 · 待产出
@@ -148,7 +148,7 @@ type: faq
 ```yaml
 type: cta
 tone: brand
-cta: [免费开店, 电话咨询, 邮件联系]
+cta: [开店咨询, 电话咨询, 邮件联系]
 ctaHref: ["{{site.merchantEntry}}", "{{site.salesTel}}", "mailto:{{site.email}}"]
 ```
 

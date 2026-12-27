@@ -3,14 +3,14 @@ title: 生鲜果蔬
 slug: /scenarios/fresh/
 description: 菜店、水果、水产。定时截单，进货前即可确定备货量；售罄自动下架，分拣有按商品与按人两种视图。
 audience: 社区果蔬店、菜店、水果店、水产
-goal: 免费开店
+goal: 开店咨询
 ---
 
 ## 定时截单，按单备货
 
 ```yaml
 type: hero
-cta: [免费开店, 查看套餐]
+cta: [开店咨询, 查看套餐]
 ctaHref: ["{{site.merchantEntry}}", "/#plans"]
 image: 生鲜门店分拣 · 16:11 · 待产出
 ```
@@ -59,6 +59,6 @@ type: faq
 ```yaml
 type: cta
 tone: brand
-cta: [免费开店, 查看套餐]
+cta: [开店咨询, 查看套餐]
 ctaHref: ["{{site.merchantEntry}}", "/#plans"]
 ```

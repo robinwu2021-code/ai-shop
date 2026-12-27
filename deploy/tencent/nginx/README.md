@@ -22,12 +22,12 @@
 
 | 文件 | 对应 server |
 |---|---|
-| `ai-shop-ip.conf` | 直接按 IP 访问 H5 站点，商家端入口为 `/b/`，消费者端入口为 `/c/`。 |
+| `ai-shop-ip.conf` | 直接按 IP 访问 H5 站点，消费者端入口为 `/c/`。 |
 | `www.hxmall.top.conf` | 域名访问（80/443）。`hxmall.top` 备案未过期间 443 被按 SNI 拦，这份暂时形同虚设，但结构要与 IP 那份保持一致 |
 
 ## 缓存策略（2026-08-24 加）
 
-三个子站（`/b/`、`/c/`、`/ops-web/`）统一：
+两个子站（`/c/`、`/ops-web/`）统一：
 
 - **HTML `Cache-Control: no-cache`** —— 每次都回源校验
 - **`*/assets/` `public, max-age=31536000, immutable`** —— 文件名带哈希，可以放心长缓存

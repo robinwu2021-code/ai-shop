@@ -2,7 +2,7 @@
 
 状态：**已实现（2026-08-14）· 真机验证待做**
 关联需求：[C端功能清单](../../requirements/C端功能清单.md) §一期验收「用户 登录 → …」
-关联文档：[小程序上线指南](./小程序上线指南.md) §四 · [安全整改方案](./安全整改方案-认证与账号体系.md) §6.5 · [TDD-c-app](./TDD-c-app.md)
+关联文档：小程序上线指南（见 v2-bak） §四 · [安全整改方案](./安全整改方案-认证与账号体系.md) §6.5 · TDD-c-app（见 v2-bak）
 创建日期：2026-08-14
 
 ---
@@ -28,8 +28,8 @@ c-app 登录页  →  ports/auth  →  POST /mp/auth/login  →  AuthServiceImpl
 
 | # | 断点 | 位置 | 症状 |
 |---|---|---|---|
-| ① | 登录页没调 `loginMethods()`，硬渲染手机号+验证码表单 | [login/index.vue:80](../../../c-app/src/pages/login/index.vue) | 小程序上这两个输入框是**死的**——`wxPhone.acquire()` 忽略入参 |
-| ② | 小程序首选是 `wxPhone`，语义是「一键取手机号」，但只发了 login code | [auth.ts:60](../../../packages/shared/src/ports/auth.ts) | `getPhoneNumber` 要 `encryptedData` 服务端解密，端上没实现；且该接口很可能要求微信认证，而本期不认证 |
+| ① | 登录页没调 `loginMethods()`，硬渲染手机号+验证码表单 | login/index.vue:80（见 v2-bak） | 小程序上这两个输入框是**死的**——`wxPhone.acquire()` 忽略入参 |
+| ② | 小程序首选是 `wxPhone`，语义是「一键取手机号」，但只发了 login code | auth.ts:60（见 v2-bak） | `getPhoneNumber` 要 `encryptedData` 服务端解密，端上没实现；且该接口很可能要求微信认证，而本期不认证 |
 | ③ | 后端只认 `WECHAT_MP` / `PHONE_OTP` / `APPLE` | [AuthServiceImpl.java:156](../../../backend/shop-core/src/main/java/ai/neargo/shop/user/service/impl/AuthServiceImpl.java) | `WX_PHONE` 落进 `default` 分支，抛 `BAD_REQUEST` |
 
 ③ 不是打字错误，是[枚举对账守卫](../../../packages/shared/tests/enum-alignment.test.ts)

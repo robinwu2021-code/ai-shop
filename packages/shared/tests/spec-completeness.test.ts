@@ -120,10 +120,10 @@ describe("契约完整性", () => {
     ).toBe(false);
   });
 
-  it("根 gen:api 覆盖全部三份契约 —— 漏一个就会让它无声地陈旧", () => {
+  it("根 gen:api 覆盖本仓运营端契约 —— 漏一个就会让它无声地陈旧", () => {
     const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
     const cmd: string = pkg.scripts["gen:api"] ?? "";
-    for (const ws of ["ai-shop-c-app", "ai-shop-b-app", "ai-shop-ops-web"]) {
+    for (const ws of ["ai-shop-ops-web"]) {
       expect(
         cmd.includes(ws),
         `gen:api 没有跑 ${ws}：它那份 spec 会停留在上一次手动生成的样子，且不会有任何提示`,

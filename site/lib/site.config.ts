@@ -8,6 +8,8 @@
  * 带 `TODO:` 的是**已知的空占位**，构建期由 lib/site.config.test.ts 拦住，
  * 不许在 `NODE_ENV=production` 下漏到产物里。
  */
+const contactEmail = "hello@hxmall.top";
+
 export const site = {
   name: "虹选 · 好物",
   nameCompact: "虹选好物", // App 桌面名 / 商标 / 备案：连写，不带间隔号
@@ -31,10 +33,10 @@ export const site = {
 
   /**
    * 两个端的入口。写成常量是因为它们同时出现在顶栏、页脚、正文 CTA 与 /download/，
-   * 而 nginx 上的挂载点是会变的（见部署 README 的 /b/ 与 /c/）。
+   * 商家通过邮件咨询，消费者 H5 由独立仓库发布到 /c/。
    */
   entry: {
-    merchant: "/b/",
+    merchant: `mailto:${contactEmail}?subject=开店咨询`,
     consumer: "/c/",
   },
 
@@ -61,7 +63,7 @@ export const site = {
   },
 
   contact: {
-    email: "hello@hxmall.top",
+    email: contactEmail,
     /** 招商入口。空着时「加微信聊聊」渲染成邮件，不出死链 —— 同 download 的处理 */
     salesWechatQr: "", // TODO: 企微二维码图片路径，招商口径定了再填
     /**
@@ -76,9 +78,6 @@ export const site = {
 
   /**
    * 下载入口 —— **空值是合法状态**：页面据此渲染成「即将上线」而不是死链。
-   *
-   * 消费者端与商家端分开：两个 App 的 applicationId 不同（`ai.neargo.shop.c` /
-   * `top.hxmall.bapp`），装的是两个东西，同一个按钮下两份包会装串。
    */
   download: {
     /** 消费者端 · 虹选好物 */

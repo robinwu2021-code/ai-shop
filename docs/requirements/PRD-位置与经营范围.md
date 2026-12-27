@@ -3,7 +3,7 @@
 > 状态：**草稿（待确认）** · 2026-09-04 · **独立需求模块**
 > 关联：[TDD-多位置单生效](../technical/design/TDD-多位置单生效.md) · [TDD-按坐标算可见性](../technical/design/TDD-按坐标算可见性.md)
 > · [TDD-定位能力受限下的位置模型](../technical/design/TDD-定位能力受限下的位置模型.md)
-> · [C端地址管理-交互方案](../technical/design/C端地址管理-交互方案.md) · [B端经营范围选择器-交互方案](../technical/design/B端经营范围选择器-交互方案.md)
+> · C端地址管理-交互方案（见 v2-bak） · B端经营范围选择器-交互方案（见 v2-bak）
 > · ADR-013（经营范围三档）
 
 ---
@@ -502,7 +502,7 @@ prd_community_pool  商品 × 聚落                        ← GoodsServiceImpl
 ### 8.2 变更清单
 
 **每一处都要按「加列必须同时改的七处」走一遍**（见
-[C端地址管理-交互方案 §6](../technical/design/C端地址管理-交互方案.md)）——
+C端地址管理-交互方案 §6（见 v2-bak））——
 那份清单是加 `house_no` 时踩出来的，漏掉的两处都是「不报错」的那种。
 
 | # | 变更 | 影响面 |

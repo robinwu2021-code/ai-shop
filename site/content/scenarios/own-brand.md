@@ -10,7 +10,7 @@ goal: 咨询开通
 
 ```yaml
 type: hero
-cta: [查看包含范围与开通流程, 免费开店]
+cta: [查看包含范围与开通流程, 开店咨询]
 ctaHref: ["/mini-program/", "{{site.merchantEntry}}"]
 image: 自有小程序真机图 · 4:5 · 待产出
 ```
@@ -82,7 +82,7 @@ type: faq
 ```yaml
 type: cta
 tone: brand
-cta: [查看包含范围与开通流程, 先免费开店]
+cta: [查看包含范围与开通流程, 先开店咨询]
 ctaHref: ["/mini-program/", "{{site.merchantEntry}}"]
 ```
 

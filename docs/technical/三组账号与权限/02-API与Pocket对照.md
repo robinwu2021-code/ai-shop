@@ -48,7 +48,7 @@ Pocket 主分支 `c1edc858d5849672544f6d57c2e4b2faac4606d9`。跨仓库用相对
 
 | 端与路径 | 授权与响应 | 评审 |
 |---|---|---|
-| C 端 POST /mp/user/login、GET /mp/my-memberships、PUT /mp/my-memberships/{entityNo}/reach | 本人会话查 ACTIVE 关系，写入 optOut | [C 端契约](../../../c-app/src/api/endpoints.ts) 与 [本人接口](../../../backend/shop-gateway/src/main/java/ai/neargo/shop/portal/mp/MpMyMemberController.java) 对照。写入按本人和主体定位，未见与列表相同的 ACTIVE 过滤，需明确非活跃关系能否退订 |
+| C 端 POST /mp/user/login、GET /mp/my-memberships、PUT /mp/my-memberships/{entityNo}/reach | 本人会话查 ACTIVE 关系，写入 optOut | C 端契约（见 v2-bak） 与 [本人接口](../../../backend/shop-gateway/src/main/java/ai/neargo/shop/portal/mp/MpMyMemberController.java) 对照。写入按本人和主体定位，未见与列表相同的 ACTIVE 过滤，需明确非活跃关系能否退订 |
 | Pocket GET、POST /biz/members，GET /biz/member | biz:customer。按 storeNo、phone 等查询，详情传 memberNo，返回 member 与 tags | RemoteMembers.list 固定第 1 页 50 条。P2 建议接续分页并用第 51 人验收，手机号检索另测不同市场格式 |
 | Pocket POST /biz/members/tags，GET、POST /biz/member-tags，PUT /biz/member-tag，POST /biz/member-tag/merge | biz:customer。会员集合与标签增删分开 | 标签编号与会员编号分开传。切店后验证本地标签字典刷新 |
 | Pocket GET /biz/coupons、POST /biz/coupon/issue | biz:campaign。按 couponNo 和 audiences 指定对象 | 查看会员与发券分别验证。单数路由见 [网关别名](../../../backend/shop-gateway/src/main/resources/gateway/biz-noid-aliases.tsv) |

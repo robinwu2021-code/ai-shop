@@ -9,7 +9,7 @@
  * 三个来源合成一张表：
  *   · 契约：docs/api/openapi{,-b,-ops}.yaml（前端生成，形状的真源）
  *   · 后端：backend 的 @GetMapping/@PostMapping 扫描（实现与否）
- *   · 前端：各端 endpoints.ts（谁在调）
+ *   · 前端：运营端 lib/api/https
  *
  * 用法：npm run gen:api-index
  */
@@ -143,15 +143,6 @@ function backendRoutes() {
 // ---------------------------------------------------------------- 前端
 function frontendRoutes() {
   const out = new Set();
-  for (const app of ["c-app", "b-app"]) {
-    const f = join(ROOT, app, "src/api/endpoints.ts");
-    if (!existsSync(f)) continue;
-    for (const m of readFileSync(f, "utf8").matchAll(
-      /method:\s*"(GET|POST|PUT)",\s*path:\s*"([^"]+)"/g,
-    )) {
-      out.add(`${m[1]} ${norm(m[2])}`);
-    }
-  }
   const opsDir = join(ROOT, "ops-web/lib/api/https");
   if (existsSync(opsDir)) {
     for (const f of readdirSync(opsDir).filter((x) => x.endsWith(".ts"))) {
@@ -167,8 +158,8 @@ function frontendRoutes() {
 
 // ---------------------------------------------------------------- 组装
 const DOMAINS = [
-  ["C 端", "/mp", "docs/api/openapi.yaml", "c-app（消费者）"],
-  ["B 端", "/biz", "docs/api/openapi-b.yaml", "b-app（商家）"],
+  ["C 端", "/mp", "docs/api/openapi.yaml", "消费者契约快照"],
+  ["B 端", "/biz", "docs/api/openapi-b.yaml", "商家契约快照"],
   ["平台端", "/ops", "docs/api/openapi-ops.yaml", "ops-web（运营）"],
 ];
 
@@ -179,16 +170,16 @@ const implemented = (o) => {
   const real = realEndpoint(o.method, o.path);
   return be.has(`${real.method} ${norm(real.path)}`);
 };
-const now = process.env.SOURCE_DATE || "2026-08-06";
+
 
 const md = [
   "# API 清单（三端 · 供审核）",
   "",
-  `> ${now} 由 \`npm run gen:api-index\` 生成，**请勿手改**。`,
-  "> 三个来源合成：契约（前端生成的 OpenAPI，形状真源）× 后端实现扫描 × 前端调用扫描。",
+  `> 由 \`npm run gen:api-index\` 生成，**请勿手改**。`,
+  "> 三个来源合成：契约（OpenAPI 快照）× 后端实现扫描 × 本仓运营端调用扫描。",
   "> 完整入参/出参 schema 见三份 OpenAPI；这里是给人审的总表。",
   "",
-  "图例：**后端** ✅ 已实现 / ⬜ 未实现 ｜ **前端** ✅ 在调 / ⬜ 未接",
+  "图例：**后端** ✅ 已实现 / ⬜ 未实现 ｜ **前端** ✅ 在调 / ⬜ 未接 / — 不在本仓扫描范围",
   "",
   "对照：[响应格式规范](响应格式规范.md) ｜ [三端与后端对照](三端与后端对照.md) ｜ [后端验收清单](后端验收清单.md) ｜ [项目词典](../requirements/项目词典.md)",
   "",
@@ -215,7 +206,7 @@ for (const [label, prefix, spec, who] of DOMAINS) {
   md.push(
     `## ${label} \`${prefix}/**\` · ${who}`,
     "",
-    `共 **${ops.length}** 个接口 ｜ 后端已实现 **${beHit}**（${((beHit / ops.length) * 100).toFixed(0)}%）｜ 前端在调 **${feHit}**`,
+    `共 **${ops.length}** 个接口 ｜ 后端已实现 **${beHit}**（${((beHit / ops.length) * 100).toFixed(0)}%）｜ ${prefix === "/ops" ? `运营端在调 **${feHit}**` : "不统计外部客户端调用"}`,
     "",
   );
 
@@ -224,7 +215,7 @@ for (const [label, prefix, spec, who] of DOMAINS) {
     for (const o of list.sort((a, b) => a.path.localeCompare(b.path))) {
       const key = `${o.method} ${norm(o.path)}`;
       md.push(
-        `| ${o.method} | \`${o.path}\` | ${o.summary || "—"} | ${o.req ? `\`${o.req}\`` : "—"} | ${o.resp ? `\`${o.resp}\`` : "—"} | ${o.auth ? "🔒" : "—"} | ${implemented(o) ? "✅" : "⬜"} | ${fe.has(key) ? "✅" : "⬜"} |`,
+        `| ${o.method} | \`${o.path}\` | ${o.summary || "—"} | ${o.req ? `\`${o.req}\`` : "—"} | ${o.resp ? `\`${o.resp}\`` : "—"} | ${o.auth ? "🔒" : "—"} | ${implemented(o) ? "✅" : "⬜"} | ${prefix !== "/ops" ? "—" : fe.has(key) ? "✅" : "⬜"} |`,
       );
     }
     md.push("");
@@ -234,7 +225,7 @@ for (const [label, prefix, spec, who] of DOMAINS) {
 md.splice(
   10,
   0,
-  `**合计 ${totals.ops} 个接口**：后端已实现 ${totals.beDone}（${((totals.beDone / totals.ops) * 100).toFixed(0)}%）· 前端在调 ${totals.feDone}`,
+  `**合计 ${totals.ops} 个接口**：后端已实现 ${totals.beDone}（${((totals.beDone / totals.ops) * 100).toFixed(0)}%）· 运营端在调 ${totals.feDone}`,
   "",
 );
 

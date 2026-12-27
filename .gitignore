@@ -4,14 +4,12 @@ node_modules
 # 把 `brand/dist/`（按端分发的品牌素材，是要入库的交付物）一起吞掉了，
 # 而症状是「git add 了但文件没进去」，不看 check-ignore 根本发现不了。
 /dist
-/c-app/dist
-/b-app/dist
 /checkout-h5/dist
 .DS_Store
 *.local
 .env.local
 
-# 小程序代码上传密钥（private.wx*.key）。进了库等于任何人都能往你的小程序上传代码。
+# 私钥不得入库。
 *.key
 
 # Maven 构建产物（mvn package 随时可重建；其中 shop-app 的 fat jar 有 50MB+）
@@ -31,6 +29,5 @@ keystore.properties
 .superpowers/
 
 # Python 字节码缓存。2026-09-17 曾把一整棵 Xcode 下的 __pycache__（33 个 .pyc）
-# 误提交进 c-app/，2026-10-25 清理时补上这条。
 __pycache__/
 *.pyc

@@ -3,7 +3,7 @@
 set -euo pipefail
 SOURCE_ROOT="$1"
 TARGET_ROOT="$2"
-for dependency_scope in '' b-app c-app ops-web; do
+for dependency_scope in '' ops-web site checkout-h5; do
   dependency_source="$SOURCE_ROOT/$dependency_scope/node_modules"
   dependency_target="$TARGET_ROOT/$dependency_scope/node_modules"
   if [ -d "$dependency_source" ]; then

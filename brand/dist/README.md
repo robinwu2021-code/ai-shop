@@ -6,9 +6,6 @@
 
 | 目录 | 谁用 |
 |---|---|
-| `c-app/` | C 端 App 与 H5 |
-| `b-app/` | B 端 App 与 H5 |
-| `mini-program/` | 微信小程序（两端 + 中文版）|
 | `ops-web/` | 运营端 |
 | `site-hxmall/` | **子业务官网 hxmall.top**（白底 + 红方章）|
 | `site-hxtech/` | **母品牌官网 hxtech.top**（墨底 + 亮红弧）|

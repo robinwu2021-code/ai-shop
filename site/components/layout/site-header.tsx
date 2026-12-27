@@ -20,8 +20,8 @@ const NAV = [
  * 为一个汉堡菜单加 "use client" 会把整棵子树推进客户端 bundle，
  * 而全站只允许一个客户端组件（SkinShowcase）。副作用是它在水合前就能用。
  *
- * 主 CTA 全站统一是**「免费开店」**四个字。同一个动作写成「立即入驻」「马上开店」
- * 「免费开店」三种，商家会以为它们通向不同的地方。
+ * 主 CTA 全站统一是**「开店咨询」**四个字。同一个动作写成「立即入驻」「马上开店」
+ * 「开店咨询」三种，商家会以为它们通向不同的地方。
  */
 export function SiteHeader() {
   return (
@@ -45,7 +45,7 @@ export function SiteHeader() {
             href={site.entry.merchant}
             className="inline-flex min-h-11 items-center rounded-full bg-brand px-5 text-[15px] font-semibold text-white transition-colors hover:bg-brand-deep"
           >
-            免费开店
+            开店咨询
           </a>
         </div>
 
@@ -86,7 +86,7 @@ export function SiteHeader() {
           href={site.entry.merchant}
           className="mt-3.5 inline-flex min-h-11 items-center rounded-full bg-brand px-5 text-[15px] font-semibold text-white"
         >
-          免费开店
+          开店咨询
         </a>
       </div>
     </header>

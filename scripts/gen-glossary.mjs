@@ -116,14 +116,6 @@ function loadProperties(rel) {
 
 const I18N_SURFACES = [
   {
-    surface: "C 端 · c-app", note: "uni-app，消费者端",
-    files: { "zh-CN": "c-app/src/i18n/locale/zh-CN.ts", en: "c-app/src/i18n/locale/en.ts", ar: "c-app/src/i18n/locale/ar.ts" },
-  },
-  {
-    surface: "B 端 · b-app", note: "uni-app，商家端",
-    files: { "zh-CN": "b-app/src/i18n/locale/zh-CN.ts", en: "b-app/src/i18n/locale/en.ts", ar: "b-app/src/i18n/locale/ar.ts" },
-  },
-  {
     surface: "运营端 · ops-web", note: "Next.js，只有中英两语",
     files: { "zh-CN": "ops-web/lib/i18n/messages/zh.ts", en: "ops-web/lib/i18n/messages/en.ts" },
   },
@@ -152,8 +144,8 @@ async function collectI18n() {
       langs, keys: [...base.keys()].sort(),
     });
   }
-  assertScope("本地化词条 · 面", out.length, 4);
-  assertScope("本地化词条 · 键", out.reduce((n, s) => n + s.keys.length, 0), 2500);
+  assertScope("本地化词条 · 面", out.length, 2);
+  assertScope("本地化词条 · 键", out.reduce((n, s) => n + s.keys.length, 0), 1000);
   return out;
 }
 
@@ -416,8 +408,6 @@ function tsConstEnums(text) {
 const TS_SURFACES = [
   ["core", "packages/core/src"],
   ["shared", "packages/shared/src"],
-  ["c-app", "c-app/src"],
-  ["b-app", "b-app/src"],
   ["ops-web", "ops-web/lib"],
 ];
 
@@ -547,8 +537,8 @@ function collectMaven() {
 }
 
 const NPM_WORKSPACES = [
-  "package.json", "packages/ui/package.json", "packages/shared/package.json",
-  "c-app/package.json", "b-app/package.json", "ops-web/package.json", "site/package.json",
+  "package.json", "packages/core/package.json", "packages/shared/package.json",
+  "checkout-h5/package.json", "ops-web/package.json", "site/package.json",
 ];
 
 function collectNpm() {
@@ -978,7 +968,6 @@ function mdDeps(mvn, npm) {
     L.push("|---|---|---|---|");
     for (const [pkg, spec, kind] of all.sort()) {
       // 先认本 workspace 自己那份（npm 按「最近的 node_modules」解析）：ops-web 的 eslint 10
-      // 装在 ops-web/node_modules，根上提升的是 c-app 传递来的 eslint 8 —— 只查根会把 10 报成 8。
       const ver = npm.installed(pkg, w.rel) ?? npm.installed(pkg);
       L.push(`| \`${pkg}\` | \`${spec}\` | ${kind} | \`${ver ?? "—"}\` |`);
     }

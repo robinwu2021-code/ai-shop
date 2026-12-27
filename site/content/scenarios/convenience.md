@@ -3,14 +3,14 @@ title: 便利 · 日用 · 烘焙
 slug: /scenarios/convenience/
 description: 便利店、日用、烘焙咖啡、餐饮外带、酒水。店铺码进店的订单不计佣金；店铺券、满减、限时特价、买赠四类活动与邻里团购。
 audience: 便利店、日用百货、烘焙咖啡、餐饮外带、酒水
-goal: 免费开店
+goal: 开店咨询
 ---
 
 ## 店铺码进店的订单，佣金 {{fee.ownedTraffic}}
 
 ```yaml
 type: hero
-cta: [免费开店, 查看套餐]
+cta: [开店咨询, 查看套餐]
 ctaHref: ["{{site.merchantEntry}}", "/#plans"]
 image: 收银台店铺码物料 · 16:11 · 待产出
 ```
@@ -71,6 +71,6 @@ type: faq
 ```yaml
 type: cta
 tone: brand
-cta: [免费开店, 查看套餐]
+cta: [开店咨询, 查看套餐]
 ctaHref: ["{{site.merchantEntry}}", "/#plans"]
 ```

@@ -444,7 +444,7 @@ CAS 更新 ful_pickup_task（乐观锁）→ 子单 COMPLETED
 ## 十三、关联文档
 
 - 端点全集：[API 清单](../reference/API清单.md) · 需求来源：[需求矩阵-三端](../../requirements/需求矩阵-三端.md)
-- 总体架构与 C 端：[architecture.md](../reference/architecture.md)（§9 后端部分以本文为准，其中 `svc-leader` 已按 ADR-004 废止）· [TDD-c-app](./TDD-c-app.md)
+- 总体架构与 C 端：[architecture.md](../reference/architecture.md)（§9 后端部分以本文为准，其中 `svc-leader` 已按 ADR-004 废止）· TDD-c-app（见 v2-bak）
 - 决策：[ADR-001](../ADR/ADR-001-商家端形态与拆分时机.md) · [ADR-002](../ADR/ADR-002-结算走微信支付分账.md) · [ADR-003](../ADR/ADR-003-报价不审核而用锁价公示信用防加价.md) · [ADR-004](../ADR/ADR-004-增长模型从孵化团长转向商家自带客流.md) · [ADR-005](../ADR/ADR-005-履约方式与自提点模型.md) · [ADR-006](../ADR/ADR-006-积分方案.md)
 - **参考工程 `powerbank/backend`**（技术栈与架构的直接来源，实施时对照抄）：
   - 模块骨架与依赖：`backend/pom.xml` · `backend/sharehub-app/pom.xml`（依赖清单与四个坑的注释）

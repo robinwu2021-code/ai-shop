@@ -9,7 +9,7 @@
   · 入口   ← backend/ 与 backend-plugins/ 下 src/main 里的 @XxxMapping
   · 权限   ← 紧挨着的 @PreAuthorize（方法上没有就取类上的），常量替换成码值
   · 公开   ← 各端装配类里的 defaultPublicPaths()
-  · C 端要不要登录 ← c-app/src/api/endpoints.ts 的 auth 字段（C 端整条链在网关放行，登录由业务层判）
+  · C 端要不要登录 ← docs/api/openapi.yaml 契约快照的 security 字段（C 端整条链在网关放行，登录由业务层判）
 
 用法：python3 scripts/gen-gateway-api-inventory.py
 产物：docs/api/网关接口清单.md 及三端各一份。
@@ -211,16 +211,13 @@ def public_paths():
 
 
 def consumer_auth():
-    """C 端每个入口要不要登录：取自 c-app 的接口声明。键是把路径变量抹平后的「方法 地址」。"""
-    path = ROOT / "c-app/src/api/endpoints.ts"
-    if not path.exists():
-        return {}
-    text = path.read_text(encoding="utf-8")
-    out = {}
-    for _, method, raw, auth in re.findall(
-            r'(\w+):\s*\{\s*method:\s*"(\w+)",\s*path:\s*"([^"]+)",\s*auth:\s*(true|false)', text):
-        out[(method.upper(), shape(raw))] = auth == "true"
-    return out
+    """读取消费者契约快照。未声明 security 时不推断登录策略。"""
+    import yaml
+    spec = yaml.safe_load((ROOT / "docs/api/openapi.yaml").read_text(encoding="utf-8"))
+    return {(method.upper(), shape(path)): bool(op["security"])
+            for path, methods in spec["paths"].items()
+            for method, op in methods.items()
+            if isinstance(op, dict) and "security" in op}
 
 
 def shape(path):

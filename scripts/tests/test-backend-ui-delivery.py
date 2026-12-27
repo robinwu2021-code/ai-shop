@@ -3,7 +3,7 @@ import importlib.util
 from pathlib import Path
 import unittest
 
-spec = importlib.util.spec_from_file_location('backend_orphan', Path(__file__).resolve().parents[1] / 'check-app-backend-orphan.py')
+spec = importlib.util.spec_from_file_location('backend_orphan', Path(__file__).resolve().parents[1] / 'backend_delivery.py')
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
@@ -55,7 +55,7 @@ class DeferredBackendDeliveryTest(unittest.TestCase):
                       module.published_paths('docs/api/commerce-mall-openapi.json'))
 
 class PluginEvidenceTest(unittest.TestCase):
-    def test_beauty_android_evidence_uses_real_mappings(self):
+    def test_beauty_plugin_evidence_uses_real_mappings(self):
         routes = module.backend(module.ROOT / 'backend-plugins/shop-industry-beauty/beauty-web/src/main')
         self.assertIn(('GET', '/biz/x/beauty/service-task/mine'), routes)
         self.assertNotIn(('POST', '/biz/x/beauty/service-task/mine'), routes)

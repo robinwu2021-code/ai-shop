@@ -60,7 +60,7 @@
 | App 壳 | **Capacitor 6** | `dist/build/h5` 作为 webDir，出 Android/iOS |
 | 类型检查 | `vue-tsc --noEmit` | CI 拦截 |
 
-**具体版本锁定见 [TDD-c-app.md §3.1](../design/TDD-c-app.md#31-技术栈与版本锁定--2026-08-05-实测-npm-registry)。**
+**具体版本锁定见 TDD-c-app.md §3.1（见 v2-bak）。**
 三条不能盲目取 latest 的硬约束：**Vite 必须精确 5.2.8**（uni-app 插件 peer 钉死）、**TypeScript 取 5.9.3 不取 7.x**（工具链未验证）、**uni-app 取稳定通道不取 alpha**（且 `latest` 标签指向 Vue2 线，会装错）。
 
 ### 为什么不是别的方案

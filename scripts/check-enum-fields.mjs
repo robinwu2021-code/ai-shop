@@ -98,10 +98,10 @@ export const FIELDS = [
     backend: { javaConst: "shop-core/src/main/java/ai/neargo/shop/trade/entity/OrdSubOrder.java", only: ["SERVICE_EXECUTION"] }, clients: [] },
   { concept: "OfflineReceipt.status（外部记账对外状态）", field: "OfflineReceipt.status",
     backend: { javaConst: "shop-core/src/main/java/ai/neargo/shop/trade/payment/OfflineReceipt.java" },
-    clients: [{ file: "b-app/src/api/pay.ts", type: "OfflineRecordStatus" }] },
+    clients: [] },
   { concept: "OfflineReceiptEvent.action（外部记账动作）", field: "OfflineReceiptEvent.action",
     backend: { javaConst: "shop-core/src/main/java/ai/neargo/shop/trade/payment/OfflineReceiptEvent.java" },
-    clients: [{ file: "b-app/src/api/pay.ts", type: "OfflineRecordAction" }] },
+    clients: [] },
   // 商户问题回报与 App 版本（TDD-商户App问题回报与版本，V638）
   { concept: "notify_ticket.category（回报分类）", field: "notify_ticket.category", backend: { ddl: ["notify_ticket", "category"] }, clients: [{ file: "packages/shared/src/types/message.ts", type: "FeedbackCategory" }] },
   { concept: "notify_ticket.source（工单来源）", field: "notify_ticket.source", backend: { ddl: ["notify_ticket", "source"] }, clients: [{ file: "ops-web/lib/types/message.ts", type: "TicketSource" }] },
@@ -128,7 +128,7 @@ export const FIELDS = [
   { concept: "prn_incident.status（打印取值域）", field: "prn_incident.status", backend: { ddl: ["prn_incident", "status"] }, clients: [] },
   { concept: "prn_job.job_kind（打印取值域）", field: "prn_job.job_kind", backend: { ddl: ["prn_job", "job_kind"] }, clients: [] },
   { concept: "prn_job.result_evidence（打印取值域）", field: "prn_job.result_evidence", backend: { ddl: ["prn_job", "result_evidence"] }, clients: [] },
-  { concept: "prn_operation.status（打印取值域）", field: "prn_operation.status", backend: { ddl: ["prn_operation", "status"] }, clients: [{ file: "b-app/src/api/print.ts", type: "PrintOperation", property: "status" }] },
+  { concept: "prn_operation.status（打印取值域）", field: "prn_operation.status", backend: { ddl: ["prn_operation", "status"] }, clients: [] },
   { concept: "prn_printer.connection_type（打印取值域）", field: "prn_printer.connection_type", backend: { ddl: ["prn_printer", "connection_type"] }, clients: [] },
   { concept: "prn_printer.status（打印取值域）", field: "prn_printer.status", backend: { ddl: ["prn_printer", "status"] }, clients: [] },
   { concept: "prn_receipt.source_type（打印取值域）", field: "prn_receipt.source_type", backend: { ddl: ["prn_receipt", "source_type"] }, clients: [] },
@@ -285,7 +285,6 @@ export const FIELDS = [
      */
     backend: { ddl: ["mch_notify_pref", "channel"] },
     clients: [
-      { file: "b-app/src/api/contract.ts", type: "NotifyChannelCode" },
     ],
   },
   {
@@ -296,7 +295,6 @@ export const FIELDS = [
       only: ["PENDING", "ACTIVE", "REJECTED", "DISABLED"],
     },
     clients: [
-      { file: "b-app/src/api/contract.ts", type: "PayoutAccountStatus" },
     ],
   },
   {
@@ -307,7 +305,6 @@ export const FIELDS = [
       only: ["PERSONAL_BANK_CARD", "CORPORATE"],
     },
     clients: [
-      { file: "b-app/src/api/contract.ts", type: "PayoutAccountType" },
     ],
   },
   {
@@ -318,7 +315,6 @@ export const FIELDS = [
       only: ["CREATED", "ACCEPTED", "PICKED", "DONE", "CANCELLED", "FAILED"],
     },
     clients: [
-      { file: "b-app/src/api/contract.ts", type: "ExpressPickupStatus" },
     ],
   },
   {
@@ -770,7 +766,6 @@ export const FIELDS = [
       only: ["DRAFT", "EDITING", "SUBMITTED", "DISCARDED", "ONLINE", "SUPERSEDED", "REJECTED"],
     },
     clients: [
-      { file: "b-app/src/api/contract.ts", type: "GoodsRevisionStatus" },
     ],
   },
   {
@@ -778,7 +773,6 @@ export const FIELDS = [
     field: "prd_goods_revision.entry_source",
     backend: { ddl: ["prd_goods_revision", "entry_source"] },
     clients: [
-      { file: "b-app/src/api/contract.ts", type: "GoodsEntrySource" },
     ],
   },
   /*
@@ -965,7 +959,7 @@ export const DISMISSED = [
     why: "结算单上这一单的发货方式（PLATFORM_CALL 平台代寄 / MERCHANT_SELF 商家自寄；非快递单为 NULL），"
       + "**不下发给任何端**：它在 SettleServiceImpl 里只做一件事 —— 判断这一单的运费该不该算进佣金基数"
       + "（平台代寄时平台已付快递费，再抽一次就是收两遍）。"
-      + "三端零处引用（`grep -rn freightShipMode packages/shared/src c-app/src b-app/src ops-web` 为空）。"
+      + "三端零处引用（`grep -rn freightShipMode packages/shared/src ops-web` 为空）。"
       + "**将来做运费对账页时改成登记 FIELDS** —— V367 建的 idx_stl_bill_freight 就是为那一页留的，"
       + "但现在为了让闸门有东西可比而造一个没人用的端上类型，是拿假接线换绿",
   },

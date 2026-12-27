@@ -2,7 +2,7 @@
   "name": "@ai-shop/shared",
   "version": "0.1.0",
   "private": true,
-  "description": "C 端与 B 端共享层：types / design token / 工具 / 计价与履约策略 / 端能力抽象 / mock 数据",
+  "description": "共享类型、设计变量、业务规则和工具",
   "type": "module",
   "main": "src/index.ts",
   "exports": {
@@ -10,8 +10,7 @@
   },
   "scripts": {
     "test": "vitest run",
-    "test:watch": "vitest",
-    "gen:skins": "node scripts/gen-skins.mjs"
+    "test:watch": "vitest"
   },
   "dependencies": {
     "qrcode-generator": "^2.0.4"

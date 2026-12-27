@@ -10,7 +10,7 @@
 来源：
     docs/technical/交易开发清单/60-API到数据库/endpoints.tsv   端点 → Mapper 方法 → 表（gen-api-db-map.py 生成）
     backend/**/*Controller.java                                  @PreAuthorize（方法上，没有就取类上）
-    b-app/src/api/endpoints.ts + b-app/src/**                    B 端：端点 key、中文说明、调用它的页面
+    docs/api/openapi-b.yaml                                      B 端契约快照，不追踪页面
     ops-web/lib/api/https/*.ts + ops-web/app|components/**       运营端：客户端函数、调用它的页面
     ops-web/lib/nav.ts                                           运营端：路由 → 菜单名
 
@@ -131,18 +131,13 @@ def short_perm(expr, consts):
     return re.sub(r'\s+', ' ', expr.replace('"', ''))
 
 
-def b_pages():
-    """B 端：(方法, 规范化路径) → [(key, 说明, 页面…)]。"""
-    src = (ROOT / 'b-app/src/api/endpoints.ts').read_text(encoding='utf-8')
-    defs = re.findall(r'(\w+)\s*:\s*\{\s*method:\s*"(\w+)",\s*path:\s*"([^"]+)"[^}]*?summary:\s*"([^"]*)"', src)
-    files = [p for p in (ROOT / 'b-app/src').rglob('*') if p.suffix in ('.vue', '.ts') and 'api' not in p.parts]
-    texts = {p: p.read_text(encoding='utf-8', errors='ignore') for p in files}
-    out = defaultdict(list)
-    for key, method, path, summary in defs:
-        users = sorted({str(p.relative_to(ROOT / 'b-app/src')).rsplit('.', 1)[0]
-                        for p, t in texts.items() if re.search(r'\b' + key + r'\s*\(', t)})
-        out[(method, norm(path))].append((key, summary, users))
-    return out
+def merchant_contract():
+    """从商家 OpenAPI 快照读取操作名和说明，不推断页面调用。"""
+    import yaml
+    spec = yaml.safe_load((ROOT / "docs/api/openapi-b.yaml").read_text(encoding="utf-8"))
+    return {(method.upper(), norm(path)): (op.get("operationId", ""), op.get("summary", ""))
+            for path, methods in spec["paths"].items()
+            for method, op in methods.items() if isinstance(op, dict)}
 
 
 def ops_routes():
@@ -193,7 +188,7 @@ def build():
     perms = controller_perms()
     consts = perm_constants()
     owner = mapper_tables()
-    bmap, omap = b_pages(), ops_pages()
+    bmap, omap = merchant_contract(), ops_pages()
     rows = []
     with ENDPOINTS.open(encoding='utf-8') as f:
         for r in csv.DictReader(f, delimiter='\t'):
@@ -221,17 +216,15 @@ def build():
             if r['端口（未展开）']:
                 notes.append('端口未展开：' + r['端口（未展开）'])
             if r['端'] == 'B端':
-                hits = bmap.get(key, [])
-                api_name = ' '.join(h[0] for h in hits)
-                summary = '；'.join(h[1] for h in hits)
-                pages = ' '.join(sorted({u for h in hits for u in h[2]}))
+                api_name, summary = bmap.get(key, ('', ''))
+                pages = '—'
             else:
                 names, users = omap.get(key, ([], []))
                 api_name, summary, pages = ' '.join(names), '', ' '.join(users)
             rows.append([
                 ' '.join(sorted(domain_w | domain_r)) or '（未解析）', r['端'], r['方法'], r['路径'], r['Controller#方法'],
                 ' '.join(sorted(written)), ' '.join(sorted(t for t in read if t in nb)),
-                short_perm(perms.get(r['Controller#方法'], ''), consts), api_name, summary, pages, '；'.join(notes)])
+                short_perm(perms.get(r['Controller#方法'], ''), consts), api_name, summary, pages, '；'.join(notes) or '—'])
     rows.sort(key=lambda x: (x[0], x[1], x[3], x[2]))
     head = ['域', '端', '方法', '路径', 'Controller#方法', '写表（推断）', '读表（n_base）', '权限',
             '前端 API', '端点说明（B端）', '调用页面', '说明']

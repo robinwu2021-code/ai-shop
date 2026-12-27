@@ -10,7 +10,7 @@ goal: 点进对应的类型页
 
 ```yaml
 type: hero
-cta: [免费开店]
+cta: [开店咨询]
 ctaHref: ["{{site.merchantEntry}}"]
 ```
 
@@ -78,7 +78,7 @@ type: prose
 ```yaml
 type: cta
 tone: brand
-cta: [免费开店, 联系招商]
+cta: [开店咨询, 联系招商]
 ctaHref: ["{{site.merchantEntry}}", "mailto:{{site.email}}"]
 ```
 

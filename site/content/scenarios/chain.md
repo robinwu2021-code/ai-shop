@@ -3,14 +3,14 @@ title: 多门店与连锁
 slug: /scenarios/chain/
 description: 两家以上门店。每家独立收款、独立库存与权限，店员仅可见所属门店，可跨店对比。免费版一家，多店按档位订阅，到期为降级非关店。
 audience: 已有两家以上门店、或正准备开第二家的店主
-goal: 免费开店 / 看套餐
+goal: 开店咨询 / 看套餐
 ---
 
 ## 各门店独立收款、独立库存与权限
 
 ```yaml
 type: hero
-cta: [免费开店, 查看套餐]
+cta: [开店咨询, 查看套餐]
 ctaHref: ["{{site.merchantEntry}}", "/#plans"]
 image: 跨店总览真机图 · 16:11 · 待产出
 ```
@@ -93,6 +93,6 @@ type: faq
 ```yaml
 type: cta
 tone: brand
-cta: [免费开店, 查看套餐]
+cta: [开店咨询, 查看套餐]
 ctaHref: ["{{site.merchantEntry}}", "/#plans"]
 ```
