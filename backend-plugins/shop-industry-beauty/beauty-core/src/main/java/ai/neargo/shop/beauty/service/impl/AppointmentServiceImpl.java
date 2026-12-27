@@ -35,6 +35,7 @@ import ai.neargo.shop.beauty.dto.RegisterAppointmentCustomerReq;
 import ai.neargo.shop.beauty.dto.WorkOrderVO;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.entity.BtyAppointmentArrangement;
+import ai.neargo.shop.beauty.entity.BtyServiceSubmission.TradeState;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.beauty.policy.ReceptionAccess;
 import ai.neargo.shop.beauty.service.AppointmentService;
@@ -366,11 +367,22 @@ public final class AppointmentServiceImpl implements AppointmentService {
     }
     @Override
     public MyAppointmentDetailVO getMyAppointment(String user, String number) {
-        access.consumer(user); var root = owned(number, false);
+        access.consumer(user); var root = caughtUp(owned(number, false));
         var detail = detail(root, summary(root), null);
         var booking = board.mine(List.of(root), payable(List.of(root))).get(number);
         return new MyAppointmentDetailVO(detail.appointment(), detail.items(), detail.assignments(),
                 booking.availableActions(), detail.payment(), booking);
+    }
+    /**
+     * 线上付还待付的，先向零售查一次并收尾，顾客付完回来马上看得到；问不到就照本地进度。查到退款会取消预约，所以重读一次。
+     * 必须在事务外调用。
+     */
+    private BtyAppointment caughtUp(BtyAppointment root) {
+        var prepay = prepay(root);
+        if (prepay == null || !TradeState.AWAITING_PAYMENT.equals(prepay.tradeState())) { return root; }
+        DisplayNames.quietly("预约付款进度", null,
+                () -> storeSales.recover(root.getEntityNo(), prepay.submissionNo()));
+        return db.root(root.getAppointmentNo());
     }
     private AppointmentDetailVO detail(BtyAppointment root, AppointmentSummaryVO summary, String workOrderNo) {
         var s = snapshot(root);
