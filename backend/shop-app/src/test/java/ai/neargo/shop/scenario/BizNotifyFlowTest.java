@@ -131,9 +131,14 @@ class BizNotifyFlowTest {
         account("MA-FOOD-2", "DISABLED");
         account("MA-FOOD-3", ai.neargo.shop.merchant.entity.MchAccount.ACTIVE);
         roleGrants.grant("ST-M0001", "MA-FOOD-1", "SYS_FNB_MANAGER", "SYSTEM");
+        var managers = java.util.Set.of("SYS_FNB_MANAGER");
+        assertThat(merchantStaffPort.storeStaffUserNos("M0001", "ST-M0001", managers)).containsExactly("MA-FOOD-1");
+        roleGrants.revoke("ST-M0001", "MA-FOOD-1", "SYS_FNB_MANAGER", "SYSTEM");
+        assertThat(merchantStaffPort.storeStaffUserNos("M0001", "ST-M0001", managers)).isEmpty();
+        roleGrants.grant("ST-M0001", "MA-FOOD-1", "SYS_FNB_MANAGER", "SYSTEM");
+        assertThat(merchantStaffPort.storeStaffUserNos("M0001", "ST-M0001", managers)).containsExactly("MA-FOOD-1");
         roleGrants.grant("ST-M0001", "MA-FOOD-2", "SYS_FNB_MANAGER", "SYSTEM");
         roleGrants.grant("ST-M0001", "MA-FOOD-3", "SYS_FNB_CASHIER", "SYSTEM");
-        var managers = java.util.Set.of("SYS_FNB_MANAGER");
         assertThat(merchantStaffPort.storeStaffUserNos("M0001", "ST-M0001", managers)).containsExactly("MA-FOOD-1");
         assertThat(merchantStaffPort.storeStaffUserNos("M0001", "ST-OTHER", managers)).isEmpty();
         assertThat(merchantStaffPort.storeStaffUserNos("M0001", null, managers)).isEmpty();

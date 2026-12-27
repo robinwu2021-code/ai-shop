@@ -170,7 +170,8 @@ public class StoreRoleGrants {
         String management = ensureGroupOfStore(storeNo);
         var p = new MapSqlParameterSource("management", management).addValue("actor", actorOf(accountNo))
                 .addValue("store", storeNo).addValue("role", role).addValue("by", actor)
-                .addValue("now", Timestamp.from(Instant.now()));
+                // valid_from 是 DATETIME(3)。向上舍入会使刚授予的角色在同一毫秒内不可见。
+                .addValue("now", Timestamp.from(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS)));
         int changed = jdbc.update("UPDATE mch_grant SET status='ACTIVE', valid_from=:now, valid_to=NULL, deleted=0,"
                 + " updated_at=:now, updated_by=:by, version=version+1 WHERE tenant_no='MAIN' AND management_no=:management"
                 + " AND actor_no=:actor AND resource_type='STORE' AND resource_no=:store AND grant_kind='ROLE'"
