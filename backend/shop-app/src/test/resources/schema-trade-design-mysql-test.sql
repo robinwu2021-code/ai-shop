@@ -934,7 +934,6 @@ CREATE TABLE `ord_store_order` (
   PRIMARY KEY (`id`),
   KEY `idx_entity_status` (`entity_no`, `status`),
   KEY `idx_pay_group` (`pay_group_no`),
-  KEY `idx_pickup_code` (`pickup_no`, `verify_code`),
   KEY `idx_sub_order_community` (`community_no`, `id`),
   KEY `idx_sub_order_entity_recv` (`entity_no`, `status`, `created_at`),
   KEY `idx_sub_order_group` (`group_no`),

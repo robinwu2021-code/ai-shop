@@ -271,8 +271,9 @@ class BeautySchemaMigrationIT {
         shape.put("indexes", sql.queryForList("SELECT CONCAT_WS('|',table_name,index_name,non_unique,seq_in_index,column_name) "
                 + "FROM information_schema.statistics WHERE table_schema=DATABASE()" + beauty
                 + " ORDER BY table_name,index_name,seq_in_index", String.class));
-        shape.put("checks", sql.queryForList("SELECT CONCAT_WS('|',t.table_name,c.constraint_name,REPLACE(REPLACE("
-                + "c.check_clause,'_latin1',''),'_utf8mb4','')) FROM information_schema.check_constraints c "
+        // MySQL 重建 ASCII 状态列时会给 CHECK 内的字符串字面量补 _ascii 前缀。
+        shape.put("checks", sql.queryForList("SELECT CONCAT_WS('|',t.table_name,c.constraint_name,REPLACE(REPLACE(REPLACE("
+                + "c.check_clause,'_latin1',''),'_utf8mb4',''),'_ascii','')) FROM information_schema.check_constraints c "
                 + "JOIN information_schema.table_constraints t ON t.constraint_schema=c.constraint_schema "
                 + "AND t.constraint_name=c.constraint_name WHERE c.constraint_schema=DATABASE()"
                 + beauty.replace("table_name", "t.table_name") + " ORDER BY 1", String.class));
@@ -290,11 +291,11 @@ class BeautySchemaMigrationIT {
         assertEquals(BeautySchemaCheck.LATEST, ready.version());
         assertEquals(java.util.List.of("0:BASELINE:1", "1:SQL:1", "2:SQL:1", "3:SQL:1", "4:SQL:1", "5:SQL:1", "6:SQL:1",
                 "7:SQL:1", "8:SQL:1", "9:SQL:1", "10:SQL:1", "11:SQL:1",
-                "12:SQL:1", "13:SQL:1", "14:SQL:1", "15:SQL:1"), history());
+                "12:SQL:1", "13:SQL:1", "14:SQL:1", "15:SQL:1", "16:SQL:1"), history());
         // 再跑一次是空操作；只核对也通过
         BeautySchemaCheck.initialize(industrySource, BeautyProperties.MigrationMode.MIGRATE);
         assertEquals(BeautySchemaCheck.LATEST, BeautySchemaCheck.verify(industrySource).version());
-        assertEquals(16, history().size());
+        assertEquals(17, history().size());
         // 与按设计 DDL（测试夹具）建的库同一形态：设计 DDL 只是目标文档，形态以迁移为准、两者不许漂移
         var flywayShape = beautyShape(industrySource);
         isolatedDatabase();
@@ -318,7 +319,7 @@ class BeautySchemaMigrationIT {
         assertEquals(BeautySchemaCheck.LATEST, ready.version());
         assertEquals(java.util.List.of("1:BASELINE:1", "2:SQL:1", "3:SQL:1", "4:SQL:1", "5:SQL:1", "6:SQL:1",
                 "7:SQL:1", "8:SQL:1", "9:SQL:1", "10:SQL:1", "11:SQL:1",
-                "12:SQL:1", "13:SQL:1", "14:SQL:1", "15:SQL:1"), history());
+                "12:SQL:1", "13:SQL:1", "14:SQL:1", "15:SQL:1", "16:SQL:1"), history());
         assertEquals(1, count(industrySource, "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE()"
                 + " AND table_name='bty_service_submission' AND column_name='trade_state'"));
     }

@@ -438,6 +438,38 @@ class FoodPrimaryDatabaseTest {
     }
 
     @Test
+    void splitDeploymentNeverRunsPrivateMigrationEvenWithV52History() {
+        Flyway.configure().dataSource(source).table("fnb_flyway_history")
+                .locations("classpath:db/industry/food").baselineOnMigrate(true)
+                .baselineVersion("0").target("52").load().migrate();
+        var credentials = (DriverManagerDataSource) source;
+        var trade = new DriverManagerDataSource(
+                credentials.getUrl() + "_trade", credentials.getUsername(), credentials.getPassword());
+        var adminSql = new JdbcTemplate(admin());
+        adminSql.execute("CREATE DATABASE " + database + "_trade");
+        try {
+            var tradeSql = new JdbcTemplate(trade);
+            for (String table : List.of("prd_goods", "ord_pay_group"))
+                tradeSql.execute("CREATE TABLE " + table + " LIKE " + database + "." + table);
+            for (String table : FoodTradeTables.NAMES)
+                tradeSql.execute("CREATE TABLE " + table + " LIKE " + database + "." + table);
+            var industry = industry();
+            assertThatThrownBy(() -> validator.initialize(source, trade, industry,
+                    FoodProperties.MigrationMode.MIGRATE, FoodFeatures.ALL))
+                    .hasMessageContaining("separate trade");
+            var ready = validator.initialize(source, trade, industry,
+                    FoodProperties.MigrationMode.VALIDATE, FoodFeatures.ALL);
+            assertThat(ready.version()).isEqualTo("scripted");
+            assertThat(ready.ready()).isTrue();
+            assertThat(tableExists("fnb_cash_entry")).isTrue();
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_flyway_history WHERE version='53'",
+                    Integer.class)).isZero();
+        } finally {
+            adminSql.execute("DROP DATABASE " + database + "_trade");
+        }
+    }
+
+    @Test
     void retiredTablesKeepHistoryButEmptySiblingsDisappear() {
         Flyway.configure().dataSource(source).table("fnb_flyway_history")
                 .locations("classpath:db/industry/food").baselineOnMigrate(true)

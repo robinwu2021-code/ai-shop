@@ -31,6 +31,10 @@ def issues(name, typ, coll, nullable, unique):
             flags.append('编号排序')
     if (name.endswith(('_at', '_ms')) or typ.startswith(('timestamp', 'datetime'))) and typ != 'datetime(3)':
         flags.append('时间类型')
+    if typ.startswith(('timestamp', 'datetime')) and not name.endswith('_at'):
+        flags.append('时间后缀')
+    if name == 'currency' and typ != 'char(3)':
+        flags.append('币种类型')
     if name.endswith('_minor'):
         flags.append('金额后缀')
     if (name == 'amount' or name.endswith('_amount')) and typ != 'bigint':
@@ -103,6 +107,50 @@ def output(path, rows, check):
         path.write_text(data)
 
 
+def mapper_review(tmp):
+    """只溯源，不把旧单库或可选插件的建表稿并入交易 V26。"""
+    origins = collections.defaultdict(set)
+    create = re.compile(r'(?im)^\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?(\w+)')
+    for folder in ('backend/shop-app/src/main/resources/db/migration',
+                   'backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food',
+                   'backend-plugins/shop-commerce-integration/commerce-core/src/main/resources/db/commerce-integration'):
+        for path in (ROOT / folder).glob('V*.sql'):
+            for table in create.findall(path.read_text()):
+                origins[table].add(str(path.relative_to(ROOT)))
+    yield ('问题', '文件', '位置', '句柄', '库', '表', '列', '历史建表来源', '复核建议')
+    for line in (tmp / 'problems.tsv').read_text().splitlines()[1:]:
+        cells = line.split('\t', 7)
+        db, table, column, detail = cells[4:]
+        if db not in (TRADE, IND, MEMBER):
+            continue
+        if not table and ' ｜ ' in detail:
+            # SQL 缺列时报错只带列名，单表 SQL 取出首个表名帮助定位。
+            match = re.search(r'(?i)\b(?:FROM|INTO|UPDATE)\s+`?(\w+)', detail.split(' ｜ ', 1)[1])
+            if match:
+                table = cells[5] = match.group(1)
+        if table.startswith('cim_'):
+            action = '核对独立渠道插件迁移与实际数据源'
+        elif table == 'fnb_menu_channel_binding':
+            action = 'F1 渠道餐牌绑定启用前核对安装，不能复用 F2 原单表'
+        elif table.startswith(('ord_points_refund_', 'ord_refund_coupon_')):
+            action = 'S6 核对积分和退券协议，不能合入现金退款'
+        elif table == 'fnb_reservation_preorder' and column in ('cutoff_at', 'selection_snapshot'):
+            action = 'F1 显式写入已给值，部分实体不用于通用插入'
+        elif table == 'pmt_quota' and column == 'quota_no':
+            action = 'S2 ensure 已生成编号，部分实体不用于通用插入'
+        elif table.startswith('pmt_brand_cost_'):
+            action = 'S2 按品牌成本版本和幂等协议逐句对齐'
+        elif table.startswith(('ord_channel_', 'retail_channel_')):
+            action = 'R1 核对旧渠道接单与新渠道的来源归属'
+        elif table.startswith('ful_'):
+            action = 'S5 核对旧批次与团购提货履约路径'
+        elif table.startswith(('ord_ent_', 'ord_manual_', 'ord_pricing_')):
+            action = 'S2 核对旧权益、手动调价与定价写入方'
+        else:
+            action = '待核对模块归属与写入方'
+        yield (*[v or '—' for v in cells[:7]], ' '.join(sorted(origins[table])) or '—', action)
+
+
 def report(sources, cols, indexes, tmp, check):
     tags = collections.defaultdict(list)
     for line in (OUT / '04-三业态工作流.md').read_text().splitlines():
@@ -147,11 +195,7 @@ def report(sources, cols, indexes, tmp, check):
                      ' '.join(sorted(set(mappers[key]))) or '—', action, ' '.join(sorted(missing)) or '—'))
     output(OUT / '05-工作流表清单.tsv', rows, check)
     output(OUT / '06-字段审查.tsv', fields, check)
-    pending = [('问题', '文件', '位置', '句柄', '库', '表', '列')]
-    for line in (tmp / 'problems.tsv').read_text().splitlines()[1:]:
-        cells = line.split('\t', 7)
-        if cells[4] in (TRADE, IND, MEMBER):
-            pending.append(tuple(value or '—' for value in cells[:7]))
+    pending = list(mapper_review(tmp))
     output(OUT / '08-Mapper待核.tsv', pending, check)
     print(f'{len(pending)-1} 项映射待核')
     print(f'{len(sources)} 库，{len(counts)} 表，{len(cols)} 列，{len(fields)-1} 列待核，主链 {len(tags)} 表')

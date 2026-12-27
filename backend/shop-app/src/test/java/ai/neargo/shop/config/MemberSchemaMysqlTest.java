@@ -36,7 +36,9 @@ class MemberSchemaMysqlTest {
             int all = MemberSchemaConfig.migrate(freshDs);
             assertThat(all).as("V1 加后面的增量").isGreaterThanOrEqualTo(2);
             assertThat(autoIdleDays(root, fresh)).isOne();
-            assertThat(tables(root, fresh)).as("V1 的 41 张、到店访问、平台补贴、自动发券、储值 6 张、历史表").isEqualTo(51);
+            assertThat(tables(root, fresh)).as("V17 移除空专题主从表，其余 48 张加历史表").isEqualTo(49);
+            assertThat(root.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=? "
+                    + "AND table_name IN ('prd_topic','prd_topic_goods')", Integer.class, fresh)).isZero();
             var db = new JdbcTemplate(freshDs);
             // 不写会员范围就是主体；不写租户号也能插入（现场 64、65 两个脚本的结果都在 V1 里）
             db.update("INSERT INTO mbr_member (member_no, entity_no, scope_no, person_no) VALUES ('MB1', 'E1', 'E1', 'P1')");
@@ -51,7 +53,10 @@ class MemberSchemaMysqlTest {
                 old.execute(baselineTable(table));
             }
             old.update("INSERT INTO mbr_member (member_no, entity_no, person_no) VALUES ('KEEP', 'E1', 'P1')");
+            old.update("INSERT INTO prd_topic (topic_no,title) VALUES ('TOPIC_KEEP','Existing')");
             assertThat(MemberSchemaConfig.migrate(oldDs)).as("V1 不执行，只跑后面的增量").isEqualTo(all - 1);
+            assertThat(old.queryForObject("SELECT topic_no FROM prd_topic", String.class)).isEqualTo("TOPIC_KEEP");
+            assertThat(old.queryForObject("SELECT COUNT(*) FROM prd_topic_goods", Integer.class)).isZero();
             assertThat(autoIdleDays(root, existing)).isOne();
             assertThat(tables(root, existing)).as("原来的表、到店访问、平台补贴、自动发券、储值 6 张、历史表")
                     .isEqualTo(TOUCHED_TABLES.size() + 10);

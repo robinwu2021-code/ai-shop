@@ -19,8 +19,10 @@ FOOD = ddl.ROOT / 'backend-plugins/shop-industry-food/food-core/src'
 
 class WorkflowTest(unittest.TestCase):
     def test_no_retired_banquet_in_design(self):
-        self.assertNotIn('CREATE TABLE `fnb_banquet_plan`', ddl.design_sql(ddl.DDL_DIR / '06-n_industry.sql'),
-                         '行业设计仍在建已退役的宴会方案表')
+        fixtures = ddl.ROOT.glob('backend-plugins/shop-industry-*/*-core/src/test/resources/db/n_industry/V1__industry_design.sql')
+        self.assertNotIn('ALTER TABLE `fnb_banquet_plan`', (FOOD / 'test/resources/db/n_industry/V2__industry_supplement.sql').read_text())
+        for path in [ddl.DDL_DIR / '06-n_industry.sql', ddl.DDL_DIR.parent / 'retail-ddl/food-industry-tables.sql', *fixtures]:
+            self.assertNotIn('CREATE TABLE `fnb_banquet_plan`', path.read_text(), str(path))
 
     def test_topics_only_removed_from_empty_legacy_member(self):
         server = ddl.Server(None, None)
@@ -31,7 +33,8 @@ class WorkflowTest(unittest.TestCase):
         for version, path in seq:
             if version <= (16,):
                 server.run(path.read_text(), 'member')
-        for db in ('header', 'detail', 'mixed', 'partial'):
+        cases = ('header', 'detail', 'mixed', 'partial', 'repurposed', 'changed_key', 'trade_marker')
+        for db in cases:
             server.run('CREATE DATABASE ' + db)
             for table in tables | {'mbr_member'}:
                 server.run(f'CREATE TABLE {table} LIKE member.{table}', db)
@@ -39,13 +42,65 @@ class WorkflowTest(unittest.TestCase):
         server.run("INSERT INTO prd_topic_goods(topic_no,goods_no,entity_no) VALUES('T','G','E')", 'detail')
         server.run("ALTER TABLE prd_topic ADD archived_at datetime(3)", 'mixed')
         server.run("DROP TABLE prd_topic_goods", 'partial')
-        for db in ('member', 'header', 'detail', 'mixed', 'partial'):
+        server.run("ALTER TABLE prd_topic_goods RENAME COLUMN sku_no TO external_sku", 'repurposed')
+        server.run("ALTER TABLE prd_topic_goods DROP INDEX uk_prd_topic_goods", 'changed_key')
+        server.run("CREATE TABLE ord_store_order (id bigint)", 'trade_marker')
+        for db in ('member', *cases):
             before = set(ddl.schema(server, db))
             for _ in range(2):
                 for version, path in seq:
                     if version == (17,):
                         server.run(path.read_text(), db)
                 self.assertEqual(before - tables if db == 'member' else before, set(ddl.schema(server, db)))
+
+    def test_beauty_upgrade_preserves_revision_and_accepts_full_order_no(self):
+        server = ddl.Server(None, None)
+        self.addCleanup(server.close)
+        server.run('CREATE DATABASE beauty CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci')
+        seq = ddl.migrations(ddl.ROOT / 'backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty')
+        for version, path in seq:
+            if version <= (15,):
+                server.run(path.read_text(), 'beauty')
+        server.run("""INSERT INTO bty_item_proposal
+            (entity_no,store_no,proposal_no,work_order_no,appointment_no,sku_no,goods_no,
+             price_minor,currency,added_minutes,planned_end_at,status,open_key,expires_at,request_key_hash,request_hash)
+            VALUES ('E','S','P','W','A','SKU','G',100,'CNY',30,'2026-12-27 14:00:00',
+                    'PENDING','W','2026-12-27 13:45:00','KEY','HASH')""", 'beauty')
+        for _ in range(2):
+            for version, path in seq:
+                if version == (16,):
+                    server.run(path.read_text(), 'beauty')
+        row = server.run("""SELECT version,planned_end_at FROM bty_item_proposal""", 'beauty')[1].strip()
+        self.assertEqual('1\t2026-12-27 14:00:00.000', row)
+        server.run("""UPDATE bty_item_proposal SET work_order_no=REPEAT('W',64),
+            open_key=REPEAT('W',64),start_at='2026-12-27 13:30:00.123'""", 'beauty')
+        self.assertEqual('64\t64\t123000', server.run("""SELECT LENGTH(work_order_no),LENGTH(open_key),
+            MICROSECOND(start_at) FROM bty_item_proposal""", 'beauty')[1].strip())
+
+    def test_trade_removes_only_equivalent_pickup_index(self):
+        server = ddl.Server(None, None)
+        self.addCleanup(server.close)
+        seq = ddl.migrations(ddl.ROOT / 'backend/shop-core/src/main/resources/db/n_trade')
+        server.run('CREATE DATABASE trade_db CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci')
+        for version, path in seq:
+            if version <= (25,):
+                server.run(path.read_text(), 'trade_db')
+        for db in ('no_unique', 'drift'):
+            server.run('CREATE DATABASE ' + db)
+            server.run('CREATE TABLE ord_store_order LIKE trade_db.ord_store_order', db)
+        server.run('ALTER TABLE ord_store_order DROP INDEX uk_ord_sub_order_pickup_no_verify_code', 'no_unique')
+        server.run('ALTER TABLE ord_store_order DROP INDEX idx_pickup_code, ADD INDEX idx_pickup_code(verify_code,pickup_no)', 'drift')
+        def indexes(db):
+            return set(server.run("""SELECT DISTINCT index_name FROM information_schema.statistics
+                     WHERE table_schema=DATABASE() AND table_name='ord_store_order'""", db)[1].splitlines())
+        for db in ('trade_db', 'no_unique', 'drift'):
+            before = indexes(db)
+            self.assertIn('idx_pickup_code', before)
+            for _ in range(2):
+                for version, path in seq:
+                    if version == (26,):
+                        server.run(path.read_text(), db)
+                self.assertEqual(before - {'idx_pickup_code'} if db == 'trade_db' else before, indexes(db))
 
     def test_private_upgrade(self):
         server = ddl.Server(None, None)
@@ -75,6 +130,17 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(('c.check_no', True), expr('DishOwnership.OWNER)', 0, constants)[::2])
         self.assertFalse(expr('Other.OWNER)', 0, constants)[2])
 
+    def test_missing_trade_tables_have_traceable_origins(self):
+        pending = (module('review-workflow-db.py').OUT / '08-Mapper待核.tsv').read_text().splitlines()
+        self.assertIn('历史建表来源', pending[0])
+        for line in pending[1:]:
+            cells = line.split('\t')
+            if cells[4] == 'n_trade_full':
+                for source in cells[7].split():
+                    self.assertTrue((ddl.ROOT / source).is_file(), line)
+                    self.assertIn(cells[5], (ddl.ROOT / source).read_text())
+            self.assertNotEqual(cells[8], '—', line)
+
     def test_diagram_and_review(self):
         folder = module('review-workflow-db.py').OUT
         labels = ''.join(ET.parse(folder / 'workflow-db.svg').getroot().itertext())
@@ -94,6 +160,8 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn('编号排序', check('store_no', 'varchar(32)', 'utf8mb4_0900_ai_ci', 'NO', ''))
         self.assertIn('唯一键可空', check('appointment_no', 'varchar(64)', 'utf8mb4_bin', 'YES', 'uk_order'))
         self.assertIn('数量类型', check('quantity', 'decimal(20,6)', '', 'NO', ''))
+        self.assertIn('时间后缀', check('modified', 'datetime(3)', '', 'NO', ''))
+        self.assertIn('币种类型', check('currency', 'varchar(3)', '', 'NO', ''))
         self.assertIn('时间类型', check('modified', 'timestamp', '', 'NO', ''))
         self.assertIn('公共列类型', check('id', 'varchar(64)', '', 'NO', ''))
         self.assertFalse(check('qty', 'decimal(18,6)', '', 'NO', ''))

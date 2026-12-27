@@ -10,7 +10,7 @@
     docs/technical/零售域-第二段建议方案与表清单.md   A1（D1–D7 统一修法）、A2、A3、A4、A6、B1–B3、C
     docs/technical/零售域-状态短值换值表.md           状态列注释里的取值
 美业服务执行的表取自 docs/technical/design/schema/retail-ddl/beauty-execution-tables.sql。
-餐饮（TDD-餐饮域迁移新库）：餐饮在行业库的 27 张一律取 retail-ddl/food-industry-tables.sql 的定稿结构（与代码测过的一致）；
+餐饮（TDD-餐饮域迁移新库）：餐饮在行业库的 26 张一律取 retail-ddl/food-industry-tables.sql 的定稿结构（与代码测过的一致）；
 其中门店设备、厨房事件、语音指令取代基础 DDL 的 fnb_kds_event，ADR-068 修订一、二收回的 8 张按位置补上；
 平台库去掉搬走的 mch_store_device。
 服务定义（TDD-美业域迁移新库 §2.8，用户 2026-11-28 定）：交易库新增 prd_service_definition，取自
@@ -304,6 +304,7 @@ ADD_UNIQUE = {
 }
 # 去掉的唯一约束：prd_store_catalog 一店一行装不下按版本存的目录（定时生效要并存多版）
 DROP_KEYS = {
+    'ord_sub_order': ['idx_pickup_code'],  # V26 保留同列唯一键
     'prd_store_catalog': ['uk_prd_catalog_no', 'uk_prd_catalog_scope'],
 }
 # 指定名字的普通索引（与 .61 上的索引名一致）
@@ -622,6 +623,10 @@ def build(base_dir):
             raise SystemExit('beauty table already in industry: ' + name)
         ind[name] = beauty[name]
     iorder += border
+    # 剔除旧基础稿中的宴会方案，保留独立的出席确认。
+    if 'fnb_banquet_plan' in ind:
+        ind.pop('fnb_banquet_plan')
+        iorder.remove('fnb_banquet_plan')
     # 设备出口：取代的表放在原位置，结构原样保留
     _, device, _ = parse(FOOD_DEVICE.read_text(encoding='utf-8'))
     for old, news in INDUSTRY_REPLACED.items():
@@ -702,8 +707,6 @@ def build(base_dir):
               '-- 资源预约 rsv_* 与美业预约单 bty_appointment*（原交易库 ord_appointment*）按 ADR-068 修订三归行业库。\n\n'
               'CREATE DATABASE IF NOT EXISTS `n_industry` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;\n'
               'USE `n_industry`;\n')
-    # 方案修订由 ind_config_revision 承接，保留独立的出席确认。
-    iorder.remove('fnb_banquet_plan')
     ind_sql = header + '\n' + '\n'.join(render(n, ind[n]) for n in iorder)
     # 平台库：基础 DDL 原样，只去掉搬到行业库的门店设备
     platform = (base_dir / '01-n_base.sql').read_text(encoding='utf-8')

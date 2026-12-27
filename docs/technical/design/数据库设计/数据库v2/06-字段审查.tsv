@@ -10,6 +10,8 @@ n_base	agr_agreement_consent	updated_at	timestamp	—	—	时间类型
 n_base	agr_agreement_consent	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
 n_base	agr_agreement_version	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_base	agr_agreement_version	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_base	agr_agreement_version	effective_from	datetime(3)	—	—	时间后缀
+n_base	agr_agreement_version	effective_to	datetime(3)	—	—	时间后缀
 n_base	agr_agreement_version	version	int	—	—	公共列类型
 n_base	agr_agreement_version	created_at	datetime	—	—	时间类型
 n_base	agr_agreement_version	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -70,6 +72,8 @@ n_base	mch_brand_store_binding	binding_no	varchar(32)	utf8mb4_0900_ai_ci	uk_1	�
 n_base	mch_brand_store_binding	brand_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_base	mch_brand_store_binding	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_base	mch_brand_store_binding	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_base	mch_brand_store_binding	effective_from	datetime(3)	—	—	时间后缀
+n_base	mch_brand_store_binding	effective_to	datetime(3)	—	—	时间后缀
 n_base	mch_brand_store_binding	change_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_base	mch_brand_store_binding	active_store_no	varchar(32)	utf8mb4_0900_ai_ci	uk_2	编号长度、编号排序、唯一键可空
 n_base	mch_brand_store_binding	version	int	—	—	公共列类型
@@ -110,6 +114,8 @@ n_base	mch_grant	management_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度�
 n_base	mch_grant	actor_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_base	mch_grant	resource_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_base	mch_grant	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_base	mch_grant	valid_from	datetime(3)	—	—	时间后缀
+n_base	mch_grant	valid_to	datetime(3)	—	—	时间后缀
 n_base	mch_grant	authority_source_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_base	mch_grant	version	int	—	—	公共列类型
 n_base	mch_grant	created_at	datetime	—	—	时间类型
@@ -165,7 +171,7 @@ n_base	mch_login_credential	created_at	datetime	—	—	时间类型
 n_base	mch_login_credential	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
 n_base	mch_login_credential	updated_at	timestamp	—	—	时间类型
 n_base	mch_login_credential	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
-n_base	mch_login_log	at	datetime	—	—	时间类型
+n_base	mch_login_log	at	datetime	—	—	时间类型、时间后缀
 n_base	mch_login_log	user_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_base	mch_login_log	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_base	mch_login_log	mch_account_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
@@ -211,6 +217,8 @@ n_base	mch_personnel_store	entity_no	varchar(32)	utf8mb4_0900_ai_ci	uk_mch_perso
 n_base	mch_personnel_store	assignment_no	varchar(32)	utf8mb4_0900_ai_ci	uk_mch_personnel_store_1	编号长度、编号排序
 n_base	mch_personnel_store	personnel_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_base	mch_personnel_store	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
+n_base	mch_personnel_store	valid_from	datetime(3)	—	—	时间后缀
+n_base	mch_personnel_store	valid_to	datetime(3)	—	—	时间后缀
 n_base	mch_personnel_store	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_base	mch_personnel_store	version	int	—	—	公共列类型
 n_base	mch_personnel_store	created_at	datetime	—	—	时间类型
@@ -354,7 +362,7 @@ n_base	mch_trusted_device	created_at	datetime	—	—	时间类型
 n_base	mch_trusted_device	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
 n_base	mch_trusted_device	updated_at	timestamp	—	—	时间类型
 n_base	mch_trusted_device	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
-n_base	ops_login_log	at	datetime	—	—	时间类型
+n_base	ops_login_log	at	datetime	—	—	时间类型、时间后缀
 n_base	ops_login_log	user_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_base	ops_login_log	created_at	datetime	—	—	时间类型
 n_base	ops_login_log	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -420,7 +428,7 @@ n_base	usr_identity	created_at	datetime	—	—	时间类型
 n_base	usr_identity	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
 n_base	usr_identity	updated_at	timestamp	—	—	时间类型
 n_base	usr_identity	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
-n_base	usr_login_log	at	datetime	—	—	时间类型
+n_base	usr_login_log	at	datetime	—	—	时间类型、时间后缀
 n_base	usr_login_log	user_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_base	usr_login_log	created_at	datetime	—	—	时间类型
 n_base	usr_login_log	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -513,8 +521,8 @@ n_common	sys_function_point	updated_at	timestamp	—	—	时间类型
 n_common	sys_function_point	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
 n_common	sys_grant	subject_no	varchar(32)	utf8mb4_0900_ai_ci	uk_role_member	编号长度、编号排序
 n_common	sys_grant	scope_no	varchar(32)	utf8mb4_0900_ai_ci	uk_role_member	编号长度、编号排序、唯一键可空
-n_common	sys_grant	valid_from	datetime	—	—	时间类型
-n_common	sys_grant	valid_to	datetime	—	—	时间类型
+n_common	sys_grant	valid_from	datetime	—	—	时间类型、时间后缀
+n_common	sys_grant	valid_to	datetime	—	—	时间类型、时间后缀
 n_common	sys_grant	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_common	sys_grant	granted_at	bigint	—	—	时间类型
 n_common	sys_grant	revoked_at	datetime	—	—	时间类型
@@ -575,7 +583,7 @@ n_common	sys_outbox_delivery	event_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号�
 n_common	sys_outbox_delivery	app_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_common	sys_outbox_delivery	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_common	sys_outbox_delivery	next_retry_at	datetime	—	—	时间类型
-n_common	sys_outbox_delivery	lease_until	datetime	—	—	时间类型
+n_common	sys_outbox_delivery	lease_until	datetime	—	—	时间类型、时间后缀
 n_common	sys_outbox_delivery	first_attempt_at	datetime	—	—	时间类型
 n_common	sys_outbox_delivery	last_attempt_at	datetime	—	—	时间类型
 n_common	sys_outbox_delivery	last_http_status	int	—	—	状态宽度
@@ -633,24 +641,15 @@ n_industry	bty_appointment_revision	preview_no	varchar(64)	utf8mb4_bin	uk_bty_ap
 n_industry	bty_appointment_revision	change_no	varchar(64)	utf8mb4_bin	uk_bty_appointment_revision_tenant_no_entity_no_change_no	唯一键可空
 n_industry	bty_appointment_revision	action	varchar(24)	utf8mb4_0900_ai_ci	uk_bty_appointment_revision_request	唯一键可空
 n_industry	bty_appointment_revision	request_key_hash	char(64)	utf8mb4_bin	uk_bty_appointment_revision_request	唯一键可空
-n_industry	bty_item_proposal	proposal_no	varchar(32)	utf8mb4_bin	uk_bty_item_proposal_no	编号长度
-n_industry	bty_item_proposal	work_order_no	varchar(32)	utf8mb4_bin	—	编号长度
-n_industry	bty_item_proposal	appointment_no	varchar(32)	utf8mb4_bin	—	编号长度
-n_industry	bty_item_proposal	sku_no	varchar(32)	utf8mb4_bin	—	编号长度
-n_industry	bty_item_proposal	goods_no	varchar(32)	utf8mb4_bin	—	编号长度
-n_industry	bty_item_proposal	personnel_no	varchar(32)	utf8mb4_bin	—	编号长度
-n_industry	bty_item_proposal	requested_personnel_no	varchar(32)	utf8mb4_bin	—	编号长度
-n_industry	bty_item_proposal	start_at	datetime	—	—	时间类型
 n_industry	bty_item_proposal	price_minor	bigint	—	—	金额后缀
-n_industry	bty_item_proposal	planned_end_at	datetime	—	—	时间类型
-n_industry	bty_item_proposal	status	varchar(16)	ascii_bin	—	状态宽度
-n_industry	bty_item_proposal	open_key	varchar(32)	utf8mb4_bin	uk_bty_item_proposal_open	唯一键可空
+n_industry	bty_item_proposal	open_key	varchar(64)	utf8mb4_bin	uk_bty_item_proposal_open	唯一键可空
+n_industry	bty_reception_operation	lease_until	datetime(3)	—	—	时间后缀
 n_industry	bty_service_aftersale	redo_appointment_no	varchar(64)	utf8mb4_bin	uk_bty_service_aftersale_redo	唯一键可空
 n_industry	bty_service_submission	fulfilled_qty	decimal(20,6)	—	—	数量类型
 n_industry	bty_work_order	appointment_no	varchar(64)	utf8mb4_bin	uk_bty_work_order_2	唯一键可空
-n_industry	bty_work_order_pass	pass_no	varchar(32)	utf8mb4_bin	uk_bty_work_order_pass_no	编号长度
-n_industry	bty_work_order_pass	work_order_no	varchar(32)	utf8mb4_bin	—	编号长度
+n_industry	bty_work_order_pass	access_until	datetime(3)	—	—	时间后缀
 n_industry	fnb_capacity_claim	batch_no	varchar(64)	utf8mb4_bin	uk_food_capacity_batch	唯一键可空
+n_industry	fnb_channel_order_source	lease_until	datetime(3)	—	—	时间后缀
 n_industry	fnb_check_cart	open_check_no	varchar(64)	utf8mb4_bin	uk_check_cart_open_check	唯一键可空
 n_industry	fnb_check_cart	open_table_no	varchar(64)	utf8mb4_bin	uk_check_cart_open_table	唯一键可空
 n_industry	fnb_check_freeze	active_check_no	varchar(64)	utf8mb4_bin	uk_check_freeze_active	唯一键可空
@@ -661,10 +660,12 @@ n_industry	fnb_custody_movement	store_no	varchar(32)	utf8mb4_bin	uk_custody_move
 n_industry	fnb_custody_movement	movement_no	varchar(64)	utf8mb4_bin	uk_fnb_bottle_movement_no	唯一键可空
 n_industry	fnb_custody_movement	quantity	decimal(20,6)	—	—	数量类型
 n_industry	fnb_custody_movement	remaining_qty	decimal(20,6)	—	—	数量类型
+n_industry	fnb_kds_voice_command	lease_until	datetime(3)	—	—	时间后缀
 n_industry	fnb_kitchen_event	ready_loss_qty	decimal(24,6)	—	—	数量类型
 n_industry	fnb_kitchen_ticket	ticket_no	varchar(64)	utf8mb4_bin	uk_food_1	唯一键可空
 n_industry	fnb_kitchen_ticket	dispatch_key	varchar(64)	utf8mb4_bin	uk_kitchen_ticket_dispatch_key	唯一键可空
 n_industry	fnb_line_gift	active_portion_no	varchar(64)	utf8mb4_bin	uk_line_gift_active	唯一键可空
+n_industry	fnb_notice_delivery	lease_until	datetime(3)	—	—	时间后缀
 n_industry	fnb_order_batch	stock_status	varchar(16)	utf8mb4_0900_ai_ci	—	状态宽度
 n_industry	fnb_queue_ticket	display_no	varchar(64)	utf8mb4_bin	uk_queue_ticket_display	唯一键可空
 n_industry	fnb_queue_ticket	request_key	char(64)	utf8mb4_bin	uk_queue_ticket_request	唯一键可空
@@ -687,6 +688,8 @@ n_industry	fnb_service_entitlement	attendee_no	varchar(64)	utf8mb4_bin	uk_fnb_se
 n_industry	fnb_service_entitlement	sku_no	varchar(64)	utf8mb4_bin	uk_fnb_service_entitlement_attendee	唯一键可空
 n_industry	fnb_service_entitlement	granted_qty	decimal(24,6)	—	—	数量类型
 n_industry	fnb_service_entitlement	consumed_qty	decimal(24,6)	—	—	数量类型
+n_industry	fnb_service_entitlement	valid_from	datetime(3)	—	—	时间后缀
+n_industry	fnb_service_entitlement	valid_until	datetime(3)	—	—	时间后缀
 n_industry	fnb_service_entitlement_event	quantity	decimal(24,6)	—	—	数量类型
 n_industry	fnb_service_entitlement_event	batch_no	varchar(64)	utf8mb4_bin	uk_fnb_service_entitlement_original_line	唯一键可空
 n_industry	fnb_service_entitlement_event	food_line_no	varchar(64)	utf8mb4_bin	uk_fnb_service_entitlement_original_line	唯一键可空
@@ -695,6 +698,8 @@ n_industry	fnb_table_token	active_slot	tinyint	—	uk_table_token_active	唯一�
 n_industry	ind_assignment	assignment_no	varchar(64)	utf8mb4_bin	uk_ind_assignment_assignment_n	唯一键可空
 n_industry	ind_commission_rule	rule_no	varchar(64)	utf8mb4_bin	uk_ind_commission_rule_rule_no_version_no	唯一键可空
 n_industry	ind_commission_rule	version_no	bigint	—	uk_ind_commission_rule_rule_no_version_no	唯一键可空
+n_industry	ind_commission_rule	effective_from	datetime(3)	—	—	时间后缀
+n_industry	ind_commission_rule	effective_to	datetime(3)	—	—	时间后缀
 n_industry	ind_commission_rule	fixed_minor	bigint	—	—	金额后缀
 n_industry	ind_config_revision	entity_no	varchar(32)	utf8mb4_bin	uk_bty_store_policy_version_1,uk_bty_store_policy_version_2,uk_ind_config_revision_request	唯一键可空
 n_industry	ind_config_revision	policy_version_no	varchar(64)	utf8mb4_bin	uk_bty_store_policy_version_1	唯一键可空
@@ -708,6 +713,10 @@ n_industry	ind_store_policy	policy_no	varchar(64)	utf8mb4_bin	uk_bty_store_polic
 n_industry	ind_store_policy	store_no	varchar(32)	utf8mb4_bin	uk_ind_store_policy_store_industry	唯一键可空
 n_industry	ind_store_policy	industry_code	varchar(16)	utf8mb4_bin	uk_ind_store_policy_store_industry	唯一键可空
 n_industry	rsv_booking	current_key	varchar(64)	utf8mb4_bin	uk_rsv_booking_current	唯一键可空
+n_industry	rsv_booking_segment	cleaning_from	datetime(3)	—	—	时间后缀
+n_industry	rsv_booking_segment	cleaning_until	datetime(3)	—	—	时间后缀
+n_industry	rsv_personnel_skill	valid_from	datetime(3)	—	—	时间后缀
+n_industry	rsv_personnel_skill	valid_to	datetime(3)	—	—	时间后缀
 n_industry	rsv_resource	personnel_no	varchar(64)	utf8mb4_bin	uk_mch_resource_personnel	唯一键可空
 n_inventory	inv_daily_snapshot	sold_cost_minor	bigint	—	—	金额后缀
 n_inventory	inv_daily_snapshot	created_at	datetime	—	—	时间类型
@@ -720,6 +729,7 @@ n_inventory	inv_demand_leaf	issued_qty	decimal(24,6)	—	—	数量类型
 n_inventory	inv_demand_leaf	released_qty	decimal(24,6)	—	—	数量类型
 n_inventory	inv_demand_leaf	document_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_inventory	inv_demand_leaf	cost_minor	bigint	—	—	金额后缀
+n_inventory	inv_demand_leaf	currency	varchar(3)	utf8mb4_0900_ai_ci	—	币种类型
 n_inventory	inv_demand_leaf	created_at	datetime	—	—	时间类型
 n_inventory	inv_demand_leaf	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
 n_inventory	inv_demand_leaf	updated_at	timestamp	—	—	时间类型
@@ -754,6 +764,7 @@ n_inventory	inv_document	target_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长�
 n_inventory	inv_document	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_inventory	inv_document	total_qty	decimal(24,6)	—	—	数量类型
 n_inventory	inv_document	total_cost_minor	bigint	—	—	金额后缀
+n_inventory	inv_document	currency	varchar(3)	utf8mb4_0900_ai_ci	—	币种类型
 n_inventory	inv_document	carrier_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_inventory	inv_document	tracking_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_inventory	inv_document	review_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
@@ -836,9 +847,10 @@ n_inventory	inv_recipe	recipe_no	varchar(32)	utf8mb4_0900_ai_ci	uk_food_1	编号
 n_inventory	inv_recipe	store_no	varchar(32)	utf8mb4_0900_ai_ci	uk_food_2	编号排序
 n_inventory	inv_recipe	sku_no	varchar(32)	utf8mb4_0900_ai_ci	uk_food_2	编号长度、编号排序
 n_inventory	inv_recipe	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
-n_inventory	inv_recipe	effective_from	datetime	—	—	时间类型
-n_inventory	inv_recipe	effective_to	datetime	—	—	时间类型
+n_inventory	inv_recipe	effective_from	datetime	—	—	时间类型、时间后缀
+n_inventory	inv_recipe	effective_to	datetime	—	—	时间类型、时间后缀
 n_inventory	inv_recipe	std_cost_minor	bigint	—	—	金额后缀
+n_inventory	inv_recipe	currency	varchar(3)	utf8mb4_0900_ai_ci	—	币种类型
 n_inventory	inv_recipe	version	int	—	—	公共列类型
 n_inventory	inv_recipe	created_at	datetime	—	—	时间类型
 n_inventory	inv_recipe	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -907,6 +919,7 @@ n_inventory	inv_stock_episode	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公�
 n_inventory	inv_stock_lot	batch_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_inventory	inv_stock_lot	qty	decimal(24,6)	—	—	数量类型
 n_inventory	inv_stock_lot	unit_cost_minor	bigint	—	—	金额后缀
+n_inventory	inv_stock_lot	currency	varchar(3)	utf8mb4_0900_ai_ci	—	币种类型
 n_inventory	inv_stock_lot	expire_at	date	—	—	时间类型
 n_inventory	inv_stock_lot	source_doc_no	varchar(32)	utf8mb4_0900_ai_ci	uk_stock_lot_source	编号长度、编号排序
 n_inventory	inv_stock_lot	created_at	datetime	—	—	时间类型
@@ -961,6 +974,8 @@ n_job	job_run	last_run_at	datetime	—	—	时间类型
 n_job	job_run	last_status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_job	job_run	duration_ms	bigint	—	—	时间类型
 n_job	job_run	next_run_at	datetime	—	—	时间类型
+n_job	job_run	running_since	datetime(3)	—	—	时间后缀
+n_job	job_run	running_until	datetime(3)	—	—	时间后缀
 n_job	job_run	created_at	datetime	—	—	时间类型
 n_job	job_run	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
 n_job	job_run	updated_at	timestamp	—	—	时间类型
@@ -996,6 +1011,7 @@ n_mall	mall_offline_payment	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号�
 n_mall	mall_offline_payment	order_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_mall	mall_offline_payment	action_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_mall	mall_offline_payment	claim_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
+n_mall	mall_offline_payment	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_mall	mall_offline_payment	amount_minor	bigint	—	—	金额后缀
 n_mall	mall_offline_payment	transferred_at	bigint	—	—	时间类型
 n_mall	mall_offline_payment	operator_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
@@ -1014,6 +1030,7 @@ n_mall	mall_order	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_mall	mall_order	entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_mall	mall_order	buyer_user_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号排序
 n_mall	mall_order	creator_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
+n_mall	mall_order	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_mall	mall_order	gross_minor	bigint	—	—	金额后缀
 n_mall	mall_order	discount_minor	bigint	—	—	金额后缀
 n_mall	mall_order	deal_minor	bigint	—	—	金额后缀
@@ -1062,6 +1079,7 @@ n_mall	mall_payment_ref	payment_attempt_no	varchar(32)	utf8mb4_0900_ai_ci	uk_0	�
 n_mall	mall_payment_ref	order_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_mall	mall_payment_ref	pay_order_no	varchar(64)	utf8mb4_0900_ai_ci	uk_1	编号排序、唯一键可空
 n_mall	mall_payment_ref	receiver_account_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
+n_mall	mall_payment_ref	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_mall	mall_payment_ref	amount_minor	bigint	—	—	金额后缀
 n_mall	mall_payment_ref	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_mall	mall_payment_ref	provider_paid_at	bigint	—	—	时间类型
@@ -1154,6 +1172,7 @@ n_mall	mall_sku_version	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	uk_0,uk_1	编�
 n_mall	mall_sku_version	sku_version_no	varchar(32)	utf8mb4_0900_ai_ci	uk_0	编号长度、编号排序
 n_mall	mall_sku_version	sku_no	varchar(32)	utf8mb4_0900_ai_ci	uk_1	编号长度、编号排序
 n_mall	mall_sku_version	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_mall	mall_sku_version	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_mall	mall_sku_version	list_price_minor	bigint	—	—	金额后缀
 n_mall	mall_sku_version	sale_price_minor	bigint	—	—	金额后缀
 n_mall	mall_sku_version	published_at	bigint	—	—	时间类型
@@ -1203,6 +1222,7 @@ n_mall	sub_conversion	order_no	varchar(32)	utf8mb4_0900_ai_ci	uk_1	编号长度�
 n_mall	sub_conversion	valuation_at	bigint	—	—	时间类型
 n_mall	sub_conversion	effective_at	bigint	—	—	时间类型
 n_mall	sub_conversion	new_period_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
+n_mall	sub_conversion	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_mall	sub_conversion	converted_minor	bigint	—	—	金额后缀
 n_mall	sub_conversion	credit_consumed_minor	bigint	—	—	金额后缀
 n_mall	sub_conversion	cash_paid_minor	bigint	—	—	金额后缀
@@ -1226,6 +1246,7 @@ n_mall	sub_conversion_item	updated_at	timestamp	—	—	时间类型
 n_mall	sub_conversion_item	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
 n_mall	sub_credit_account	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	uk_0	编号排序
 n_mall	sub_credit_account	store_no	varchar(32)	utf8mb4_0900_ai_ci	uk_0	编号排序
+n_mall	sub_credit_account	currency	varchar(8)	utf8mb4_0900_ai_ci	uk_0	币种类型
 n_mall	sub_credit_account	balance_minor	bigint	—	—	金额后缀
 n_mall	sub_credit_account	reserved_minor	bigint	—	—	金额后缀
 n_mall	sub_credit_account	version	int	—	—	公共列类型
@@ -1236,6 +1257,7 @@ n_mall	sub_credit_account	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共�
 n_mall	sub_credit_ledger	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	uk_0,uk_1	编号排序
 n_mall	sub_credit_ledger	ledger_no	varchar(32)	utf8mb4_0900_ai_ci	uk_0	编号长度、编号排序
 n_mall	sub_credit_ledger	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
+n_mall	sub_credit_ledger	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_mall	sub_credit_ledger	credit_lot_no	varchar(32)	utf8mb4_0900_ai_ci	uk_1	编号长度、编号排序
 n_mall	sub_credit_ledger	biz_ref_no	varchar(32)	utf8mb4_0900_ai_ci	uk_1	编号长度、编号排序
 n_mall	sub_credit_ledger	amount_minor	bigint	—	—	金额后缀
@@ -1251,6 +1273,7 @@ n_mall	sub_credit_ledger	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列
 n_mall	sub_credit_lot	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	uk_0,uk_1	编号排序
 n_mall	sub_credit_lot	credit_lot_no	varchar(32)	utf8mb4_0900_ai_ci	uk_0	编号长度、编号排序
 n_mall	sub_credit_lot	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
+n_mall	sub_credit_lot	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_mall	sub_credit_lot	source_ref_no	varchar(32)	utf8mb4_0900_ai_ci	uk_1	编号长度、编号排序
 n_mall	sub_credit_lot	issued_minor	bigint	—	—	金额后缀
 n_mall	sub_credit_lot	remaining_minor	bigint	—	—	金额后缀
@@ -1279,6 +1302,7 @@ n_mall	sub_period	effective_end_at	bigint	—	—	时间类型
 n_mall	sub_period	eligible_basis_minor	bigint	—	—	金额后缀
 n_mall	sub_period	cash_basis_minor	bigint	—	—	金额后缀
 n_mall	sub_period	credit_basis_minor	bigint	—	—	金额后缀
+n_mall	sub_period	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_mall	sub_period	state	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_mall	sub_period	converted_by_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_mall	sub_period	revoked_by_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
@@ -1314,6 +1338,7 @@ n_member	ent_grant	collection_entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编�
 n_member	ent_grant	settlement_entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	ent_grant	reservation_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	ent_grant	quota_reservation_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
+n_member	ent_grant	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_member	ent_grant	operator_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	ent_grant	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_member	ent_grant	source_decision_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
@@ -1333,7 +1358,10 @@ n_member	ent_instance	issuer_version_no	varchar(64)	utf8mb4_0900_ai_ci	—	编�
 n_member	ent_instance	collection_entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	ent_instance	settlement_entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	ent_instance	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_member	ent_instance	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_member	ent_instance	order_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
+n_member	ent_instance	effective_from	datetime(3)	—	—	时间后缀
+n_member	ent_instance	effective_until	datetime(3)	—	—	时间后缀
 n_member	ent_instance	version	int	—	—	公共列类型
 n_member	ent_instance	created_at	datetime	—	—	时间类型
 n_member	ent_instance	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -1343,6 +1371,7 @@ n_member	ent_issue_batch	batch_no	varchar(32)	utf8mb4_0900_ai_ci	uk_batch	编号
 n_member	ent_issue_batch	entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_member	ent_issue_batch	template_version_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	ent_issue_batch	segment_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
+n_member	ent_issue_batch	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_member	ent_issue_batch	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_member	ent_issue_batch	operator_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	ent_issue_batch	version	int	—	—	公共列类型
@@ -1353,6 +1382,7 @@ n_member	ent_ledger	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	uk_asset_seq,uk_ent
 n_member	ent_ledger	entry_no	varchar(32)	utf8mb4_0900_ai_ci	uk_ent_entry	编号长度、编号排序
 n_member	ent_ledger	instance_no	varchar(32)	utf8mb4_0900_ai_ci	uk_asset_seq	编号长度、编号排序
 n_member	ent_ledger	biz_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
+n_member	ent_ledger	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_member	ent_ledger	origin_entry_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	ent_ledger	version	int	—	—	公共列类型
 n_member	ent_ledger	created_at	datetime	—	—	时间类型
@@ -1362,6 +1392,8 @@ n_member	ent_template	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	uk_template_versi
 n_member	ent_template	template_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	ent_template	version_no	varchar(32)	utf8mb4_0900_ai_ci	uk_template_version	编号长度、编号排序
 n_member	ent_template	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_member	ent_template	effective_from	datetime(3)	—	—	时间后缀
+n_member	ent_template	effective_to	datetime(3)	—	—	时间后缀
 n_member	ent_template	entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_member	ent_template	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_member	ent_template	issuer_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号排序
@@ -1370,6 +1402,9 @@ n_member	ent_template	sale_sku_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长�
 n_member	ent_template	management_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	ent_template	brand_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	ent_template	cost_rule_version_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
+n_member	ent_template	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
+n_member	ent_template	valid_from	datetime(3)	—	—	时间后缀
+n_member	ent_template	valid_until	datetime(3)	—	—	时间后缀
 n_member	ent_template	review_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	ent_template	review_status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_member	ent_template	version	int	—	—	公共列类型
@@ -1387,6 +1422,7 @@ n_member	ent_usage	after_sale_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度
 n_member	ent_usage	user_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	ent_usage	entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_member	ent_usage	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
+n_member	ent_usage	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_member	ent_usage	source_order_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	ent_usage	sub_order_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	ent_usage	operator_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
@@ -1403,6 +1439,7 @@ n_member	ent_use_intent	user_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度�
 n_member	ent_use_intent	entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_member	ent_use_intent	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_member	ent_use_intent	instance_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号排序
+n_member	ent_use_intent	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_member	ent_use_intent	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_member	ent_use_intent	source_decision_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	ent_use_intent	usage_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
@@ -1436,8 +1473,11 @@ n_member	mbr_favorite	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类
 n_member	mbr_level_rule	rule_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	mbr_level_rule	version_no	varchar(32)	utf8mb4_0900_ai_ci	uk_mbr_level_rule_version	编号长度、编号排序
 n_member	mbr_level_rule	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_member	mbr_level_rule	effective_from	datetime(3)	—	—	时间后缀
+n_member	mbr_level_rule	effective_to	datetime(3)	—	—	时间后缀
 n_member	mbr_level_rule	entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_member	mbr_level_rule	scope_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
+n_member	mbr_level_rule	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_member	mbr_level_rule	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	uk_mbr_level_rule_version	编号排序
 n_member	mbr_level_rule	version	int	—	—	公共列类型
 n_member	mbr_level_rule	created_at	datetime	—	—	时间类型
@@ -1491,6 +1531,7 @@ n_member	mbr_reach_task	task_no	varchar(32)	utf8mb4_0900_ai_ci	uk_mbr_reach_task
 n_member	mbr_reach_task	entity_no	varchar(32)	utf8mb4_0900_ai_ci	uk_mbr_reach_request	编号排序
 n_member	mbr_reach_task	request_key	varchar(64)	utf8mb4_0900_ai_ci	uk_mbr_reach_request	唯一键可空
 n_member	mbr_reach_task	delivery_status	varchar(16)	utf8mb4_0900_ai_ci	—	状态宽度
+n_member	mbr_reach_task	stats_until	datetime(3)	—	—	时间后缀
 n_member	mbr_reach_task	operator_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	mbr_reach_task	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_member	mbr_reach_task	version	int	—	—	公共列类型
@@ -1547,6 +1588,7 @@ n_member	mkt_attribution_log	user_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号�
 n_member	mkt_attribution_log	entity_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	mkt_attribution_log	store_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	mkt_attribution_log	inviter_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号排序
+n_member	mkt_attribution_log	at	datetime(3)	—	—	时间后缀
 n_member	mkt_attribution_log	trace_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号排序
 n_member	mkt_attribution_log	order_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号排序
 n_member	mkt_attribution_log	created_at	datetime	—	—	时间类型
@@ -1566,6 +1608,7 @@ n_member	pmt_activity	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_member	pmt_activity	management_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	pmt_activity	brand_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	pmt_activity	issuer_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号排序
+n_member	pmt_activity	enroll_deadline	datetime(3)	—	—	时间后缀
 n_member	pmt_activity	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_member	pmt_activity	current_version_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	pmt_activity	archived_at	datetime	—	—	时间类型
@@ -1586,6 +1629,7 @@ n_member	pmt_activity_scope	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共
 n_member	pmt_activity_version	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	uk_activity_revision,uk_activity_version	编号排序
 n_member	pmt_activity_version	version_no	varchar(32)	utf8mb4_0900_ai_ci	uk_activity_version	编号长度、编号排序
 n_member	pmt_activity_version	activity_no	varchar(32)	utf8mb4_0900_ai_ci	uk_activity_revision	编号长度、编号排序
+n_member	pmt_activity_version	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_member	pmt_activity_version	version	int	—	—	公共列类型
 n_member	pmt_activity_version	created_at	datetime	—	—	时间类型
 n_member	pmt_activity_version	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -1602,9 +1646,12 @@ n_member	pmt_brand_cost_rule	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号
 n_member	pmt_brand_cost_rule	rule_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	pmt_brand_cost_rule	version_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	pmt_brand_cost_rule	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_member	pmt_brand_cost_rule	effective_from	datetime(3)	—	—	时间后缀
+n_member	pmt_brand_cost_rule	effective_to	datetime(3)	—	—	时间后缀
 n_member	pmt_brand_cost_rule	management_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	pmt_brand_cost_rule	brand_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	pmt_brand_cost_rule	issuer_entity_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号排序
+n_member	pmt_brand_cost_rule	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_member	pmt_brand_cost_rule	created_at	datetime	—	—	时间类型
 n_member	pmt_brand_cost_rule	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
 n_member	pmt_brand_cost_rule	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -1673,6 +1720,7 @@ n_member	pmt_platform_subsidy	entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编�
 n_member	pmt_platform_subsidy	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_member	pmt_platform_subsidy	source_no	varchar(32)	utf8mb4_0900_ai_ci	uk_subsidy_order_source	编号长度、编号排序
 n_member	pmt_platform_subsidy	refund_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号排序
+n_member	pmt_platform_subsidy	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_member	pmt_platform_subsidy	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_member	pmt_platform_subsidy	version	int	—	—	公共列类型
 n_member	pmt_platform_subsidy	created_at	datetime	—	—	时间类型
@@ -1684,6 +1732,7 @@ n_member	pmt_quota	target_no	varchar(32)	utf8mb4_0900_ai_ci	uk_quota_target	编�
 n_member	pmt_quota	activity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	pmt_quota	user_no	varchar(32)	utf8mb4_0900_ai_ci	uk_quota_target	编号长度、编号排序
 n_member	pmt_quota	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
+n_member	pmt_quota	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_member	pmt_quota	version	int	—	—	公共列类型
 n_member	pmt_quota	created_at	datetime	—	—	时间类型
 n_member	pmt_quota	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -1700,7 +1749,9 @@ n_member	pmt_reservation	quota_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长�
 n_member	pmt_reservation	user_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	pmt_reservation	entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_member	pmt_reservation	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
+n_member	pmt_reservation	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_member	pmt_reservation	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_member	pmt_reservation	deadline	datetime(3)	—	—	时间后缀
 n_member	pmt_reservation	grant_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	pmt_reservation	pay_fact_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	pmt_reservation	source_decision_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
@@ -1751,6 +1802,7 @@ n_member	sv_account	account_no	varchar(64)	utf8mb4_0900_ai_ci	uk_sv_account	编�
 n_member	sv_account	customer_no	varchar(64)	utf8mb4_0900_ai_ci	uk_sv_account_owner	编号排序
 n_member	sv_account	entity_no	varchar(64)	utf8mb4_0900_ai_ci	uk_sv_account_owner	编号长度、编号排序
 n_member	sv_account	store_no	varchar(64)	utf8mb4_0900_ai_ci	uk_sv_account_owner	编号长度、编号排序
+n_member	sv_account	currency	varchar(8)	utf8mb4_0900_ai_ci	uk_sv_account_owner	币种类型
 n_member	sv_account	status	varchar(16)	utf8mb4_0900_ai_ci	—	状态宽度
 n_member	sv_account	version	int	—	—	公共列类型
 n_member	sv_account	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -1771,8 +1823,11 @@ n_member	sv_issuer	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	uk_sv_issuer_version
 n_member	sv_issuer	issuer_no	varchar(64)	utf8mb4_0900_ai_ci	uk_sv_issuer_version	编号排序
 n_member	sv_issuer	version_no	varchar(32)	utf8mb4_0900_ai_ci	uk_sv_issuer_version,uk_sv_issuer_version_no	编号长度、编号排序
 n_member	sv_issuer	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_member	sv_issuer	effective_from	datetime(3)	—	—	时间后缀
+n_member	sv_issuer	effective_to	datetime(3)	—	—	时间后缀
 n_member	sv_issuer	scope_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	sv_issuer	settlement_entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
+n_member	sv_issuer	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_member	sv_issuer	version	int	—	—	公共列类型
 n_member	sv_issuer	created_at	datetime	—	—	时间类型
 n_member	sv_issuer	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -1785,6 +1840,8 @@ n_member	sv_issuer_store_access	operating_entity_no	varchar(32)	utf8mb4_0900_ai_
 n_member	sv_issuer_store_access	source_binding_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	sv_issuer_store_access	change_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_member	sv_issuer_store_access	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_member	sv_issuer_store_access	effective_from	datetime(3)	—	—	时间后缀
+n_member	sv_issuer_store_access	effective_to	datetime(3)	—	—	时间后缀
 n_member	sv_issuer_store_access	version	int	—	—	公共列类型
 n_member	sv_issuer_store_access	created_at	datetime	—	—	时间类型
 n_member	sv_issuer_store_access	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -1803,6 +1860,7 @@ n_member	sv_recharge	plan_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号排序
 n_member	sv_recharge	customer_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号排序
 n_member	sv_recharge	entity_no	varchar(64)	utf8mb4_0900_ai_ci	uk_sv_recharge_request	编号长度、编号排序
 n_member	sv_recharge	store_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
+n_member	sv_recharge	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_member	sv_recharge	collection_device_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号排序
 n_member	sv_recharge	payment_record_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号排序
 n_member	sv_recharge	operator_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号排序
@@ -1818,6 +1876,7 @@ n_member	sv_voucher	store_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号长度、�
 n_member	sv_voucher	order_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号排序
 n_member	sv_voucher	origin_voucher_no	varchar(64)	utf8mb4_0900_ai_ci	uk_sv_voucher_origin	编号排序、唯一键可空
 n_member	sv_voucher	operator_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号排序
+n_member	sv_voucher	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_member	sv_voucher	version	int	—	—	公共列类型
 n_member	sv_voucher	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
 n_member	sv_voucher	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -1853,6 +1912,7 @@ n_pay	pay_cash_shift	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类�
 n_pay	pay_cash_shift	updated_at	timestamp	—	—	时间类型
 n_pay	pay_cash_shift	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
 n_pay	pay_channel_balance_snapshot	account_status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_pay	pay_channel_balance_snapshot	channel_as_of	datetime(3)	—	—	时间后缀
 n_pay	pay_channel_balance_snapshot	version	int	—	—	公共列类型
 n_pay	pay_channel_balance_snapshot	created_at	datetime	—	—	时间类型
 n_pay	pay_channel_balance_snapshot	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -1984,6 +2044,7 @@ n_pay	pay_collection_entry	terminal_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号
 n_pay	pay_collection_entry	single_limit_minor	bigint	—	—	金额后缀
 n_pay	pay_collection_entry	daily_limit_minor	bigint	—	—	金额后缀
 n_pay	pay_collection_entry	manager_account_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
+n_pay	pay_collection_entry	locked_until	datetime(3)	—	—	时间后缀
 n_pay	pay_collection_entry	va_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_pay	pay_collection_entry	provider_apply_no	varchar(128)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_pay	pay_collection_entry	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
@@ -1995,6 +2056,8 @@ n_pay	pay_collection_entry	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共�
 n_pay	pay_collection_policy	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_pay	pay_collection_policy	policy_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_pay	pay_collection_policy	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_pay	pay_collection_policy	effective_from	datetime(3)	—	—	时间后缀
+n_pay	pay_collection_policy	effective_to	datetime(3)	—	—	时间后缀
 n_pay	pay_collection_policy	review_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_pay	pay_collection_policy	version	int	—	—	公共列类型
 n_pay	pay_collection_policy	created_at	datetime	—	—	时间类型
@@ -2004,6 +2067,8 @@ n_pay	pay_collection_policy	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共
 n_pay	pay_collection_policy_item	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_pay	pay_collection_policy_item	entry_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_pay	pay_collection_policy_item	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_pay	pay_collection_policy_item	valid_from	datetime(3)	—	—	时间后缀
+n_pay	pay_collection_policy_item	valid_to	datetime(3)	—	—	时间后缀
 n_pay	pay_collection_policy_item	created_at	datetime	—	—	时间类型
 n_pay	pay_collection_policy_item	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
 n_pay	pay_collection_policy_item	updated_at	timestamp	—	—	时间类型
@@ -2049,10 +2114,13 @@ n_pay	pay_platform_collection_head	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	—	
 n_pay	pay_platform_collection_head	profile_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_pay	pay_platform_collection_head	review_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_pay	pay_platform_collection_head	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_pay	pay_platform_collection_head	effective_from	datetime(3)	—	—	时间后缀
+n_pay	pay_platform_collection_head	effective_to	datetime(3)	—	—	时间后缀
 n_pay	pay_platform_collection_head	created_at	datetime	—	—	时间类型
 n_pay	pay_platform_collection_head	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
 n_pay	pay_platform_collection_head	updated_at	timestamp	—	—	时间类型
 n_pay	pay_platform_collection_head	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
+n_pay	pay_product_capability	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_pay	pay_product_capability	min_amount_minor	bigint	—	—	金额后缀
 n_pay	pay_product_capability	max_amount_minor	bigint	—	—	金额后缀
 n_pay	pay_product_capability	version	int	—	—	公共列类型
@@ -2094,6 +2162,8 @@ n_pay	pay_subscription	source_subscription_no	varchar(32)	utf8mb4_0900_ai_ci	—
 n_pay	pay_subscription	amount_minor	bigint	—	—	金额后缀
 n_pay	pay_subscription	state	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_pay	pay_subscription	provider_state	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_pay	pay_subscription	start_time	datetime(3)	—	—	时间后缀
+n_pay	pay_subscription	next_payment_on	datetime(3)	—	—	时间后缀
 n_pay	pay_subscription	recovery_status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_pay	pay_subscription	version	int	—	—	公共列类型
 n_pay	pay_subscription	created_at	datetime	—	—	时间类型
@@ -2101,6 +2171,8 @@ n_pay	pay_subscription	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列�
 n_pay	pay_subscription	updated_at	timestamp	—	—	时间类型
 n_pay	pay_subscription	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
 n_pay	pay_subscription_bill	bill_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
+n_pay	pay_subscription_bill	period_start	datetime(3)	—	—	时间后缀
+n_pay	pay_subscription_bill	period_end	datetime(3)	—	—	时间后缀
 n_pay	pay_subscription_bill	amount_minor	bigint	—	—	金额后缀
 n_pay	pay_subscription_bill	state	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_pay	pay_subscription_bill	version	int	—	—	公共列类型
@@ -2119,6 +2191,7 @@ n_pay	pay_transaction	user_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、
 n_pay	pay_transaction	entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_pay	pay_transaction	pay_merchant_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_pay	pay_transaction	amount_minor	bigint	—	—	金额后缀
+n_pay	pay_transaction	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_pay	pay_transaction	channel_amount_minor	bigint	—	—	金额后缀
 n_pay	pay_transaction	net_amount_minor	bigint	—	—	金额后缀
 n_pay	pay_transaction	channel_fee_minor	bigint	—	—	金额后缀
@@ -2150,6 +2223,8 @@ n_pay	pay_transaction	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类
 n_pay_merchant	pay_admission_policy	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_pay_merchant	pay_admission_policy	policy_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_pay_merchant	pay_admission_policy	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_pay_merchant	pay_admission_policy	effective_from	datetime(3)	—	—	时间后缀
+n_pay_merchant	pay_admission_policy	effective_to	datetime(3)	—	—	时间后缀
 n_pay_merchant	pay_admission_policy	required_deposit_minor	bigint	—	—	金额后缀
 n_pay_merchant	pay_admission_policy	single_order_limit_minor	bigint	—	—	金额后缀
 n_pay_merchant	pay_admission_policy	daily_amount_limit_minor	bigint	—	—	金额后缀
@@ -2170,6 +2245,8 @@ n_pay_merchant	pay_data_scope_grant	updated_by	varchar(32)	utf8mb4_0900_ai_ci	�
 n_pay_merchant	pay_fee_tier	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_pay_merchant	pay_fee_tier	tier_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_pay_merchant	pay_fee_tier	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_pay_merchant	pay_fee_tier	effective_from	datetime(3)	—	—	时间后缀
+n_pay_merchant	pay_fee_tier	effective_to	datetime(3)	—	—	时间后缀
 n_pay_merchant	pay_fee_tier	review_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_pay_merchant	pay_fee_tier	version	int	—	—	公共列类型
 n_pay_merchant	pay_fee_tier	created_at	datetime	—	—	时间类型
@@ -2200,6 +2277,7 @@ n_pay_merchant	pay_merchant	updated_at	timestamp	—	—	时间类型
 n_pay_merchant	pay_merchant	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
 n_pay_merchant	pay_merchant_product	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_pay_merchant	pay_merchant_product	approval_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
+n_pay_merchant	pay_merchant_product	valid_until	datetime(3)	—	—	时间后缀
 n_pay_merchant	pay_merchant_product	quota_limit_minor	bigint	—	—	金额后缀
 n_pay_merchant	pay_merchant_product	quota_used_minor	bigint	—	—	金额后缀
 n_pay_merchant	pay_merchant_product	version	int	—	—	公共列类型
@@ -2221,6 +2299,8 @@ n_pay_merchant	pay_merchant_store_link	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	
 n_pay_merchant	pay_merchant_store_link	link_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_pay_merchant	pay_merchant_store_link	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_pay_merchant	pay_merchant_store_link	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_pay_merchant	pay_merchant_store_link	valid_from	datetime(3)	—	—	时间后缀
+n_pay_merchant	pay_merchant_store_link	valid_to	datetime(3)	—	—	时间后缀
 n_pay_merchant	pay_merchant_store_link	version	int	—	—	公共列类型
 n_pay_merchant	pay_merchant_store_link	created_at	datetime	—	—	时间类型
 n_pay_merchant	pay_merchant_store_link	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -2303,6 +2383,8 @@ n_pay_merchant	pay_store_fee_tier	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	�
 n_pay_merchant	pay_store_fee_tier	platform_merchant_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号排序
 n_pay_merchant	pay_store_fee_tier	tier_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_pay_merchant	pay_store_fee_tier	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_pay_merchant	pay_store_fee_tier	effective_from	datetime(3)	—	—	时间后缀
+n_pay_merchant	pay_store_fee_tier	effective_to	datetime(3)	—	—	时间后缀
 n_pay_merchant	pay_store_fee_tier	review_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_pay_merchant	pay_store_fee_tier	version	int	—	—	公共列类型
 n_pay_merchant	pay_store_fee_tier	created_at	datetime	—	—	时间类型
@@ -2324,6 +2406,7 @@ n_pay_merchant	pay_terminal_payment_binding	store_no	varchar(32)	utf8mb4_0900_ai
 n_pay_merchant	pay_terminal_payment_binding	pay_merchant_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_pay_merchant	pay_terminal_payment_binding	channel_store_no	varchar(200)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_pay_merchant	pay_terminal_payment_binding	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_pay_merchant	pay_terminal_payment_binding	valid_until	datetime(3)	—	—	时间后缀
 n_pay_merchant	pay_terminal_payment_binding	created_at	datetime	—	—	时间类型
 n_pay_merchant	pay_terminal_payment_binding	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
 n_pay_merchant	pay_terminal_payment_binding	updated_at	timestamp	—	—	时间类型
@@ -2334,7 +2417,7 @@ n_report	rpt_build_batch	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排�
 n_report	rpt_build_batch	build_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_report	rpt_build_batch	actor_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_report	rpt_build_batch	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
-n_report	rpt_build_batch	data_as_of	datetime(6)	—	—	时间类型
+n_report	rpt_build_batch	data_as_of	datetime(6)	—	—	时间类型、时间后缀
 n_report	rpt_build_batch	next_retry_at	datetime(6)	—	—	时间类型
 n_report	rpt_build_batch	started_at	datetime(6)	—	—	时间类型
 n_report	rpt_build_batch	finished_at	datetime(6)	—	—	时间类型
@@ -2357,7 +2440,7 @@ n_report	rpt_day_publication	entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号
 n_report	rpt_day_publication	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_report	rpt_day_publication	active_build_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_report	rpt_day_publication	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
-n_report	rpt_day_publication	data_as_of	datetime(6)	—	—	时间类型
+n_report	rpt_day_publication	data_as_of	datetime(6)	—	—	时间类型、时间后缀
 n_report	rpt_day_publication	first_published_at	datetime(6)	—	—	时间类型
 n_report	rpt_day_publication	published_at	datetime(6)	—	—	时间类型
 n_report	rpt_day_publication	created_at	datetime	—	—	时间类型
@@ -2367,7 +2450,7 @@ n_report	rpt_day_publication	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公�
 n_report	rpt_dirty_day	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_report	rpt_dirty_day	entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_report	rpt_dirty_day	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
-n_report	rpt_dirty_day	ready_after	datetime(6)	—	—	时间类型
+n_report	rpt_dirty_day	ready_after	datetime(6)	—	—	时间类型、时间后缀
 n_report	rpt_dirty_day	version	int	—	—	公共列类型
 n_report	rpt_dirty_day	created_at	datetime	—	—	时间类型
 n_report	rpt_dirty_day	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -2378,6 +2461,7 @@ n_report	rpt_event	entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_report	rpt_event	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_report	rpt_event	occurred_at_ms	bigint	—	—	时间类型
 n_report	rpt_event	ingested_at_ms	bigint	—	—	时间类型
+n_report	rpt_event	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_report	rpt_event	amount_minor	bigint	—	—	金额后缀
 n_report	rpt_event	created_at	datetime	—	—	时间类型
 n_report	rpt_event	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -2387,6 +2471,7 @@ n_report	rpt_funds_daily_refund	refund_no	varchar(32)	utf8mb4_0900_ai_ci	—	编
 n_report	rpt_funds_daily_refund	original_payment_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_report	rpt_funds_daily_refund	original_order_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_report	rpt_funds_daily_refund	succeeded_at_ms	bigint	—	—	时间类型
+n_report	rpt_funds_daily_refund	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_report	rpt_funds_daily_refund	confirmed_minor	bigint	—	—	金额后缀
 n_report	rpt_funds_daily_refund	created_at	datetime	—	—	时间类型
 n_report	rpt_funds_daily_refund	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -2397,6 +2482,7 @@ n_report	rpt_metric_daily	entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排
 n_report	rpt_metric_daily	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_report	rpt_metric_daily	build_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_report	rpt_metric_daily	amount_minor	bigint	—	—	金额后缀
+n_report	rpt_metric_daily	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_report	rpt_metric_daily	known_amount_minor	bigint	—	—	金额后缀
 n_report	rpt_metric_daily	sku_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_report	rpt_metric_daily	goods_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
@@ -2415,14 +2501,14 @@ n_report	rpt_metric_definition	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	—	编�
 n_report	rpt_metric_definition	entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_report	rpt_metric_definition	metric_no	varchar(32)	utf8mb4_0900_ai_ci	uk_food_1	编号长度、编号排序
 n_report	rpt_metric_definition	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
-n_report	rpt_metric_definition	effective_from	datetime	—	—	时间类型
-n_report	rpt_metric_definition	effective_to	datetime	—	—	时间类型
+n_report	rpt_metric_definition	effective_from	datetime	—	—	时间类型、时间后缀
+n_report	rpt_metric_definition	effective_to	datetime	—	—	时间类型、时间后缀
 n_report	rpt_metric_definition	version	int	—	—	公共列类型
 n_report	rpt_metric_definition	created_at	datetime	—	—	时间类型
 n_report	rpt_metric_definition	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
 n_report	rpt_metric_definition	updated_at	timestamp	—	—	时间类型
 n_report	rpt_metric_definition	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
-n_report	rpt_publication_revision	published_as_of	datetime(6)	—	—	时间类型
+n_report	rpt_publication_revision	published_as_of	datetime(6)	—	—	时间类型、时间后缀
 n_report	rpt_publication_revision	published_at	datetime(6)	—	—	时间类型
 n_report	rpt_publication_revision	created_at	datetime	—	—	时间类型
 n_report	rpt_publication_revision	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -2480,6 +2566,9 @@ n_secret	sec_key_policy	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列�
 n_secret	sec_key_policy	updated_at	timestamp	—	—	时间类型
 n_secret	sec_key_policy	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
 n_secret	sec_key_version	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_secret	sec_key_version	valid_from	datetime(3)	—	—	时间后缀
+n_secret	sec_key_version	valid_to	datetime(3)	—	—	时间后缀
+n_secret	sec_key_version	overlap_until	datetime(3)	—	—	时间后缀
 n_secret	sec_key_version	version	int	—	—	公共列类型
 n_secret	sec_key_version	created_at	datetime	—	—	时间类型
 n_secret	sec_key_version	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -2960,6 +3049,7 @@ n_service	prn_printer	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_service	prn_printer	health_status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_service	prn_printer	active_job_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_service	prn_printer	active_attempt_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
+n_service	prn_printer	lease_until	datetime(3)	—	—	时间后缀
 n_service	prn_printer	version	int	—	—	公共列类型
 n_service	prn_printer	created_at	datetime	—	—	时间类型
 n_service	prn_printer	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -2988,6 +3078,8 @@ n_service	prn_route_catalog	route_no	varchar(32)	utf8mb4_0900_ai_ci	uk_prn_route
 n_service	prn_route_catalog	scene	varchar(32)	utf8mb4_0900_ai_ci	uk_prn_route_scene	唯一键可空
 n_service	prn_route_catalog	version_no	int	—	uk_prn_route_no,uk_prn_route_scene	唯一键可空
 n_service	prn_route_catalog	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_service	prn_route_catalog	effective_from	datetime(3)	—	—	时间后缀
+n_service	prn_route_catalog	effective_to	datetime(3)	—	—	时间后缀
 n_service	prn_route_catalog	version	int	—	—	公共列类型
 n_service	prn_route_catalog	created_at	datetime	—	—	时间类型
 n_service	prn_route_catalog	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -3013,6 +3105,8 @@ n_service	prn_template_catalog	scene	varchar(32)	utf8mb4_0900_ai_ci	uk_prn_templ
 n_service	prn_template_catalog	variant_code	varchar(32)	utf8mb4_0900_ai_ci	uk_prn_template_scope	唯一键可空
 n_service	prn_template_catalog	version_no	int	—	uk_prn_template_no,uk_prn_template_scope	唯一键可空
 n_service	prn_template_catalog	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_service	prn_template_catalog	effective_from	datetime(3)	—	—	时间后缀
+n_service	prn_template_catalog	effective_to	datetime(3)	—	—	时间后缀
 n_service	prn_template_catalog	version	int	—	—	公共列类型
 n_service	prn_template_catalog	created_at	datetime	—	—	时间类型
 n_service	prn_template_catalog	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -3037,6 +3131,8 @@ n_service	risk_event	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_service	risk_event	risk_event_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_service	risk_event	rule_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_service	risk_event	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
+n_service	risk_event	window_start	datetime(3)	—	—	时间后缀
+n_service	risk_event	window_end	datetime(3)	—	—	时间后缀
 n_service	risk_event	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_service	risk_event	decided_at	datetime	—	—	时间类型
 n_service	risk_event	version	int	—	—	公共列类型
@@ -3047,6 +3143,8 @@ n_service	risk_event	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类�
 n_service	risk_rule	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_service	risk_rule	rule_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_service	risk_rule	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_service	risk_rule	effective_from	datetime(3)	—	—	时间后缀
+n_service	risk_rule	effective_to	datetime(3)	—	—	时间后缀
 n_service	risk_rule	version	int	—	—	公共列类型
 n_service	risk_rule	created_at	datetime	—	—	时间类型
 n_service	risk_rule	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -3066,6 +3164,7 @@ n_service	rt_inbox	inbox_no	varchar(32)	utf8mb4_0900_ai_ci	uk_rt_inbox_no	编号
 n_service	rt_inbox	entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_service	rt_inbox	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_service	rt_inbox	status	varchar(16)	utf8mb4_0900_ai_ci	—	状态宽度
+n_service	rt_inbox	lease_until	datetime(3)	—	—	时间后缀
 n_service	rt_inbox	version	int	—	—	公共列类型
 n_service	rt_inbox	created_at	datetime	—	—	时间类型
 n_service	rt_inbox	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
@@ -3074,6 +3173,7 @@ n_service	rt_inbox	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
 n_settle	led_account	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_settle	led_account	account_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_settle	led_account	holder_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
+n_settle	led_account	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_settle	led_account	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_settle	led_account	version	int	—	—	公共列类型
 n_settle	led_account	created_at	datetime	—	—	时间类型
@@ -3084,6 +3184,7 @@ n_settle	led_entry	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_settle	led_entry	entry_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_settle	led_entry	voucher_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_settle	led_entry	account_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
+n_settle	led_entry	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_settle	led_entry	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_settle	led_entry	pay_merchant_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_settle	led_entry	pay_order_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
@@ -3095,6 +3196,7 @@ n_settle	led_voucher	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_settle	led_voucher	voucher_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_settle	led_voucher	biz_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_settle	led_voucher	reversal_of_voucher_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
+n_settle	led_voucher	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_settle	led_voucher	total_minor	bigint	—	—	金额后缀
 n_settle	led_voucher	points_rate_minor	bigint	—	—	金额后缀
 n_settle	led_voucher	operator_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
@@ -3104,6 +3206,7 @@ n_settle	led_voucher	updated_at	timestamp	—	—	时间类型
 n_settle	led_voucher	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
 n_settle	pts_fund_evidence	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_settle	pts_fund_evidence	evidence_no	varchar(120)	utf8mb4_0900_ai_ci	uk_pts_evidence	编号长度、编号排序
+n_settle	pts_fund_evidence	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_settle	pts_fund_evidence	external_minor	bigint	—	—	金额后缀
 n_settle	pts_fund_evidence	used_voucher_no	varchar(40)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_settle	pts_fund_evidence	version	int	—	—	公共列类型
@@ -3117,6 +3220,7 @@ n_settle	pts_funds_authority	created_by	varchar(32)	utf8mb4_0900_ai_ci	—	公�
 n_settle	pts_funds_authority	updated_at	timestamp	—	—	时间类型
 n_settle	pts_funds_authority	updated_by	varchar(32)	utf8mb4_0900_ai_ci	—	公共列类型
 n_settle	pts_point_type	tenant_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
+n_settle	pts_point_type	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_settle	pts_point_type	rate_minor	bigint	—	—	金额后缀
 n_settle	pts_point_type	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_settle	pts_point_type	version	int	—	—	公共列类型
@@ -3168,6 +3272,7 @@ n_settle	stl_payout	batch_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、�
 n_settle	stl_payout	entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_settle	stl_payout	payer_entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_settle	stl_payout	pay_merchant_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
+n_settle	stl_payout	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_settle	stl_payout	amount_minor	bigint	—	—	金额后缀
 n_settle	stl_payout	offset_minor	bigint	—	—	金额后缀
 n_settle	stl_payout	available_balance_minor	bigint	—	—	金额后缀
@@ -3231,6 +3336,9 @@ n_settle	stl_settlement	settlement_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号�
 n_settle	stl_settlement	payer_entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_settle	stl_settlement	payee_entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_settle	stl_settlement	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
+n_settle	stl_settlement	period_from	datetime(3)	—	—	时间后缀
+n_settle	stl_settlement	period_to	datetime(3)	—	—	时间后缀
+n_settle	stl_settlement	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_settle	stl_settlement	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_settle	stl_settlement	gross_minor	bigint	—	—	金额后缀
 n_settle	stl_settlement	net_minor	bigint	—	—	金额后缀
@@ -3238,6 +3346,7 @@ n_settle	stl_settlement	principal_minor	bigint	—	—	金额后缀
 n_settle	stl_settlement	bonus_minor	bigint	—	—	金额后缀
 n_settle	stl_settlement	paid_minor	bigint	—	—	金额后缀
 n_settle	stl_settlement	received_minor	bigint	—	—	金额后缀
+n_settle	stl_settlement	confirm_deadline	datetime(3)	—	—	时间后缀
 n_settle	stl_settlement	dispute_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_settle	stl_settlement	previous_settlement_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_settle	stl_settlement	version	int	—	—	公共列类型
@@ -3259,6 +3368,7 @@ n_settle	stl_settlement_line	payer_entity_no	varchar(32)	utf8mb4_0900_ai_ci	—	
 n_settle	stl_settlement_line	store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号排序
 n_settle	stl_settlement_line	redemption_store_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_settle	stl_settlement_line	pay_merchant_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
+n_settle	stl_settlement_line	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_settle	stl_settlement_line	gross_minor	bigint	—	—	金额后缀
 n_settle	stl_settlement_line	fee_rule_no	varchar(32)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_settle	stl_settlement_line	commission_minor	bigint	—	—	金额后缀
@@ -3306,7 +3416,9 @@ n_trade_full	chn_catalog_scope	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态�
 n_trade_full	chn_connection	connection_no	varchar(32)	utf8mb4_bin	uk_cim_connection_no	编号长度、唯一键可空
 n_trade_full	chn_connection	account_no	varchar(32)	utf8mb4_bin	—	编号长度
 n_trade_full	chn_connection	channel_store_key	char(64)	utf8mb4_bin	uk_cim_remote_store	唯一键可空
+n_trade_full	chn_connection	identity_valid_until	datetime(3)	—	—	时间后缀
 n_trade_full	chn_connection	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_trade_full	chn_connection	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_trade_full	chn_connection	max_single_minor	bigint	—	—	金额后缀
 n_trade_full	chn_connection	max_outstanding_minor	bigint	—	—	金额后缀
 n_trade_full	chn_connection	reserved_minor	bigint	—	—	金额后缀
@@ -3316,11 +3428,13 @@ n_trade_full	chn_order	channel_store_key	varchar(64)	utf8mb4_bin	uk_cim_order_li
 n_trade_full	chn_order	external_order_key	varchar(64)	utf8mb4_bin	uk_cim_order_link_external	唯一键可空
 n_trade_full	chn_order	platform_status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_trade_full	chn_order	acceptance_status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_trade_full	chn_order	preparation_valid_until	datetime(3)	—	—	时间后缀
 n_trade_full	chn_order	import_status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_trade_full	chn_order	cart_no	varchar(32)	utf8mb4_bin	—	编号长度
 n_trade_full	chn_order	core_pay_group_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号排序
 n_trade_full	chn_order	core_store_order_no	varchar(32)	utf8mb4_bin	—	编号长度
 n_trade_full	chn_order	fulfillment_status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_trade_full	chn_order	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_trade_full	chn_order	platform_total_minor	bigint	—	—	金额后缀
 n_trade_full	chn_order	platform_discount_minor	bigint	—	—	金额后缀
 n_trade_full	chn_order	platform_fee_minor	bigint	—	—	金额后缀
@@ -3343,6 +3457,7 @@ n_trade_full	cmt_arrival_batch	received_at	bigint	—	—	时间类型
 n_trade_full	cmt_period	period_no	varchar(32)	utf8mb4_bin	uk_pmt_period_no	编号长度
 n_trade_full	cmt_period	activity_no	varchar(32)	utf8mb4_bin	uk_pmt_period_day	编号长度
 n_trade_full	cmt_period	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_trade_full	cmt_period	decide_deadline	datetime(3)	—	—	时间后缀
 n_trade_full	cmt_pickup_point	pickup_no	varchar(32)	utf8mb4_bin	uk_pickup_no	编号长度
 n_trade_full	cmt_pickup_point	community_no	varchar(32)	utf8mb4_bin	—	编号长度
 n_trade_full	cmt_pickup_point	group_no	varchar(32)	utf8mb4_bin	—	编号长度
@@ -3375,6 +3490,7 @@ n_trade_full	ord_after_sale	pickup_no	varchar(32)	utf8mb4_bin	—	编号长度
 n_trade_full	ord_after_sale	review_no	varchar(32)	utf8mb4_bin	—	编号长度
 n_trade_full	ord_after_sale	kitchen_status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_trade_full	ord_after_sale	refund_status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
+n_trade_full	ord_after_sale	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_trade_full	ord_after_sale	origin_payment_no	varchar(32)	utf8mb4_bin	—	编号长度
 n_trade_full	ord_after_sale	receivable_delta_minor	bigint	—	—	金额后缀
 n_trade_full	ord_after_sale	net_delta_minor	bigint	—	—	金额后缀
@@ -3527,6 +3643,7 @@ n_trade_full	ord_offline_draft	receipt_no	varchar(32)	utf8mb4_bin	—	编号长�
 n_trade_full	ord_pay_group	pay_group_no	varchar(32)	utf8mb4_bin	uk_pay_group_no	编号长度、唯一键可空
 n_trade_full	ord_pay_group	user_no	varchar(32)	utf8mb4_bin	—	编号长度
 n_trade_full	ord_pay_group	community_no	varchar(32)	utf8mb4_bin	—	编号长度
+n_trade_full	ord_pay_group	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_trade_full	ord_pay_group	paid_at	bigint	—	—	时间类型
 n_trade_full	ord_pay_group	pay_deadline_at	bigint	—	—	时间类型
 n_trade_full	ord_pay_group	offline_confirmed_at	bigint	—	—	时间类型
@@ -3569,6 +3686,7 @@ n_trade_full	ord_payment_resolution	user_no	varchar(64)	utf8mb4_0900_ai_ci	—	�
 n_trade_full	ord_payment_resolution	source_user_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号排序
 n_trade_full	ord_payment_resolution	source_pay_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号排序
 n_trade_full	ord_payment_resolution	amount_minor	bigint	—	—	金额后缀
+n_trade_full	ord_payment_resolution	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_trade_full	ord_payment_resolution	trade_no	varchar(128)	utf8mb4_0900_ai_ci	—	编号长度、编号排序
 n_trade_full	ord_payment_resolution	status	varchar(32)	utf8mb4_0900_ai_ci	—	状态宽度
 n_trade_full	ord_payment_resolution	refund_no	varchar(64)	utf8mb4_0900_ai_ci	—	编号排序
@@ -3579,6 +3697,7 @@ n_trade_full	ord_payment_resolution	origin_out_trade_no	varchar(64)	utf8mb4_0900
 n_trade_full	ord_pos_hold	hold_no	varchar(40)	utf8mb4_bin	uk_hold	编号长度
 n_trade_full	ord_pos_hold	amount_minor	bigint	—	—	金额后缀
 n_trade_full	ord_pos_hold	status	varchar(12)	utf8mb4_bin	—	状态宽度
+n_trade_full	ord_pos_hold	lease_end	datetime(3)	—	—	时间后缀
 n_trade_full	ord_price_quote	quote_no	varchar(32)	utf8mb4_bin	uk_ord_price_quote_no	编号长度、唯一键可空
 n_trade_full	ord_price_quote	subject_no	varchar(32)	utf8mb4_bin	—	编号长度
 n_trade_full	ord_price_quote	source_no	varchar(32)	utf8mb4_bin	—	编号长度
@@ -3650,12 +3769,15 @@ n_trade_full	ord_pricing_definition	template_no	varchar(32)	utf8mb4_bin	uk_ord_p
 n_trade_full	ord_pricing_definition	revision_no	varchar(32)	utf8mb4_bin	uk_ord_pricing_definition_revision	编号长度
 n_trade_full	ord_pricing_definition	status	varchar(10)	utf8mb4_bin	—	状态宽度
 n_trade_full	ord_pricing_definition	active_flag	tinyint	—	uk_ord_pricing_definition_active	唯一键可空
+n_trade_full	ord_pricing_definition	effective_from	datetime(3)	—	—	时间后缀
+n_trade_full	ord_pricing_definition	effective_to	datetime(3)	—	—	时间后缀
 n_trade_full	ord_pricing_definition	base_definition_no	varchar(32)	utf8mb4_bin	—	编号长度
 n_trade_full	ord_refund_obligation	execution_no	varchar(32)	utf8mb4_bin	uk_refund_obligation_source	编号长度、唯一键可空
 n_trade_full	ord_refund_obligation	after_sale_no	varchar(32)	utf8mb4_bin	—	编号长度
 n_trade_full	ord_refund_obligation	store_order_no	varchar(32)	utf8mb4_bin	—	编号长度
 n_trade_full	ord_refund_obligation	kind	varchar(24)	utf8mb4_0900_ai_ci	uk_refund_obligation_source	唯一键可空
 n_trade_full	ord_refund_obligation	source_no	varchar(32)	utf8mb4_bin	uk_refund_obligation_source	编号长度、唯一键可空
+n_trade_full	ord_refund_obligation	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_trade_full	ord_refund_obligation	amount_minor	bigint	—	—	金额后缀
 n_trade_full	ord_refund_obligation	quantity	decimal(20,6)	—	—	数量类型
 n_trade_full	ord_refund_obligation	state	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
@@ -3689,6 +3811,7 @@ n_trade_full	ord_store_order	pay_group_no	varchar(32)	utf8mb4_bin	—	编号长�
 n_trade_full	ord_store_order	user_no	varchar(32)	utf8mb4_bin	—	编号长度
 n_trade_full	ord_store_order	pickup_no	varchar(32)	utf8mb4_bin	uk_ord_sub_order_pickup_no_verify_code	编号长度、唯一键可空
 n_trade_full	ord_store_order	pay_state	varchar(20)	utf8mb4_0900_ai_ci	—	状态宽度
+n_trade_full	ord_store_order	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_trade_full	ord_store_order	paid_at	bigint	—	—	时间类型
 n_trade_full	ord_store_order	pay_deadline_at	bigint	—	—	时间类型
 n_trade_full	ord_store_order	payable_sealed_at	bigint	—	—	时间类型
@@ -3872,6 +3995,7 @@ n_trade_full	prd_topic	status	varchar(16)	utf8mb4_0900_ai_ci	—	状态宽度
 n_trade_full	prd_topic_goods	entity_no	varchar(64)	utf8mb4_bin	—	编号长度
 n_trade_full	rfq_quote	quote_no	varchar(32)	utf8mb4_bin	uk_quote_no	编号长度
 n_trade_full	rfq_quote	request_no	varchar(32)	utf8mb4_bin	uk_request_entity	编号长度
+n_trade_full	rfq_quote	valid_until	datetime(3)	—	—	时间后缀
 n_trade_full	rfq_quote	status	varchar(10)	utf8mb4_0900_ai_ci	—	状态宽度
 n_trade_full	rfq_quote_revision	quote_no	varchar(32)	utf8mb4_bin	—	编号长度
 n_trade_full	rfq_quote_revision	request_no	varchar(32)	utf8mb4_bin	—	编号长度
@@ -3882,3 +4006,4 @@ n_trade_full	rfq_request	chosen_quote_no	varchar(32)	utf8mb4_bin	—	编号长�
 n_trade_full	rfq_request	group_no	varchar(32)	utf8mb4_bin	—	编号长度
 n_trade_full	rfq_request_interest	request_no	varchar(32)	utf8mb4_bin	uk_request_user	编号长度
 n_trade_full	rfq_request_interest	user_no	varchar(32)	utf8mb4_bin	uk_request_user	编号长度
+n_trade_full	rfq_request_interest	at	datetime(3)	—	—	时间后缀

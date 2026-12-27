@@ -123,6 +123,7 @@ n_base	ops_login_log	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetim
 n_base	mch_store	delivery_min_order_minor	T7.3	_minor 改 _amount	delivery_min_order_minor	delivery_min_order_amount
 n_base	mch_store	delivery_fee_minor	T7.3	_minor 改 _amount	delivery_fee_minor	delivery_fee_amount
 n_base	mch_store	delivery_free_threshold_minor	T7.3	_minor 改 _amount	delivery_free_threshold_minor	delivery_free_threshold_amount
+n_base	mch_manager_grant	amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	amount_minor	amount
 n_common	sys_open_app_grant	pay_app_id	T7.4	物理主键引用改业务编号	pay_app_id bigint：被授权应用 sys_open_app.id（同库）	app_no varchar(32)；原来存 sys_open_app.id
 n_common	sys_open_app	sec_key_id	T7.4	物理主键引用改业务编号	sec_key_id bigint：签名或 AppSecret 在密钥库的密钥编号 sec_key.id；本表不存任何密钥	sec_key_alias varchar(64)；原来存密钥库 sec_key.id；密钥库给业务表引用的是别名
 n_common	sys_open_app	uk_pay_app_1	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (app_no)
@@ -215,7 +216,6 @@ n_trade	ord_store_order	appointment_released_at	T7.1	列移到扩展表	ord_stor
 n_trade	ord_store_order_appointment	（整表）	T7.1	新建扩展表		门店订单的预约信息：约的时间、占的时段名额、名额何时归还；只有上门预约的单有这一行；3 列自 ord_store_order 移来
 n_trade	ord_store_order	pay_state	T7.1	去掉重复状态列	付款状态（页面用，不参与状态机）：UNPAID、PAID、PARTIAL_REFUNDED、REFUNDED、CANCELLED、PLATFORM_PAID	可由 order_channel、status、refund_progress、order_kind、paid_at 推出（规则见 ddl-target/README.md §3）；堂食点菜单「所属结账单是否付清」这一位改由 paid_at 承载
 n_trade	ord_store_order	progress	T7.1	去掉重复状态列	履约状态（页面用）：NONE 门店单、NEW、PREPARING、READY_PICKUP、READY_SHIP、READY_COURIER、DELIVERING、DONE、CANCELLED	可由 order_channel、status、fulfillment、completed_at、ready_at 推出（规则见 ddl-target/README.md §3），没有任何取值带额外信息
-n_trade	ord_store_order	idx_pickup_code	T7.1	键随列移走或去掉	KEY `idx_pickup_code` (`pickup_no`, `verify_code`)	pickup_no 移到 ord_store_order_pickup；代码按 verify_code 单列查，没有按自提点 + 码的组合查询
 n_trade	ord_store_order	uk_ord_sub_order_pickup_no_verify_code	T7.1	键随列移走或去掉	UNIQUE KEY `uk_ord_sub_order_pickup_no_verify_code` (`pickup_no`, `verify_code`)	pickup_no 移走；uk_verify_code（单列唯一）已经更强
 n_trade	ord_store_order	idx_sub_order_group	T7.1	键随列移走或去掉	KEY `idx_sub_order_group` (`group_no`)	改在 ord_store_order_pickup.idx_oso_pickup_group
 n_trade	ord_store_order	idx_sub_order_period	T7.1	键随列移走或去掉	KEY `idx_sub_order_period` (`period_no`)	改在 ord_store_order_pickup.idx_oso_pickup_period

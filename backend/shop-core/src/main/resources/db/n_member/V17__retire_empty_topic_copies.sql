@@ -8,10 +8,30 @@ SET @member_topic_legacy = (
 ) AND NOT EXISTS (
     SELECT 1 FROM information_schema.tables
     WHERE table_schema = DATABASE() AND table_name IN ('ord_store_order', 'prd_goods')
-) AND NOT EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema = DATABASE() AND table_name = 'prd_topic' AND column_name = 'archived_at'
-) AND EXISTS (
+) AND (
+    SELECT GROUP_CONCAT(column_name ORDER BY ordinal_position)
+    FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'prd_topic'
+) = CONCAT('id,tenant_no,topic_no,topic_type,rank_kind,capacity,title,subtitle,cover,community_nos,',
+           'sort,start_at,end_at,enabled,status,deleted,version,created_at,created_by,updated_at,updated_by')
+AND (
+    SELECT GROUP_CONCAT(column_name ORDER BY ordinal_position)
+    FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'prd_topic_goods'
+) = 'id,tenant_no,topic_no,goods_no,sku_no,entity_no,sort,deleted,version,created_at,created_by,updated_at,updated_by'
+AND (
+    SELECT GROUP_CONCAT(column_name ORDER BY seq_in_index)
+    FROM information_schema.statistics
+    WHERE table_schema = DATABASE() AND table_name = 'prd_topic' AND non_unique = 0
+      AND index_name = 'uk_prd_topic_no'
+) = 'topic_no'
+AND (
+    SELECT GROUP_CONCAT(column_name ORDER BY seq_in_index)
+    FROM information_schema.statistics
+    WHERE table_schema = DATABASE() AND table_name = 'prd_topic_goods' AND non_unique = 0
+      AND index_name = 'uk_prd_topic_goods'
+) = 'topic_no,goods_no,sku_no'
+AND EXISTS (
     SELECT 1 FROM information_schema.columns
     WHERE table_schema = DATABASE() AND table_name = 'prd_topic' AND column_name = 'title'
       AND column_type = 'varchar(64)'

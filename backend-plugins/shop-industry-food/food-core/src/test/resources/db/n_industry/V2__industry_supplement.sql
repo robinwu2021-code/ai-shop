@@ -399,7 +399,6 @@ ALTER TABLE ind_assignment ADD COLUMN handover_no VARCHAR(64) CHARACTER SET utf8
 -- 为空时插入语句不带这一列、靠库表默认值；这 11 张餐饮表取自设计稿，tenant_no 没有默认值，
 -- 绑到新库后建区域、建桌台、排号、寄存等直接报「tenant_no 没有默认值」。行业库其余表已是 DEFAULT 'MAIN'，这里对齐；可空性不变。
 ALTER TABLE `fnb_banquet_attendance_confirmation` MODIFY `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号';
-ALTER TABLE `fnb_banquet_plan` MODIFY `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号';
 ALTER TABLE `fnb_course` MODIFY `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号';
 ALTER TABLE `fnb_custody` MODIFY `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户编号，沿用现有租户上下文';
 ALTER TABLE `fnb_custody_movement` MODIFY `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户编号';
