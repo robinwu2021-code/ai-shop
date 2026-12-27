@@ -152,6 +152,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.support.EncodedResource;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -186,7 +188,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * （schema-mysql-test.sql，已含交易设计表 {@code ord_payment} 与设计列）建出来的库，例如 SHOP_TEST_DB=mysql 留下的 shopt_* 库。
  * 旧库设置已从代码里清掉（TDD-交易域旧库配置清理 C2）：门店单、活动事实、线下收款只走设计表。
  *
- * <p>连接串沿用 {@code COMMERCE_MYSQL_URL/USER/PASSWORD}（只认 127.0.0.1），没配或本机没有模板库时跳过。
+ * <p>连接串沿用 {@code COMMERCE_MYSQL_URL/USER/PASSWORD}（只认 127.0.0.1），没配连接时跳过。
+ * 未指定模板且默认模板不存在时，按仓内测试脚本临时建库，复制后立即移除。
  * 商品快照与发票域用替身：前者不是本次改动，后者在 shop-app 只能经 spi 使用（InvoiceOptionalTest）。
  * 现金记录走真实 {@code OfflineRecordServiceImpl}，事件走真实 {@code OutboxEventBus}（写 {@code sys_outbox}），
  * 自动开票走真实 {@code InvoiceAutoIssueConsumer}；支付域的「已成功支付单」用替身（{@link FakeCollections}）。
@@ -5405,6 +5408,29 @@ class StoreOrderMysqlTest {
         static DataSource platform;
         static boolean created;
 
+        private static void copyTables(JdbcTemplate root, JdbcTemplate jdbc, boolean generate) throws Exception {
+            String source = generate ? SCHEMA + "_template" : TEMPLATE;
+            if (generate) root.execute("CREATE DATABASE " + source + " CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
+            try {
+                if (generate) {
+                    var template = new DriverManagerDataSource(URL.replace("/?", "/" + source + "?"), USER, PASS);
+                    try (var connection = template.getConnection()) {
+                        ScriptUtils.executeSqlScript(connection, new EncodedResource(
+                                new ClassPathResource("schema-mysql-test.sql"), StandardCharsets.UTF_8),
+                                false, false, "--", "$$", "/*", "*/");
+                    }
+                }
+                for (var table : TABLES) {
+                    // SHOW CREATE TABLE 保留 CHECK 原名（CREATE TABLE … LIKE 会改成 _chk_N）
+                    String ddl = root.queryForMap("SHOW CREATE TABLE " + source + "." + table).get("Create Table")
+                            .toString();
+                    jdbc.execute(ddl.replaceAll(" AUTO_INCREMENT=[0-9]+", ""));
+                }
+            } finally {
+                if (generate) root.execute("DROP DATABASE " + source);
+            }
+        }
+
         static synchronized DataSource dataSource() throws Exception {
             if (ds != null) return ds;
             assumeTrue(URL != null && URL.matches("jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/\\?.*"),
@@ -5413,9 +5439,13 @@ class StoreOrderMysqlTest {
                 throw new IllegalArgumentException("Invalid STORE_ORDER_MYSQL_TEMPLATE schema name");
             }
             var root = new JdbcTemplate(new DriverManagerDataSource(URL, USER, PASS));
-            assumeTrue(root.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=?"
-                    + " AND table_name IN ('" + String.join("','", TABLES) + "')", Long.class, TEMPLATE)
-                    == TABLES.size(), "local StoreOrder template schema missing — native MySQL 9 test skipped");
+            boolean generate = System.getenv("STORE_ORDER_MYSQL_TEMPLATE") == null
+                    && root.queryForObject("SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name=?",
+                            Long.class, TEMPLATE) == 0;
+            if (!generate && root.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=?"
+                    + " AND table_name IN ('" + String.join("','", TABLES) + "')", Long.class, TEMPLATE) != TABLES.size()) {
+                throw new IllegalStateException("Missing or incomplete StoreOrder MySQL template: " + TEMPLATE);
+            }
             root.execute("CREATE DATABASE " + SCHEMA);
             created = true;
             ds = new DriverManagerDataSource(URL.replace("/?", "/" + SCHEMA + "?"), USER, PASS);
@@ -5430,11 +5460,11 @@ class StoreOrderMysqlTest {
             platformJdbc.update("INSERT INTO mch_entity(tenant_no, entity_no) VALUES ('MAIN','E1')");
             platformJdbc.update("INSERT INTO mch_store(tenant_no, store_no, entity_no) VALUES ('MAIN','S1','E1')");
             var jdbc = new JdbcTemplate(ds);
-            for (var table : TABLES) {
-                // SHOW CREATE TABLE 保留 CHECK 原名（CREATE TABLE … LIKE 会改成 _chk_N）
-                String ddl = root.queryForMap("SHOW CREATE TABLE " + TEMPLATE + "." + table).get("Create Table")
-                        .toString();
-                jdbc.execute(ddl.replaceAll(" AUTO_INCREMENT=[0-9]+", ""));
+            try {
+                copyTables(root, jdbc, generate);
+            } catch (Exception failure) {
+                drop();
+                throw failure;
             }
             // 旧链里 NOT NULL 无默认、设计 DDL 里可空或有默认的列（created_at、created_by、报价金额列…），
             // 按 05-n_trade.sql 的列定义放宽：设计路径的写入不带这些列
