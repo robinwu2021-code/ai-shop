@@ -23,7 +23,7 @@ REG = DIR / "registry.json"
 OUT_HTML = DIR / "index.html"
 OUT_MD = ROOT / "docs/technical/design/原型清单.md"
 
-CLIENT_LABEL = {"b-app": "商家 App", "c-app": "买家小程序", "ops-web": "运营端", "pocket": "Pocket 手持端"}  # 元器件原型 2026-09-30 随项目迁到 ai-hxkey
+CLIENT_LABEL = {"b-app": "商家端（历史）", "c-app": "消费者端（独立仓库）", "ops-web": "运营端", "pocket": "Pocket 手持端"}  # 元器件原型 2026-09-30 随项目迁到 ai-hxkey
 KIND_LABEL = {"pages": "页面稿", "proposal": "方案稿", "canvas": "画布稿"}
 STATUS_TONE = {"已落地": "ok", "在建": "warn", "参考": "", "作废": "dead"}
 
@@ -142,7 +142,7 @@ def render_html(items: list[dict]) -> str:
 
 <div class="wrap">
 <header class="top">
-  <div class="eyebrow">ai-shop · 三端界面原型 · 唯一入口 · 由登记表生成</div>
+  <div class="eyebrow">ai-shop · 界面原型 · 唯一入口 · 由登记表生成</div>
   <h1>界面原型总览</h1>
   <p class="sub">{len(live)} 份有效稿子，其中页面稿 {n_pages} 份、共 {n_screens} 屏；{len(dead)} 份作废。
   真源在仓库 <code>prototypes/</code>，claude.ai 上的是发布副本；样式只有一份 <code>proto.css</code>，

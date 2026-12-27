@@ -4,7 +4,7 @@
 
 > **换代已完成（2026-08-20）**：红 `#e1251b` + 扁弧母题 + 自绘 H/X 同源字形，
 > C 端与 B 端一并切过去，旧的虹橙 G4 几何已从 `build.py` 删除。
-> 参数见 [spec.html](./spec.html) §02，逐项对照见 [icon-proposal.html](./icon-proposal.html)。
+> 参数见 [spec.html](./spec.html) §02。
 
 ## 这个目录是单一真源
 

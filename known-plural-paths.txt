@@ -82,8 +82,6 @@
 # 它会成为模块里唯一那个，而**「同一件事在这儿长得不一样」比「不合约定」
 # 更容易让人写错**。要改就整模块一起改，不该由「新加一张供应商表」顺手决定。
 #
-# ⚠️ 同一个决定要登**两份**：这一份给 api-path-naming.test.ts，
-# 两份同名、都活着，而只登一份时另一份不会提醒你 —— 2026-08-30 实测栽过。
 /biz/inventory/suppliers/{no}  suppliers
 /biz/inventory/suppliers/{no}/active  suppliers
 

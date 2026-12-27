@@ -193,8 +193,6 @@ def build():
           <p>视觉规范全文：色值与对比度、六条几何规则、参数表、三档字符、各端制版、禁止事项。</p></div>
         <div class="card"><h3>要改参数 → <a href="build.py">brand/build.py</a></h3>
           <p>唯一真源。改顶部 <code>GEO</code> / <code>TIERS</code> 后重跑，全端产物一次重生成。</p></div>
-        <div class="card"><h3>要看为什么 → <a href="icon-proposal.html">icon-proposal.html</a></h3>
-          <p>几何定档的三轮比选：字高与弧宽、弧的扁平度、H 横画高度，每轮都有真实像素对照。</p></div>
         <div class="card"><h3>要全局方案 → <a href="../docs/technical/design/品牌方案-总纲.md">品牌方案-总纲</a></h3>
           <p>定位、色形字、各端落点、商标申报、待定项与落地清单。</p></div>
       </div>
@@ -292,13 +290,6 @@ def build():
       <p class="lede"><b>这些不要拿去投产。</b>留着是为了让「为什么是这个」可追 ——
       只写结论不写被否掉的选项，半年后同一个方案会被重新提一遍。</p>
       <table><thead><tr><th>文件</th><th>是什么</th><th>结论</th></tr></thead><tbody>
-        <tr><td><a href="icon-proposal.html">icon-proposal.html</a></td>
-            <td>几何三轮比选 + 43 项场景矩阵</td>
-            <td>字高 0.30 / 弧宽 0.44 / 扁 0.65 / 横画 0.38</td></tr>
-        <tr><td><a href="../site/design/home.html">site/design/home.html</a></td>
-            <td>官网首页静态设计稿（08-19，面向<b>顾客</b>的七屏）</td>
-            <td><b>已过时</b> —— 官网 08-20 改版为面向<b>商家</b>的十屏。
-                留作版式与组件的来源参考，<b>内容与线上不一致，不要照着它做</b></td></tr>
         <tr><td><a href="../docs/technical/design/品牌工程与官网方案.md">品牌工程与官网方案.md</a></td>
             <td>v0.9 时期的方案</td>
             <td>§3 品牌色与 §4.2 Logo <b>已作废</b>；命名署名、资质待办仍有效</td></tr>
