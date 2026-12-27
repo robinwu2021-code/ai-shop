@@ -314,6 +314,11 @@ class StoreScopedDailyRoutesFlowTest {
     void selectedStoreOpensFundsRoutes() throws Exception {
         String[] o = newModelOwner("15965020190");
         for (String path : new String[] {"overview", "daily", "payouts", "reconcile", "rates", "accounts"}) {
+            String canonical = switch (path) {
+                case "payouts", "rates", "accounts" -> path.substring(0, path.length() - 1) + "/list";
+                default -> path;
+            };
+            assertEquals(10505, call(o[0], o[1], "/biz/fund/" + canonical).path("code").asInt(), canonical);
             JsonNode r = call(o[0], o[1], "/biz/funds/" + path);
             assertEquals(10505, r.path("code").asInt(), path + " → " + r);
         }

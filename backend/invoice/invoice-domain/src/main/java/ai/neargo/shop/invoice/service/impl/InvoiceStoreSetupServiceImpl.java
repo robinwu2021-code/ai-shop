@@ -68,7 +68,7 @@ public class InvoiceStoreSetupServiceImpl implements InvoiceStoreSetupService {
     @Transactional(transactionManager = ModuleDataSources.INVOICE_TX_MANAGER)
     public StoreSettingsVO saveSettings(Scope scope, StoreSettingsReq request) {
         boolean donate = "DONATE".equals(request.noBuyerAction());
-        if (donate && request.donateCode() == null) throw BizException.of(ErrorCode.BAD_REQUEST, "donateCode");
+        if (donate && request.donateCode() == null) throw BizException.of(ErrorCode.BAD_REQUEST);
         if (ZERO_RATED.equals(request.defaultTaxType())) requireFeature(scope, InvoiceFeature.ZERO_RATED);
         if (donate) requireFeature(scope, InvoiceFeature.DONATION);
         String code = donate ? request.donateCode() : null;

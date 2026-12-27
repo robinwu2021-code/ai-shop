@@ -48,7 +48,7 @@ public class BizStoreSettingsController {
     /** 比联系电话多收一个 #：对外的常是带分机的市话。 */
     public record PublicPhone(@NotBlank @Size(max=128) String expectedVersion,
                               @NotNull @Size(max=32) @Pattern(regexp="[0-9+().#\\s-]*") String publicPhone) {}
-    @PostMapping("/biz/store/settings/public-phone") @PreAuthorize("@perm.canBiz('"+BizPerms.STORE_ADMIN+"')")
+    @PostMapping("/biz/store-public-phone/update") @PreAuthorize("@perm.canBiz('"+BizPerms.STORE_ADMIN+"')")
     public View publicPhone(@Valid @RequestBody PublicPhone req) {
         return view(service.publicPhone(BizContext.requireMerchantNo(),BizContext.requireStoreNo(),
             req.expectedVersion(),req.publicPhone()));

@@ -18,7 +18,7 @@ final class BizInvoiceScope {
         var user = SecurityUtils.requireUser();
         String store = BizContext.requireStoreNo();
         // 门店号统一 32 位（发票设置优化 IS2）：发票各表与代办单的 store_no 都是 32，超长的不进库
-        if (store.length() > MAX_STORE_NO) throw BizException.of(ErrorCode.BAD_REQUEST, "X-Store-No");
+        if (store.length() > MAX_STORE_NO) throw BizException.of(ErrorCode.BAD_REQUEST);
         return new Scope(user.tenantNo(), BizContext.requireMerchantNo(), store, user.userNo());
     }
 }

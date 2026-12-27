@@ -77,7 +77,7 @@ class StorePublicPhoneFlowTest {
     }
 
     private JsonNode save(String version, String phone) throws Exception {
-        return send(post("/biz/store/settings/public-phone"),
+        return send(post("/biz/store-public-phone/update"),
                 "{\"expectedVersion\":\"" + version + "\",\"publicPhone\":\"" + phone + "\"}");
     }
 

@@ -49,7 +49,7 @@ public class BizCustomerAllergyController {
     }
 
     /** 填或改；不收防重键，重送会因版本不符被拒，重新读就看得到已经存好。 */
-    @PostMapping("/customer-allergy/save")
+    @PostMapping("/customer-allergy/update")
     public CustomerAllergyVO save(@Valid @RequestBody SaveCustomerAllergyReq req,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false) String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);

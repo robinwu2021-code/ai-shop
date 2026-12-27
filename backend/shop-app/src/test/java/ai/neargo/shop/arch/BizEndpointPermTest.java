@@ -800,7 +800,7 @@ class BizEndpointPermTest {
                     put("/biz/store/settings/basic", BizPerms.STORE_ADMIN);
                     // 联系人与基本资料同档：改的是对外展示的主体联系信息
                     put("/biz/store/settings/contact", BizPerms.STORE_ADMIN);
-                    put("/biz/store/settings/public-phone", BizPerms.STORE_ADMIN);
+                    put("/biz/store-public-phone/update", BizPerms.STORE_ADMIN);
                     put("/biz/store/settings/hours", BizPerms.STORE);
                     put("/biz/store/status", BizPerms.STORE_ADMIN);
                     put("/biz/store/default", BizPerms.STORE_ADMIN);
@@ -850,12 +850,12 @@ class BizEndpointPermTest {
                     put("/biz/payment/collection", BizPerms.PAY_COLLECT);
                     put("/biz/payment/refund", BizPerms.PAY_REFUND);
                     put("/biz/payment/statement", BizPerms.PAY_STATEMENT);
-                    put("/biz/funds/overview", BizPerms.FINANCE);
-                    put("/biz/funds/daily", BizPerms.FINANCE);
-                    put("/biz/funds/payouts", BizPerms.FINANCE);
-                    put("/biz/funds/reconcile", BizPerms.FINANCE);
-                    put("/biz/funds/rates", BizPerms.FINANCE);
-                    put("/biz/funds/accounts", BizPerms.FINANCE);
+                    put("/biz/fund/overview", BizPerms.FINANCE);
+                    put("/biz/fund/daily", BizPerms.FINANCE);
+                    put("/biz/fund/payout/list", BizPerms.FINANCE);
+                    put("/biz/fund/reconcile", BizPerms.FINANCE);
+                    put("/biz/fund/rate/list", BizPerms.FINANCE);
+                    put("/biz/fund/account/list", BizPerms.FINANCE);
                     put("/biz/payment/qr-code", BizPerms.PAY_QR);
                     put("/biz/payment/qr-code/disabled", BizPerms.PAY_QR);
                     put("/biz/payment/app-grant", BizPerms.PAY_APP_GRANT);

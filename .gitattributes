@@ -1,0 +1,2 @@
+# Empty trailing fields in tab-delimited tables are significant.
+*.tsv whitespace=-blank-at-eol

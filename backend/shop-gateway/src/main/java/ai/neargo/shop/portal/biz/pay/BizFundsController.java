@@ -44,7 +44,7 @@ public class BizFundsController {
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.FINANCE + "')")
-    @GetMapping("/biz/funds/overview")
+    @GetMapping("/biz/fund/overview")
     public Overview overview(@RequestParam(required = false) String from, @RequestParam(required = false) String to) {
         String store = BizContext.requireStoreNo();
         return call(() -> pay.fundsOverview(store, operator(), from, to));
@@ -52,7 +52,7 @@ public class BizFundsController {
 
     /** @param scope STORE 当前门店（默认）/ ENTITY 主体名下全部门店，只有店主能看 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.FINANCE + "')")
-    @GetMapping("/biz/funds/daily")
+    @GetMapping("/biz/fund/daily")
     public Daily daily(@RequestParam(required = false) String month, @RequestParam(required = false) String from,
                        @RequestParam(required = false) String to, @RequestParam(defaultValue = "STORE") String scope) {
         String store = BizContext.requireStoreNo();
@@ -66,7 +66,7 @@ public class BizFundsController {
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.FINANCE + "')")
-    @GetMapping("/biz/funds/payouts")
+    @GetMapping("/biz/fund/payout/list")
     public PayoutPage payouts(@RequestParam(required = false) List<String> status,
                               @RequestParam(required = false) String channel, @RequestParam(required = false) String from,
                               @RequestParam(required = false) String to, @RequestParam(required = false) String cursor,
@@ -76,21 +76,21 @@ public class BizFundsController {
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.FINANCE + "')")
-    @GetMapping("/biz/funds/reconcile")
+    @GetMapping("/biz/fund/reconcile")
     public Reconcile reconcile(@RequestParam(required = false) String from, @RequestParam(required = false) String to) {
         String store = BizContext.requireStoreNo();
         return call(() -> pay.fundsReconcile(store, operator(), from, to));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.FINANCE + "')")
-    @GetMapping("/biz/funds/rates")
+    @GetMapping("/biz/fund/rate/list")
     public Rates rates() {
         String store = BizContext.requireStoreNo();
         return call(() -> pay.fundsRates(store, operator()));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.FINANCE + "')")
-    @GetMapping("/biz/funds/accounts")
+    @GetMapping("/biz/fund/account/list")
     public Accounts accounts() {
         String store = BizContext.requireStoreNo();
         return call(() -> pay.fundsAccounts(store, operator()));

@@ -145,7 +145,7 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
     @Override
     public RouteView submitCredentials(Scope scope, String accountNo, CredentialsCommand command) {
         requireEnvironment();
-        if (command.halfRoute()) throw BizException.of(ErrorCode.BAD_REQUEST, "rangeNo");
+        if (command.halfRoute()) throw BizException.of(ErrorCode.BAD_REQUEST);
         var staged = account(scope, accountNo, ACCOUNT_ROWS, false);
         if (!command.verifyOnly()) {
             var replay = replayedRoute(scope, staged.view(), accountNo, command.expectedRouteVersion());

@@ -264,7 +264,7 @@ class BeautyNoIdPathTest {
         perform(get("/biz/x/beauty/customer-allergy/get").param("appointmentNo", "A1")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("NONE")).andExpect(jsonPath("$.text").doesNotExist());
         verify(allergies).get("E", "S", "U", "A1", null);
-        perform(json("/biz/x/beauty/customer-allergy/save",
+        perform(json("/biz/x/beauty/customer-allergy/update",
                 "{\"workOrderNo\":\"W1\",\"taskNo\":\"T1\",\"text\":\" 染劑 \",\"expectedRevision\":0,\"consent\":true}"))
                 .andExpect(status().isOk());
         verify(allergies).save("E", "S", "U", new SaveCustomerAllergyReq(null, null, "W1", "T1", "染劑", 0L, true));
@@ -278,7 +278,7 @@ class BeautyNoIdPathTest {
                 "{\"appointmentNo\":\"A1\",\"memberNo\":\"M1\",\"text\":\"染劑\",\"expectedRevision\":1}",
                 "{\"workOrderNo\":\"W1\",\"text\":\"染劑\",\"expectedRevision\":1}",
                 "{\"text\":\"染劑\",\"expectedRevision\":1}")) {
-            perform(json("/biz/x/beauty/customer-allergy/save", bad)).andExpect(jsonPath("$.code").value(10400));
+            perform(json("/biz/x/beauty/customer-allergy/update", bad)).andExpect(jsonPath("$.code").value(10400));
         }
         perform(json("/biz/x/beauty/customer-allergy/delete", "{\"expectedRevision\":2}"))
                 .andExpect(jsonPath("$.code").value(10400));

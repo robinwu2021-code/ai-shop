@@ -36,3 +36,13 @@ GET	/biz/x/beauty/operation	/biz/x/beauty/operation/get
 GET	/biz/x/beauty/service	/biz/x/beauty/service/get
 GET	/biz/x/beauty/trace	/biz/x/beauty/trace/get
 GET	/biz/x/beauty/work-order	/biz/x/beauty/work-order/get
+
+# v2 存量终端的资金、公开电话及过敏记录地址。
+GET	/biz/funds/overview	/biz/fund/overview
+GET	/biz/funds/daily	/biz/fund/daily
+GET	/biz/funds/reconcile	/biz/fund/reconcile
+GET	/biz/funds/payouts	/biz/fund/payout/list
+GET	/biz/funds/rates	/biz/fund/rate/list
+GET	/biz/funds/accounts	/biz/fund/account/list
+POST	/biz/store/settings/public-phone	/biz/store-public-phone/update
+POST	/biz/x/beauty/customer-allergy/save	/biz/x/beauty/customer-allergy/update

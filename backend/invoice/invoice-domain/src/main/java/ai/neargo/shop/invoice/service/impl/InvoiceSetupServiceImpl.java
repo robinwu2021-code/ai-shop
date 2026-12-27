@@ -165,7 +165,7 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
         // 凭据封进密钥库，本行只存引用（TDD-发票凭据回到密钥库 §1.3）
         if (req.qrAesKeyHex() != null) {
             byte[] key = TwQrCipher.parseKey(req.qrAesKeyHex());
-            if (key == null) throw BizException.of(ErrorCode.BAD_REQUEST, "qrAesKeyHex");
+            if (key == null) throw BizException.of(ErrorCode.BAD_REQUEST);
             p.setQrKeyRef(accounts.sealProfileQr(p.getId(), key));
         }
         if (req.providerUser() != null)

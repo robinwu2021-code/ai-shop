@@ -205,12 +205,12 @@ B端	POST	/biz/feedback	BizFeedbackController#submit	mch_account, mch_entity, mc
 B端	GET	/biz/feedback/mine	BizFeedbackController#mine	notify_ticket			TicketMapper.selectList		
 B端	GET	/biz/freight-template/list	BizExpressController#freightTemplates	ful_freight_template			FreightTemplateMapper.selectList		
 B端	GET	/biz/fulfillment/carriers	BizCarrierController#carriers	lgs_carrier			CarrierMapper.selectList		
-B端	GET	/biz/funds/accounts	BizFundsController#accounts						
-B端	GET	/biz/funds/daily	BizFundsController#daily						
-B端	GET	/biz/funds/overview	BizFundsController#overview						
-B端	GET	/biz/funds/payouts	BizFundsController#payouts						
-B端	GET	/biz/funds/rates	BizFundsController#rates						
-B端	GET	/biz/funds/reconcile	BizFundsController#reconcile						
+B端	GET	/biz/fund/account/list	BizFundsController#accounts						
+B端	GET	/biz/fund/daily	BizFundsController#daily						
+B端	GET	/biz/fund/overview	BizFundsController#overview						
+B端	GET	/biz/fund/payout/list	BizFundsController#payouts						
+B端	GET	/biz/fund/rate/list	BizFundsController#rates						
+B端	GET	/biz/fund/reconcile	BizFundsController#reconcile						
 B端	GET	/biz/geo/estates	BizGeoController#estates	geo_poi_cache, sys_region			GeoPoiCacheMapper.insert, GeoPoiCacheMapper.selectOne, GeoPoiCacheMapper.updateById, RegionMapper.update		
 B端	GET	/biz/geo/estates/counts	BizGeoController#estateCounts	geo_poi_cache			GeoPoiCacheMapper.selectList		
 B端	POST	/biz/geo/geocode	BizGeoController#geocode						
@@ -821,7 +821,7 @@ B端	GET	/biz/store/settings	BizStoreSettingsController#load
 B端	POST	/biz/store/settings/basic	BizStoreSettingsController#basic	mch_store			MchStoreMapper.update		
 B端	POST	/biz/store/settings/contact	BizStoreSettingsController#contact	mch_store			MchStoreMapper.update		
 B端	POST	/biz/store/settings/hours	BizStoreSettingsController#hours	mch_store			MchStoreMapper.update		
-B端	POST	/biz/store/settings/public-phone	BizStoreSettingsController#publicPhone	mch_store			MchStoreMapper.update		
+B端	POST	/biz/store-public-phone/update	BizStoreSettingsController#publicPhone	mch_store			MchStoreMapper.update		
 B端	GET	/biz/store/share-kit	BizDashboardController#shareKit	mch_entity, mch_store, rvw_review			MchEntityMapper.selectList, MchEntityMapper.selectOne, MchEntityMapper.updateById, MchStoreMapper.selectOne, MchStoreMapper.updateById, MerchantReviewRatingMapper.selectList		
 B端	PUT	/biz/store/ship-setting	BizStoreShipController#save	mch_account, mch_store, sys_region			MchAccountMapper.selectOne, MchStoreMapper.selectOne, MchStoreMapper.updateById, RegionMapper.selectList, RegionMapper.selectOne		
 B端	POST	/biz/store/ship-setting/update	BizStoreShipController#update	mch_account, mch_store, sys_region			MchAccountMapper.selectOne, MchStoreMapper.selectOne, MchStoreMapper.updateById, RegionMapper.selectList, RegionMapper.selectOne		
@@ -945,7 +945,7 @@ B端	GET	/biz/x/beauty/audit-log/list	BizStoreAuditController#list
 B端	POST	/biz/x/beauty/availability/list	BizAvailabilityController#queryAvailability						
 B端	POST	/biz/x/beauty/customer-allergy/delete	BizCustomerAllergyController#delete						
 B端	GET	/biz/x/beauty/customer-allergy/get	BizCustomerAllergyController#get						
-B端	POST	/biz/x/beauty/customer-allergy/save	BizCustomerAllergyController#save						
+B端	POST	/biz/x/beauty/customer-allergy/update	BizCustomerAllergyController#save						
 B端	GET	/biz/x/beauty/day-overview/get	BizScheduleBoardController#overview						
 B端	POST	/biz/x/beauty/guest-registration/claim	BizGuestRegistrationController#claimGuest						
 B端	POST	/biz/x/beauty/guest-registration/create	BizGuestRegistrationController#registerGuest						
