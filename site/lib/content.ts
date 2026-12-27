@@ -61,6 +61,7 @@ function tokens(): Record<string, string> {
     "site.name": site.name,
     "site.email": site.contact.email,
     "site.merchantEntry": site.entry.merchant,
+    "site.consumerEntry": site.entry.consumer,
     /*
      * 招商电话。**空值是合法的** —— 没配时 `tel:` 会变成空串，
      * Actions 据此渲染成禁用态而不是死链（与下载地址同一条处理）。

@@ -19,7 +19,7 @@ type: hero
 ```yaml
 type: cta
 cta: [网页版, App Store, 微信小程序]
-ctaHref: ["/c/", "{{download.consumerAppStore}}", "{{download.consumerMiniProgram}}"]
+ctaHref: ["{{site.consumerEntry}}", "{{download.consumerAppStore}}", "{{download.consumerMiniProgram}}"]
 ```
 
 浏览附近门店、下单、就近取货。不安装 App 时可使用微信小程序。

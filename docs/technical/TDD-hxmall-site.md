@@ -7,7 +7,7 @@
 >    深色只保留「商家的颜色」一屏（墨底 `#17181a`），用作节奏对比，不是全站基调。
 > 2. **定位**：已定 **社区 LBS 邻里电商**，首页结构随之从 §3.4 的五屏扩到七屏。
 >
-> 首页设计稿（静态、可点、含皮肤演示）：[site/design/home.html](../../site/design/home.html)。
+> 首页内容：[site/content/home/index.md](../../site/content/home/index.md)。
 > §3.1 技术栈、§3.3 目录结构、§3.5 响应式、§3.6 配置项、§4 测试、§5 风险**不变**。
 关联需求：[品牌工程与官网方案.md](design/品牌工程与官网方案.md) §6（官网方案）· §7 P2（官网上线）
 创建日期：2026-08-19
@@ -99,7 +99,7 @@ React + Tailwind CSS 最新版本。视觉要求：**科技感、海报品质、
 - **产品即证明**：那一屏做九套皮肤实时切换，`import` `packages/shared/src/design/tokens.ts` 的真值，**不复制色值**
 - **不放示意图**：真机图未产出前用带说明的槽位，避免评审把示意图当成已实现的界面
 
-已落地的静态设计稿（可点、含皮肤切换）：**[site/design/home.html](../../site/design/home.html)**。
+首页内容：**[site/content/home/index.md](../../site/content/home/index.md)**。
 React 移植是搬运不是翻译——稿子里的自定义属性已按 Tailwind v4 `@theme` 的 `--color-*` / `--font-*` 命名。
 
 ### 3.3 模块设计

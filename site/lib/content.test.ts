@@ -150,6 +150,7 @@ describe("内容集 · 插值 token", () => {
     "site.name",
     "site.email",
     "site.merchantEntry",
+    "site.consumerEntry",
     "site.salesPhone",
     "site.salesTel",
     "download.consumerAppStore",
