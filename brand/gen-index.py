@@ -35,8 +35,7 @@ VERSIONS = [
 #    类型 formal = 可直接用；compare = 比选与过程稿，**不要拿去投产**
 def logos():
     order = ["icon-c.svg", "icon-b.svg", "icon-tech.svg", "cn1-red.svg", "cn2-red.svg",
-             "mark-red.svg", "mark-ink.svg", "mark-reverse.svg",
-             "adaptive-fg-c.svg", "adaptive-bg-c.svg", "adaptive-fg-b.svg", "adaptive-bg-b.svg"]
+             "mark-red.svg", "mark-ink.svg", "mark-reverse.svg"]
     note = {
         "icon-c.svg": "C 端满幅方章", "icon-b.svg": "B 端满幅方章",
         "icon-tech.svg": "母品牌 · 墨底 + 亮红弧", "cn1-red.svg": "「虹」单字方章",
@@ -45,8 +44,6 @@ def logos():
         "cn2-a-ink.svg": "甲 · 母品牌配色", "cn2-b-ink.svg": "乙 · 母品牌配色",
         "mark-red.svg": "主色字标（透明底）",
         "mark-ink.svg": "墨色 · 单色稿", "mark-reverse.svg": "反白 · 深底用",
-        "adaptive-fg-c.svg": "Android 前景 C", "adaptive-bg-c.svg": "Android 背景 C",
-        "adaptive-fg-b.svg": "Android 前景 B", "adaptive-bg-b.svg": "Android 背景 B",
     }
     return [(f"logo/{n}", note.get(n, ""), 88) for n in order if (ROOT / "logo" / n).exists()]
 
@@ -173,7 +170,7 @@ def sheet(items):
         if not read(path):
             continue
         # 反白件是白图形透明底，压在浅面板上等于隐形 —— 缩略图看起来像坏文件
-        dark = "onDark" if any(k in path for k in ("mark-reverse", "adaptive-fg", "-inv-")) else ""
+        dark = "onDark" if any(k in path for k in ("mark-reverse", "-inv-")) else ""
         out += (f'<figure class="{dark}"><a href="{path}" target="_blank" rel="noopener">'
                 f'<img src="{path}" width="{w}" loading="lazy"></a>'
                 f'<figcaption>{note}<br><a href="{path}" target="_blank" rel="noopener">'

@@ -131,55 +131,11 @@ describe("site.config 的空占位", () => {
     "contact.salesWechatQr",
     // contact.salesPhone 已于 2026-09-28 填上 18503088359 —— 从清单里移除，它再空就是回退
     "download.consumerAppStore",
-    "download.consumerAndroid",
     "download.consumerMiniProgram",
-    "download.merchantAndroid",
-    "download.merchantAndroidVersion",
   ]);
 
-  /*
-   * 下载链接与它旁边那个版本号是**两个字段**，而页面上「Android 安装包 · 0.4.32」
-   * 这行字是后者拼出来的。只改一个的后果：按钮写着新版本，点下去下到旧包 ——
-   * 没有任何报错，且**只有真去点一次才看得出来**。
-   *
-   * 2026-08-28 出过一次更钝的版本：包打到了 0.4.32，官网那两个字段都还停在
-   * 8-20 的 0.1.0，八天里从官网下载的商家拿到的都是旧包。
-   * 那次是两个字段一起陈，这条守卫拦的是「改了一个忘了另一个」——
-   * `scripts/release-bapp-apk.sh` 两个一起写，手改才会漏。
-   */
-  it("★★ 下载链接与版本号：要么都带版本且一致，要么走清单（2026-09-30 改）", () => {
-    const href = site.download.merchantAndroid;
-    const ver = site.download.merchantAndroidVersion;
-    if (!href) return; // 还没上架，空是允许的（在上面那份清单里）
-    const inHref = /(\d+\.\d+\.\d+)/.exec(href)?.[1];
-
-    /*
-     * **两条合法的路，判据不同。**
-     *
-     * ① 链接带版本号（老做法）：那它必须与页面上写的一致，否则
-     *    按钮写新版本、下到旧包，而且不报错。
-     *
-     * ② 链接是不带版本号的软链（现在这条）：版本号由 `/dl/latest.json`
-     *    在页面加载后替换（layout.tsx 的 LATEST_APK）。这条路要求 manifest 配着 ——
-     *    没配的话按钮上那个版本号永远是构建时的，又回到手工跟的老路。
-     *
-     * **防缓存这件事没有放松**：清单里的 url 指的是带版本号的真实文件，
-     * 软链只是读不到清单时的兜底。原来的顾虑（固定文件名会被浏览器与 CDN
-     * 缓存着当新包给出去）由那一层挡着 —— 判据挪到了后端
-     * （MerchantAppManifestTest），不是删掉了。
-     */
-    if (inHref) {
-      expect(
-        inHref,
-        `链接指的是 ${inHref}，而页面上写着 ${ver} —— 按钮写新版本、下到旧包，不报错`,
-      ).toBe(ver);
-      return;
-    }
-    expect(
-      site.download.manifest,
-      `下载链接 ${href} 不带版本号，那就得有版本清单来动态替换 —— ` +
-        "两样都没有的话，页面上那个版本号只会停在构建那一刻",
-    ).toBeTruthy();
+  it("官网没有直接分发 APK 的配置", () => {
+    expect(JSON.stringify(site.download)).not.toMatch(/android|\.apk/i);
   });
 
   it("空字段全部在已知清单里", () => {

@@ -196,4 +196,3 @@ cta: [免费开店, 看看怎么算账]
 | 6 | 真机图 | 商家端工作台、跨店总览、自有小程序 —— 三张未产出，现为虚线槽位 |
 | 7 | 中文字体子集 | 文案定稿后必须重跑子集脚本，否则新句子缺字 |
 | 8 | 类型页配图 | 六类各一张，未产出 |
-| 9 | 商家端安装包直链 | COS `download` 桶未建；填 `site.config.download.merchantAndroid` 即生效，见 deploy/tencent/README.md |

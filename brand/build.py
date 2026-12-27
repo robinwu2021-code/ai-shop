@@ -245,19 +245,9 @@ def cn_icon_svg(plate, glyph, arc=None, text="虹", span="虹"):
 
 
 def icon_svg(plate, glyph, arc=None):
-    """满幅方章：底色出血到边，**不预切圆角**（iOS/Android 各自套遮罩，预切会二次圆角）"""
+    """满幅方章：底色出血到边，**不预切圆角**（iOS 套遮罩，预切会二次圆角）"""
     return svg("0 0 64 64",
                f'<rect width="64" height="64" fill="{plate}"/>' + glyph_body(64, glyph, arc))
-
-
-def adaptive_fg_svg(glyph, arc=None):
-    """Android 自适应前景：内容缩到安全圆内（圆形遮罩会削角）。
-       108 画布的安全直径是 72 —— 按 72 的画布排版，再整体居中到 108。"""
-    inner = 72
-    off = (108 - inner) / 2
-    return svg("0 0 108 108",
-               f'<g transform="translate({f(off)} {f(off)})">{glyph_body(inner, glyph, arc)}</g>')
-
 
 
 # 旧版几何（虹橙 · G4 高横 H）已于 2026-08-20 删除：C 端与 B 端一并换代到
@@ -347,34 +337,6 @@ def app_icon_svg(a):
     return icon_svg(a["plate"], a["glyph"], a["arc"])
 
 
-def adaptive_fg_cn_svg(glyph, arc, text, span):
-    """中文字标的 Android 自适应前景。与 {@link adaptive_fg_svg} 同一套安全圆排版。"""
-    inner = 72
-    off = (108 - inner) / 2
-    return svg("0 0 108 108",
-               f'<g transform="translate({f(off)} {f(off)})">'
-               + cn_body(inner, glyph, arc, text, span) + '</g>')
-
-
-def app_adaptive_fg_svg(a):
-    """
-    带 `cn` 的要走中文字标 —— **此前一律走 glyph_body，于是 b 与 c 的自适应前景
-    字节完全相同**（实测 md5 一致）。那正是 APPS["b"] 注释里记着「走过并否掉」的
-    第①版：两端图标一模一样，桌面上只能靠名字分，而桌面名会被截断。
-
-    方章那一侧早就分开了（app_icon_svg 认 cn），自适应这一侧没跟上 ——
-    两条产物链做同一件事而只改了一条，是这类缺陷的常见形状。
-
-    当前 APK 用的是老式方形 PNG（aapt2 badging 各密度都指向同一个 png），
-    所以这个洞还没在真机上露出来 —— 但哪天离线工程接上自适应图标，
-    商家端的图标会静默变回 HX，且不报任何错。
-    """
-    if a.get("cn"):
-        return adaptive_fg_cn_svg(a["glyph"], a["arc"],
-                                  a["cn"], a.get("cn_span", a["cn"][:1]))
-    return adaptive_fg_svg(a["glyph"], a["arc"])
-
-
 def build_vectors():
     d = ROOT / "logo"
     files = {
@@ -384,9 +346,6 @@ def build_vectors():
     }
     for k, a in APPS.items():
         files[f"icon-{k}.svg"]        = app_icon_svg(a)
-        files[f"adaptive-fg-{k}.svg"] = app_adaptive_fg_svg(a)
-        files[f"adaptive-bg-{k}.svg"] = svg("0 0 108 108",
-                                            f'<rect width="108" height="108" fill="{a["plate"]}"/>')
     # 母品牌：同参数，只换配色 —— 墨底 + 亮红弧，出现在合同/资质/公函，要稳不要抢眼
     files["icon-tech.svg"] = icon_svg(INK, PAPER, RED_BRIGHT)
     # 横向字标。**含文字，交印刷厂或商标申报前必须转轮廓**
@@ -600,14 +559,12 @@ def build_dist():
             (ROOT / "logo/icon-c.svg", "icon.svg"),
             (ROOT / "ios/AppIcon-c.appiconset/icon-1024.png", "app-icon-1024.png"),
             (ROOT / "store/play-c-512.png", "play-512.png"),
-            (ROOT / "logo/adaptive-fg-c.svg", None), (ROOT / "logo/adaptive-bg-c.svg", None),
         ] + [(REPO / f"c-app/public/{f}", None) for f in
              ("favicon.svg", "favicon-32.png", "apple-touch-icon.png", "icon-192.png", "icon-512.png")],
         "b-app": [
             (ROOT / "logo/icon-b.svg", "icon.svg"),
             (ROOT / "ios/AppIcon-b.appiconset/icon-1024.png", "app-icon-1024.png"),
             (ROOT / "store/play-b-512.png", "play-512.png"),
-            (ROOT / "logo/adaptive-fg-b.svg", None), (ROOT / "logo/adaptive-bg-b.svg", None),
         ] + [(REPO / f"b-app/public/{f}", None) for f in
              ("favicon.svg", "favicon-32.png", "apple-touch-icon.png", "icon-192.png", "icon-512.png")],
         "mini-program": [(ROOT / "store/mp-c-hx-144.png", None), (ROOT / "store/mp-b-hx-144.png", None),

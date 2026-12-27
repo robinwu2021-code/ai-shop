@@ -1,6 +1,6 @@
 # ai-shop C 端 App（uni-app）
 
-社区电商 C 端。**微信小程序优先（P0）**、Android/iOS 次之（P1），一套 uni-app（Vue3+TS+Vite）代码，条件编译隔离端差异。
+社区电商 C 端。**微信小程序优先（P0）**、iOS 次之（P1），一套 uni-app（Vue3+TS+Vite）代码，条件编译隔离端差异。
 
 > 方案：[../docs/technical/TDD-c-app.md](../docs/technical/TDD-c-app.md) · 需求：[../docs/requirements/C端功能清单.md](../docs/requirements/C端功能清单.md)
 

@@ -6,7 +6,6 @@
 .l{font-size:10.5px;fill:#5A6472;paint-order:stroke;stroke:#F7F9FB;stroke-width:3.5;stroke-linejoin:round}.b{font-size:11px;fill:#5A6472;letter-spacing:.1em}
 .ar{stroke:#8A94A2;stroke-width:1.3;fill:none}</style></defs><path class="ar" d="M244 262 L244 208 L340 208 L340 193" marker-end="url(#a)"/>
 <path class="ar" d="M244 262 L244 92 L340 92 L340 77" marker-end="url(#a)"/>
-<path class="ar" d="M340 146 L340 92 L340 92 L340 77" marker-end="url(#a)"/>
 <path class="ar" d="M436 262 L436 220 L340 220 L340 193" marker-end="url(#a)"/>
 <path class="ar" d="M436 262 L436 104 L340 104 L340 77" marker-end="url(#a)"/>
 <path class="ar" d="M244 378 L244 92 L340 92 L340 77" marker-end="url(#a)"/>
@@ -14,11 +13,12 @@
 <path class="ar" d="M244 378 L244 324 L244 324 L244 309" marker-end="url(#a)"/>
 <path class="ar" d="M436 378 L436 336 L436 336 L436 309" marker-end="url(#a)"/>
 <path class="ar" d="M436 378 L436 220 L340 220 L340 193" marker-end="url(#a)"/>
+<path class="ar" d="M340 146 L340 92 L340 92 L340 77" marker-end="url(#a)"/>
 <rect x="255" y="30" width="170" height="44" rx="6" fill="#EAF1F6" stroke="#8FB3C9"/>
-<text class="n" x="340" y="50" text-anchor="middle" font-size="13">ord_order</text>
+<text class="n" x="340" y="50" text-anchor="middle" font-size="13">ord_pay_group</text>
 <text class="s" x="340" y="65" text-anchor="middle">主订单：用户视角，一次支付</text>
 <rect x="255" y="146" width="170" height="44" rx="6" fill="#EAF1F6" stroke="#8FB3C9"/>
-<text class="n" x="340" y="166" text-anchor="middle" font-size="13">ord_sub_order</text>
+<text class="n" x="340" y="166" text-anchor="middle" font-size="13">ord_store_order</text>
 <text class="s" x="340" y="181" text-anchor="middle">子订单：商家视角，一次分账一…</text>
 <rect x="159" y="262" width="170" height="44" rx="6" fill="#EAF1F6" stroke="#8FB3C9"/>
 <text class="n" x="244" y="282" text-anchor="middle" font-size="13">ord_after_sale</text>
@@ -32,13 +32,13 @@
 <rect x="351" y="378" width="170" height="44" rx="6" fill="#EAF1F6" stroke="#8FB3C9"/>
 <text class="n" x="436" y="398" text-anchor="middle" font-size="13">stl_split_log</text>
 <text class="s" x="436" y="413" text-anchor="middle">分账指令与回执（append-only）</text>
-<text class="l" x="292" y="204" text-anchor="middle">sub_order_no</text>
-<text class="l" x="292" y="88" text-anchor="middle">order_no</text>
-<text class="l" x="340" y="88" text-anchor="middle">order_no</text>
+<text class="l" x="292" y="204" text-anchor="middle">store_order_no</text>
+<text class="l" x="292" y="88" text-anchor="middle">pay_group_no</text>
 <text class="l" x="388" y="216" text-anchor="middle">sub_order_no</text>
 <text class="l" x="388" y="100" text-anchor="middle">order_no</text>
 <text class="l" x="292" y="88" text-anchor="middle">order_no</text>
 <text class="l" x="292" y="204" text-anchor="middle">sub_order_no</text>
 <text class="l" x="244" y="320" text-anchor="middle">after_sale_no</text>
 <text class="l" x="436" y="332" text-anchor="middle">settle_no</text>
-<text class="l" x="388" y="216" text-anchor="middle">sub_order_no</text></svg>
+<text class="l" x="388" y="216" text-anchor="middle">sub_order_no</text>
+<text class="l" x="340" y="88" text-anchor="middle">pay_group_no</text></svg>

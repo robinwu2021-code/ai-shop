@@ -78,8 +78,8 @@ const TOPICS = [
     id: "money",
     label: "资金全链路",
     tables: [
-      "ord_order",
-      "ord_sub_order",
+      "ord_pay_group",
+      "ord_store_order",
       "ord_after_sale",
       "stl_payment",
       "stl_bill",
@@ -90,8 +90,8 @@ const TOPICS = [
     id: "points",
     label: "积分域",
     tables: [
-      "ord_order",
-      "ord_sub_order",
+      "ord_pay_group",
+      "ord_store_order",
       "ord_after_sale",
       "ord_refund_execution",
       "ord_points_integration_policy",
@@ -175,7 +175,7 @@ const TOPICS = [
       "pmt_coupon_issue",
       "pmt_user_coupon",
       "pmt_apply",
-      "ord_sub_order",
+      "ord_store_order",
     ],
   },
 ];
@@ -189,6 +189,14 @@ if (!tables.size) {
   process.exit(1);
 }
 const rels = relations(tables);
+
+for (const t of TOPICS) {
+  const missing = t.tables.filter((n) => !tables.has(n));
+  if (missing.length) {
+    console.error(`✗ 专题「${t.label}」引用了不存在的表：${missing.join("、")}`);
+    process.exit(1);
+  }
+}
 
 mkdirSync(DIAG, { recursive: true });
 
@@ -217,11 +225,6 @@ for (const d of domainList) {
 
 // ── 专题图
 for (const t of TOPICS) {
-  const missing = t.tables.filter((n) => !tables.has(n));
-  if (missing.length) {
-    console.error(`✗ 专题「${t.label}」引用了不存在的表：${missing.join("、")}`);
-    process.exit(1);
-  }
   const own = t.tables.map((name) => ({ name, comment: tables.get(name).comment }));
   const inner = rels.filter((r) => t.tables.includes(r.from) && t.tables.includes(r.to));
   writeFileSync(join(DIAG, `topic-${t.id}.svg`), tableGraph(t.label, own, inner));
@@ -240,14 +243,14 @@ const anchor = domainList.reduce((a, b) => (inboundDomains(b.prefix) > inboundDo
 
 // ── 渐进式 Markdown（骨架见 docs/文档规范.md §三）
 const md = [
-  "# 数据库 ER 图",
+  "# 历史单库 ER 图",
   "",
-  "> 由 `npm run gen:erd` 从 Flyway 迁移生成，**请勿手改**。",
-  "> 图为 SVG，任何环境都能打开；改表后重跑即可，不会漂移。",
+  "> 本图只重放旧主库 db/migration。v2 分库归属请查[数据库表清单](数据库表清单.md)。",
+  "> 运行 `npm run gen:erd` 更新历史图。",
   "",
   "## 一、总览",
   "",
-  `全库 **${tables.size}** 张表、**${rels.length}** 条引用关系，分 **${domainList.length}** 个域。`,
+  `历史迁移共 **${tables.size}** 张表、**${rels.length}** 条引用关系，分 **${domainList.length}** 个域。`,
   "按「被引用次数」分三条带 —— **不是有向无环图**：域之间存在环",
   "（`cmt → mkt → usr → cmt`），强行分层会画错。",
   "",
@@ -387,7 +390,7 @@ ${cards}
 </section>`);
 }
 
-const html = `<title>数据库 ER 图 · 按域</title>
+const html = `<title>历史单库 ER 图</title>
 <style>
 :root{--paper:#FBFCFD;--ink:#161A21;--muted:#667080;--rule:#E1E6EC;--surface:#FFF;
 --accent:#2F6F7E;--accent-soft:#E8F1F3;--warn:#9C5B33;--warn-soft:#F7EFE9;--canvas:#FFF}
@@ -487,8 +490,8 @@ ${navItems
   .join("\n")}
 </nav>
 <main>
-<h1>数据库 ER 图</h1>
-<p class="lede">由 <span class="mono">npm run gen:erd</span> 从 Flyway 迁移生成。手画的 ER 图会漂移且看不出来 —— 上一版手写的积分域图有三处字段名与实际不符，是逐列比对迁移才发现的。</p>
+<h1>历史单库 ER 图</h1>
+<p class="lede">仅覆盖旧主库 db/migration。v2 分库归属请查<a href="数据库表清单.md">数据库表清单</a>。</p>
 <p class="meta">${tables.size} 张表 · ${rels.length} 条引用关系 · ${navItems.length} 个域 · 已省略审计列</p>
 <div class="canvas">${readFileSync(join(DIAG, "db-overview.svg"), "utf8")}</div>
 <p class="lede">按「被引用次数」分三条带 —— <b>不是有向无环图</b>：域之间存在环（<span class="mono">cmt → mkt → usr → cmt</span>），强行分层会画错。</p>

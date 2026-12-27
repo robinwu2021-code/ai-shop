@@ -928,52 +928,6 @@
     },
     {
       "repo": "ai-shop",
-      "name": "AMAP_KEY_ANDROID",
-      "template": [
-        [
-          "ai-shop",
-          "b-app/.env.local.example",
-          19
-        ]
-      ],
-      "binding": [],
-      "script": [
-        [
-          "ai-shop",
-          "b-app/offline/amap-key.gradle",
-          32
-        ],
-        [
-          "ai-shop",
-          "b-app/offline/amap-key.gradle",
-          41
-        ],
-        [
-          "ai-shop",
-          "b-app/offline/amap-key.gradle",
-          47
-        ],
-        [
-          "ai-shop",
-          "b-app/offline/amap-key.gradle",
-          65
-        ]
-      ],
-      "mapping": [
-        [
-          "ai-shop",
-          "b-app/src/manifest.json",
-          12
-        ]
-      ],
-      "category": "保留",
-      "target": "地图/推送/原生SDK应用配置",
-      "reason": "服务端密钥、浏览器受限key和原生包应用身份不同；原生离线打包脚本存在消费者。",
-      "gate": "按端保留并限制作用域；原生包签名绑定参数不能按国家静默改写。",
-      "consumer_status": "已定位绑定/属性读取"
-    },
-    {
-      "repo": "ai-shop",
       "name": "AMAP_KEY_IOS",
       "template": [
         [
@@ -2328,21 +2282,6 @@
       "template": [],
       "binding": [],
       "script": [
-        [
-          "ai-shop",
-          "b-app/offline/build-apk.sh",
-          50
-        ],
-        [
-          "ai-shop",
-          "b-app/offline/build-apk.sh",
-          110
-        ],
-        [
-          "ai-shop",
-          "b-app/offline/build-apk.sh",
-          264
-        ],
         [
           "ai-shop",
           "backend/deploy/tencent/ai-shop-job.service",
@@ -7298,37 +7237,6 @@
     },
     {
       "repo": "ai-shop",
-      "name": "SHOP_MERCHANT_APP_ANDROID",
-      "template": [
-        [
-          "ai-shop",
-          "deploy/env-templates/shop-app.env.example",
-          45
-        ]
-      ],
-      "binding": [
-        [
-          "ai-shop",
-          "backend/shop-app/src/main/resources/application.yml",
-          256
-        ]
-      ],
-      "script": [],
-      "mapping": [
-        [
-          "ai-shop",
-          "backend/shop-app/src/main/resources/application.yml",
-          256
-        ]
-      ],
-      "category": "迁入系统配置",
-      "target": "现有平台/领域设置",
-      "reason": "属于业务规则、发布资料或地区能力；复用sys_setting/领域owner，不新增第二套sys_config。",
-      "gate": "明确唯一owner与历史单据规则，完成权限/版本/缓存和兼容切换后删除env。",
-      "consumer_status": "已定位绑定/属性读取"
-    },
-    {
-      "repo": "ai-shop",
       "name": "SHOP_MERCHANT_APP_IOS",
       "template": [
         [
@@ -7356,37 +7264,6 @@
       "target": "现有平台/领域设置",
       "reason": "属于业务规则、发布资料或地区能力；复用sys_setting/领域owner，不新增第二套sys_config。",
       "gate": "明确唯一owner与历史单据规则，完成权限/版本/缓存和兼容切换后删除env。",
-      "consumer_status": "已定位绑定/属性读取"
-    },
-    {
-      "repo": "ai-shop",
-      "name": "SHOP_MERCHANT_APP_MANIFEST",
-      "template": [
-        [
-          "ai-shop",
-          "deploy/env-templates/shop-app.env.example",
-          47
-        ]
-      ],
-      "binding": [
-        [
-          "ai-shop",
-          "backend/shop-app/src/main/resources/application.yml",
-          263
-        ]
-      ],
-      "script": [],
-      "mapping": [
-        [
-          "ai-shop",
-          "backend/shop-app/src/main/resources/application.yml",
-          263
-        ]
-      ],
-      "category": "保留",
-      "target": "所属服务运行配置",
-      "reason": "已存在显式绑定、Spring属性映射或模板职责；技术连接、装配、调度、外部应用参数暂保留。",
-      "gate": "仅注入使用该参数的服务；业务开放/渠道可用性仍由既有系统主数据决定。",
       "consumer_status": "已定位绑定/属性读取"
     },
     {

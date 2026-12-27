@@ -11,7 +11,7 @@
 #
 # 也因此：**这里为空不等于对账做完了**，只等于「代码侧看得见的都有人看过了」。
 #
-# 已登记的三个字段（ord_sub_order.status / ord_after_sale.status / ord_sub_order.fulfillment）
+# 已登记的三个字段（ord_store_order.status / ord_after_sale.status / ord_store_order.fulfillment）
 # 压根不在这份清单里 —— 它们的取值域写在 Java 常量类而不是列注释。
 # 这本身就是这个面不是真分母的证据。
 #
@@ -23,7 +23,7 @@
 # 于是可见面报 134 而实际是 206。改用共用解析器之后这 72 列才露出来。
 # 教训：**「找出违规」型判据少扫等于全绿**，所以 surface() 现在带一条表数下界断言。
 #
-# 当前（2026-09-06 第二版）：可见面 206 列，已判定 12（登记 8 + 驳回 4），未判定 196（ful_batch.status 已登记，见 check-enum-fields.mjs 里那条注释）。
+# 历史记录（2026-09-06 第二版）：可见面 206 列，已判定 12（登记 8 + 驳回 4），未判定 196（ful_batch.status 已登记，见 check-enum-fields.mjs 里那条注释）。
 
 # ── 2026-09-09 第三版：176 → 182，**又一次「变长 = 此前少看了」** ──
 #
@@ -50,25 +50,6 @@ lgs_carrier.carrier
 ful_group_pickup.status
 lgs_waybill.carrier
 ful_shortage_report.kind
-inv_inbound_order.source_type
-inv_inbound_order.status
-inv_item.cost_method
-inv_item.data_source
-inv_item.status
-inv_item_ref.ref_system
-inv_ledger.doc_kind
-inv_location.kind
-inv_location.status
-inv_open_credential.status
-inv_outbound_order.purpose
-inv_outbound_order.source_ref
-inv_outbound_order.status
-inv_outbox.status
-inv_owner.status
-inv_reservation.status
-inv_stock_count.scope
-inv_stock_count.status
-inv_supplier.status
 mbr_member.level
 mbr_member.source
 mbr_member.status
@@ -124,7 +105,7 @@ notify_template.channel
 ops_session.subject_kind
 ord_after_sale.type
 ord_invoice_request.title_type
-ord_order.pay_scene
+ord_pay_group.pay_scene
 ord_status_log.operator_type
 pay_risk_shadow_log.verdict
 pmt_activity.benefit_amount_minor
@@ -169,7 +150,6 @@ pts_user_ledger.biz_type
 risk_blacklist.appeal_status
 risk_event.status
 risk_event.type
-risk_rule.type
 rvw_review.risk_flags
 stl_bill.channel_fee_source
 stl_bill.invoice_status

@@ -6,10 +6,10 @@
 // 而那时数据已经错了一个月。
 //
 // 通路来自 V425 积分账本与 V453+ 订单绑定：
-//   资金账 stl_payment → ord_order/ord_after_sale（收款与退款）
-//         ord_sub_order → stl_bill → stl_split_log（计提与分账）
+//   资金账 stl_payment → ord_pay_group/ord_after_sale（收款与退款）
+//         ord_store_order → stl_bill → stl_split_log（计提与分账）
 //   积分账 pts_voucher → pts_ledger_entry / pts_pool_flow
-//         ord_points_binding → ord_sub_order；售后决策 → ord_points_refund_binding
+//         ord_points_binding → ord_store_order；售后决策 → ord_points_refund_binding
 //   旧 pts_user_ledger / stl_points_pool 属于未上线旧方案，保留空表，不参与当前链路
 import { existsSync, readFileSync } from "node:fs";
 // @ts-expect-error -- 生成器是 .mjs，没有类型声明；它是 DDL 解析的唯一真源
@@ -45,8 +45,8 @@ const LINEAGE: Hop[] = [
     lane: "资金账",
     from: "stl_payment",
     fromCol: "order_no",
-    to: "ord_order",
-    toCol: "order_no",
+    to: "ord_pay_group",
+    toCol: "pay_group_no",
     why:
       "收款流水 → 订单。断了就**对不出账**：与通道账单核对是逐笔对应的，" +
       "而掉单（用户付了钱、我方没收到回调）只能靠对账发现，没有别的手段",
@@ -63,8 +63,8 @@ const LINEAGE: Hop[] = [
   },
   {
     lane: "资金账",
-    from: "ord_sub_order",
-    fromCol: "sub_order_no",
+    from: "ord_store_order",
+    fromCol: "store_order_no",
     to: "stl_bill",
     toCol: "sub_order_no",
     why: "一子单一张结算单；断了就不知道这单该结给谁",
@@ -97,8 +97,8 @@ const LINEAGE: Hop[] = [
     lane: "订单接线",
     from: "ord_points_binding",
     fromCol: "sub_order_no",
-    to: "ord_sub_order",
-    toCol: "sub_order_no",
+    to: "ord_store_order",
+    toCol: "store_order_no",
     why: "积分接线绑定冻结到原门店子单，便于单独接通或脱离而不改变普通订单行为。",
   },
   {
@@ -113,8 +113,8 @@ const LINEAGE: Hop[] = [
     lane: "积分账",
     from: "stl_payment",
     fromCol: "sub_order_no",
-    to: "ord_sub_order",
-    toCol: "sub_order_no",
+    to: "ord_store_order",
+    toCol: "store_order_no",
     why:
       "补差流水 → 子单。断了就不知道这一单补没补上，而**补差失败必须阻断分账**：" +
       "认不出对应关系，要么漏拦（商家少收），要么全拦（好单也结不了）",
@@ -143,6 +143,16 @@ describe("对账血缘", () => {
       && r.to === "notify_push_task")).toBe(false);
     expect(resolveReference(tables, "ent_sale_reservation", "grant_no")?.to).toBe("ent_grant");
     expect(resolveReference(tables, "ord_service_execution", "grant_no")).toBeNull();
+  });
+
+  it("V756 将订单关联指向支付组和门店订单，V759 的登录表在主库单独部署", () => {
+    expect(resolveReference(tables, "ord_service_execution_unit", "sub_order_no")).toMatchObject({
+      to: "ord_store_order", toCol: "store_order_no",
+      scope: expect.arrayContaining([{ from: "order_no", to: "pay_group_no" }]),
+    });
+    expect(resolveReference(tables, "mch_entity_apply", "applicant_login_no")).toBeNull();
+    expect(resolveReference(new Map([...tables, ["mch_login", { cols: [{ name: "login_no" }] }]]),
+      "mch_entity_apply", "applicant_login_no")).toMatchObject({ to: "mch_login", toCol: "login_no" });
   });
 
   it("共用人员键归属明确且不把账号关联或岗位编号误连到其他业务", () => {
@@ -239,25 +249,27 @@ describe("对账血缘", () => {
     const inH2 = new Set(
       [...h2.matchAll(/CREATE TABLE(?: IF NOT EXISTS)?\s+(\w+)/gi)].map((m) => m[1]!),
     );
-    // The application H2 fixture replays core first, then the pay Flyway history.
-    // Compare the same two inputs here; the lineage ownership checks above remain
-    // scoped to their original core history, as before this combined fixture existed.
-    const payHistory = "backend/pay/pay-domain/src/main/resources/db/pay";
-    expect(existsSync(join(ROOT, payHistory)), "pay Flyway history must exist for the combined fixture").toBe(true);
-    // W5 密钥模块（db/secret）同样接在后面重放
-    const secretHistory = "backend/secret/secret-store/src/main/resources/db/secret";
-    // 发票模块（db/invoice，ADR-063）也接在后面重放：gen-test-schema.py 把 ivc_* 一并写进 H2 夹具
-    const invoiceHistory = "backend/invoice/invoice-domain/src/main/resources/db/invoice";
-    const fixtureSchema = readColumnNames(ROOT, ["backend/shop-app/src/main/resources/db/migration", payHistory,
-      ...[secretHistory, invoiceHistory].filter((h) => existsSync(join(ROOT, h)))]) as Map<string, { cols: string[] }>;
+    // 与 gen-test-schema.py 一致，支付服务已独立，主库后依次重放密钥与发票迁移。
+    const histories = [
+      "backend/shop-app/src/main/resources/db/migration",
+      "backend/secret/secret-store/src/main/resources/db/secret",
+      "backend/invoice/invoice-domain/src/main/resources/db/invoice",
+    ];
+    for (const history of histories) expect(existsSync(join(ROOT, history)), history).toBe(true);
+    const fixtureSchema = readColumnNames(ROOT, histories) as Map<string, { cols: string[] }>;
+    // sync-print-test-schema.py applies the same projection after replay.
+    const print = JSON.parse(readFileSync(join(ROOT, "backend/scripts/print-test-schema.json"), "utf8"));
+    const expected = new Set(fixtureSchema.keys());
+    for (const name of print.retired) expected.delete(name);
+    for (const name of Object.keys(print.design)) expected.add(name);
     // Exact native-owner omissions belong to the shared H2 policy, never an ad hoc table exemption.
     const projectionPolicy = JSON.parse(readFileSync(join(ROOT, "backend/scripts/h2-fixture-policy.json"), "utf8"));
     const nativeAbsent = new Set<string>(projectionPolicy.entries
       .filter((entry: any) => entry.datasource === "PRIMARY"
         && ["NATIVE_OWNER_ABSENT", "NATIVE_OWNER_ABSENT_WITH_COMMON_ALTERS"].includes(entry.mode))
       .flatMap((entry: any) => entry.absentTables));
-    const onlyJs = [...fixtureSchema.keys()].filter((t) => !inH2.has(t) && !nativeAbsent.has(t));
-    const onlyPy = [...inH2].filter((t) => !fixtureSchema.has(t));
+    const onlyJs = [...expected].filter((t) => !inH2.has(t) && !nativeAbsent.has(t));
+    const onlyPy = [...inH2].filter((t) => !expected.has(t));
     const unexpectedNative = [...nativeAbsent].filter((t) => inH2.has(t));
     expect(
       { onlyJs, onlyPy, unexpectedNative },

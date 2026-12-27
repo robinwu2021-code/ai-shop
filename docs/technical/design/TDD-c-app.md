@@ -28,7 +28,7 @@
   - `c-app/src/ports/` 端能力抽象 + 条件编译模式——原样复刻，端能力清单按电商替换
   - `c-app/src/design/tokens.ts` + `pb-theme-sheet.vue` 主题系统——复刻并扩展为 4 套电商皮肤
   - `uno.config.ts` UnoCSS 主题色指向 CSS 变量的接法——原样复刻
-  - Capacitor 6 出 Android/iOS 的工程配置——原样复刻
+  - Capacitor 6 出 iOS 的工程配置——原样复刻
 - **不复用**：powerbank 的业务域（借还/柜机/免押）、ar/en RTL（一期单语 zh-CN，保留 i18n 骨架）、nearpay（改微信支付）。
 
 ---
@@ -93,7 +93,6 @@ TS 7 是原生重写版（Go），发布不久，`vue-tsc 3.3.9` 与 uni-app 工
     "@dcloudio/uni-h5":         "3.0.0-5010520260709002",
     "@dcloudio/uni-mp-weixin":  "3.0.0-5010520260709002",
     "@capacitor/core":    "^8.5.0",
-    "@capacitor/android": "^8.5.0",
     "@capacitor/ios":     "^8.5.0",
     "vue":            "^3.5.41",
     "pinia":          "^4.0.2",
@@ -236,7 +235,7 @@ CSS 变量值定义在 `App.vue` 全局非 scoped 样式，按 `[data-skin][data
 | 单测 | `strategies/pricing`（约重多退少补、限购、券叠加）· `strategies/fulfillment`（状态迁移）· `shared/format`（金额/重量/时间）· 归因优先级函数 |
 | 规范测试 | `components/` 无 hex/rgb/oklch；圆角仅五档；页面无 `#ifdef`（grep 断言） |
 | mock 状态机 | 非法状态迁移必须抛错；mock 真改 `db`，重开可读回 |
-| 端到端手测 | H5 → 微信小程序真机 → Android/iOS 各跑一遍主闭环 |
+| 端到端手测 | H5 → 微信小程序真机 → iOS 各跑一遍主闭环 |
 
 必测场景：
 1. 生鲜预售截单后不可下单、不可加购
@@ -259,7 +258,6 @@ CSS 变量值定义在 `App.vue` 全局非 scoped 样式，按 `[data-skin][data
 | 4 | 小程序订阅消息一次性授权 | 需在下单成功页、开团页等关键节点收集，避免到货时无法触达 |
 | 5 | WebView 长列表性能 | 商品列表用虚拟滚动 / 分页；首屏图片懒加载 |
 | 6 | 团长佣金一期只记账不提现 | 需在团长端明确文案，避免预期落差 |
-| 7 | Android 推送保活 | 一期 App 为 P1，可先只接 FCM + 应用内消息，厂商通道二期 |
 
 ---
 
@@ -406,7 +404,7 @@ CSS 变量值定义在 `App.vue` 全局非 scoped 样式，按 `[data-skin][data
 ### M4 接真后端 + App 上架
 - [ ] 翻转 `VITE_USE_MOCK=0`，对齐 `/mp/**`
 - [ ] 微信支付真付
-- [ ] Capacitor 出包，Android/iOS 上架
+- [ ] Capacitor 出包，iOS 上架
 
 ---
 

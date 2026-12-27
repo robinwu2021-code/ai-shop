@@ -132,7 +132,6 @@ done
 #
 # ⚠️ 查库放在 if 里：本脚本 set -euo pipefail，库连不上时 $(mysql …) 失败会让**整个脚本
 # 当场静默退出**，连后面的告警出口都走不到。库连不上本身就该报，不能让它把巡检一起带走。
-# （同一个坑 2026-09-11 在 verify-apk.sh 里踩过：防御分支在它该触发的那一刻不可达。）
 if f_sys="$($MYSQL_CLI -N -B -e "SELECT COUNT(*) FROM ai_shop.sys_outbox WHERE status='FAILED'" 2>/dev/null)" \
    && f_inv="$($MYSQL_CLI -N -B -e "SELECT COUNT(*) FROM ai_shop_inv.inv_outbox WHERE status='FAILED'" 2>/dev/null)" \
    && [[ "$f_sys" =~ ^[0-9]+$ && "$f_inv" =~ ^[0-9]+$ ]]; then

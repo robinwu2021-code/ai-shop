@@ -153,10 +153,7 @@ describe("内容集 · 插值 token", () => {
     "site.salesPhone",
     "site.salesTel",
     "download.consumerAppStore",
-    "download.consumerAndroid",
     "download.consumerMiniProgram",
-    "download.merchantAndroid",
-    "download.merchantAndroidVersion",
   ]);
 
   it("正文里没有未登记的 token", () => {

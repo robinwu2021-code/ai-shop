@@ -10,9 +10,7 @@
     "nvueStyleCompiler": "uni-app",
     "compilerVersion": 3,
     "distribute": {
-      "//packagename": "三端同一个标识（安卓包名 / iOS BundleId / 鸿蒙 bundleName）。上架后不可改",
       "//待定": "C 端的发布标识未定（B 端是 top.hxmall.bapp）。注意这与 Java 包名 ai.neargo.shop.* 是两件事，后者不动 —— 见《App签名与打包参数》§1",
-      "android": { "permissions": [] },
       "ios": {},
       "sdkConfigs": {
         "//push": "ADR-018：推送走 uni-push 2.0，底座就是个推，端上不写一行原生代码。",

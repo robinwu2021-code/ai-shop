@@ -18,13 +18,12 @@ type: hero
 
 ```yaml
 type: cta
-cta: [Android 安装包 · {{download.merchantAndroidVersion}}, 微信小程序]
-ctaHref: ["{{download.merchantAndroid}}", ""]
+cta: [微信小程序]
+ctaHref: [""]
 ```
 
 接单、发货、核销、对账，以及多门店经营数据。**iOS 版规划中。**
 
-安卓安装包请使用**手机浏览器**打开下载，微信内置浏览器会拦截该下载。
 
 ---
 
@@ -32,8 +31,8 @@ ctaHref: ["{{download.merchantAndroid}}", ""]
 
 ```yaml
 type: cta
-cta: [App Store, Android 下载, 微信小程序]
-ctaHref: ["{{download.consumerAppStore}}", "{{download.consumerAndroid}}", "{{download.consumerMiniProgram}}"]
+cta: [App Store, 微信小程序]
+ctaHref: ["{{download.consumerAppStore}}", "{{download.consumerMiniProgram}}"]
 ```
 
 浏览附近门店、下单、就近取货。不安装 App 时可使用微信小程序。

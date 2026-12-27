@@ -29,10 +29,7 @@ from typing import NamedTuple
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 MIGRATION_DIR = ROOT / "backend/shop-app/src/main/resources/db/migration"
-# 支付服务 v4 的独立迁移目录（开发计划 P2）。生产上由 PayDataSourceConfig#payFlyway 在平台迁移**之后**执行，
-# 这里也接在平台迁移后面重放：它会 ALTER 平台已有的 stl_* 表，顺序反了就是 ALTER 一张还不存在的表。
-PAY_MIGRATION_DIR = ROOT / "backend/pay/pay-domain/src/main/resources/db/pay"
-# 平台级密钥模块的独立迁移目录（W5，历史表 sec_flyway_history）。sec_* 不碰别人的表，接在 db/pay 后面重放即可
+# 平台级密钥模块的独立迁移目录（W5，历史表 sec_flyway_history）
 SECRET_MIGRATION_DIR = ROOT / "backend/secret/secret-store/src/main/resources/db/secret"
 # 发票域的独立迁移目录（ADR-063，历史表 ivc_flyway_history）。在平台之后执行，V2 追加 mch_role 权限
 INVOICE_MIGRATION_DIR = ROOT / "backend/invoice/invoice-domain/src/main/resources/db/invoice"
@@ -424,8 +421,8 @@ def main():
         else:
             replay(f.read_text(), tables, order, seeds, renames, altered)
     _policy_require(consumed == set(policies), "unused declared projection")
-    # 只在默认源目录时接上 db/pay、db/secret 与 db/invoice：传了第二个参数（拿别的目录做对照）就只重放那一个目录
-    extras = [d for d in (PAY_MIGRATION_DIR, SECRET_MIGRATION_DIR, INVOICE_MIGRATION_DIR) if len(sys.argv) <= 2 and d.is_dir()]
+    # 只在默认源目录时接上 db/secret 与 db/invoice：传了第二个参数（拿别的目录做对照）就只重放那一个目录
+    extras = [d for d in (SECRET_MIGRATION_DIR, INVOICE_MIGRATION_DIR) if len(sys.argv) <= 2 and d.is_dir()]
     for extra in extras:
         for f in sorted(extra.glob("V*.sql"),
                         key=lambda p: int(re.match(r"V(\d+)", p.name).group(1))):
@@ -440,7 +437,7 @@ def main():
             if match:
                 key = match.group(1).lower()
                 constraint_names[key] = constraint_names.get(key, 0) + 1
-    # 头部说清这份是从哪几个目录重放的：进销存那份只有它自己的 db/inventory，不能写成「再接 db/pay」
+    # 头部说清这份是从哪几个目录重放的：进销存那份只有它自己的 db/inventory，不能写成「再接 db/secret」
     out = [HEADER.replace("{source}", "db/migration/V*.sql、再接 " + "、".join(
         d.relative_to(ROOT).as_posix().split("resources/")[-1] + "/V*.sql" for d in extras) if extras
                           else src_dir.as_posix().split("resources/")[-1] + "/V*.sql")]

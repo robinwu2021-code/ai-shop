@@ -191,7 +191,7 @@ systemd 报 `Assignment outside of section. Ignoring.` 把三行全忽略了。
 
 仓库侧扫过一遍（对照量 67 处 `ssh` 调用，证明 grep 是活的）：
 **没有任何脚本写死 `-p 22`**；`deploy-backend.sh` / `deploy-frontend.sh` /
-`test-on-mysql.sh` / `release-bapp-apk.sh` 全部用别名，自动跟着 `~/.ssh/config`。
+`test-on-mysql.sh` 全部用别名，自动跟着 `~/.ssh/config`。
 `bootstrap-authorized-key.sh` 走腾讯云助手 API 不用 SSH，只有一行**打印给人看的**
 验证命令带了默认端口，已补 `-p ${TX_SSH_PORT:-50722}`——
 **一条印出来让人照抄的命令，过期了和代码过期一样有害。**

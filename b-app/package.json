@@ -16,7 +16,6 @@
   },
   "dependencies": {
     "@ai-shop/ui": "*",
-    "@capacitor/android": "^8.5.0",
     "@capacitor/core": "^8.5.0",
     "@capacitor/ios": "^8.5.0",
     "@dcloudio/uni-app": "3.0.0-5020420260813003",

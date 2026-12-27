@@ -22,7 +22,7 @@
 
 | 文件 | 对应 server |
 |---|---|
-| `ai-shop-ip.conf` | 按 IP 访问（`http://106.55.27.246/...`）。**商家端那个薄壳走的就是这条** —— `android-shell` release 的 `shell_entry` 指着 `http://106.55.27.246/b/` |
+| `ai-shop-ip.conf` | 直接按 IP 访问 H5 站点，商家端入口为 `/b/`，消费者端入口为 `/c/`。 |
 | `www.hxmall.top.conf` | 域名访问（80/443）。`hxmall.top` 备案未过期间 443 被按 SNI 拦，这份暂时形同虚设，但结构要与 IP 那份保持一致 |
 
 ## 缓存策略（2026-08-24 加）

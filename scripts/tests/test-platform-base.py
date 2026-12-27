@@ -21,7 +21,7 @@ class BaseSchemaTest(unittest.TestCase):
         files.append(release / 'beauty81/run.sh')
         files.extend(release / name for name in ('06-trade-request-receipt.sql', '12-beauty81-grants.sql',
                                                    '13-platform-beauty-operation.sql'))
-        files.append(ROOT / 'docs/technical/design/legacy-db/new-db-tables.json')
+        files.append(ROOT / 'docs/technical/design/schema/ddl/flyway-map.json')
         self.assertFalse([str(p.relative_to(ROOT)) for p in files if obsolete.search(p.read_text())])
 
     def test_platform_migration_resources_resolve(self):
@@ -38,7 +38,7 @@ class BaseSchemaTest(unittest.TestCase):
             for migration in d.glob('V*__*.sql'):
                 sql = re.sub(r'--[^\n]*', '', migration.read_text())
                 self.assertNotIn('n_' + 'platform', sql)
-        self.assertCountEqual(versions, ['V' + str(i) for i in range(1, 7)])
+        self.assertCountEqual(versions, ['V' + str(i) for i in range(1, 14)])
 
 
 if __name__ == '__main__':

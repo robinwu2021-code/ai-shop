@@ -96,7 +96,6 @@
   "prototypes/index.html",
   "prototypes/proto.css",
   "prototypes/registry.json",
-  "scripts/automation/emulator-login.sh",
   "scripts/release/brand-p1.json",
   "scripts/release/brand-p1.mjs",
   "scripts/release/brand-p1.test.mjs",

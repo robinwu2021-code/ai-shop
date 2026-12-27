@@ -1,0 +1,56 @@
+"""Run with python3 scripts/test_table_inventory.py from any directory."""
+import unittest
+from table_inventory import ROOT, collect, java_references, labels
+
+
+class InventoryTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.rows, cls.excluded = collect()
+
+    def test_routes(self):
+        for db, names in {
+            'n_base': 'mch_store sys_grant usr_address usr_session sys_document_number',
+            'n_trade_full': 'ord_store_order prd_topic prd_topic_goods fnb_settlement cim_order_link',
+            'n_industry': 'fnb_table fnb_kitchen_event bty_appointment rsv_booking',
+            'n_service': 'risk_banned_word lgs_waybill rt_inbox prn_job',
+            'n_member': 'mbr_member',
+            'n_secret': 'sec_key',
+            'n_mall': 'mall_order',
+        }.items():
+            for name in names.split():
+                self.assertIn(name, self.rows[db], name)
+
+    def test_retired_and_optional(self):
+        current = set().union(*self.rows.values())
+        self.assertFalse(current.intersection(self.excluded))
+        self.assertFalse({'sys_role_member', 'sys_banned_word', 'ord_refund_execution',
+                          'fnb_dish', 'fnb_bottle_custody', 'fnb_stock_balance',
+                          'sandbox_sku_sale', 'ord_sub_order'} & current)
+        self.assertNotIn('prd_topic', self.rows['n_member'])
+        self.assertNotIn('mall_order', self.rows['n_base'])
+
+    def test_evidence(self):
+        titles = labels()
+        for db, tables in self.rows.items():
+            self.assertTrue(tables, db)
+            for name, (_, ref, source) in tables.items():
+                self.assertTrue(titles.get(name), name)
+                self.assertTrue(source, name)
+                for path in filter(None, (ref, source)):
+                    self.assertTrue((ROOT / path.split('#')[0]).is_file(), path)
+
+    def test_service_routing(self):
+        self.assertIn('LogisticsMappers.java', self.rows['n_service']['lgs_waybill'][1])
+        self.assertIn('NotifyDeliveryStore.java', self.rows['n_service']['notify_delivery'][1])
+        for name in ('geo_place', 'geo_poi_cache', 'lgs_carrier', 'lgs_push_event'):
+            self.assertIn(name, self.excluded)
+        self.assertIn('检查表是否存在', self.excluded['lgs_push_event'][0])
+
+    def test_sql(self):
+        source = '// FROM gone_table\nString q = "INSERT INTO real_table VALUES(1) ON DUPLICATE KEY UPDATE some_col = 2";'
+        self.assertEqual(set(java_references(source)), {'real_table'})
+
+
+if __name__ == '__main__':
+    unittest.main()

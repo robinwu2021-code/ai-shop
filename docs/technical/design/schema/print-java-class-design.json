@@ -8291,7 +8291,7 @@
       "module": "print-agent",
       "package": "ai.neargo.shop.print.agent",
       "kind": "class",
-      "role": "Windows受保护存储凭据；不依赖预览Android壳",
+      "role": "使用 Windows 受保护存储保存凭据",
       "task": "PRT-13",
       "path": "backend/print/print-agent/src/main/java/ai/neargo/shop/print/agent/WindowsAgentCredentialStore.java",
       "methods": [

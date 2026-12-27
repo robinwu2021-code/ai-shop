@@ -1,6 +1,6 @@
 // 从 App 启动参数里取密钥票据（ADR-027，TDD-密钥票据免登录 §4.4）。
 //
-// 模拟器上由 scripts/automation/emulator-login.sh 用 adb 写进 App 私有目录的一个文件。
+// 自动化测试从 App 私有目录读取一次性票据。
 // 内容的形态宽容：票据本身、JSON、查询串三种都认，认不出来就当没有
 // （**不猜**：猜错的代价是拿一段垃圾去换会话）。
 //
@@ -29,14 +29,7 @@ export function parseAutomationTicket(raw: unknown): string | null {
   return null;
 }
 
-/**
- * 模拟器上交票据的文件（相对 `_doc`，即 /sdcard/Android/data/<包名>/apps/<appid>/doc/）。
- *
- * <p>为什么走文件不走启动参数：离线 SDK 5.24 里 `plus.runtime.arguments` 只从 uni 小程序模式的
- * Intent extra 取值，普通 App 冷启动带 extra 它不读（2026-09-27 实测，见 emulator-login.sh）；
- * 走 URL scheme 又要改仓库外的离线工程、并让正式包多一个深链入口。
- * 这个目录在新版 Android 上只有本 App 与 adb 写得进去，别的 App 放不了东西。
- */
+/** App 私有目录的票据文件。 */
 export const AUTOMATION_TICKET_FILE = "_doc/automation-ticket.txt";
 
 /** 读出来就删：票据一次性，文件留着只会让下一次启动拿旧票据去换、白记一次失败审计。 */

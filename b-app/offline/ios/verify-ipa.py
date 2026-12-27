@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""IPA 产物体检 —— 对应 Android 那边的 `verify-apk.sh`。
+"""IPA 产物体检。
 
 用法：
     unzip -q <ipa> -d <tmp> && python3 b-app/offline/ios/verify-ipa.py <tmp>/Payload/*.app
@@ -8,7 +8,7 @@
 
 离线工程解压出来是 DCloud 的**演示应用 HelloH5**，它的 Info.plist 里
 `dcloud_appkey` / `amap.appkey` / `getui.*` **全都有值** —— 演示账号的值。
-安卓拿错工程一眼看得出（应用名不对、高德 key 为空），iOS 这边每个字段都"填了"，
+iOS 这边每个字段都"填了"，
 **任何「非空即通过」的检查都会放行**，打出来的包安静地用演示账号连高德和个推。
 
 ## 为什么要有它（而不是只靠 altool --validate-app）

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """把 `b-app/.env.local` 里的第三方 key 灌进离线工程的 `uniapp_config.rb`。
 
-**这是 iOS 侧的 `amap-key.gradle`** —— 同一个理由：接线逻辑留在仓库里，
+将 iOS 配置生成逻辑保留在仓库里，
 离线工程（在仓库外）只留一份被生成的配置。工程重解压一次，配置跟着重生成，
 而不是像 2026-08-22 那次那样，注入代码随 SDK 重解压一起没了、六天没人发现。
 
@@ -32,8 +32,7 @@ ENV_FILE = ROOT / "b-app" / ".env.local"
 
 # 读 `.env.local` 的键。**写成带 `=` 的字面量是有意的**：
 # `packages/shared/tests/env-consumed.test.ts` 判「有没有人读这个变量」看的是
-# 各语言里读环境变量的**实际长相**，不是名字出现过没有（它自己栽过这个跟头：
-# verify-apk.sh 的报错文案把变量名算成了消费方）。解析 .env 的前缀正是它认的一种。
+# 解析 .env 时按完整前缀匹配。
 AMAP_PREFIX = "AMAP_KEY_IOS="
 GETUI_APPID_PREFIX = "GETUI_APPID="
 GETUI_APPKEY_PREFIX = "GETUI_APPKEY="
@@ -49,7 +48,7 @@ NEEDED_BY = {
 }
 
 # DCloud 的 appkey 与模块无关：**没有它 App 根本起不来**（启动即报「未找到 appkey」），
-# 所以不挂在任何 subspec 上，恒为必填。按平台绑定，Android 那把在 iOS 上不认。
+# 所以不挂在任何 subspec 上，恒为必填。按平台绑定。
 ALWAYS_NEEDED = [DCLOUD_PREFIX]
 
 

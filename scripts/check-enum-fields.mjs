@@ -17,7 +17,7 @@
 // 于是比对通过 —— 而确认订单页把 `fulfillment.MERCHANT_DELIVERY` 原样打给了用户：
 // 词条按端上的叫法建，后端下发库里的值，查不到就回退成键名。
 //
-// 换成按字段比对，同一个问题立刻现形：在 `ord_sub_order.fulfillment` 这**一个字段**
+// 换成按字段比对，同一个问题立刻现形：在 `ord_store_order.fulfillment` 这**一个字段**
 // 上，端上的集合是 {STORE_PICKUP, DELIVERY, ...}、后端是 {STORE_PICKUP,
 // MERCHANT_DELIVERY, ...} —— 两个集合根本不相等。
 //
@@ -31,7 +31,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // 对应关系必须手写
 // ─────────────────────────────────────────────────────────────────────────────
-// 「shared 的 FULFILLMENT 对应 ord_sub_order.fulfillment」这件事推断不出来 ——
+// 「shared 的 FULFILLMENT 对应 ord_store_order.fulfillment」这件事推断不出来 ——
 // 名字不一样、文件也不在一起。所以下面 FIELDS 是一张**显式声明表**。
 // 这不是缺陷，是这类工具能成立的前提：不写下来，就没有任何东西知道谁该等于谁。
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
@@ -94,7 +94,7 @@ export const FIELDS = [
   { concept: "门店开业审核来源", field: "mch_store.operational_source", backend: { ddl: ["mch_store", "operational_source"] }, clients: [{ file: "ops-web/lib/types/store.ts", type: "StoreOperationalReviewSource" }] },
   // NULL preserves legacy fulfillment ownership; SERVICE_EXECUTION selects the managed execution owner.
   // This internal routing fact is not exposed as a finite client field.
-  { concept: "ord_sub_order.fulfillment_authority（履约权属）", field: "ord_sub_order.fulfillment_authority",
+  { concept: "ord_store_order.fulfillment_authority（履约权属）", field: "ord_store_order.fulfillment_authority",
     backend: { javaConst: "shop-core/src/main/java/ai/neargo/shop/trade/entity/OrdSubOrder.java", only: ["SERVICE_EXECUTION"] }, clients: [] },
   { concept: "OfflineReceipt.status（外部记账对外状态）", field: "OfflineReceipt.status",
     backend: { javaConst: "shop-core/src/main/java/ai/neargo/shop/trade/payment/OfflineReceipt.java" },
@@ -292,7 +292,7 @@ export const FIELDS = [
     concept: "供应商收款账户的状态",
     field: "mch_payout_account.status",
     backend: {
-      javaConst: "shop-merchant/src/main/java/ai/neargo/shop/merchant/entity/MchPayoutAccount.java",
+      javaConst: "shop-merchant/src/main/java/ai/neargo/shop/merchant/paymerchant/entity/MchPayoutAccount.java",
       only: ["PENDING", "ACTIVE", "REJECTED", "DISABLED"],
     },
     clients: [
@@ -303,7 +303,7 @@ export const FIELDS = [
     concept: "供应商收款账户的形态",
     field: "mch_payout_account.account_type",
     backend: {
-      javaConst: "shop-merchant/src/main/java/ai/neargo/shop/merchant/entity/MchPayoutAccount.java",
+      javaConst: "shop-merchant/src/main/java/ai/neargo/shop/merchant/paymerchant/entity/MchPayoutAccount.java",
       only: ["PERSONAL_BANK_CARD", "CORPORATE"],
     },
     clients: [
@@ -325,7 +325,7 @@ export const FIELDS = [
     concept: "门店线上可售规则",
     field: "prd_sell_rule.rule_type",
     backend: {
-      javaConst: "shop-core/src/main/java/ai/neargo/shop/product/entity/PrdSellRule.java",
+      ddl: ["prd_sell_rule", "rule_type"],
       only: ["ALL", "RESERVE", "RATIO", "CAP", "MANUAL", "INHERIT"],
     },
     clients: [
@@ -336,7 +336,7 @@ export const FIELDS = [
     concept: "线上可售规则的作用范围",
     field: "prd_sell_rule.scope_type",
     backend: {
-      javaConst: "shop-core/src/main/java/ai/neargo/shop/product/entity/PrdSellRule.java",
+      ddl: ["prd_sell_rule", "scope_type"],
       only: ["STORE", "CATEGORY", "GOODS"],
     },
     clients: [
@@ -347,7 +347,7 @@ export const FIELDS = [
     concept: "期初对齐方式",
     field: "prd_store_stock_sync.align_mode",
     backend: {
-      javaConst: "shop-core/src/main/java/ai/neargo/shop/product/entity/PrdStoreStockSync.java",
+      javaConst: "shop-core/src/main/java/ai/neargo/shop/product/legacy/PrdStoreStockSync.java",
       only: ["MALL", "COUNT"],
     },
     clients: [
@@ -402,8 +402,8 @@ export const FIELDS = [
   },
   {
     concept: "订单状态（下发口径）",
-    field: "ord_sub_order.status → OrderStatusView",
-    backend: { javaConst: "shop-core/src/main/java/ai/neargo/shop/trade/order/contract/ContractOrderStatus.java" },
+    field: "ord_store_order.status → OrderStatusView",
+    backend: { javaConst: "shop-core/src/main/java/ai/neargo/shop/trade/order/contract/ContractOrderStatus.java", resolveAliases: true },
     clients: [
       { file: SHARED_TYPES, type: "OrderStatus" },
       { file: "ops-web/lib/types/order.ts", type: "OrderStatus" },
@@ -425,7 +425,7 @@ export const FIELDS = [
   },
   {
     concept: "履约方式",
-    field: "ord_sub_order.fulfillment",
+    field: "ord_store_order.fulfillment",
     backend: {
       // 取值域搬到了 base：商品域与交易域都要用它，而商品域不能依赖交易域。
       // OrdSubOrder 那四个常量现在只是引用（= Fulfillments.X），
@@ -533,7 +533,7 @@ export const FIELDS = [
    *
    * **有 4 条查出来了但没收**，它们不是名字问题，是端上多出后端没有的值：
    *   mkt_coupon.type        ops-web 多 NEWCOMER / TARGETED
-   *   ord_sub_order.traffic_source  ops-web 多 INVITE / CHANNEL
+   *   ord_store_order.traffic_source  ops-web 多 INVITE / CHANNEL
    *   pmt_coupon.status      shared 多 ENDED；ops-web 多 DRAFT / ENDED
    *   rvw_appeal.status      ops-web 多 REJECTED
    * 后果是「端上按它筛，筛出来必然是空列表且不报错」。收进来会让这道闸当场变红，
@@ -659,8 +659,8 @@ export const FIELDS = [
      * （本端另有 AttrSource = STORE_CODE | INVITER | CHANNEL），是两个域串了。
      */
     concept: "客流来源（订单）",
-    field: "ord_sub_order.traffic_source",
-    backend: { ddl: ["ord_sub_order", "traffic_source"] },
+    field: "ord_store_order.traffic_source",
+    backend: { ddl: ["ord_store_order", "traffic_source"] },
     clients: [
       { file: SHARED_TYPES, type: "TrafficSource" },
       { file: "ops-web/lib/types/order.ts", type: "TrafficSource" },
@@ -700,8 +700,8 @@ export const FIELDS = [
     concept: "对账差异类型",
     field: "stl_recon_diff.diff_type",
     backend: {
-      javaConst: "pay/pay-domain/src/main/java/ai/neargo/shop/pay/entity/StlReconDiff.java",
-      only: ["CHANNEL_ONLY", "PLATFORM_ONLY", "AMOUNT_DIFF", "REFUND_ABNORMAL", "REFUND_LATE_SUCCESS", "REFUND_CLOSED"],
+      why: "支付服务已拆出，按 docs/api/openapi-ops.yaml 的 ReconDiffType 校验运营端契约。",
+      literal: ["CHANNEL_ONLY", "PLATFORM_ONLY", "AMOUNT_DIFF", "REFUND_ABNORMAL", "REFUND_LATE_SUCCESS", "REFUND_CLOSED"],
     },
     clients: [{ file: "ops-web/lib/types/payment.ts", type: "ReconDiffType" }],
   },
@@ -765,7 +765,10 @@ export const FIELDS = [
   {
     concept: "商品提交历史里一个版本的状态",
     field: "prd_goods_revision.status",
-    backend: { ddl: ["prd_goods_revision", "status"] },
+    backend: {
+      javaConst: "shop-core/src/main/java/ai/neargo/shop/product/policy/RevisionStates.java",
+      only: ["DRAFT", "EDITING", "SUBMITTED", "DISCARDED", "ONLINE", "SUPERSEDED", "REJECTED"],
+    },
     clients: [
       { file: "b-app/src/api/contract.ts", type: "GoodsRevisionStatus" },
     ],
@@ -817,11 +820,20 @@ const INTENTIONAL = new Map([
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** 取 Java 常量类里的 `public static final String X = "值";` */
-function javaConstValues(rel, only) {
+function javaConstValues(rel, only, resolveAliases = false) {
   const src = readFileSync(join(ROOT, "backend", rel), "utf8");
   const out = [];
   for (const m of src.matchAll(/static final String \w+\s*=\s*"([A-Z][A-Z0-9_]*)"/g)) {
     out.push(m[1]);
+  }
+  // ContractOrderStatus forwards some values to entity constants in the same module.
+  if (resolveAliases) for (const m of src.matchAll(/static final String \w+\s*=\s*(ai\.[\w.]+)\.([A-Z][A-Z0-9_]*);/g)) {
+    const path = join(ROOT, "backend", rel.split("/src/main/java/")[0], "src/main/java",
+      m[1].replaceAll(".", "/") + ".java");
+    const target = readFileSync(path, "utf8");
+    const value = target.match(new RegExp(`static final String ${m[2]}\\s*=\\s*"([A-Z][A-Z0-9_]*)"`));
+    if (!value) throw new Error(`Unresolved constant ${m[1]}.${m[2]}`);
+    out.push(value[1]);
   }
   return only ? out.filter((v) => only.includes(v)) : out;
 }
@@ -927,8 +939,8 @@ export const DISMISSED = [
   },
   {
     key: "ord_shipment.fulfillment",
-    why: "与 ord_sub_order.fulfillment 同一取值域（已在 FIELDS 登记、三端对过），这里是发货单上的快照。"
-      + "新内核尚未接线、不下发；接线时随 ord_sub_order.fulfillment 一起对账",
+    why: "与 ord_store_order.fulfillment 同一取值域（已在 FIELDS 登记、三端对过），这里是发货单上的快照。"
+      + "新内核尚未接线、不下发；接线时随 ord_store_order.fulfillment 一起对账",
   },
   { key: "prd_sell_rule.param", why: "数字列（件数或百分比）。注释里点名了 RESERVE / CAP / MANUAL 是在说「哪几种规则用件数」，不是取值域 —— 候选启发式的误报" },
   { key: "stl_settle_invoice.period", why: "日期格式 YYYY/MM，不是取值域 —— 候选启发式的误报" },
@@ -1097,7 +1109,7 @@ export function audit() {
 
   for (const f of FIELDS) {
     let backend, err;
-    if (f.backend.javaConst) backend = javaConstValues(f.backend.javaConst, f.backend.only);
+    if (f.backend.javaConst) backend = javaConstValues(f.backend.javaConst, f.backend.only, f.backend.resolveAliases);
     else if (f.backend.ddl) {
       const r = ddlValues(...f.backend.ddl);
       if (r.error) err = r.error;

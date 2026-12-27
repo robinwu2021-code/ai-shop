@@ -80,10 +80,10 @@ v1.<payload>.<sig>  ──POST /common/auth/automation──▶  AutomationTicke
 
 ### 4.4 端上
 
-- b-app `App.vue` `onLaunch`：App 运行时读 `plus.runtime.arguments` 里的 `automationTicket`，
+- b-app `App.vue` `onLaunch`：App 运行时读取私有目录中的一次性票据文件，
   有就换会话、写入与正常登录相同的存储位置，再拉资料。H5、小程序不读（没有这条路径）。
 - 本机脚本（`scripts/automation/`）：`keygen.py`（生成密钥对，私钥 0600、仓库外）、
-  `ticket.py`（签票据，输出到 stdout 供管道使用）、`emulator-login.sh`、`ops.py`（换会话后调运营接口）。
+  `ticket.py`（签票据，输出到 stdout 供管道使用）、`ops.py`（换会话后调运营接口）。
   **票据与会话只在脚本进程里流转，不打印到终端。**
 
 ### 4.5 消费者端（2026-11-19 追加）
@@ -122,7 +122,7 @@ v1.<payload>.<sig>  ──POST /common/auth/automation──▶  AutomationTicke
 | AC2 | 私钥签的有效票据 → 白名单店主拿到 `btk_`、运营拿到 `otk_`，能调各自接口 | `AutomationTicketVerifier` + 签发 |
 | AC3 | 签名错、过期、有效期超过 60 秒、nonce 重用、账号不在白名单 → 一律拒，且记审计 | 同上 |
 | AC4 | 开着但公钥或白名单为空 → 拒绝启动 | 配置校验 |
-| AC5 | 模拟器上 adb 交票据后 App 直接进工作台 | `App.vue` + `emulator-login.sh` |
+| AC5 | 测试环境交票据后 App 直接进工作台 | `App.vue` + `automation-ticket.ts` |
 | AC6 | 脚本以运营身份调一次只读接口成功 | `ops.py` |
 
 ## 六、待确认

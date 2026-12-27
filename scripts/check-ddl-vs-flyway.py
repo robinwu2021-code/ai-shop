@@ -254,6 +254,11 @@ def main() -> int:
     args = ap.parse_args()
 
     libs = json.loads(MAP_FILE.read_text(encoding="utf-8"))["libs"]
+    # Historical design tooling (including ddl-target) uses the migration directory name.
+    if "n_trade" in (args.lib or []) and DDL_DIR.name == "ddl-target":
+        libs["n_trade"] = libs["n_trade_full"]
+    elif args.lib:
+        args.lib = ["n_trade_full" if name == "n_trade" else name for name in args.lib]
     names = args.lib or list(libs)
     unknown = [n for n in names if n not in libs]
     if unknown:

@@ -45,17 +45,12 @@ class OrphanModuleTest {
     /**
      * 不参与 Maven 构建、但**允许**存在 Java 文件的地方。
      *
-     * <p>{@code native-plugins}（2026-10-07）：B 端 App 的 Android 原生插件源码，
-     * 由 Gradle 编，不归 Maven。它曾经只是「留档」、要人记得放回仓库外的离线工程，
-     * 正是本测试要防的副本；现在 {@code b-app/offline/build-apk.sh} 每次打包先从这里同步过去，
-     * 仓库这份就是被编译的那份，不会再分叉。
-     *
      * <p>{@code ops-navigation}（2026-11-11）：166 运营导航发布工具 {@code deploy/ume/ops-navigation}。
      * {@code MenuMigration}/{@code MenuSnapshot} 每次发布都从这个目录编译、在 ai-shop-ops 同镜像的一次性容器里执行
-     * （见该目录 README），与 {@code native-plugins} 同理 —— 仓库这份就是被执行的那份，不是留档副本。
+     * （见该目录 README）。
      */
     private static final List<String> ALLOWED = List.of(
-            "node_modules", "target", ".git", "dist", "native-plugins", "ops-navigation");
+            "node_modules", "target", ".git", "dist", "ops-navigation");
 
     // 独立执行的发布、本地运行冒烟工具和固定种子素材生成器。
     private static final Set<Path> STANDALONE_TOOLS = Set.of(

@@ -153,7 +153,7 @@ Q1–Q9 用户 2026-12-23 都按建议定了。Q9 上线前还要请会计和法
 | `sv_recharge` | 建 | 加 `payment_record_no`（对应 `ord_payment.record_no`）；去掉品牌、活动、额度列；加索引 `(tenant_no, status, updated_at)` 给恢复任务用 |
 | `sv_voucher` | 建 | 加 `store_no`、`order_no`、`title`、`operator_no`、`currency`。它就是流水列表，不加就要跨库去拼 |
 | `sv_entry` | 建 | 不改 |
-| `sv_hold_allocation` | 建 | 只留意图号、批次、本金、赠金。[清理清单](./清理清单-不用的表-2026-12-15.md) 33 行把它列为不用的表，**要从那份清单移出** |
+| `sv_hold_allocation` | 建 | 只留意图号、批次、本金、赠金。该表用于储值分配，保留。 |
 | `sv_posting_line` | 不建 | 它记商家和发行方之间的债权。只有门店账户时，内容能从凭证直接推出来。[TDD-会员营销库收敛](./TDD-会员营销库收敛.md) AC8 要求写它，要同步改成「凭证和批次分录」 |
 | `sv_issuer`、`sv_issuer_store_access` | 不动 | V1 已有，第一期不读写 |
 

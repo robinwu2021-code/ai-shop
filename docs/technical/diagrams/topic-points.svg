@@ -6,7 +6,6 @@
 .l{font-size:10.5px;fill:#5A6472;paint-order:stroke;stroke:#F7F9FB;stroke-width:3.5;stroke-linejoin:round}.b{font-size:11px;fill:#5A6472;letter-spacing:.1em}
 .ar{stroke:#8A94A2;stroke-width:1.3;fill:none}</style></defs><path class="ar" d="M100 1190 L100 904 L148 904 L148 889" marker-end="url(#a)"/>
 <path class="ar" d="M100 1190 L100 92 L100 92 L100 77" marker-end="url(#a)"/>
-<path class="ar" d="M148 842 L148 92 L100 92 L100 77" marker-end="url(#a)"/>
 <path class="ar" d="M580 1190 L580 916 L148 916 L148 889" marker-end="url(#a)"/>
 <path class="ar" d="M580 1190 L580 104 L100 104 L100 77" marker-end="url(#a)"/>
 <path class="ar" d="M100 1422 L100 92 L100 92 L100 77" marker-end="url(#a)"/>
@@ -38,15 +37,16 @@
 <path class="ar" d="M260 1190 L260 116 L100 116 L100 77" marker-end="url(#a)"/>
 <path class="ar" d="M260 1190 L260 928 L148 928 L148 889" marker-end="url(#a)"/>
 <path class="ar" d="M420 1190 L420 904 L148 904 L148 889" marker-end="url(#a)"/>
-<path class="ar" d="M340 842 L340 104 L100 104 L100 77" marker-end="url(#a)"/>
+<path class="ar" d="M340 842 L340 92 L100 92 L100 77" marker-end="url(#a)"/>
 <path class="ar" d="M532 1538 L532 1276 L100 1276 L100 1237" marker-end="url(#a)"/>
 <path class="ar" d="M532 1538 L532 928 L148 928 L148 889" marker-end="url(#a)"/>
 <path class="ar" d="M532 1538 L532 1484 L100 1484 L100 1469" marker-end="url(#a)"/>
 <path class="ar" d="M420 1422 L420 1252 L100 1252 L100 1237" marker-end="url(#a)"/>
 <path class="ar" d="M420 1422 L420 1264 L580 1264 L580 1237" marker-end="url(#a)"/>
 <path class="ar" d="M420 1422 L420 928 L148 928 L148 889" marker-end="url(#a)"/>
+<path class="ar" d="M148 842 L148 104 L100 104 L100 77" marker-end="url(#a)"/>
 <rect x="31" y="30" width="138" height="44" rx="6" fill="#EAF1F6" stroke="#8FB3C9"/>
-<text class="n" x="100" y="50" text-anchor="middle" font-size="13">ord_order</text>
+<text class="n" x="100" y="50" text-anchor="middle" font-size="13">ord_pay_group</text>
 <text class="s" x="100" y="65" text-anchor="middle">主订单：用户视角，一次…</text>
 <rect x="191" y="30" width="138" height="44" rx="6" fill="#EAF1F6" stroke="#8FB3C9"/>
 <text class="n" x="260" y="56" text-anchor="middle" font-size="9.5">ord_points_integration_policy</text>
@@ -130,7 +130,7 @@
 <text class="n" x="580" y="746" text-anchor="middle" font-size="13">pts_cursor</text>
 <text class="s" x="580" y="761" text-anchor="middle">Points v3 pts_cursor</text>
 <rect x="63" y="842" width="170" height="44" rx="6" fill="#EAF1F6" stroke="#8FB3C9"/>
-<text class="n" x="148" y="862" text-anchor="middle" font-size="13">ord_sub_order</text>
+<text class="n" x="148" y="862" text-anchor="middle" font-size="13">ord_store_order</text>
 <text class="s" x="148" y="877" text-anchor="middle">子订单：商家视角，一次分账一…</text>
 <rect x="255" y="842" width="170" height="44" rx="6" fill="#EAF1F6" stroke="#8FB3C9"/>
 <text class="n" x="340" y="868" text-anchor="middle" font-size="13">ord_points_placement</text>
@@ -198,9 +198,8 @@
 <rect x="447" y="1538" width="170" height="44" rx="6" fill="#EAF1F6" stroke="#8FB3C9"/>
 <text class="n" x="532" y="1564" text-anchor="middle" font-size="11">ord_points_refund_binding</text>
 
-<text class="l" x="124" y="900" text-anchor="middle">sub_order_no</text>
-<text class="l" x="100" y="88" text-anchor="middle">order_no</text>
-<text class="l" x="124" y="88" text-anchor="middle">order_no</text>
+<text class="l" x="124" y="900" text-anchor="middle">store_order_no</text>
+<text class="l" x="100" y="88" text-anchor="middle">pay_group_no</text>
 <text class="l" x="364" y="912" text-anchor="middle">sub_order_no</text>
 <text class="l" x="340" y="100" text-anchor="middle">order_no</text>
 <text class="l" x="100" y="88" text-anchor="middle">order_no</text>
@@ -232,10 +231,11 @@
 <text class="l" x="180" y="112" text-anchor="middle">order_no</text>
 <text class="l" x="204" y="924" text-anchor="middle">sub_order_no</text>
 <text class="l" x="284" y="900" text-anchor="middle">sub_order_no</text>
-<text class="l" x="220" y="100" text-anchor="middle">order_no</text>
+<text class="l" x="220" y="88" text-anchor="middle">order_no</text>
 <text class="l" x="316" y="1272" text-anchor="middle">after_sale_no</text>
 <text class="l" x="340" y="924" text-anchor="middle">sub_order_no</text>
 <text class="l" x="316" y="1480" text-anchor="middle">cash_payment_no</text>
 <text class="l" x="260" y="1248" text-anchor="middle">after_sale_no</text>
 <text class="l" x="500" y="1260" text-anchor="middle">settle_no</text>
-<text class="l" x="284" y="924" text-anchor="middle">sub_order_no</text></svg>
+<text class="l" x="284" y="924" text-anchor="middle">sub_order_no</text>
+<text class="l" x="124" y="100" text-anchor="middle">pay_group_no</text></svg>

@@ -24,9 +24,9 @@ ctaHref: ["/#plans", "{{site.merchantEntry}}"]
 type: table
 ```
 
-| 消费者端 | 微信小程序 · Android App · H5 · iOS App `规划中` |
+| 消费者端 | 微信小程序 · H5 · iOS App `规划中` |
 |---|---|
-| **商家端** | 微信小程序 · Android App · H5 · iOS App `规划中` |
+| **商家端** | 微信小程序 · H5 · iOS App `规划中` |
 | **自有品牌** | 微信小程序 `对接中` · App `规划中` · 按年加购 |
 
 顾客使用小程序或 App 下单，商家在商家端处理，商品、订单与库存为同一份。

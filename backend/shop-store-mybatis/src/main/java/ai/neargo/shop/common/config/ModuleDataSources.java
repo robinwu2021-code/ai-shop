@@ -64,7 +64,7 @@ public final class ModuleDataSources {
      */
     public static final String RISK = "risk";
     /**
-     * 任务库 {@code n_job}：任务游标 {@code job_cursor}（公共端口 {@code JobCursorPort}，Pocket《05》第十五节 R6）。
+     * 任务游标 {@code job_cursor}（公共端口 {@code JobCursorPort}，Pocket《05》第十五节 R6）。
      * 哪些 Mapper 归它，看 {@link JobTableMapper}。未绑定时指向主库。
      */
     public static final String JOB = "job";

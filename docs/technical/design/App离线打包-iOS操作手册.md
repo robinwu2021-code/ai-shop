@@ -1,7 +1,6 @@
 # App 离线打包 · iOS 操作手册
 
-> 与《App离线打包-操作手册》（Android）同构。**这条链路一半在仓库里、一半在仓库外**，
-> 中间那段没人写就会丢 —— 那篇立档的理由，这篇照样成立。
+> 本仓提供配置和校验脚本，离线 SDK 与 Xcode 工程由本机管理。
 >
 > 状态：2026-09-30 第二次打通到 TestFlight（0.5.21 / 254，VALID）。首次是 2026-09-28（0.5.0 / 229）。
 
@@ -53,7 +52,6 @@ LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 pod install --no-repo-update
 解压出来的是 DCloud 的**演示应用 HelloH5**，而它的 `Info.plist` 里
 `dcloud_appkey`、`amap.appkey`、`getui.*` **全都有值** —— 演示账号的值。
 
-安卓拿错工程一眼看得出（应用名 `HBuilder-SimpleDemo-AS`、高德 key 为空）；
 iOS 这边每个字段都「填了」，**任何「非空即通过」的检查都会放行**，
 打出来的包会安静地用 DCloud 演示账号去连高德和个推。
 
@@ -197,7 +195,7 @@ xcodebuild -exportArchive -archivePath /tmp/x.xcarchive \
   -exportOptionsPlist ExportOptions.plist -exportPath /tmp/ipa
 ```
 
-**版本号是双源的**，与安卓同构：`CFBundleVersion`（消费者=iOS 系统）
+**版本号是双源的**：`CFBundleVersion`（消费者=iOS 系统）
 与包内 `www/manifest.json` 的 `version.code`（消费者=DCloud 运行时）。
 只抬前者 → 装得上、系统显示新版，**而运行时沿用旧 www**，新代码静默不生效。
 体检里有这一条断言。

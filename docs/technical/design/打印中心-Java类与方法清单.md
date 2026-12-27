@@ -3822,7 +3822,7 @@ void revokeLocalCredential();
 
 模块：`print-agent`；种类：`class`；任务：`PRT-13`。
 
-Windows受保护存储凭据；不依赖预览Android壳
+使用 Windows 受保护存储保存凭据
 
 候选文件：`backend/print/print-agent/src/main/java/ai/neargo/shop/print/agent/WindowsAgentCredentialStore.java`。
 

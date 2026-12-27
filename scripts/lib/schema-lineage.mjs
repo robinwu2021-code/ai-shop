@@ -377,11 +377,16 @@ export const KEY_OWNERS = {
   "user_no": {
     "table": "usr_account"
   },
+  "pay_group_no": { "table": "ord_pay_group" },
+  "store_order_no": { "table": "ord_store_order" },
+  "owner_entity_no": { "table": "mch_entity", "col": "entity_no" },
   "order_no": {
-    "table": "ord_order"
+    "table": "ord_pay_group",
+    "col": "pay_group_no"
   },
   "sub_order_no": {
-    "table": "ord_sub_order"
+    "table": "ord_store_order",
+    "col": "store_order_no"
   },
   "community_no": {
     "table": "cmt_community"
@@ -479,6 +484,7 @@ export const KEY_OWNERS = {
 
 
 export const NAME_COLLISIONS = {
+  "client_order_no": "客户端订单号投影到门店订单，受租户和门店约束，不能用作全局关联键。",
   "pay_fact_no": "活动预留确认或释放的权威结果号，由参与或释放协议决定具体来源。",
   "approval_no": "pmt_sv_approval 持有本地储值活动审批编号；approval_link 保存外部 OpsKit 审批编号。两套编号分别发放。",
   "pay_order_no": "payment_collection_receipt与payment_collection_stream保存独立PAY服务签发的订单号；必须按environment+pay_order_no关联，不是本地商城订单或本地表的单列外键。",
@@ -488,7 +494,7 @@ export const NAME_COLLISIONS = {
   "route_no": "打印管理路由目录与统一投递目标路由是不同层级；管理版本引用catalog，投递路由仍由统一服务持有。",
   "policy_version_no": "储值发行政策版本与打印场景政策版本各自发布，必须结合来源表选择所属版本族。",
   "source_event_no": "来源协议键：sys_outbox 需 (source_system,source_event_no)；pmt_effect_projection 还接收旧申请号，不能全局连接 outbox。；统一扩展：来源系统各自产生的事件号；必须结合source_system及原始来源，不能仅按同名跨系统关联。",
-  "rule_no": "分账费率规则与资源班表规则属于不同域，不可按同名编号关联。；统一扩展：stl_fee_rule是结算费率规则；ord_price_quote_allocation保存本次试算规则标识，两套规则目录独立。",
+  "rule_no": "风控、分账费率与资源班表规则属于不同域，不可按同名编号关联。；统一扩展：stl_fee_rule是结算费率规则；ord_price_quote_allocation保存本次试算规则标识，两套规则目录独立。",
   "subject_no": "角色成员与报价/人工改价都使用主体多态编号；需同时核验各自subject_type，不能当成单一外键。",
   "link_no": "会员来源关联号与业务人员账号关联号分别属于各自表，不可按列名关联。；统一扩展：会员来源、旧会员迁移关系与储值活动发布/审批各有独立关联记录；编号仅在对应关系族内有效。",
   "attempt_no": "物流订阅尝试与打印投递尝试独立生成，不能混为同一次执行。",
@@ -537,7 +543,7 @@ export const NAME_COLLISIONS = {
   "waybill_no": "两边是**同一个快递运单号**，但它**不是外键**：运单号只在承运商内唯一，lgs_waybill 按（承运商, 运单号）登记；ord_shipment（订单服务 2.0 发货单，V401）记的是商家录入的号。\n  只按 waybill_no join 会把两家快递撞号的单连到一起 —— 要连必须带上承运商（ord_shipment.carrier = lgs_waybill.carrier）。",
   "flow_no": "stl_points_pool 的是**积分池流水号**（平台自己发号，记池子的每一次增减）；stl_bank_flow 的是**银行给的流水号**（人工从网银导出，是出款对账的外部判据）。\n  两者的发号方不同、值域也不同，按名字 join 会把一笔积分变动连到一笔银行付款上。\n  与银行流水真正对勾的是 stl_bill.payment_ref —— 那一列才是同一个号。",
   "slot_no": "mch_appointment_slot 是**预约时段**（到店服务：周三 14:00–15:00 这一格）；mkt_content_slot 是**内容位**（运营：首页第一屏那个楼层）。\n  两族毫不相干，只是中文都能叫「位」。按名字 join 会把某个商家的预约时段连到一个首页楼层上，而两边都有 slot_no 且都非空 —— 连错了不报错。",
-  "sort_no": "两张表各自的**排序序号**，不是任何东西的键：sys_market 是国家/地区在选择器里的顺序，mkt_content_slot 是同类内容位之间的先后。\n  同名同义（都是「小的在前」）但**没有共同的定义域**，按它 join 只会得到笛卡尔积。",
+  "sort_no": "字典项等表各自的**排序序号**，不是任何东西的键：sys_market 是国家/地区在选择器里的顺序，mkt_content_slot 是同类内容位之间的先后。\n  同名同义（都是「小的在前」）但**没有共同的定义域**，按它 join 只会得到笛卡尔积。",
   "message_no": "payment_collection_stream.message_no指向notify_message.message_no，必须结合支付环境与已授权scope_key验证事件可见性；stl_channel_message 是**渠道报文**（支付：通道推给我方的回调、我方发给通道的调用）；notify_message 是**站内消息**（通知：发给用户看的那条）。\n  两族毫不相干，只是都叫「消息」。按名字 join 会把一条支付回调连到某个用户的收件箱上，而两边都有 message_no 且都非空 —— 连错了不会报错，只会安静地少几行或多几行。",
   "batch_no": "ful_batch 是**到货批次**（履约：一车货到自提点）；sys_media_purge_batch 是**媒体清理批次**（运维：一次对象存储回收）。\n  两族毫不相干，只是都叫「批次」。按名字 join 会把一次清理任务连到一车货上。",
   "user_coupon_no": "mkt_user_coupon 与 pmt_user_coupon 是**两套并行的券模型**：\n  mkt_* 是 marketing 那一族（CouponServiceImpl 用它），pmt_* 是 promotion 那一族（OpsPromotionServiceImpl 用它）。\n  **只有 pmt_* 登记进了数据域**，mkt_* 没有 —— 所以按名字混用两族，除了连错行，还会让一半查询悄悄不受数据域约束。",
@@ -546,7 +552,7 @@ export const NAME_COLLISIONS = {
   "receiver_no": "notify_message 与 notify_push_token 都是「收件人编号」，但**都是多态的**：\n  真正的含义由同表的 receiver_type 决定 —— USER 时是 usr_user.user_no，STAFF 时是 mch_staff.staff_no（两族编号，取值空间不重叠但也不保证）。\n  所以它不是任何一张表的外键，按名字 join 会把店员的设备连到买家身上：**推送发错人**，而且不报错。要连必须带上 receiver_type 一起连。",
   "request_no": "mkt_request 是求团需求单号；stl_split_log 是分账幂等号；ord_invoice_request 是开票申请单号。这些编号族互不相干。\n  建表时已发现约束名会撞车并加了 uk_split_request_no 前缀，但列名的撞车还在。 主体购买request_no按typed创建者限定，门店认领request_no按原老板限定，均为各自原命令幂等号，不与其他请求族按同号关联。mch_pay_service_application按tenant_no/source_caller/source_scope限定支付资料原申请键，摘要另绑定主体及typed操作人，不与来源事件号或其他请求族关联。 门店开设以tenant+actor_key+request_no、主体创建以tenant+user_no+request_no记录各自幂等请求，均不是其他请求族的外键。",
   "invoice_no": "**三个方向的票，这是最危险的一组同名**：\n  stl_purchase_invoice 是**进项**（供应商开给平台，决定平台能不能列支成本）；\n  ord_invoice_request 是**销项·对消费者**（平台开给买家，ADR-017 §3.4 条件 2，决定归集资金模式成不成立）；\n  stl_settle_invoice 是**销项·对商家**（平台开给商家的结算凭证，P-12.2.4）。\n  义务人、方向、法律后果各不相同 —— 按名字 join 出来的「发票」会把进项当销项，而三边都有值、都不报错。",
-  "express_no": "ord_sub_order 是发货快递单号；ord_after_sale 是用户退货的快递单号。方向相反。",
+  "express_no": "ord_store_order 是发货快递单号；ord_after_sale 是用户退货的快递单号。方向相反。",
   "apply_no": "mch_entity_apply 是商家入驻申请单；cmt_community_apply 是商家提报新社区的单子。\n  两者都是「某人申请某事」，但申请的对象完全不同 —— 按名字 join 会把入驻单连到社区提报上。",
   "ref_no": "stl_points_pool 是积分池指向的业务单据；mch_store_audit 是审核单指向的业务记录（kind=SERVICE_AREA 时是 mch_service_area.area_no）。\n  两者都是「指针列」，但**指向的表由同行的另一列决定**（前者看 pool 类型，后者看 kind）——所以谁都不能登记成外键，按名字 join 必然连错，且不报错。",
   "operator_no": "ord_status_log 与 ful_verify_log 各自记录操作人，不是同一张表的外键。 主体购买动作operator_no为运营审核身份，只作原动作审计，不是其他业务操作人的通用外键。 门店零售单补开票资料稽核（ord_invoice_data_fill）的 operator_no 是补填的商家操作人，只作稽核。",
@@ -593,6 +599,9 @@ export const NAME_COLLISIONS = {
 
 // Exact source-audited memberships; new tables require explicit review.
 export const COLLISION_MEMBERS = {
+  // V759 references mch_login in the separate n_base deployment, outside the historical schema.
+  "applicant_login_no": ["mch_entity_apply", "mch_entity_creation_request"],
+  "client_order_no": ["ord_pay_group", "ord_store_order"],
   "unit_no": [
     "mch_booking_hold_unit",
     "ord_service_execution_unit",
@@ -612,7 +621,7 @@ export const COLLISION_MEMBERS = {
     "ord_price_quote_line"
   ],
   "source_operation_no": [
-    "ord_sub_order",
+    "ord_store_order",
     "ord_service_execution_unit"
   ],
   "declaration_no": [
@@ -756,6 +765,7 @@ export const COLLISION_MEMBERS = {
     "prn_request"
   ],
   "rule_no": [
+    "risk_rule",
     "stl_fee_rule",
     "ord_price_quote_allocation",
     "ord_pricing_fee_rule",
@@ -1023,7 +1033,8 @@ export const COLLISION_MEMBERS = {
     "sv_voucher"
   ],
   "operation_no": [
-    "ord_order",
+    "ord_store_order",
+    "ord_pay_group",
     "ord_create_intent",
     "prd_stock_sync_operation",
     "prd_stock_alignment_batch",
@@ -1087,6 +1098,7 @@ export const COLLISION_MEMBERS = {
     "mkt_content_slot"
   ],
   "sort_no": [
+    "sys_dict_item",
     "sys_market",
     "mkt_content_slot",
     "pmt_activity_scope"
@@ -1159,7 +1171,7 @@ export const COLLISION_MEMBERS = {
   ],
   "express_no": [
     "ord_after_sale",
-    "ord_sub_order"
+    "ord_store_order"
   ],
   "apply_no": [
     "mch_entity_apply",
@@ -1310,8 +1322,8 @@ export const COLLISION_MEMBERS = {
     "mch_plan_purchase"
   ],
   "guest_no": [
-    "ord_order",
-    "ord_sub_order",
+    "ord_pay_group",
+    "ord_store_order",
     "ord_create_intent",
     "mbr_guest_registration",
     "ord_checkout_operation",
@@ -1625,7 +1637,8 @@ export const TABLE_KEY_OWNERS = {
       ]
     },
     "order_no": {
-      "table": "ord_order",
+      "table": "ord_pay_group",
+      "col": "pay_group_no",
       "scope": [
         {
           "from": "tenant_no",
@@ -1634,7 +1647,8 @@ export const TABLE_KEY_OWNERS = {
       ]
     },
     "sub_order_no": {
-      "table": "ord_sub_order",
+      "table": "ord_store_order",
+      "col": "store_order_no",
       "scope": [
         {
           "from": "tenant_no",
@@ -1642,7 +1656,7 @@ export const TABLE_KEY_OWNERS = {
         },
         {
           "from": "order_no",
-          "to": "order_no"
+          "to": "pay_group_no"
         },
         {
           "from": "entity_no",
@@ -2461,7 +2475,7 @@ export const TABLE_KEY_OWNERS = {
       ]
     }
   },
-  "ord_order": {
+  "ord_pay_group": {
     "guest_no": {
       "table": "mbr_guest_registration",
       "scope": [
@@ -2480,7 +2494,7 @@ export const TABLE_KEY_OWNERS = {
       ]
     }
   },
-  "ord_sub_order": {
+  "ord_store_order": {
     "guest_no": {
       "table": "mbr_guest_registration",
       "scope": [
@@ -2781,13 +2795,19 @@ export const TABLE_KEY_OWNERS = {
   }
 };
 
+// The login owner is deployed separately by 46-merchant-login-schema.sql.
+const DEPLOYED_KEYS = {
+  applicant_login_no: { table: "mch_login", col: "login_no" },
+};
+
 const hasColumn = (def, name) => Boolean(def?.cols.some(c => c.name === name));
 
 /** Resolve a logical reference only when every endpoint and scope column exists. */
 export function resolveReference(tables, fromTable, columnName) {
   const source = tables.get(fromTable);
   if (AUDIT.has(columnName) || !hasColumn(source, columnName)) return null;
-  const qualified = TABLE_KEY_OWNERS[fromTable]?.[columnName];
+  const qualified = TABLE_KEY_OWNERS[fromTable]?.[columnName]
+    ?? (COLLISION_MEMBERS[columnName]?.includes(fromTable) ? DEPLOYED_KEYS[columnName] : null);
   const owner = qualified ?? (NAME_COLLISIONS[columnName] ? null : KEY_OWNERS[columnName]);
   if (!owner || owner.table === fromTable) return null;
   const target = tables.get(owner.table);

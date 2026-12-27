@@ -83,42 +83,7 @@ export const site = {
   download: {
     /** 消费者端 · 虹选好物 */
     consumerAppStore: "", // TODO: 上架后填
-    consumerAndroid: "", // TODO: 上架后填
     consumerMiniProgram: "", // TODO: 小程序码图片路径
-    /**
-     * 商家端 · 虹选商家（Android APK 直链）。
-     *
-     * **当前托管在自己的服务器上**：`/data/app/ai-shop/web/dl/`，由 nginx 的 `location ^~ /dl/`
-     * 直出。用相对路径而不是绝对地址 —— 备案未过之前，商家多半从 `http://<IP>/` 进来，
-     * 写死 https://www.hxmall.top 会让 IP 入口的下载跳到一个他打不开的地方。
-     *
-     * **COS 现在仍然用不了**（2026-08-28 从公网出口复验过，还是
-     * `DownloadForbidden`）：腾讯云禁止用 COS 默认域名向公网分发 APK/IPA，
-     * 必须绑自定义域名，而大陆地域桶的自定义域名要备案。
-     * 从服务器上验会得到 200（内网不受限），**只有从公网出口验才看得到 403** ——
-     * 只在服务器上验会得出「能下载」的错误结论。
-     *
-     * 包**已经同时传到 COS**（`hxmall-download-1301656997`：版本存档
-     * `b-app/hxmall-merchant-0.4.32-159.apk` + 稳定键 `latest.apk`，
-     * ETag 与本地 md5 一致）—— 上传不受那条限制，挡的只有公网下载。
-     * 所以备案下来、自定义域名绑好之后，这里换成 `latest.apk` 的直链即可，
-     * 包不用重传、页面不用改。
-     */
-    /**
-     * 商家端安卓包。**不带版本号** —— 它是一个软链，发版脚本每次重指到新包。
-     *
-     * 带版本号的那些年：这一行、服务器 env、人的记性，三处各写一份，
-     * 每处都要手工跟，于是每处都会掉队（env 那处停在 0.4.98，这里已经 0.5.21）。
-     */
-    merchantAndroid: "/dl/hxmall-merchant-0.6.9.apk",
-    /**
-     * 构建那一刻的版本号，**只是兜底**：页面加载后会从 {@link manifest} 取真的那个
-     * （layout.tsx 的 LATEST_APK，更新所有 `[data-apk-version]`）。
-     * 清单取不到时这个值仍在页面上 —— 可能旧一版，比空白好。
-     */
-    merchantAndroidVersion: "0.6.9",
-    /** 版本清单，发版脚本写的（release-bapp-apk.sh 第 3.6 步）。「最新版是哪个」的唯一真源 */
-    manifest: "/dl/latest.json",
   },
 } as const;
 

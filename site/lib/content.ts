@@ -70,10 +70,7 @@ function tokens(): Record<string, string> {
     "site.salesTel": site.contact.salesPhone ? `tel:${site.contact.salesPhone}` : "",
     /* 上架前全为空 —— 空值是合法的，Actions 会把它渲染成禁用态而不是死链 */
     "download.consumerAppStore": site.download.consumerAppStore,
-    "download.consumerAndroid": site.download.consumerAndroid,
     "download.consumerMiniProgram": site.download.consumerMiniProgram,
-    "download.merchantAndroid": site.download.merchantAndroid,
-    "download.merchantAndroidVersion": site.download.merchantAndroidVersion,
   };
 }
 

@@ -45,7 +45,7 @@ import org.springframework.context.annotation.Import;
 @MapperScan(basePackages = "ai.neargo.shop.realtime.core.mapper", markerInterface = BaseMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.NOTIFICATION_SQL_SESSION_FACTORY)
 // C 端账号包里只有账号、凭证、人档、小程序会话四个 Mapper 的表在平台基础库，按标记收；
-// 同包的门店收藏在会员营销库，也按标记收（见下面会员营销那条）；收货地址（门店交易库）、测试身份等仍由全局扫描绑主库。
+// 同包的门店收藏在会员营销库，也按标记收（见下面会员营销那条）；收货地址和测试身份由全局扫描绑定主库 n_base。
 // 会话与登录日志不走 Mapper，见 LoginAuditConfig#authJdbcClient
 @MapperScan(basePackages = "ai.neargo.shop.user", markerInterface = PlatformTableMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.PLATFORM_SQL_SESSION_FACTORY)
@@ -68,7 +68,7 @@ import org.springframework.context.annotation.Import;
         markerInterface = TradeSqlMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.TRADE_SQL_SESSION_FACTORY)
 // 商品领域（TDD-商品领域迁到门店交易库）：表在门店交易库的收到商品句柄（部署时与交易句柄绑同一个数据源名）；
-// 评价、专题、收藏的表在会员营销库，收到会员营销句柄
+// 专题与专题商品走商品句柄；评价和收藏走会员营销句柄。
 // 商户模块里门店经营类目的特例 SQL（prd_store_category，商品句柄）也按这个标记收
 @MapperScan(basePackages = {"ai.neargo.shop.product", "ai.neargo.shop.merchant.mapper"}, markerInterface = ProductTableMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.PRODUCT_SQL_SESSION_FACTORY)
@@ -81,7 +81,7 @@ import org.springframework.context.annotation.Import;
         "ai.neargo.shop.storedvalue.mapper"},
         markerInterface = MemberMarketingSqlMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.MEMBER_MARKETING_SQL_SESSION_FACTORY)
-// 基础能力库的 Mapper（TDD-基础能力库对齐 2a）：按标记收。先是权限，其余公共能力收敛后同样打标记
+// 公共能力 Mapper 按标记走 common，与 platform 共用 n_base。
 @MapperScan(basePackages = {"ai.neargo.shop.platform", "ai.neargo.shop.event"}, markerInterface = CommonTableMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.COMMON_SQL_SESSION_FACTORY)
 // 服务库的风控模块（违禁词，TDD-违禁词换到服务库；风险事件、信号、黑名单、规则）：按标记收
@@ -90,7 +90,7 @@ import org.springframework.context.annotation.Import;
 // 服务库的图片记账（TDD-图片记账换到服务库）：按标记收；同包的回收批次仍在主库
 @MapperScan(basePackages = "ai.neargo.shop.media", markerInterface = MediaTableMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.MEDIA_SQL_SESSION_FACTORY)
-// 任务库 n_job 的任务游标（Pocket《05》第十五节 R6）：按标记收
+// 任务游标走 job 句柄，未单独配置时使用主库（Pocket《05》第十五节 R6）：按标记收
 @MapperScan(basePackages = "ai.neargo.shop.job", markerInterface = JobTableMapper.class,
         sqlSessionFactoryRef = ModuleDataSources.JOB_SQL_SESSION_FACTORY)
 public class ModuleMapperScanConfig {

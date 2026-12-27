@@ -24,7 +24,7 @@ export type Surface = {
 /**
  * 三端与各自的形态。
  *
- * C 端与 B 端同一套 uni-app 代码分别编译到微信小程序、Android App 与 H5
+ * C 端与 B 端同一套 uni-app 代码分别编译到微信小程序与 H5
  * （见两端 manifest.json 的 `mp-weixin` / `app-plus` / `h5`）。
  * **iOS 标规划中**：uni 支持这个目标，但仓库里
  * 没有 iOS 的壳工程与证书链路 —— 写「支持 iOS」就是承诺一件还没做的事。
@@ -35,7 +35,6 @@ export const SURFACES: readonly Surface[] = [
     who: "你的顾客",
     forms: [
       { label: "微信小程序" },
-      { label: "Android App" },
       { label: "H5 网页" },
       { label: "iOS App", status: "规划中" },
     ],
@@ -46,7 +45,6 @@ export const SURFACES: readonly Surface[] = [
     who: "你和你的店员",
     forms: [
       { label: "微信小程序" },
-      { label: "Android App" },
       { label: "H5 网页" },
       { label: "iOS App", status: "规划中" },
     ],
@@ -241,7 +239,6 @@ export const DOMAINS: readonly Domain[] = [
     lede: "有新单、有售后、有到货，你要第一时间知道。",
     items: [
       { label: "站内信与未读红点" },
-      { label: "App 推送（Android，含厂商通道）" },
       { label: "微信小程序订阅消息", status: "对接中" },
     ],
   },

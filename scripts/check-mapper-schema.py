@@ -11,44 +11,39 @@ Mapper 连哪个库按 .81 的绑定；JDBC 不判断句柄，只要有一个正
 """
 import argparse
 import collections
-import importlib.util
 import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-spec = importlib.util.spec_from_file_location('legacy', ROOT / 'scripts/gen-legacy-db-usage.py')
-legacy = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(legacy)
+from mapper_routes import HANDLE_DB, MARKERS, handle
 
+ROOT = Path(__file__).resolve().parent.parent
 DBS = ['n_base', 'n_trade_full', 'n_industry', 'n_member', 'n_service', 'n_inventory_svc', 'n_secret']
-HANDLE_DB = {'main': 'n_base', 'platform': 'n_base', 'common': 'n_base', 'job': 'n_base', 'trade': 'n_trade_full',
-             'product': 'n_trade_full', 'industry': 'n_industry', 'memberMarketing': 'n_member', 'invoice': 'n_service',
-             'notification': 'n_service', 'print': 'n_service', 'risk': 'n_service',
-             'media': 'n_service', 'secret': 'n_secret'}
-MARKERS = {'PlatformTableMapper': 'platform', 'PlatformSqlMapper': 'platform', 'TradeTableMapper': 'trade',
-           'TradeSqlMapper': 'trade', 'ProductTableMapper': 'product', 'IndustryTableMapper': 'industry',
-           'MemberMarketingTableMapper': 'memberMarketing', 'MemberMarketingSqlMapper': 'memberMarketing',
-           'CommonTableMapper': 'common', 'RiskTableMapper': 'risk', 'JobTableMapper': 'job',
-           'MediaTableMapper': 'media'}
 EXPLICIT = {'ConfigRevisionMapper': 'industry'}  # 配置类里用 MapperFactoryBean 单独注册的
 MODE_SWITCH = {'AuditLogMapper'}  # 旧结构映射，按 schema-mode 切换，设计库走 AuditRecordMapper
 SKIP = ('backend/pay/', 'backend/inventory/')
 
 
+def body_after(text: str, start: int) -> str:
+    """从 start 处的 '{' 起按括号配平取接口体。SQL 里的 #{...}、${...} 本身配平，不影响。"""
+    depth, i = 0, text.index("{", start)
+    j = i
+    while j < len(text):
+        c = text[j]
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return text[i:j + 1]
+        j += 1
+    return text[i:]
+
+
 def snake(s):
     return re.sub(r'([A-Z])', r'_\1', s).lower().lstrip('_')
-
-
-def handle(pkg, names):
-    for prefix, h in (('ai.neargo.secret', 'secret'), ('ai.neargo.shop.invoice.mapper', 'invoice'),
-                      ('ai.neargo.shop.printing', 'print'), ('ai.neargo.shop.print.core', 'print'),
-                      ('ai.neargo.shop.message.mapper', 'notification'), ('ai.neargo.shop.realtime.core.mapper', 'notification')):
-        if pkg.startswith(prefix):
-            return h
-    return next((h for m, h in MARKERS.items() if m in names), 'trade' if pkg.startswith('ai.neargo.shop.retail.commerce') else 'main')
 
 
 # ---------- Java 字符串表达式 ----------
@@ -144,14 +139,14 @@ def main():
         home[t].append(db)
 
     files = [f for f in subprocess.run(['git', 'ls-files', 'backend/*.java', 'backend-plugins/*.java'], cwd=ROOT, capture_output=True,
-                                       text=True, check=True).stdout.split('\n') if '/src/main/java/' in f and not f.startswith(SKIP)]
+                                       text=True, check=True).stdout.split('\n') if '/src/main/java/' in f and '/db/migration/' not in f and not f.startswith(SKIP)]
     texts = {f: (ROOT / f).read_text(encoding='utf-8', errors='replace') for f in files if (ROOT / f).exists()}
 
     # 类 → (表, 父类, 字段)
     classes = {}
     for f, t in texts.items():
         for m in re.finditer(r'((?:@[\w.]+(?:\((?:[^()"]|"[^"]*"|\([^()]*\))*\))?\s*)*)(?:public |abstract |static |final )*class (\w+)(?:<[^>]*>)?(?:\s+extends\s+([\w.]+))?[^{]*\{', t):
-            body = legacy.body_after(t, m.start(2))
+            body = body_after(t, m.start(2))
             flat = re.sub(r'/\*.*?\*/|//[^\n]*', '', body[1:], flags=re.S)
             fields = {}
             depth0 = re.sub(r'\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}', '{}', flat)
@@ -188,7 +183,7 @@ def main():
         spans = []
         for m in iface.finditer(t):
             names = set(re.findall(r'\b[A-Z]\w*', m.group(2) or ''))
-            body = legacy.body_after(t, m.start())
+            body = body_after(t, m.start())
             if not names & (set(MARKERS) | {'BaseMapper'}) and not re.search(r'@(Select|Update|Insert|Delete)\b', body):
                 continue
             if m.group(1) in MARKERS:

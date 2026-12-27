@@ -2,11 +2,7 @@
  * 环境变量的**声明**与**消费**必须对得上。两个方向都查，因为两边各出过一次事故。
  *
  * ① 模板里声明了，代码里没人读
- *    2026-08-22 起 `b-app/.env.local` 里有 `VITE_AMAP_KEY_ANDROID`（值是对的），
- *    文档《App签名与打包参数》§6 写着「经 manifestPlaceholders 注入 AndroidManifest」——
- *    **而那段注入代码不在任何 build.gradle 里**，随一次重解压 DCloud SDK 没了。
- *    表现：构建成功、装机不报错、界面全对，只有真机点定位报错误码 7（KEY 鉴权失败），
- *    错误文案看不出是没配 key。六天后才发现，靠的是逐个包 apkanalyzer 去数。
+ *    模板删除消费者时要同步清理。
  *
  * ② 代码里读了，模板里没声明
  *    同日复核发现 `ops-web/lib/amap.ts` 读的两个高德变量，三份模板里一个都没有。
@@ -79,10 +75,7 @@ function grepAll(pattern: string, dirs: string[]): string[] {
 /**
  * 代码里**真的被读**的变量名。判「读法」，不判「名字出现过」。
  *
- * 第一版按字面出现判，于是 `verify-apk.sh` 的**报错文案**里那句
- * 「要的那行：AMAP_KEY_ANDROID=<32位>」把它算成了消费方 —— 把注入脚本整个删掉，
- * 判据照样绿，而那正是这条判据要拦的场景。按名字/字面判是这个仓库里反复栽的
- * 同一个跟头，这次栽在闸门自己身上。所以列出各语言里「读一个环境变量」的实际长相：
+ * 仅出现在报错文案中的变量名不能视为被读取。
  */
 function readNames(): Set<string> {
   const out = new Set<string>();

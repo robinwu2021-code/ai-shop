@@ -1,5 +1,5 @@
 // 端能力：触达。小程序=订阅消息（一次性授权，必须在关键节点收集）；
-// App=推送通道（uni-push 2.0，底座是个推，免费档起步 —— ADR-018）。
+// App 推送通过原生 SDK 获取个推 cid，见 ADR-018。
 
 /**
  * 小程序订阅消息模板 id。
@@ -148,18 +148,19 @@ export function requestSubscribe(tmplIds: string[]): Promise<SubscribeResult> {
 }
 
 /** 后端 notify_push_token.platform 的取值。**与后端 MsgPushToken 的常量逐字一致**。 */
+// 服务端协议仍可返回存量设备的平台值。
 export type PushPlatform = "APP_ANDROID" | "APP_IOS";
 
 /**
  * 推送供应商。**与后端 PushProvider 逐字一致**。
- * uni-push 打包的底座是个推，故恒 GETUI；将来海外包直连 FCM、iOS 直连 APNs 时，
+ * 当前原生 SDK 上报 GETUI；将来海外包直连 FCM、iOS 直连 APNs 时，
  * 那些构建各自上报 "FCM" / "APNS"（后端 PushRouter 据此分发）。
  */
 export type PushProvider = "GETUI" | "FCM" | "APNS";
 
 export interface PushDevice {
   platform: PushPlatform;
-  /** 供应商。uni-push 底座即个推，恒 "GETUI"。 */
+  /** 当前实现上报 "GETUI"。 */
   provider: PushProvider;
   /** 供应商设备标识（个推 cid / FCM token / APNs token） */
   clientId: string;
@@ -176,39 +177,13 @@ export interface PushDevice {
  */
 export function getPushDevice(): Promise<PushDevice | null> {
   // #ifdef APP-PLUS
-  /*
-   * **个推原生直连**（不走 `uni.getPushClientId`——那是 uni-push/DCloud，要实名认证开通，
-   * 我们没开通，register 会 errorCode 1）。改用 `plus.android` 反射直接调个推 SDK：
-   * `PushManager.initialize()` + 轮询 `getClientid()`。cid 由离线包里的
-   * `top.hxmall.bapp.GetuiIntentService.onReceiveClientId` 接住，SDK 侧同步可取。
-   * appid/appkey/appsecret 走 AndroidManifest 的 PUSH_* meta。
-   */
   return new Promise((resolve) => {
     const plusApi = (globalThis as unknown as {
       plus?: {
-        android?: {
-          importClass: (n: string) => { getInstance: () => Record<string, (...a: unknown[]) => unknown> };
-          runtimeMainActivity: () => { getApplicationContext: () => unknown };
-        };
         ios?: { importClass: (n: string) => Record<string, (...a: unknown[]) => unknown> };
       };
     }).plus;
-    const android = plusApi?.android;
-
-    /*
-     * **iOS 分支**。与安卓同构 —— 安卓反射 `com.igexin.sdk.PushManager`，
-     * iOS 反射个推的 `GeTuiSdk` 类方法 `+[GeTuiSdk clientId]`。
-     *
-     * <p>SDK 的启动不在这里：离线工程里 `Push-Getui` 模块会按 Info.plist 的
-     * `getui.{appid,appkey,appsecret}` 自动 `startSdkWithAppId:`，所以这里只取 cid。
-     * 那三个值由 `b-app/offline/ios/sync-info-plist.py` 写入并回读断言
-     * （DCloud 自己那段有短路 bug，只写 appid）。
-     *
-     * <p><b>不补这一支的后果</b>：包里有个推 SDK、也向个推注册了，
-     * 但 cid 永远不上报给我们后端 —— 后端因此**无法定向推给这台设备**。
-     * 表现不是报错，是「推送一条也收不到」，而证书、通道、配置查下来样样正常。
-     */
-    if (!android && plusApi?.ios) {
+    if (plusApi?.ios) {
       const ios = plusApi.ios;
       let iosTries = 0;
       const iosTick = () => {
@@ -223,7 +198,7 @@ export function getPushDevice(): Promise<PushDevice | null> {
           resolve({ platform: "APP_IOS", provider: "GETUI", clientId: cid });
           return;
         }
-        // 与安卓同一条节奏：约 15s 拿不到就放弃，推送是加速通道，不阻塞登录
+        // 约 15s 拿不到就放弃，推送是加速通道，不阻塞登录
         if (++iosTries >= 30) {
           resolve(null);
           return;
@@ -234,43 +209,7 @@ export function getPushDevice(): Promise<PushDevice | null> {
       return;
     }
 
-    if (!android) {
-      resolve(null);
-      return;
-    }
-    try {
-      const PushManager = android.importClass("com.igexin.sdk.PushManager");
-      const pm = PushManager.getInstance();
-      const ctx = android.runtimeMainActivity().getApplicationContext();
-      // initialize 幂等：确保个推已起（cid 是注册成功后异步下发的）
-      (pm.initialize as (c: unknown) => void)(ctx);
-      let tries = 0;
-      const tick = () => {
-        let cid = "";
-        try {
-          cid = ((pm.getClientid as (c: unknown) => string)(ctx) as string) || "";
-        } catch {
-          cid = "";
-        }
-        if (cid) {
-          resolve({
-            platform: uni.getSystemInfoSync().platform === "ios" ? "APP_IOS" : "APP_ANDROID",
-            provider: "GETUI",
-            clientId: cid,
-          });
-          return;
-        }
-        // 个推注册约 2~5s 出 cid；轮询到 ~15s 拿不到就放弃（推送是加速通道，不阻塞登录）
-        if (++tries >= 30) {
-          resolve(null);
-          return;
-        }
-        setTimeout(tick, 500);
-      };
-      tick();
-    } catch {
-      resolve(null);
-    }
+    resolve(null);
   });
   // #endif
 
@@ -290,70 +229,10 @@ export function getPushDevice(): Promise<PushDevice | null> {
  * @param navigate 由各端注入（两端的路由栈与 tab 页判定不同）
  */
 export function initPush(navigate: (link: string) => void): void {
-  /*
-   * **不再调 `uni.onPushMessage`** —— 那是 uni-push/DCloud 的 API，我们已切成个推原生直连、
-   * 移除了 DCloud push 模块，再调它会弹「push 没有安装」。
-   *
-   * 通知点击的深链路由统一走全局 `__onPushClick`：
-   * - 个推原生直连（离线包）：`GetuiIntentService.onNotificationMessageClicked` 取出
-   *   payload.link，用 evaluateJavascript 调 `window.__onPushClick(link)`；
-   * - 普通浏览器：没人调，挂着无害。
-   */
+  // iOS 原生通知回调通过 __onPushClick 传递目标地址。
   (globalThis as unknown as { __onPushClick?: (link: string) => void }).__onPushClick = (
     link: string,
   ) => {
     if (link) navigate(link);
   };
-
-  // #ifdef APP-PLUS
-  /*
-   * **申请通知权限**（Android 13+ / targetSdk 33 起必须运行时申请 POST_NOTIFICATIONS）。
-   *
-   * 这一步以前是 DCloud push 模块替我们做的；改成个推原生直连、移除那个模块之后
-   * **没人再申请它** —— 症状极具迷惑性：个推回 `successed_online`、
-   * `onNotificationMessageArrived` 也进了，但系统把通知**静默丢弃**
-   * （`dumpsys notification` 里 numEnqueuedByApp=3 / numPostedByApp=0，
-   * appops 显示 POST_NOTIFICATION: ignore），用户一条也看不到。
-   */
-  const plusAndroid = (globalThis as unknown as {
-    plus?: {
-      android?: {
-        requestPermissions?: (
-          list: string[],
-          success: (r: unknown) => void,
-          fail: (e: unknown) => void,
-        ) => void;
-        importClass?: (n: string) => Record<string, (...a: unknown[]) => unknown> | undefined;
-      };
-    };
-  }).plus?.android;
-  try {
-    plusAndroid?.requestPermissions?.(
-      ["android.permission.POST_NOTIFICATIONS"],
-      () => {},
-      () => {},
-    );
-  } catch {
-    // 低版本 Android 没有这个权限、或非 App 环境：无需申请，静默跳过
-  }
-
-  /*
-   * 消费「用户点了通知」留下的深链。原生侧（GetuiIntentService.onNotificationMessageClicked）
-   * 把 link 存进静态字段，这里取走 —— **点击常伴随冷启动**，那时 webview 还没建好，
-   * 让原生直接回调 JS 必丢，所以改成 JS 起来后主动取。
-   * onShow 也取一次：通知点击时应用可能只是从后台唤到前台。
-   */
-  const takePendingLink = () => {
-    try {
-      const svc = plusAndroid?.importClass?.("top.hxmall.bapp.GetuiIntentService");
-      const link = svc?.takePendingLink?.() as string | undefined;
-      if (link) navigate(link);
-    } catch {
-      // 非本离线包（如自定义基座）里没有这个类：忽略
-    }
-  };
-  takePendingLink();
-  uni.onAppShow?.(takePendingLink);
-  // #endif
 }
-

@@ -82,129 +82,9 @@ sudo tail -20 /data/log/ai-shop/ops/backup.log        # 看结果
 脚本源文件在仓库 [backup-to-cos.sh](./backup-to-cos.sh) 与 [cron/ai-shop-backup](cron/ai-shop-backup)，
 改完要重新 install 到 `/data/app/ai-shop/ops/` 与 `/etc/cron.d/`。
 
-## 商家端 App 分发：**两条路，别只更新一条**（2026-09-30）
+## 商家端发布
 
-店主拿到 APK 有两条路，而它们读的是**两处不同的配置**：
-
-| 从哪儿拿 | 读的是 | 谁维护 |
-|---|---|---|
-| 官网下载页 | `site/lib/site.config.ts` 的 `merchantAndroid` | `release-bapp-apk.sh` 改，然后要发官网 |
-| C 端小程序「复制 App 下载地址」 | 服务器 env `SHOP_MERCHANT_APP_ANDROID` → `/mp/config/bootstrap` 的 `merchantApp.android` | **此前没人维护** |
-
-第二条从 2026-08 起一直停在 **0.4.98**，而官网已经发到 0.5.21 ——
-店主从小程序复制地址，下到的是二十多个版本前的包，
-**HTTP 200、下得动、没有任何报错**，只是功能旧。改 env 要重启服务，
-所以每次发版都「下次再说」，于是一次都没改过。
-
-**现在的做法**：env 指一个**不带版本号**的软链
-`https://www.hxmall.top/dl/hxmall-merchant-latest.apk`，
-`release-bapp-apk.sh` 每次发版重指它并回读 md5。
-后端配置一次配好，以后发版不用再动 env、不用重启。
-
-改 env 的那一次要重启并守到 health=200：
-
-```bash
-sudo sed -i 's|^SHOP_MERCHANT_APP_ANDROID=.*|SHOP_MERCHANT_APP_ANDROID=https://www.hxmall.top/dl/hxmall-merchant-latest.apk|' \
-    /data/app/ai-shop/shop-app/shop-app.env
-sudo systemctl restart ai-shop
-curl -s http://localhost:8081/mp/config/bootstrap | grep -o 'hxmall-merchant-[a-z0-9.]*\.apk'
-```
-
-`/dl/` 在 nginx 里是普通 `alias`（`www.hxmall.top:218`），没有 `disable_symlinks`，所以软链可用。
-
-## 商家端 App 分发（COS `download` 桶）
-
-> 全平台的桶怎么划分、为什么只要三个，见 [cos-buckets.md](./cos-buckets.md)。
->
-> 状态（**2026-08-28 复验，结论未变**）：**桶已建、包已传，但默认域名不能用来分发 APK。**
->
-> 复验命令（要从**公网出口**跑，不能在服务器上跑）：
->
-> ```bash
-> curl -s https://hxmall-download-1301656997.cos.ap-guangzhou.myqcloud.com/latest.apk | head -c 200
-> # → <Code>DownloadForbidden</Code>
-> ```
->
-> **上传不受这条限制** —— 挡的只有公网下载。所以包该传还是要传：
-> COS 是异地存档（服务器没了它还在），备案下来之后官网换一行直链即可，包不用重传。
-> 当前桶里有 `b-app/hxmall-merchant-0.4.32-159.apk`（版本存档）与 `latest.apk`（稳定键），
-> ETag 与本地 md5 逐字一致。
->
-> 没装 `coscli` 也不必装 SDK：签名 v5 手写三十行就够，见本次会话用的
-> `cosput.py`（PUT 一个对象，打印 ETag 与本地 md5 供比对）。
->
-> ## ⚠️ COS 默认域名禁止分发 APK / IPA
->
-> 包传上去了（`b-app/hxmall-merchant-0.1.0.apk`，ETag 与本地 md5 一致），
-> **但公网取回是 403**：
->
-> ```
-> <Code>DownloadForbidden</Code>
-> <Message>The APK/IPA file is not allowed to be distributed in a public network
-> using COS default domain, please use custom domain instead.</Message>
-> ```
->
-> **从服务器上取是 200** —— 它在腾讯云内网，不受这条限制。
-> 只用服务器验证会得出「能下载」的错误结论，**必须从公网出口验一次**。
->
-> 解封要绑**自定义域名**，而大陆地域桶的自定义域名**要备案**。备案没下来之前这条路走不通。
->
-> ### 当前的做法：服务器直出
->
-> 包放 `/data/app/ai-shop/web/dl/`（**不在 `web/site/` 里** —— 官网发布用
-> `rsync --delete` 同步 site 目录，放进去每次发官网都会被删掉），
-> nginx 用 `location ^~ /dl/` 直出，`www.hxmall.top` 与 `ai-shop-ip` **两个 server 块都要有**。
->
-> `site.config.download.merchantAndroid` 填**相对路径** `/dl/xxx.apk`：
-> 备案未过时商家多半从 `http://<IP>/` 进来，写死 https 的绝对地址会让 IP 入口的下载
-> 跳到一个他打不开的地方。
->
-> 备案下来、自定义域名绑好之后，把 `site.config` 换成直链即可，页面不用改。
-
-### 桶
-
-| 项 | 值 | 为什么 |
-|---|---|---|
-| 名称 | `hxmall-download-1301656997` | COS 桶名必须以 `-APPID` 结尾；与现有 `hxmall-merchant-1301656997` 同一账号 |
-| 地域 | `ap-guangzhou` | 与服务器同地域（Lighthouse 在广州），且大陆地域受备案约束 —— 与现有桶保持一致 |
-| 访问权限 | **公有读、私有写** | 安装包要能被任何人下载；写入只走密钥 |
-| 版本控制 | 关 | 用文件名带版本，见下 |
-
-**与媒体桶分开是有意的**：媒体桶存的是商家上传的商品图，权限、生命周期、防盗链策略都不一样；
-把安装包放进去，将来给媒体桶加防盗链会把下载一起挡掉。
-
-### 目录与命名
-
-```
-b-app/
-  hxmall-merchant-0.1.0.apk     版本存档，永不覆盖
-  latest.apk                    稳定链接，每次发版覆盖
-```
-
-官网写的是 `latest.apk` —— **不要在官网写带版本号的地址**，否则每次发版都要改一次站点并重新部署。
-版本号通过 `site.config.download.merchantAndroidVersion` 显示，便于商家看出下的是哪一版。
-
-### 三个坑
-
-1. **`latest.apk` 的缓存要短。** COS 默认缓存较长，覆盖之后用户可能下到旧包。
-   上传时显式设 `Cache-Control: public, max-age=300`；版本存档那份可以设长。
-2. **Content-Type 必须是 `application/vnd.android.package-archive`。** 给错类型
-   有些浏览器会当文本打开或直接改扩展名，用户拿到一个装不上的文件。
-3. **微信内打不开 APK 直链** —— 这是微信的策略，不是链接坏了。下载页已写明「请用手机浏览器打开」；
-   给商家发链接时也要带上这句，否则第一反应是「你们的下载坏了」。
-
-### 发布一版
-
-```bash
-# 1) 打包 + 体检（本机，DCloud 离线工程），产物在 ~/Downloads
-b-app/offline/build-apk.sh
-
-# 2) 验包、传 COS 与服务器 /dl/、改 latest 与 site.config
-scripts/release-bapp-apk.sh ~/Downloads/虹选商家-<版本>-<versionCode>.apk
-
-# 3) 重新部署官网
-```
-
+商家端 iOS 见[操作手册](../../docs/technical/design/App离线打包-iOS操作手册.md)。官网不再分发 APK。
 
 ## 4. 部署流程
 
@@ -470,7 +350,6 @@ ssh soukmind-tx-root   # 救火通道
    这也是改用 acme.sh 的原因之一：它自己写 TXT、自己轮询、自己清理。原
    `setup-tls.sh` 已被 [setup-tls-acme.sh](setup-tls-acme.sh) 取代，保留仅作参考。
 7. **无演示数据** —— 需要的话加 `shop.seed.enabled=true`（2 社区 / 2 自提点 / 2 商家 / 4 商品）。
-8. **App 安装包不属服务器部署范围** —— 商家 App 走 `b-app/offline/build-apk.sh`。
 9. **pay-svc 空跑，是无业务价值的攻击面**（2026-10-25 · 支付 I1 F11 / Review R11）—— `ai-shop-pay` 直连主库、
    持内部密钥、暴露储值 / 迁移写端点，而主应用今天一个都不调它（`shop.pay.deployment` 仍是内嵌）。
    代码侧已把它唯一一处非常量时间的令牌比较改掉（R12），但**进程本身该停**。需人工在服务器执行：

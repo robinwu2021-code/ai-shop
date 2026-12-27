@@ -313,7 +313,7 @@
 
 **接口：** 消费：D01–D10与PrintLayout；产出：Java21常驻桌面代理，SQLite持久化，首发Windows系统打印队列；应用不依赖代理artifact。
 
-- [ ] **1. 完成本任务代码。** 代理模块只依赖print-api、HTTP/SQLite/PDF/本地系统库，不依赖domain/业务库。Java Print Service按PrintLayout/相同字体hash通过Graphics2D绘制系统队列；系统队列“已接收”仅ACCEPTED，无法确认出纸时需人工确认。凭据使用Windows受保护凭据存储，不写明文配置；SQLite/JDBC库实施时锁定版本并做依赖审查。Android正式uni插件作为后续执行端，不改预览android-shell冒充交付。
+- [ ] **1. 完成本任务代码。** 代理模块只依赖print-api、HTTP/SQLite/PDF/本地系统库，不依赖domain/业务库。Java Print Service按PrintLayout/相同字体hash通过Graphics2D绘制系统队列；系统队列“已接收”仅ACCEPTED，无法确认出纸时需人工确认。凭据使用Windows受保护凭据存储，不写明文配置；SQLite/JDBC库实施时锁定版本并做依赖审查。Android正式uni插件作为后续执行端，用实际打印端验证交付。
 
 - [ ] **2. 准备测试源码与夹具，暂不执行。** AgentRecoveryTest.persistBeforeAck、restartSubmittingBecomesUnknown、oldSessionCannotExecute、lateCancelTargetsOriginalAttempt、leaseExpiredCannotStartNewSend、spoolAcceptedIsNotPhysicalCompletion；Windows真实驱动队列验证USB/网口设备。
 

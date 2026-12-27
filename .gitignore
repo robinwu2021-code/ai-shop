@@ -22,14 +22,10 @@ target/
 # 而 review 的人无从判断哪份是对的。要看网页版跑一次 npm run gen:docs 即可。
 docs/**/*.html
 
-# 签名密钥与它的密码。**这两条丢一条都是不可逆的事故**：
-# 密钥泄露 = 别人能签出「看起来是我们」的安装包；密钥丢失 = 这个包名再也发不了更新。
-# keystore.properties.example 是模板，被跟踪；填了真密码的那份永远不进来。
+# 兼容本机旧签名文件，禁止提交密钥与密码。
 *.jks
 *.keystore
-b-app/offline/signing/keystore.properties
-# 旧位置（android-shell 已于 2026-12-27 删除）。别的机器上这份未跟踪的密码文件可能还在，这条不能删。
-android-shell/signing/keystore.properties
+keystore.properties
 
 # Task-local implementation ledger
 .superpowers/
