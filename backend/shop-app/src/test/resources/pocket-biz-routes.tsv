@@ -5,6 +5,7 @@ GET	/biz/after-sale/by-order/{subOrderNo}	/biz/after-sale/by-order
 GET	/biz/after-sale/worklist	/biz/after-sale/worklist
 GET	/biz/auth/password	/biz/auth/password
 GET	/biz/auth/pos-pin	/biz/auth/pos-pin
+GET	/biz/auto-coupon/list	/biz/auto-coupon/list
 GET	/biz/business-types	/biz/business-types
 GET	/biz/business-types/{typeCode}/feature-matrix	/biz/business-type/feature-matrix
 GET	/biz/business-types/{typeCode}/plans	/biz/business-type/plans
@@ -82,6 +83,7 @@ GET	/biz/merchant/store-setup	/biz/merchant/store-setup
 GET	/biz/message	/biz/message
 GET	/biz/message/unread-count	/biz/message/unread-count
 GET	/biz/my-spec-dims	/biz/my-spec-dims
+GET	/biz/offline-record/outcome	/biz/offline-record/outcome
 GET	/biz/order	/biz/order
 GET	/biz/order/delivery-task/courier/list	/biz/order/delivery-task/courier/list
 GET	/biz/order/delivery-tasks	/biz/order/delivery-tasks
@@ -119,7 +121,6 @@ GET	/biz/print/requests	/biz/print/requests
 GET	/biz/print/routes	/biz/print/routes
 GET	/biz/print/routes/{routeNo}/versions	/biz/print/route/versions
 GET	/biz/print/scene-policies	/biz/print/scene-policies
-GET	/biz/print/scenes	/biz/print/scenes
 GET	/biz/print/simulations	/biz/print/simulations
 GET	/biz/print/ticket/list	/biz/print/ticket/list
 GET	/biz/register/holds	/biz/register/holds
@@ -138,6 +139,7 @@ GET	/biz/spu-std	/biz/spu-std
 GET	/biz/staff	/biz/staff
 GET	/biz/staff/logs	/biz/staff/logs
 GET	/biz/store	/biz/store
+GET	/biz/store-order/outcome	/biz/store-order/outcome
 GET	/biz/store-order/quote/get	/biz/store-order/quote/get
 GET	/biz/store-order/refund/list	/biz/store-order/refund/list
 GET	/biz/store-orders/refund	/biz/store-orders/refund
@@ -206,7 +208,6 @@ GET	/biz/x/food/stores/{storeNo}/reservations	/biz/x/food/reservation/list
 GET	/biz/x/food/stores/{storeNo}/sales-restrictions	/biz/x/food/sales-restriction/list
 GET	/biz/x/food/stores/{storeNo}/stations	/biz/x/food/station/list
 GET	/biz/x/food/stores/{storeNo}/stations/{configNo}	/biz/x/food/station/get
-GET	/biz/x/food/tasks/{taskNo}/events	/biz/x/food/task/event/list
 POST	/biz/activities	/biz/activities
 POST	/biz/activity-conflicts	/biz/activity-conflicts
 POST	/biz/after-sale/{afterSaleNo}/approve	/biz/after-sale/approve
@@ -227,6 +228,7 @@ POST	/biz/auth/password/reset	/biz/auth/password/reset
 POST	/biz/auth/password/reset/otp	/biz/auth/password/reset/otp
 POST	/biz/auth/pos-pin/recovery/challenges/{challengeId}/verify	/biz/auth/pos-pin/recovery/challenge/verify
 POST	/biz/auth/staff-login	/biz/auth/staff-login
+POST	/biz/auto-coupon/update	/biz/auto-coupon/update
 POST	/biz/cash-count/create	/biz/cash-count/create
 POST	/biz/cash-entry/create	/biz/cash-entry/create
 POST	/biz/cash-shift/close	/biz/cash-shift/close
@@ -296,6 +298,7 @@ POST	/biz/member-segments/{segmentNo}/remove	/biz/member-segment/remove
 POST	/biz/member-settings/update	/biz/member-settings/update
 POST	/biz/member-tags	/biz/member-tags
 POST	/biz/member-tags/{tagNo}/merge	/biz/member-tag/merge
+POST	/biz/member/birthday/update	/biz/member/birthday/update
 POST	/biz/members	/biz/members
 POST	/biz/members/tags	/biz/members/tags
 POST	/biz/members/tags/batch	/biz/members/tags/batch
@@ -396,12 +399,12 @@ POST	/biz/store-orders/{storeOrderNo}/terminal-payments	/biz/store-order/termina
 POST	/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/cancel	/biz/store-order/terminal-payment/cancel
 POST	/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/return	/biz/store-order/terminal-payment/return
 POST	/biz/store-orders/{storeOrderNo}/terminal-refunds	/biz/store-order/terminal-refund/create
+POST	/biz/store-public-phone/update	/biz/store/settings/public-phone
 POST	/biz/store/categories	/biz/store/categories
 POST	/biz/store/entity	/biz/store/entity
 POST	/biz/store/photos	/biz/store/photos
 POST	/biz/store/rename	/biz/store/rename
 POST	/biz/store/settings/hours	/biz/store/settings/hours
-POST	/biz/store/settings/public-phone	/biz/store/settings/public-phone
 POST	/biz/store/slug	/biz/store/slug
 POST	/biz/store/{storeNo}/offline-sale	/biz/store/offline-sale
 POST	/biz/store/{storeNo}/stock-alignment/batch/{batchNo}/confirm	/biz/store/stock-alignment/batch/confirm
@@ -426,11 +429,11 @@ POST	/biz/times-card/create	/biz/times-card/create
 POST	/biz/times-card/status/update	/biz/times-card/status/update
 POST	/biz/times-card/update	/biz/times-card/update
 POST	/biz/upload/image	/biz/upload/image
+POST	/biz/x/beauty/customer-allergy/update	/biz/x/beauty/customer-allergy/save
 POST	/biz/x/commerce/orders/{channelOrderNo}:accept	/biz/x/commerce/order/accept
 POST	/biz/x/commerce/orders/{channelOrderNo}:reject	/biz/x/commerce/order/reject
 POST	/biz/x/commerce/stores/{storeNo}/connections	/biz/x/commerce/store/connections
 POST	/biz/x/food/batches/{batchNo}/business-returns	/biz/x/food/return/create
-POST	/biz/x/food/business-returns/{returnNo}:link-replacement	/biz/x/food/return/replacement/link
 POST	/biz/x/food/menus/{menuNo}:disable	/biz/x/food/menus/disable
 POST	/biz/x/food/modifiers/{modifierNo}:publish	/biz/x/food/modifier/publish
 POST	/biz/x/food/queue-tickets/{ticketNo}:call	/biz/x/food/queue-ticket/call
@@ -457,10 +460,8 @@ POST	/biz/x/food/stores/{storeNo}/sales-restrictions	/biz/x/food/sales-restricti
 POST	/biz/x/food/stores/{storeNo}/stations	/biz/x/food/station/create
 POST	/biz/x/food/stores/{storeNo}/stations/{configNo}:publish	/biz/x/food/station/publish
 POST	/biz/x/food/tasks/{taskNo}:hold	/biz/x/food/task/hold
-POST	/biz/x/food/tasks/{taskNo}:loss	/biz/x/food/task/loss
 POST	/biz/x/food/tasks/{taskNo}:loss	/biz/x/food/task/loss/create
 POST	/biz/x/food/tasks/{taskNo}:ready	/biz/x/food/task/ready
-POST	/biz/x/food/tasks/{taskNo}:remake	/biz/x/food/task/remake
 POST	/biz/x/food/tasks/{taskNo}:start	/biz/x/food/task/start
 POST	/biz/x/food/tasks/{taskNo}:urge	/biz/x/food/task/urge
 POST	/biz/x/food/tasks/{taskNo}:void	/biz/x/food/task/cancel
