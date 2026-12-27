@@ -5403,7 +5403,7 @@ class StoreOrderMysqlTest {
                 "ord_industry_order_source", "ord_price_quote", "ord_price_quote_line", "ord_price_quote_allocation",
                 "ord_payment", "ord_invoice_data_fill", "mch_role", "sys_outbox", "ord_after_sale",
                 "ord_after_sale_item", "ord_status_log", "ord_create_intent",
-                "ord_manual_service_admission");
+                "ord_manual_service_admission", "ord_pricing_definition");
         static DataSource ds;
         static DataSource platform;
         static boolean created;

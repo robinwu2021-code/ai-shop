@@ -125,7 +125,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -189,14 +188,7 @@ class IndustryServiceOrderMysqlTest {
 
     @BeforeAll
     static void tables() throws Exception {
-        StoreOrderMysqlTest.Db.dataSource();
-        var root = new JdbcTemplate(new DriverManagerDataSource(StoreOrderMysqlTest.Db.URL, StoreOrderMysqlTest.Db.USER,
-                StoreOrderMysqlTest.Db.PASS));
-        var jdbc = new JdbcTemplate(StoreOrderMysqlTest.Db.ds);
-        for (var table : List.of("ord_pricing_definition")) {
-            jdbc.execute(root.queryForMap("SHOW CREATE TABLE " + StoreOrderMysqlTest.Db.TEMPLATE + "." + table)
-                    .get("Create Table").toString().replaceAll(" AUTO_INCREMENT=[0-9]+", ""));
-        }
+        var jdbc = new JdbcTemplate(StoreOrderMysqlTest.Db.dataSource());
         // 正式库没有 ord_industry_fulfillment*、ord_industry_amendment* 与应收调整表，这里也不建（零售-行业履约改用现有表-对照方案）
         var design = Files.readString(Path.of(System.getProperty("user.dir")).getParent().getParent()
                 .resolve("docs/technical/design/schema/ddl/05-n_trade.sql"));
