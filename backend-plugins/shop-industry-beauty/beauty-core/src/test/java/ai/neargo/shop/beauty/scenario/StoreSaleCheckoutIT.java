@@ -533,11 +533,11 @@ class StoreSaleCheckoutIT extends StoreSaleFixture {
             assertThat(count("SELECT COUNT(*) FROM bty_source_allocation_guard WHERE source_no='SO1'"
                     + " AND admission_kind='STORE_SALE' AND source_qty=1 AND allocated_qty=0")).isEqualTo(2);
 
-            // H5 详情、列表与 Pocket 预约详情都带 payment（只读，不写库）
-            long version = sql.queryForObject("SELECT version FROM bty_service_submission", Long.class);
+            // H5 详情、列表与 Pocket 预约详情都带 payment；待付的 H5 详情会先向零售查一次，另外两个只读、不写库
             var service = context.getBean(AppointmentService.class);
             assertThat(service.getMyAppointment("USR1", booked.appointmentNo()).payment())
                     .isEqualTo(booked.payment());
+            long version = sql.queryForObject("SELECT version FROM bty_service_submission", Long.class);
             assertThat(service.listMyAppointments("USR1", new MyAppointmentQuery(null, null, null, 1, 20, null)).records())
                     .singleElement().extracting(MyAppointmentVO::payment).isEqualTo(booked.payment());
             login(LoginUser.merchant("A", "operator"));

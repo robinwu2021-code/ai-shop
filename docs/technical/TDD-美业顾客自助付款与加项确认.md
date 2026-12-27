@@ -1,10 +1,10 @@
 # TDD-美业顾客自助付款与加项确认
 
-状态：已确认（2026-12-24，§3 八项都按建议）；§2.12 第 4 项（会员看账单、自己付）、第 5 项（服务单码）、第 6 项（加项确认）、第 8a 项（预约带服务单号，账单带门店名与时区）后端已实现，其余未做
+状态：已确认（2026-12-24，§3 八项都按建议）；§2.12 第 4 项（会员看账单、自己付）、第 5 项（服务单码）、第 6 项（加项确认）、第 8a 项（预约带服务单号，账单带门店名与时区）、第 3a 项（看单笔预约时主动问零售）后端已实现，其余未做
 档位：2（新表、跨端、牵涉零售与支付）· 需求见 §0 的 AC，没有现成 PRD，不另建
 关联：[美业-任务清单](美业-任务清单.md) 1.21、1.26、1.30、2.16、2.18；[TDD-美业结账改走零售门店订单](TDD-美业结账改走零售门店订单.md)；[TDD-美业加项撤单与排班维护](TDD-美业加项撤单与排班维护.md)；[TDD-美业顾客预约后端补齐](TDD-美业顾客预约后端补齐.md)
 代码基线：ai-shop `e05eec9e54`；near-pay `da62a166`；ai-shop-fnb-h5 `40f9f87`（后两个只读）
-创建：2026-12-24 · 最后更新：2026-12-26
+创建：2026-12-24 · 最后更新：2026-12-27
 
 本篇是顾客网页**第二版**的后端：预约线上付完能跳回网页；到店后的服务单由顾客自己付（2.18）；中途加项由顾客本人确认（2.16）。首版网页（看项目、预约、改约、取消、到店付）由另一篇设计，这里只写需要它提供什么（§2.8）。
 
@@ -34,6 +34,7 @@
 | AC13 | 能看服务单的店员，没有 `biz:store` 也知道这家店开没开这两个开关；顾客端与别家店看不到 | §2.7 |
 | AC14 | 顾客从自己的预约详情拿得到服务单号；还没开单、单作废了没有；别人的预约仍是 10404 | §2.5、§2.10 |
 | AC15 | 账单和扫码兑换结果带门店名、门店时区；读不到门店名时为空，照样能看、能付 | §2.2、§2.5、§2.10 |
+| AC16 | 付完回来、付款通知还没到，顾客打开那笔预约就看到已付，不再给「付款」；零售问不到时照本地进度显示，不报错 | §2.4 |
 
 **孤立项**：没有。
 
@@ -51,7 +52,7 @@
 | 要链接 | `StoreOrderCollectionPort.LinkCommand` 没有跳回地址 | `backend/shop-base` 的 `spi/trade`；实现 `StoreOrderCollectionPortImpl` → `StoreOrderCollectionService#unattendedLink` → `RemoteBizPaymentAppService#collectStoreOrderUnattended` |
 | 发给支付 | `PayBizInternalApi.CollectReq` 没有跳回地址 | `backend/pay/pay-api`；near-pay 有同名的一份 |
 | 付款页 | 本仓 `checkout-h5/src/views/result.ts` 只显示成功、处理中、失败，没有回商家网页的按钮 | near-pay 的 `checkout-h5` 已有，见下 |
-| 付款结果 | 零售事件推给美业，`StoreSaleCheckout#onPaid`；也能主动问零售，`#refresh` | 顾客查预约时**不会**主动问，只读本地记的进度 |
+| 付款结果 | 零售事件推给美业，`StoreSaleCheckout#onPaid`；也能主动问零售，`#refresh` | 建档时顾客查预约**不会**主动问，只读本地记的进度；第 3a 项起单笔会问（§2.4） |
 
 **near-pay 只做了一半。** 发起付款带跳回地址（`InternalOrderPort.StartOrder.returnUrl`）已经支持：渠道先回 near-pay 结果页，再回商家地址，不附付款结果；来源由 `near-pay.acq.return-url.allowed-origins.MALL`、`.FOOD` 限定。但美业走的是**付款链接**，这条路明确没做：`AcqCheckoutService` 发起时，商家地址传的是空。near-pay 的方案文档 §6.4 已写好后续做法：`CollectReq` 加同名字段，存进收银会话的 `scope_json`，不用改表。
 
@@ -166,7 +167,22 @@
 
 0 元要单独说：零售能建 0 元的门店订单，但没有 0 元结清的办法（`IndustryBenefitOrderServiceImpl` 的注释写明），付款链接也会以 `STORE_ORDER_STATE_INVALID` 拒绝。所以标价 0 元的项目现在多半结不了，也就开不了工。这是原有的缺口，不是自己付带来的，见 §2.9。2026-12-26 起标价 0 元的项目约不了也开不了单（[TDD-美业顾客预约原因与到店时段](TDD-美业顾客预约原因与到店时段.md) §2.3），剩下的是旧数据和优惠后合计 0 元的。
 
-**查单要主动问零售。** `work-order/bill` 和单笔的 `appointment/get` 在本地进度是待付时，先调一次 `StoreSaleCheckout#refresh` 再回答；零售问不到就回本地进度，不报错。清单接口不问，免得一次查很多张。
+**查单要主动问零售。** `work-order/bill` 和单笔的 `appointment/get` 在本地进度是待付时，先向零售查一次再回答；零售问不到就回本地进度，不报错。清单接口不问（只照旧批量取一次金额，不推进进度），免得一次查很多张。商家端的预约详情也不问，与以前一样。
+
+单笔的 `appointment/get`：
+
+- 先确认是本人的预约，再查。别人的预约回 10404，不会触发查询。
+- 只有线上付的进度是待付（`AWAITING_PAYMENT`）才查。没有线上付的、已付的、还在建单的、取消中的都不查，后两种归恢复任务。
+- 用 `StoreSaleCheckout#recover`，不直接用 `#refresh`。`refresh` 只把送审行推到零售的进度；`recover` 对待付的行先做同一次 `refresh`，再做预约线上付的收尾：已到店开单、单还没挂上的补挂，预约已取消或爽约的取消这张单。`refresh` 每次都会更新观察时刻，恢复任务只挑 5 分钟没观察过的待付行；网页每 2 秒查一次，只用 `refresh` 会让恢复任务一直挑不到这一行，收尾没人做。
+- `work-order/bill` 仍用 `refresh`：它先单独补挂了预约的单（`CustomerCheckout#catchUp`），不缺这一步。
+- 在行业库事务之外调用。查完重读预约再组回应，付款状态、`availableActions`、版本是同一时刻之后的：
+
+| 零售那边 | 回应 |
+|---|---|
+| 已付 | 已付，不给 `PAY` |
+| 已取消 | 这张单记已取消，预约不变；还能付的照给 `PAY`，再付时建新的一张 |
+| 全额退款 | 预约已跟着取消、时段放开；状态是已取消，版本是新的，没有可做的动作 |
+| 仍待付、查不到 | 待付，照给 `PAY` |
 
 ### 2.5 顾客怎么进到服务单
 
@@ -383,7 +399,8 @@ GET /biz/x/beauty/work-order/get
 |---|---|---|---|
 | 1 | near-pay 付款链接支持跳回，名单加 `BIZ` | 支付 | 已批准，可以开始 |
 | 2 | 商城一条线加可空的跳回地址 | 零售 | 可与 1 同时；上线在 1 之后 |
-| 3 | `ReturnOrigins` 抽成通用；`appointment/pay` 收跳回地址；单笔查预约时主动问零售 | 美业 | 2 |
+| 3 | `ReturnOrigins` 抽成通用；`appointment/pay` 收跳回地址。**等支付**：付款链接还不支持跳回 | 美业 | 2 |
+| 3a | 单笔查预约时主动问零售（§2.4）。**后端已实现**，见 §6 | 美业 | 不等 1、2 |
 | 4 | 开关 `CUSTOMER_PAY`；`work-order/bill`、`/pay`（会员，含已认领的散客）。**后端已实现**，见 §6 | 美业 | 不等 1、2 |
 | 5 | 服务单码：建表、出码、兑换、收回。**后端已实现**，见 §6 | 美业 | 4 |
 | 6 | 待确认加项：建表、发起、确认、拒绝、代确认；开关 `ITEM_CONFIRM`。**后端已实现**，见 §6 | 美业 | 顾客端要 4；散客要 5 |
@@ -408,6 +425,7 @@ GET /biz/x/beauty/work-order/get
 | 修改 | `WorkOrderItemServiceImpl` | 加项拆成「核权限」和「加上去」，顾客确认走后者 |
 | 新增、修改 | `beauty-api` 的 `CustomerGatesVO`、`WorkOrderDetailVO`；`StoreCapabilities`、`WorkOrderQuery`、`WorkOrderServiceImpl#getWorkOrder` | 详情带两个开关（§2.7） |
 | 修改 | `AppointmentBoardReader`、`AppointmentServiceImpl`、`DisplayNames`、`CustomerCheckout`、`WorkOrderPasses`；`MyWorkOrderBillVO`、`RedeemedWorkOrderVO` | 预约带服务单号；账单、兑换带门店名与时区（第 8a 项） |
+| 修改 | `AppointmentServiceImpl#getMyAppointment` | 待付的先向零售查一次，再重读预约（第 3a 项） |
 | 修改 | `PublishStorePolicyVersionReq.Policy`、`AppointmentBoardReader`、`BeautyAudit`、`BeautyNotices`、`BeautyReasons` | 开关、可付判断、纪录、通知、原因码 |
 
 ## §3 用户已定（2026-12-24，八项都按建议）
@@ -467,6 +485,7 @@ GET /biz/x/beauty/work-order/get
 | AC13 | `CustomerGatesIT`：没有 `biz:store` 的前台读得到开、关、没发布过；写接口没带；顾客端没有这个字段；别家店 10404；只多一条查询。`BeautyReceptionResponsesTest`：单独部署时原样传回，旧后端没回是 `null` |
 | AC14 | `CustomerBookingIT#detailLeadsToTheWorkOrder`：没开单没有、开了单有且能看账单、关单仍有、作废没有、别人 10404、清单不带；`RedoAppointmentIT`：补做的预约带的是补做那张；`BookingMachineTransportTest`：单独部署时原样传回 |
 | AC15 | `CustomerPayIT#billSaysWhichStore`、`WorkOrderPassIT#redeemingSaysWhichStore`：有店名和时区，没有地址电话；门店名片读不到时为空，账单、兑换、付款照常；`BeautyBookingIngressTest`：回应里的字段名，空的不出现 |
+| AC16 | `CustomerBookingIT#openingABookingAsksRetailFirst`：零售已收、通知没到时回已付、不给 `PAY`，清单不查，付清后不再查；`#retailOutOfReachLeavesTheBookingUnpaid`：零售查询抛错仍回待付；`#onlyTheOwnersUnpaidBookingAsksRetail`：别人的、没线上付的、商家端都不查；`#retailCancelledOrRefundedShowsOnTheBooking`：零售已取消、已全额退款；`#payingAfterArrivalAlsoAttachesTheOrder`：到店时没挂上的单一并挂上 |
 
 近真实的检查：near-pay 沙箱逐个渠道走成功、取消、关掉页面三种；真机上顾客付款时柜台同时收现金。
 
@@ -478,7 +497,7 @@ GET /biz/x/beauty/work-order/get
 |---|---|
 | §2.2 两个接口 | `MpWorkOrderController`；`CustomerCheckoutService` / `CustomerCheckout`；`MyWorkOrderBillVO`、`PayMyWorkOrderReq`、`WorkOrderPaymentLinkVO` |
 | §2.2 顾客建单 | `ServiceSubmissionServiceImpl#submitForCustomer`，与柜台共用选任务、写送审行；向零售建单的操作人是 `SYSTEM` |
-| §2.4 查单主动问零售 | `CustomerCheckout#catchUp`；单笔的 `appointment/get` 还没做，归第 3 项 |
+| §2.4 查单主动问零售 | 账单是 `CustomerCheckout#catchUp`；单笔的 `appointment/get` 见下面第 3a 项 |
 | §2.5 谁能看 | `WorkOrderVisitors`：本人、认领的散客。扫过码的见下面第 5 项 |
 | §2.7 开关 | `Policy.CUSTOMER_PAY`、`StoreCapabilities`；也管 `appointment/pay` 和 `availableActions` 的 `PAY` |
 | §2.10 限流、原因码 | `application.yml`（`SHOP_RATE_LIMIT_BEAUTY_WORK_ORDER_PAY`，默认 20）；`DUE_CHANGED`、`ZERO_AMOUNT`、`CUSTOMER_PAY_OFF` 已同步仓内四处，Pocket 还没加 |
@@ -563,6 +582,22 @@ Q27（2026-12-25）。不改库表、不加权限码。
 
 实跑（2026-12-26，一次性 MySQL 9.7）：四个新断言先失败再通过；相关类共 210 例全过，其中 `CustomerPayIT` 18、`WorkOrderPassIT` 7、`CustomerBookingIT` 13、`ItemProposalIT` 13、`RedoAppointmentIT` 5、`CoreFlowIT` 16、`CustomerGatesIT` 4，其余是边界、架构、隔离与接口测试。
 
+第 3a 项（2026-12-27）。不改库表、不加权限码、不改接口字段、不改宿主。
+
+| 设计 | 实现 |
+|---|---|
+| §2.4 单笔查预约先问零售 | `AppointmentServiceImpl#caughtUp`，只由 `getMyAppointment` 调用；查与推进用 `StoreSaleCheckout#recover` |
+| 问不到不报错 | `DisplayNames#quietly`，与账单一致 |
+
+实现时定下的：
+
+- 打开单笔预约从此会写库：待付的行更新观察时刻、已收金额和版本。原来的 `StoreSaleCheckoutIT` 断言「看详情不写库」，改成只断言清单与商家详情。
+- 查完总是重读预约，查询抛错也重读：全额退款分两步提交，可能前一步做成了才出错。
+- 待付、已经挂在服务单上的，每次打开会再核对一次绑定，没有变化就不写，但会短暂锁住服务单。到店后网页看的是账单，不会反复打开预约。
+- 美业单独部署、没有零售门店订单时没有线上付，不查。
+
+实跑（2026-12-27，一次性 MySQL 9.7）：四个新用例先失败再通过，「别人的、没线上付的、商家端不查」那一条是守住现状的，本来就过。`CustomerBookingIT` 18、`CustomerPayIT` 18、`StoreSaleCheckoutIT` 49、`CoreFlowIT` 16、`BeautyArchitectureTest` 19、四个边界与接线测试共 7，合计 127 例全过。零售是测试里的假端口，没有与真实零售、支付联调。
+
 ## §7 变更记录
 
 | 日期 | 变更 | 原因 |
@@ -577,3 +612,4 @@ Q27（2026-12-25）。不改库表、不加权限码。
 | 2026-12-26 | §2.8 三组画面的原型（28–44 屏），记下与代码不一致的地方 | §2.12 第 8 项，先出原型 |
 | 2026-12-26 | §3 加第 9–11 项，§2.12 加第 8a 项 | 用户看过第二版原型，三项都按建议 |
 | 2026-12-26 | §2.12 第 8a 项后端实现：AC14、AC15，补 §2.5、§2.8、§2.10、§5、§6 | 会员从预约进账单；扫码的人要知道付的是哪家店 |
+| 2026-12-27 | §2.12 第 3 项拆开，第 3a 项后端实现：AC16，补 §2.4、§2.13、§5、§6 | 付完回来要马上看到已付；跳回地址还要等支付 |
