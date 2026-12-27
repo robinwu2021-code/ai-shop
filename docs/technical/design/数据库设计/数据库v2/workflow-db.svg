@@ -1,0 +1,153 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="924" viewBox="0 0 1440 924" role="img" aria-labelledby="title desc">
+<title id="title">三业态的收款、履约与售后</title>
+<desc id="desc">上方标记共享节点。下方按时间列出零售、餐饮先付及后付、美业的业务顺序。逆向按门店单号追回原收款。</desc>
+<style>
+text { font-family: "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif; fill:#192f44; font-size:19px }
+.title { font-size:32px; font-weight:700 } .lane {font-size:24px; font-weight:700}
+.small {font-size:16px;fill:#466075} .ref {font:16px Menlo,Consolas,monospace;fill:#436178}
+.id {font-size:16px;font-weight:700;letter-spacing:1px;fill:#13675a}
+.link {fill:none;stroke:#68869d;stroke-width:2;marker-end:url(#tip)}
+</style>
+<defs><marker id="tip" orient="auto" markerWidth="6" markerHeight="6" refX="5" refY="3"><path fill="#68869d" d="M0 0L6 3L0 6Z"/></marker></defs>
+<rect width="1440" height="924" fill="#f5f8fb"/>
+<text x="42" y="53" class="title">三业态交易与履约</text>
+<text x="1396" y="50" text-anchor="end" class="small">V2　／　节点号对应工作流表清单　　·　　箭头表示业务顺序</text>
+<rect x="36" y="82" width="1368" height="126" rx="16" fill="#16354a"/>
+<g transform="translate(60 0)">
+<text y="116" style="fill:#80dcd2;font-weight:700">S1</text>
+<text y="150" style="fill:white;font-size:23px">准入与供给</text>
+<text y="182" class="ref" style="fill:#dfedf2">prd_store_sku</text>
+<path stroke="#487085" d="M202 106V186"/>
+</g>
+<g transform="translate(286 0)">
+<text y="116" style="fill:#80dcd2;font-weight:700">S2</text>
+<text y="150" style="fill:white;font-size:23px">试算与权益</text>
+<text y="182" class="ref" style="fill:#dfedf2">ord_price_quote</text>
+<path stroke="#487085" d="M202 106V186"/>
+</g>
+<g transform="translate(512 0)">
+<text y="116" style="fill:#80dcd2;font-weight:700">S3</text>
+<text y="150" style="fill:white;font-size:23px">创建门店单</text>
+<text y="182" class="ref" style="fill:#dfedf2">ord_store_order</text>
+<path stroke="#487085" d="M202 106V186"/>
+</g>
+<g transform="translate(738 0)">
+<text y="116" style="fill:#80dcd2;font-weight:700">S4</text>
+<text y="150" style="fill:white;font-size:23px">分笔收款</text>
+<text y="182" class="ref" style="fill:#dfedf2">ord_payment</text>
+<path stroke="#487085" d="M202 106V186"/>
+</g>
+<g transform="translate(964 0)">
+<text y="116" style="fill:#80dcd2;font-weight:700">S5</text>
+<text y="150" style="fill:white;font-size:23px">履约与凭证</text>
+<text y="182" class="ref" style="fill:#dfedf2">ord_fulfillment</text>
+<path stroke="#487085" d="M202 106V186"/>
+</g>
+<g transform="translate(1190 0)">
+<text y="116" style="fill:#80dcd2;font-weight:700">S6</text>
+<text y="150" style="fill:white;font-size:23px">退款与冲回</text>
+<text y="182" class="ref" style="fill:#dfedf2">ord_after_sale</text>
+
+</g>
+<g transform="translate(36 232)">
+<rect width="1368" height="143" rx="14" fill="white" stroke="#d8e2eb"/>
+<text x="24" y="46" class="lane">零售</text>
+<text x="24" y="78" class="small">柜台与线上</text>
+<rect x="170" y="14" width="213" height="81" rx="10" fill="#e2f0ff"/>
+<text x="185" y="43" class="id">R1</text>
+<text x="185" y="75">选货或恢复挂单</text>
+<path d="M386 55h18" class="link"/>
+<rect x="409" y="14" width="213" height="81" rx="10" fill="#e2f0ff"/>
+<text x="424" y="43" class="id">S2 · R2</text>
+<text x="424" y="75">报价与占用</text>
+<path d="M625 55h18" class="link"/>
+<rect x="648" y="14" width="213" height="81" rx="10" fill="#e2f0ff"/>
+<text x="663" y="43" class="id">S3 · S4</text>
+<text x="663" y="75">建单与收款</text>
+<path d="M864 55h18" class="link"/>
+<rect x="887" y="14" width="213" height="81" rx="10" fill="#e2f0ff"/>
+<text x="902" y="43" class="id">S5</text>
+<text x="902" y="75">交货与开票</text>
+<path d="M1103 55h18" class="link"/>
+<rect x="1126" y="14" width="213" height="81" rx="10" fill="#e2f0ff"/>
+<text x="1141" y="43" class="id">R3</text>
+<text x="1141" y="75">交班关日</text>
+
+<text class="small" x="170" y="125">未付取消释放占用　／　已付退货走 S6，按原明细分别核对退款、退权益与入库</text></g>
+<g transform="translate(36 389)">
+<rect width="1368" height="143" rx="14" fill="white" stroke="#d8e2eb"/>
+<text x="24" y="46" class="lane">餐饮</text>
+<text x="24" y="78" class="small">先付</text>
+<rect x="170" y="14" width="213" height="81" rx="10" fill="#dff4ee"/>
+<text x="185" y="43" class="id">F1 · F2</text>
+<text x="185" y="75">选餐与提交</text>
+<path d="M386 55h18" class="link"/>
+<rect x="409" y="14" width="213" height="81" rx="10" fill="#dff4ee"/>
+<text x="424" y="43" class="id">S2 · F3</text>
+<text x="424" y="75">试算与结账</text>
+<path d="M625 55h18" class="link"/>
+<rect x="648" y="14" width="213" height="81" rx="10" fill="#dff4ee"/>
+<text x="663" y="43" class="id">S3 · S4</text>
+<text x="663" y="75">建单与收款</text>
+<path d="M864 55h18" class="link"/>
+<rect x="887" y="14" width="213" height="81" rx="10" fill="#dff4ee"/>
+<text x="902" y="43" class="id">F4 · S5</text>
+<text x="902" y="75">受理、送厨与取餐</text>
+<path d="M1103 55h18" class="link"/>
+<rect x="1126" y="14" width="213" height="81" rx="10" fill="#dff4ee"/>
+<text x="1141" y="43" class="id">F5</text>
+<text x="1141" y="75">清台与日结</text>
+
+<text class="small" x="170" y="125">外送地址、渠道防重和点菜批次同属行业库　／　通过 batch_no 关联门店单</text></g>
+<g transform="translate(36 546)">
+<rect width="1368" height="143" rx="14" fill="white" stroke="#d8e2eb"/>
+<text x="24" y="46" class="lane">餐饮</text>
+<text x="24" y="78" class="small">后付</text>
+<rect x="170" y="14" width="213" height="81" rx="10" fill="#dff4ee"/>
+<text x="185" y="43" class="id">F1</text>
+<text x="185" y="75">预订或到店开台</text>
+<path d="M386 55h18" class="link"/>
+<rect x="409" y="14" width="213" height="81" rx="10" fill="#dff4ee"/>
+<text x="424" y="43" class="id">F2 · F4</text>
+<text x="424" y="75">多轮点菜与出品</text>
+<path d="M625 55h18" class="link"/>
+<rect x="648" y="14" width="213" height="81" rx="10" fill="#dff4ee"/>
+<text x="663" y="43" class="id">F3 · S2</text>
+<text x="663" y="75">冻结范围与试算</text>
+<path d="M864 55h18" class="link"/>
+<rect x="887" y="14" width="213" height="81" rx="10" fill="#dff4ee"/>
+<text x="902" y="43" class="id">S3 · S4</text>
+<text x="902" y="75">建单与结清</text>
+<path d="M1103 55h18" class="link"/>
+<rect x="1126" y="14" width="213" height="81" rx="10" fill="#dff4ee"/>
+<text x="1141" y="43" class="id">S5 · F5</text>
+<text x="1141" y="75">凭证、清台与日结</text>
+
+<text class="small" x="170" y="125">未付退菜调整应收　／　已付退菜由 F3 记录原行及动作，再走 S6</text></g>
+<g transform="translate(36 703)">
+<rect width="1368" height="143" rx="14" fill="white" stroke="#d8e2eb"/>
+<text x="24" y="46" class="lane">美业</text>
+<text x="24" y="78" class="small">预约或散客</text>
+<rect x="170" y="14" width="213" height="81" rx="10" fill="#efe8fa"/>
+<text x="185" y="43" class="id">B1</text>
+<text x="185" y="75">预约与资源占位</text>
+<path d="M386 55h18" class="link"/>
+<rect x="409" y="14" width="213" height="81" rx="10" fill="#efe8fa"/>
+<text x="424" y="43" class="id">B2</text>
+<text x="424" y="75">到店接待开工单</text>
+<path d="M625 55h18" class="link"/>
+<rect x="648" y="14" width="213" height="81" rx="10" fill="#efe8fa"/>
+<text x="663" y="43" class="id">B3</text>
+<text x="663" y="75">执行任务与加项</text>
+<path d="M864 55h18" class="link"/>
+<rect x="887" y="14" width="213" height="81" rx="10" fill="#efe8fa"/>
+<text x="902" y="43" class="id">B4 · S2–S4</text>
+<text x="902" y="75">对账、补收与关单</text>
+<path d="M1103 55h18" class="link"/>
+<rect x="1126" y="14" width="213" height="81" rx="10" fill="#efe8fa"/>
+<text x="1141" y="43" class="id">S5 · B5</text>
+<text x="1141" y="75">留存凭证与售后</text>
+
+<text class="small" x="170" y="125">散客从 B2 开始　／　预约已付先核原款　／　退款走 S6，免费补做关联原任务与新预约</text></g>
+<text x="42" y="898" class="small">跨库追溯　　主体与门店范围　→　行业来源号　→　store_order_no 门店单号　→　pay_group_no 支付组　→　record_no 收款记录</text>
+</svg>

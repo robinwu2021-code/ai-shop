@@ -56,8 +56,8 @@ class MediaAssetQueryPortTest {
                 "spring.datasource.username=sa", "spring.datasource.password=").run(c -> {
             ai.neargo.shop.spi.media.MediaRefDeclaration plugin = () -> List.of(
                     new ai.neargo.shop.spi.media.MediaRefDeclaration.Ref(null, "fnb_dish", "presentation", "菜品", "goods_no"),
-                    new ai.neargo.shop.spi.media.MediaRefDeclaration.Ref(null, "fnb_config_revision",
-                            "definition_snapshot", "历史", "revision_no"));
+                    new ai.neargo.shop.spi.media.MediaRefDeclaration.Ref(null, "ind_config_revision",
+                            "definition_snapshot", "历史", "policy_version_no"));
             var beans = new org.springframework.beans.factory.support.StaticListableBeanFactory();
             beans.addBean("plugin", plugin);
             var source = new DeclaredMediaRefs(beans.getBeanProvider(ai.neargo.shop.spi.media.MediaRefDeclaration.class),
@@ -67,11 +67,11 @@ class MediaAssetQueryPortTest {
             sql.execute("CREATE TABLE fnbXdish(goods_no VARCHAR(32),presentation TEXT)");
             assertThat(source.columns()).isEmpty();
             sql.execute("CREATE TABLE fnb_dish(goods_no VARCHAR(32),presentation TEXT)");
-            sql.execute("CREATE TABLE fnb_config_revision(revision_no VARCHAR(32),definition_snapshot TEXT)");
+            sql.execute("CREATE TABLE ind_config_revision(policy_version_no VARCHAR(32),definition_snapshot TEXT)");
             assertThat(source.columns()).extracting(MediaRefColumn::column)
                     .containsExactly("presentation", "definition_snapshot");
             sql.update("INSERT INTO fnb_dish VALUES('G','{\"imageRefs\":[\"E/S/goods/a.jpg\"]}')");
-            sql.update("INSERT INTO fnb_config_revision VALUES('R','{\"imageRefs\":[\"E/S/goods/history.jpg\"]}')");
+            sql.update("INSERT INTO ind_config_revision VALUES('R','{\"imageRefs\":[\"E/S/goods/history.jpg\"]}')");
             var mapper = c.getBean(MediaRefMapper.class);
             assertThat(source.columns().stream().flatMap(column -> mapper.scanColumn(column.table(),
                     column.column(), column.keyColumn()).stream()).flatMap(row ->

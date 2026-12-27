@@ -33,7 +33,7 @@ MARKERS = {'PlatformTableMapper': 'platform', 'PlatformSqlMapper': 'platform', '
            'MemberMarketingTableMapper': 'memberMarketing', 'MemberMarketingSqlMapper': 'memberMarketing',
            'CommonTableMapper': 'common', 'RiskTableMapper': 'risk', 'JobTableMapper': 'job',
            'MediaTableMapper': 'media'}
-EXPLICIT = {'ConfigRevisionMapper': 'industry'}  # 配置类里用 MapperFactoryBean 单独注册的
+EXPLICIT = {'ConfigRevisionMapper': 'industry', 'FoodProductionEvidenceMapper': 'industry'}  # 配置类里用 MapperFactoryBean 单独注册的
 MODE_SWITCH = {'AuditLogMapper'}  # 旧结构映射，按 schema-mode 切换，设计库走 AuditRecordMapper
 SKIP = ('backend/pay/', 'backend/inventory/')
 
@@ -68,7 +68,7 @@ def expr(text, i, const, depth=0):
             out.append(unesc(m.group(1) if m.group(1) is not None else m.group(2)))
             last = 'v'
         elif m.group(3):
-            v = const.get(m.group(3).split('.')[-1]) if '(' not in m.group(3) else None
+            v = const.get(m.group(3)) if '(' not in m.group(3) else None
             if v is None:
                 ok = False
                 out.append(' /*?*/ ')
@@ -170,21 +170,27 @@ def main():
         return {**fields_of(classes[c][1], (*seen, c)), **classes[c][2]}
 
     # 字符串常量
-    per_file, shared = {}, {}
+    # OWNER、PAY 等短名跨类同名。限定名只按声明类展开，绝不能从别的文件借值。
+    per_file = collections.defaultdict(dict)
+    shared = {}
+    owners = collections.Counter(Path(f).stem for f in texts)
     raw = [(f, m.group(1), t, m.end()) for f, t in texts.items() for m in re.finditer(r'\bString (\w+)\s*=\s*', t)]
     for _ in range(4):
         for f, n, t, i in raw:
-            v, _, ok = expr(t, i, {**shared, **per_file.get(f, {})})
+            v, _, ok = expr(t, i, collections.ChainMap(per_file[f], shared))
             if ok and v:
-                per_file.setdefault(f, {})[n] = v
-                shared.setdefault(n, v)
+                per_file[f][n] = v
+                owner = Path(f).stem
+                if owners[owner] == 1:
+                    shared[f'{owner}.{n}'] = v
 
+    bindings = []
     problems, stmts, mappers = [], [], 0
     iface = re.compile(r'\binterface\s+(\w+)\s*(?:<[^{]*?>)?\s*(?:extends\s+([^{]+))?\{')
     for f, t in texts.items():
         pkg = re.search(r'^package\s+([\w.]+);', t, re.M)
         pkg = pkg.group(1) if pkg else ''
-        const = {**shared, **per_file.get(f, {})}
+        const = collections.ChainMap(per_file[f], shared)
         spans = []
         for m in iface.finditer(t):
             names = set(re.findall(r'\b[A-Z]\w*', m.group(2) or ''))
@@ -203,6 +209,7 @@ def main():
             ent = g.group(1).split('.')[-1] if g else None
             if ent in classes and classes[ent][0]:
                 tb, fs = classes[ent][0], fields_of(ent)
+                bindings.append((db, tb, h, m.group(1), ent, f))
                 where = f'{Path(classes[ent][3]).name}'
                 if (db, tb) not in cols:
                     problems.append(('表不在所连库', f, m.group(1), h, db, tb, '', '别的库有：' + ','.join(home[tb]) if home.get(tb) else '正式库都没有'))
@@ -245,10 +252,14 @@ def main():
                 q = s[4].replace('\\', '\\\\').replace("'", "\\'")
                 lines += [f"USE {db}; PREPARE s FROM '{q}';"]
                 key.append((n, db))
-        r = subprocess.run(a.mysql.split() + ['--force', '--default-character-set=utf8mb4'], input='\n'.join(lines), capture_output=True, text=True)
+        r = subprocess.run(a.mysql.split() + ['--force', '--default-character-set=utf8mb4'], input='\n'.join(lines + ["SELECT 'mapper_scan_finished';"]), capture_output=True, text=True)
+        if r.returncode or 'mapper_scan_finished' not in r.stdout:
+            raise RuntimeError('MySQL PREPARE 未完成 ' + r.stderr[-500:])
         err = {}
         for m in re.finditer(r'ERROR (\d+) \(\w+\) at line (\d+): (.*)', r.stderr):
             err[key[int(m.group(2)) - 1]] = (m.group(1), m.group(3))
+        if len(err) != len(re.findall(r'^ERROR ', r.stderr, re.M)):
+            raise RuntimeError('MySQL 错误无法按语句定位 ' + r.stderr[-500:])
         for n, s in enumerate(todo):
             bad = {db: err.get((n, db)) for db in s[3]}
             if not all(bad.values()):
@@ -265,6 +276,9 @@ def main():
             problems.append((kind, s[0], s[1], s[2], db, tb if code == '1146' else '', tb if code == '1054' else '', note + ' ｜ ' + s[4][:300]))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
+    with (out / 'bindings.tsv').open('w', encoding='utf-8') as stream:
+        for row in sorted(bindings):
+            print(*row, sep='\t', file=stream)
     problems.sort()
     (out / 'problems.tsv').write_text('\n'.join('\t'.join(x.replace('\t', ' ') for x in p) for p in [('问题', '文件', '位置', '句柄', '库', '表', '列', '说明')] + problems) + '\n', encoding='utf-8')
     print(f'Mapper {mappers} 个，语句 {len(stmts)} 条：', dict(result))

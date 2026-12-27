@@ -1,14 +1,12 @@
 package ai.neargo.shop.trade.order.entity;
 
 import ai.neargo.shop.common.BaseEntity;
-import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
 
-/** The immutable refund plan survives gateway ambiguity and independent resource recovery. */
+/** 现金执行计划由退款义务行和冻结内容重建，不单独映射一张执行表。 */
 @Getter
 @Setter
-@TableName("ord_refund_execution")
 public class OrdRefundExecution extends BaseEntity {
     /** 状态取值（零售域状态短值换值表）：只在这里写字面量，别处引用本常量。 */
     public static final String CASH_CONFIRMED = "CASH_CONFIRMED";

@@ -10,6 +10,8 @@ import ai.neargo.shop.food.config.FoodIndustryTables;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration;
 import ai.neargo.shop.food.config.FoodProperties;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.food.mapper.DiningChannelMappers;
+import ai.neargo.shop.food.mapper.DiningDeliveryMapper;
 import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodKdsMapper;
 import ai.neargo.shop.food.mapper.FoodMappers;
@@ -98,7 +100,8 @@ class FoodIndustryDatabaseTest {
                         new ClassPathResource("db/n_industry/V8__line_portion_and_gift.sql"),
                         new ClassPathResource("db/n_industry/V9__queue_short_no.sql"),
                         new ClassPathResource("db/n_industry/V11__reservation_preorder.sql"),
-                        new ClassPathResource("db/n_industry/V12__fee_source_binding.sql"))
+                        new ClassPathResource("db/n_industry/V12__fee_source_binding.sql"),
+                        new ClassPathResource("db/n_industry/V13__delivery_and_channel.sql"))
                     .execute(industrySource);
 
             new ApplicationContextRunner()
@@ -108,6 +111,8 @@ class FoodIndustryDatabaseTest {
                     .withBean(AuditMetaObjectHandler.class)
                     .withPropertyValues(
                             "shop.food.enabled=true",
+                            "shop.food.delivery.enabled=true",
+                            "shop.food.channel.enabled=true",
                             "spring.datasource.url=" + base + primary,
                             "spring.datasource.username=" + user,
                             "spring.datasource.password=" + password,
@@ -118,6 +123,12 @@ class FoodIndustryDatabaseTest {
                     .run(context -> {
                         assertThat(context).hasNotFailed();
                         // 行业句柄下的每个注解 Mapper 都能在行业库上查询；主库里已经没有这些表。
+                        for (var type : List.of(DiningDeliveryMapper.class,
+                                DiningChannelMappers.ChannelOrderSourceMapper.class,
+                                DiningChannelMappers.ChannelImportGuardMapper.class,
+                                DiningChannelMappers.ChannelPartyMapper.class)) {
+                            assertThat(context.getBean(type).selectList(null)).as(type.getSimpleName()).isEmpty();
+                        }
                         var industryMappers = Arrays.stream(FoodMappers.class.getDeclaredClasses())
                                 .filter(IndustryTableMapper.class::isAssignableFrom)
                                 .toList();

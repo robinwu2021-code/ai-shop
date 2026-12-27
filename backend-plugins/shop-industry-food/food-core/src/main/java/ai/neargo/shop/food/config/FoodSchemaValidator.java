@@ -160,8 +160,8 @@ public final class FoodSchemaValidator {
         }
         var current = flyway.info().current();
         require(
-                current != null && "52".equals(current.getVersion().getVersion()),
-                "food migration version must be 52");
+                current != null && "53".equals(current.getVersion().getVersion()),
+                "food migration version must be 53");
         return current.getVersion().getVersion();
     }
 

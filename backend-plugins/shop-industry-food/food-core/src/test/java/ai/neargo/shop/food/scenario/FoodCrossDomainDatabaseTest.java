@@ -160,7 +160,8 @@ class FoodCrossDomainDatabaseTest {
                         new ClassPathResource("db/n_industry/V8__line_portion_and_gift.sql"),
                         new ClassPathResource("db/n_industry/V9__queue_short_no.sql"),
                         new ClassPathResource("db/n_industry/V11__reservation_preorder.sql"),
-                        new ClassPathResource("db/n_industry/V12__fee_source_binding.sql"))
+                        new ClassPathResource("db/n_industry/V12__fee_source_binding.sql"),
+                        new ClassPathResource("db/n_industry/V13__delivery_and_channel.sql"))
                 .execute(industrySource);
         ind = new JdbcTemplate(industrySource);
         // 主库不留同名表：有谁还从主库读写点餐表，这里就会报缺表。

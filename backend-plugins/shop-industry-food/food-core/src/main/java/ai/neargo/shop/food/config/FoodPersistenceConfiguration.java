@@ -31,7 +31,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 @ConditionalOnFoodEnabled
 @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
 // 桌台、出品、预点单、桌车、批次、顾客会话在行业库；结账、收款意图、退菜在交易库：各按标记收到自己的句柄。
-// 菜单、菜品、选项和还没定去处的表不打标记，留在主库模板
+// 外送地址与外卖来源也跟购物车走行业库。
 @MapperScan(basePackages = "ai.neargo.shop.food.mapper", markerInterface = TradeTableMapper.class,
         sqlSessionTemplateRef = "foodTradeSqlSessionTemplate")
 @MapperScan(basePackages = "ai.neargo.shop.food.mapper", markerInterface = IndustryTableMapper.class,

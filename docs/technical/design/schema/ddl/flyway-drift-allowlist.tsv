@@ -39,11 +39,17 @@ cim	无设计DDL表	cim_sync_run_item	迁移建了，没有任何设计 DDL 收�
 cim	无设计DDL表	cim_tax_source_notice	迁移建了，没有任何设计 DDL 收录	待定	
 n_base	序列不完整	backend/shop-app/src/main/resources/db/n_base	不从 V1 开始：V3 V4 V5 V6	待定	
 n_common	无迁移序列	*	本仓没有该库的模块 Flyway 序列	待定	
+n_industry	主键不同	fnb_kds_voice_command.(command_no)	设计为唯一键，迁移为主键	改设计	私有迁移以 command_no 作主键，分库设计以 id 作主键，先核对按主键更新的路径
 n_industry	设计独有约束	fnb_kds_subscription.PK(id)	迁移没有同列序的主键/唯一键	待定	
 n_industry	设计独有约束	fnb_kds_subscription.UK(device_no)	迁移没有同列序的主键/唯一键	待定	
+n_industry	设计独有约束	fnb_kds_voice_command.PK(id)	迁移没有同列序的主键/唯一键	改设计	私有迁移以 command_no 作主键，分库设计以 id 作主键，先核对按主键更新的路径
+n_industry	设计独有约束	fnb_table_occupancy.UK(entity_no,open_prepay_table_no)	迁移没有同列序的主键/唯一键	补迁移	先付桌台约束由分库 food-tables/05 补齐，核私有库同等约束
 n_industry	设计独有表	fnb_custody	设计 DDL 有，迁移没有建	待定	
 n_industry	设计独有表	fnb_custody_movement	设计 DDL 有，迁移没有建	待定	
 n_industry	设计独有表	fnb_kitchen_event	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	fnb_notice_delivery	设计 DDL 有，迁移没有建	补迁移	分库另见 deploy/ume/food-notice，私有迁移未建
+n_industry	设计独有表	fnb_notice_rule	设计 DDL 有，迁移没有建	补迁移	分库另见 deploy/ume/food-notice，私有迁移未建
+n_industry	设计独有表	fnb_print_fact	设计 DDL 有，迁移没有建	补迁移	分库另见 deploy/ume/food-print-fact，私有迁移未建
 n_industry	设计独有表	ind_assignment	设计 DDL 有，迁移没有建	待定	
 n_industry	设计独有表	ind_commission_rule	设计 DDL 有，迁移没有建	待定	
 n_industry	设计独有表	ind_config_revision	设计 DDL 有，迁移没有建	待定	
@@ -51,25 +57,16 @@ n_industry	设计独有表	ind_store_device	设计 DDL 有，迁移没有建	待
 n_industry	设计独有表	ind_store_policy	设计 DDL 有，迁移没有建	待定	
 n_industry	迁移独有约束	fnb_kds_subscription.PK(subscription_no)	设计没有同列序的主键/唯一键	待定	
 n_industry	迁移独有约束	fnb_kds_subscription.UK(entity_no,store_no,requested_by,request_key)	设计没有同列序的主键/唯一键	待定	
-n_industry	迁移独有表	fnb_action_log	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_banquet_plan_revision	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有约束	fnb_queue_ticket.UK(entity_no,store_no,business_date,display_no)	设计没有同列序的主键/唯一键	改设计	私有 V44 和分库 food-tables/11 的叫号约束
 n_industry	迁移独有表	fnb_bottle_custody	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_bottle_movement	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_bundle	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_bundle_choice	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_bundle_group	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_business_command	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_business_day	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_business_organization	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_business_share_plan	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_cart_delivery	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_cash_count	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_cash_entry	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_cash_payment_link	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_cash_shift	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_channel_import_guard	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_channel_order_source	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_channel_party	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_cart_delivery	迁移建了，设计 DDL 没有	改设计	分库 food-tables/02 可选表随订餐走行业库
+n_industry	迁移独有表	fnb_channel_import_guard	迁移建了，设计 DDL 没有	改设计	分库 food-tables/02 可选表随订餐走行业库
+n_industry	迁移独有表	fnb_channel_order_source	迁移建了，设计 DDL 没有	改设计	分库 food-tables/02 可选表随订餐走行业库
+n_industry	迁移独有表	fnb_channel_party	迁移建了，设计 DDL 没有	改设计	分库 food-tables/02 可选表随订餐走行业库
 n_industry	迁移独有表	fnb_charge_intent	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_check	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_check_batch_membership	迁移建了，设计 DDL 没有	待定	
@@ -77,42 +74,16 @@ n_industry	迁移独有表	fnb_check_cart	迁移建了，设计 DDL 没有	待�
 n_industry	迁移独有表	fnb_check_cart_item	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_check_freeze	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_check_line_membership	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_check_relation	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_close_adjustment	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_close_balance	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_close_exception	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_close_run	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_config_revision	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_core_line_allocation	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_core_order_binding	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_custody_entry	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_dining_device	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_dining_entitlement	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_dish	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_dish_option_group	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_edge_lease	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_external_mapping	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_fee_contract_claim	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_fee_source_binding	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_guest_session	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_identity_authorization	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_identity_operation	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_integration_exception	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_kds_cursor	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_kds_event	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_menu	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_menu_category	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_line_gift	迁移建了，设计 DDL 没有	改设计	私有 V46 和分库 food-tables/13 记录赠送
 n_industry	迁移独有表	fnb_menu_channel_binding	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_menu_context	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_menu_exception	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_menu_item	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_menu_item_option_group	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_menu_item_sku	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_menu_schedule	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_menu_store	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_metric_definition	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_modifier	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_modifier_component	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_offline_audit	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_offline_challenge	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_offline_draft	迁移建了，设计 DDL 没有	待定	
@@ -120,54 +91,27 @@ n_industry	迁移独有表	fnb_offline_line	迁移建了，设计 DDL 没有	待
 n_industry	迁移独有表	fnb_offline_signer	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_offline_writer	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_operation_case	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_option_group	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_option_group_item	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_operation_receipt	迁移建了，设计 DDL 没有	改设计	私有 V40 和分库 food-tables/01 记录幂等回执
 n_industry	迁移独有表	fnb_order_batch	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_order_component	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_order_exception	迁移建了，设计 DDL 没有	改设计	私有 V42 和分库 food-tables/07 记录异常
 n_industry	迁移独有表	fnb_order_line	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_order_modifier	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_production_consumption	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_production_consumption_line	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_order_line_portion	迁移建了，设计 DDL 没有	改设计	私有 V46 和分库 food-tables/13 记录每份归属
 n_industry	迁移独有表	fnb_queue_notice	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_recipe	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_recipe_adjustment	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_recipe_line	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_report_run	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_reservation_preorder	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_return	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_return_action	迁移建了，设计 DDL 没有	迁域	分库在交易 V24，私有 V40 同库保存
 n_industry	迁移独有表	fnb_return_amendment	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_return_item	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_return_stock_disposition	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_room_charge_intent	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_sales_quota_claim	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_sales_restriction	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_scheduled_dispatch	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_seat	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_service_attendee	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_service_event	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_service_form	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_service_form_batch	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_service_handover	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_service_handover_item	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_service_responsibility	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_settlement	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_settlement_item	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_sku_station	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_station_runtime	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_stock_balance	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_stock_command	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_stock_item	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_stock_movement	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_stock_reservation	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_stock_reservation_item	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_stock_sync_config	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_stock_sync_delivery	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_stock_sync_difference	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_stock_sync_item_state	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_stock_sync_mapping	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_stock_sync_reconciliation	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_store_policy	迁移建了，设计 DDL 没有	待定	
-n_industry	迁移独有表	fnb_sync_batch	迁移建了，设计 DDL 没有	待定	
 n_industry	迁移独有表	fnb_table_token	迁移建了，设计 DDL 没有	待定	
 n_job	唯一性不同	job_log.UK(run_id)	迁移唯一，设计为普通索引	待定	
 n_job	唯一性不同	job_run.UK(job_name)	迁移唯一，设计为普通索引	待定	
@@ -208,8 +152,6 @@ n_mall	迁移独有表	mch_subscription_period	迁移建了，设计 DDL 没有	
 n_mall	迁移独有表	mch_subscription_reservation	迁移建了，设计 DDL 没有	待定	
 n_mall	迁移独有表	sys_industry_plan	迁移建了，设计 DDL 没有	待定	
 n_mall	迁移独有表	sys_plan_version_end	迁移建了，设计 DDL 没有	待定	
-n_member	迁移独有表	prd_topic	迁移建了，设计 DDL 没有	迁域	代码已改读写 n_trade（V11，2026-12-22）；等现场搬完数据（migrate-topic-slot-to-n-trade.sql）再加迁移删
-n_member	迁移独有表	prd_topic_goods	迁移建了，设计 DDL 没有	迁域	代码已改读写 n_trade（V11，2026-12-22）；等现场搬完数据（migrate-topic-slot-to-n-trade.sql）再加迁移删
 n_member	迁移独有表	rvw_appeal	迁移建了，设计 DDL 没有	迁域	迁出前代码仍在本库读写（会员营销 库-09），迁走后加迁移删
 n_member	迁移独有表	rvw_review	迁移建了，设计 DDL 没有	迁域	迁出前代码仍在本库读写（会员营销 库-09），迁走后加迁移删
 n_member	迁移独有表	rvw_review_like	迁移建了，设计 DDL 没有	迁域	迁出前代码仍在本库读写（会员营销 库-09），迁走后加迁移删

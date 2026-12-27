@@ -702,6 +702,8 @@ def build(base_dir):
               '-- 资源预约 rsv_* 与美业预约单 bty_appointment*（原交易库 ord_appointment*）按 ADR-068 修订三归行业库。\n\n'
               'CREATE DATABASE IF NOT EXISTS `n_industry` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;\n'
               'USE `n_industry`;\n')
+    # 方案修订由 ind_config_revision 承接，保留独立的出席确认。
+    iorder.remove('fnb_banquet_plan')
     ind_sql = header + '\n' + '\n'.join(render(n, ind[n]) for n in iorder)
     # 平台库：基础 DDL 原样，只去掉搬到行业库的门店设备
     platform = (base_dir / '01-n_base.sql').read_text(encoding='utf-8')

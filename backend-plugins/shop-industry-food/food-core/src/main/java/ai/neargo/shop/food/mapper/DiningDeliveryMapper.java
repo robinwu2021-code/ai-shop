@@ -1,11 +1,7 @@
 package ai.neargo.shop.food.mapper;
 
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import ai.neargo.shop.common.config.IndustryTableMapper;
 import ai.neargo.shop.food.entity.FnbCartDelivery;
 
-
-/**
- * Keeps the DiningDeliveryMapper business boundary scoped to original restaurant facts and
- * lifecycle authority.
- */
-public interface DiningDeliveryMapper extends BaseMapper<FnbCartDelivery> {}
+/** 与购物车同库，保证版本校验和原始资料写入在同一事务提交。 */
+public interface DiningDeliveryMapper extends IndustryTableMapper<FnbCartDelivery> {}

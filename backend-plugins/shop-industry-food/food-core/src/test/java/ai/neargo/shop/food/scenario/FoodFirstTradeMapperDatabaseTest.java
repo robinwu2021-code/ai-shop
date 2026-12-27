@@ -35,8 +35,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 三个句柄各写各的库（TDD-餐饮点餐表换行业库 §2）：批次在行业库，外卖平台两张还留在主库，结账单在交易库。
- * 主库里不留批次与结账单的表，走错句柄会直接报缺表。
+ * 三个句柄各写各的库（TDD-餐饮点餐表换行业库 §2）：批次与外卖来源在行业库，结账单在交易库。
+ * 主库里不留批次、外卖来源与结账单的表，走错句柄会直接报缺表。
  */
 @EnabledIfEnvironmentVariable(named = "FOOD_TEST_DISPOSABLE", matches = "true")
 class FoodFirstTradeMapperDatabaseTest {
@@ -90,7 +90,8 @@ class FoodFirstTradeMapperDatabaseTest {
                         new ClassPathResource("db/n_industry/V8__line_portion_and_gift.sql"),
                         new ClassPathResource("db/n_industry/V9__queue_short_no.sql"),
                         new ClassPathResource("db/n_industry/V11__reservation_preorder.sql"),
-                        new ClassPathResource("db/n_industry/V12__fee_source_binding.sql"))
+                        new ClassPathResource("db/n_industry/V12__fee_source_binding.sql"),
+                        new ClassPathResource("db/n_industry/V13__delivery_and_channel.sql"))
                     .execute(industrySource);
 
             new ApplicationContextRunner()
@@ -118,38 +119,33 @@ class FoodFirstTradeMapperDatabaseTest {
                         var batches = context.getBean(OrderBatchMapper.class);
                         var sources = context.getBean(ChannelOrderSourceMapper.class);
                         var guards = context.getBean(ChannelImportGuardMapper.class);
-                        var transaction = new TransactionTemplate(context.getBean(
-                                "transactionManager", PlatformTransactionManager.class));
                         var industryTransaction = new TransactionTemplate(context.getBean(
                                 ModuleDataSources.INDUSTRY_TX_MANAGER, PlatformTransactionManager.class));
                         var batch = batch();
                         var source = source();
                         var guard = guard();
-                        industryTransaction.executeWithoutResult(status -> assertThat(batches.insert(batch)).isOne());
-                        transaction.executeWithoutResult(status -> {
+                        industryTransaction.executeWithoutResult(status -> {
+                            assertThat(batches.insert(batch)).isOne();
                             assertThat(sources.insert(source)).isOne();
                             assertThat(guards.insert(guard)).isOne();
                         });
                         assertThat(batches.selectById(batch.getId()).getBatchNo()).isEqualTo("BATCH");
                         assertThat(sources.selectById(source.getId()).getExternalOrderKey()).isEqualTo("EXTERNAL");
                         assertThat(guards.selectById(guard.getId()).getImportNo()).isEqualTo("IMPORT");
-                        assertCommittedStatuses(primarySql);
+                        assertCommittedStatuses(industrySql);
                         assertThat(industrySql.queryForObject("SELECT status FROM fnb_order_batch", String.class))
                                 .isEqualTo("PREPARED");
 
                         industryTransaction.executeWithoutResult(status -> {
                             batch.setStatus("CANCELLED");
                             assertThat(batches.updateById(batch)).isOne();
-                            status.setRollbackOnly();
-                        });
-                        transaction.executeWithoutResult(status -> {
                             source.setStatus("CANCELLED");
                             guard.setStatus("CANCELLED");
                             assertThat(sources.updateById(source)).isOne();
                             assertThat(guards.updateById(guard)).isOne();
                             status.setRollbackOnly();
                         });
-                        assertCommittedStatuses(primarySql);
+                        assertCommittedStatuses(industrySql);
                         assertThat(industrySql.queryForObject("SELECT status FROM fnb_order_batch", String.class))
                                 .isEqualTo("PREPARED");
                     });
@@ -160,9 +156,9 @@ class FoodFirstTradeMapperDatabaseTest {
         }
     }
 
-    private static void assertCommittedStatuses(JdbcTemplate primary) {
+    private static void assertCommittedStatuses(JdbcTemplate industry) {
         INITIAL_STATUSES.forEach((table, expected) ->
-                assertThat(primary.queryForObject("SELECT status FROM " + table, String.class))
+                assertThat(industry.queryForObject("SELECT status FROM " + table, String.class))
                         .isEqualTo(expected));
     }
 
