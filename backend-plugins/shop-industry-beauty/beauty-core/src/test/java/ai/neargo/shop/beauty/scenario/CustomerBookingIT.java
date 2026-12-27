@@ -25,6 +25,7 @@ import ai.neargo.shop.beauty.dto.PublicAvailabilityVO;
 import ai.neargo.shop.beauty.dto.PublicStaffVO;
 import ai.neargo.shop.beauty.dto.ReceiveWalkInReq;
 import ai.neargo.shop.beauty.dto.StaffBriefVO;
+import ai.neargo.shop.beauty.entity.BtyServiceSubmission.TradeState;
 import ai.neargo.shop.beauty.service.AppointmentAvailabilityService;
 import ai.neargo.shop.beauty.service.AppointmentService;
 import ai.neargo.shop.beauty.service.CustomerCheckoutService;
@@ -34,6 +35,7 @@ import ai.neargo.shop.beauty.service.WorkOrderItemService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.View;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -46,6 +48,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** 顾客自己约、查、改，与现场开单带会员号（TDD-美业顾客预约后端补齐；真实 MySQL 与占用引擎）。 */
 class CustomerBookingIT extends StoreSaleFixture {
@@ -340,6 +343,135 @@ class CustomerBookingIT extends StoreSaleFixture {
                 assertThat(found.paymentState()).isEqualTo(AppointmentSummaryVO.PAID);
                 assertThat(found.availableActions()).isEmpty();
             });
+        });
+    }
+
+    /** 向零售单张查询的次数；批量读单（取金额）不算。 */
+    private int asked(Runnable body) {
+        var calls = new AtomicInteger();
+        onRetailRead = calls::incrementAndGet;
+        int lists = retailLists.get();
+        body.run();
+        onRetailRead = () -> {};
+        return calls.get() - (retailLists.get() - lists);
+    }
+
+    /** 付完回来、通知还没到：打开那笔就是已付，不再给「付款」；清单不问零售，付清后也不再问（TDD-美业顾客自助付款与加项确认 AC16）。 */
+    @Test
+    void openingABookingAsksRetailFirst() {
+        business().run(context -> {
+            customersMayPay();
+            var service = context.getBean(AppointmentService.class);
+            var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK", start);
+            String order = booked.payment().storeOrderNo();
+            retailMoves(order, View.PAID, 1000);
+
+            assertThat(asked(() -> assertThat(mine(context, 1, 20).getFirst().booking().paymentState())
+                    .isEqualTo(AppointmentSummaryVO.UNPAID))).isZero();
+            assertThat(asked(() -> assertThat(service.getMyAppointment("USR1", booked.appointmentNo()))
+                    .satisfies(seen -> {
+                        assertThat(seen.payment().tradeState()).isEqualTo(TradeState.PAID);
+                        assertThat(seen.payment().paidMinor()).isEqualTo(1000);
+                        assertThat(seen.booking().paymentState()).isEqualTo(AppointmentSummaryVO.PAID);
+                        assertThat(seen.availableActions()).containsExactly(MyBookingVO.CHANGE);
+                        assertThat(seen.appointment().revision())
+                                .isEqualTo(appointmentRevision(booked.appointmentNo()));
+                    }))).isOne();
+            assertThat(tradeState(order)).isEqualTo(TradeState.PAID);
+            assertThat(asked(() -> service.getMyAppointment("USR1", booked.appointmentNo()))).isZero();
+        });
+    }
+
+    /** AC16：零售问不到，照本地进度回待付、照给「付款」，不报错。 */
+    @Test
+    void retailOutOfReachLeavesTheBookingUnpaid() {
+        business().run(context -> {
+            customersMayPay();
+            var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK", start);
+            retailMoves(booked.payment().storeOrderNo(), View.PAID, 1000);
+            var tried = new AtomicInteger();
+            onRetailRead = () -> {
+                tried.incrementAndGet();
+                throw new IllegalStateException("controlled retail outage");
+            };
+            assertThat(context.getBean(AppointmentService.class).getMyAppointment("USR1", booked.appointmentNo()))
+                    .satisfies(seen -> {
+                        assertThat(seen.payment().tradeState()).isEqualTo(TradeState.AWAITING_PAYMENT);
+                        assertThat(seen.booking().paymentState()).isEqualTo(AppointmentSummaryVO.UNPAID);
+                        assertThat(seen.availableActions()).contains(MyBookingVO.PAY);
+                    });
+            // 查进度一次、取金额一次，两次都没问到
+            assertThat(tried).hasValue(2);
+        });
+    }
+
+    /** AC16：别人的预约回 10404、不问零售；没有线上付的、商家端看详情也不问。 */
+    @Test
+    void onlyTheOwnersUnpaidBookingAsksRetail() {
+        business().run(context -> {
+            customersMayPay();
+            var service = context.getBean(AppointmentService.class);
+            var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK", start);
+            var atStore = bookWith(context, "P2", start, "STORE");
+            retailMoves(booked.payment().storeOrderNo(), View.PAID, 1000);
+            assertThat(asked(() -> service.getMyAppointment("USR1", atStore.appointmentNo()))).isZero();
+            customer("USR2");
+            assertThat(asked(() -> fails(ErrorCode.NOT_FOUND, null,
+                    () -> service.getMyAppointment("USR2", booked.appointmentNo())))).isZero();
+            login(LoginUser.merchant("A", "operator"));
+            assertThat(asked(() -> service.getAppointment("E", "S", "A", booked.appointmentNo()))).isZero();
+            assertThat(tradeState(booked.payment().storeOrderNo())).isEqualTo(TradeState.AWAITING_PAYMENT);
+        });
+    }
+
+    /** AC16：零售那张已取消的，预约还在、能再付一张；已全额退款的，预约跟着取消，版本与动作都是新的。 */
+    @Test
+    void retailCancelledOrRefundedShowsOnTheBooking() {
+        business().run(context -> {
+            customersMayPay();
+            var service = context.getBean(AppointmentService.class);
+            var dropped = book(context, 1, CreateMyAppointmentReq.ONLINE, "DROPPED", start);
+            retailMoves(dropped.payment().storeOrderNo(), View.CANCELLED, 0);
+            assertThat(service.getMyAppointment("USR1", dropped.appointmentNo())).satisfies(seen -> {
+                assertThat(seen.payment().tradeState()).isEqualTo(TradeState.CANCELLED);
+                assertThat(seen.appointment().status()).isEqualTo("CONFIRMED");
+                assertThat(seen.booking().paymentState()).isEqualTo(AppointmentSummaryVO.UNPAID);
+                assertThat(seen.availableActions())
+                        .containsExactly(MyBookingVO.CHANGE, MyBookingVO.CANCEL, MyBookingVO.PAY);
+            });
+            assertThat(service.payMyAppointment("USR1", dropped.appointmentNo(), "AGAIN").storeOrderNo())
+                    .isNotEqualTo(dropped.payment().storeOrderNo());
+
+            var refunded = book(context, 1, CreateMyAppointmentReq.ONLINE, "REFUNDED", start.plusHours(2));
+            retailMoves(refunded.payment().storeOrderNo(), View.REFUNDED, 1000);
+            assertThat(service.getMyAppointment("USR1", refunded.appointmentNo())).satisfies(seen -> {
+                assertThat(seen.payment().tradeState()).isEqualTo(TradeState.REFUNDED);
+                assertThat(seen.appointment().status()).isEqualTo("CANCELLED");
+                assertThat(seen.appointment().revision()).isGreaterThan(refunded.revision())
+                        .isEqualTo(appointmentRevision(refunded.appointmentNo()));
+                assertThat(seen.availableActions()).isEmpty();
+            });
+        });
+    }
+
+    /** AC16：到店时这张单没挂上服务单，看预约查到已付时一并挂上，不等恢复任务。 */
+    @Test
+    void payingAfterArrivalAlsoAttachesTheOrder() {
+        business().run(context -> {
+            loseResponse = true;
+            var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK", start);
+            var opened = arrive(context, booked.appointmentNo());
+            loseResponse = false;
+            // 单在零售早就建好，本地这时才认回来，还没挂到服务单上
+            String order = retail.values().iterator().next().storeOrderNo();
+            assertThat(sql.update("UPDATE bty_service_submission SET trade_state='AWAITING_PAYMENT', store_order_no=?"
+                    + " WHERE action='APPOINTMENT_PREPAY' AND work_order_no IS NULL", order)).isOne();
+            retailMoves(order, View.PAID, 1000);
+            customer("USR1");
+            assertThat(context.getBean(AppointmentService.class).getMyAppointment("USR1", booked.appointmentNo())
+                    .booking().paymentState()).isEqualTo(AppointmentSummaryVO.PAID);
+            assertThat(sql.queryForObject("SELECT work_order_no FROM bty_service_submission"
+                    + " WHERE action='APPOINTMENT_PREPAY'", String.class)).isEqualTo(opened.workOrderNo());
         });
     }
 
