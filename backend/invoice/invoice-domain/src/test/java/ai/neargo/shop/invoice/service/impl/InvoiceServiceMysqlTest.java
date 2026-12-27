@@ -1900,7 +1900,8 @@ class InvoiceServiceMysqlTest {
     /** 每次查进度前把注销中的发票 updated_at 拨回，模拟「距上次检查已超过间隔」。 */
     private int[] checkRevocationsNow() {
         backdateRevoking();
-        return transmissions.checkRevocations(Instant.now(), TEN_MIN, DAY, FIVE_DAYS);
+        // 本夹具只验证注销状态。期末提醒由下方固定期末时间的用例独立验证。
+        return transmissions.checkRevocations(Instant.now(), TEN_MIN, DAY, Duration.ZERO);
     }
 
     private String issuedAndSent(String sourceNo) {
