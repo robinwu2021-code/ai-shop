@@ -38,6 +38,11 @@
     },
     "n_industry": {
       "ddl": "06-n_industry.sql",
+      "deployment_sql": [
+        "deploy/ume/food-print-fact/01-create.sql",
+        "deploy/ume/food-notice/01-create.sql",
+        "deploy/ume/food-tables/05-n_industry-occupancy-history.sql"
+      ],
       "sequences": [
         "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food",
         "backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty"

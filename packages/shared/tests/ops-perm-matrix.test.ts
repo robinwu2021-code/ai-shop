@@ -110,18 +110,16 @@ describe("运营端角色×端点矩阵", () => {
 });
 
 
-describe("现有积分检查接口的精确归属", () => {
+describe("运营端权限码精确归属", () => {
   const endpoints = scanEndpoints(ROOT);
   const { codes } = parsePerms(ROOT);
-
   it.each([
-    ["GET", "/ops/points/accounts", "FINANCE_SETTLE_READ", "finance:settle:read"],
-    ["GET", "/ops/points/stats-period", "FINANCE_SETTLE_READ", "finance:settle:read"],
-    ["GET", "/ops/points/transactions", "FINANCE_SETTLE_READ", "finance:settle:read"],
-    ["GET", "/ops/points/transactions/{voucherNo}", "FINANCE_SETTLE_READ", "finance:settle:read"],
-  ])("%s %s 与真实控制器权限一致", (method, path, constant, code) => {
-    expect(endpoints.find((endpoint: { method: string; path: string }) =>
-      endpoint.method === method && endpoint.path === path)?.perm).toBe(constant);
+    ["GET", "/ops/biz-role-templates", "TEMPLATE_READ", "iam:template:read"],
+    ["POST", "/ops/biz-role-template/draft", "TEMPLATE_EDIT", "iam:template:edit"],
+    ["POST", "/ops/biz-role-template/publish", "TEMPLATE_PUBLISH", "iam:template:publish"],
+    ["POST", "/ops/device-bindings/revoke", "MERCHANT_BAN", "merchant:merchant:ban"],
+  ])("%s %s 与控制器权限一致", (method, path, constant, code) => {
+    expect(endpoints.find((e: {method: string; path: string}) => e.method === method && e.path === path)?.perm).toBe(constant);
     expect(codes.get(constant)).toBe(code);
     expect(codeOf(method, path)).toBe(code);
   });

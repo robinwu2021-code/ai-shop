@@ -203,8 +203,12 @@ describe("ops-web 契约字段（必填数组）", () => {
     .filter((p) => p.be);
 
   it("同路径 GET 与 POST 分别保留读取列表与变更结果", () => {
-    expect(backend["GET /ops/points/switches"]?.ret).toBe("SwitchPage");
-    expect(backend["POST /ops/points/switches"]?.ret).toBe("ChangeResult");
+    // 支付模块迁出后，旧积分调用只保留前端契约，不能将其当成本地控制器。
+    expect(types.pointsSwitches).toBe("PointsSwitchPage");
+    expect(types.changePointsSwitch).toBe("PointsChangeResult");
+    expect(paths.changePointsSwitch).toBe("POST /ops/points/switches");
+    const dual = Object.keys(backend).filter(k => k.startsWith("GET ") && backend["POST " + k.slice(4)]);
+    expect(dual.some(k => backend[k]!.ret !== backend["POST " + k.slice(4)]!.ret)).toBe(true);
     expect(paths.pointsSwitches).toBe("GET /ops/points/switches");
   });
 

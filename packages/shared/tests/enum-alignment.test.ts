@@ -28,8 +28,6 @@ const KNOWN_SHARED: Record<string, string> = {
     "HANDCRAFT（家庭手工业）后端 seed 里还没有主体用它。电商法 §10 的四类豁免是**法条给定的闭集**，" +
     "不能因为暂时没人用就从契约里删 —— 删了之后来一个手工业者，端上会落进兜底分支而不报错。" +
     "AGRI/SERVICE/PETTY 已在用",
-  PickupScope:
-    "GROUP_INSTANCE（团粒度自提点，一团一销）后端未实现。ADR-005 里有，链路还没接",
   GrantType:
     "**WX_MINI 已对齐**（2026-08-14）：后端 AuthService.GRANT_WX_MINI 与 WECHAT_MP 同分支，" +
     "小程序静默登录已跑通。剩下两个各缺一截，都不是命名问题：" +

@@ -167,6 +167,7 @@ function backendEndpoints(): Set<string> {
       }
     }
   };
+  walk(join(ROOT, "backend-plugins/shop-industry-food/food-web/src/main/java"));
   for (const m of backendModules(join(ROOT, "backend"))) {
     walk(join(ROOT, "backend", m, "src/main/java/ai/neargo"));
   }
@@ -175,6 +176,9 @@ function backendEndpoints(): Set<string> {
 
 describe("运营端端点存在性", () => {
   const calls = opsWebCalls();
+  // 与独立的 check-ops-contract 共用已登记的精确方法与路径。已实现的仍需从清单删除。
+  const pending = new Set(readFileSync(join(ROOT, "ops-web/known-mock-endpoints.txt"), "utf8")
+    .split("\n").filter(l => /^[A-Z]+ \/ops\//.test(l)).map(l => normalize(l.replaceAll("*", "{x}"))));
   const backend = backendEndpoints();
 
   it("解析没失效 —— 扫不到东西时不能静默通过", () => {
@@ -186,7 +190,7 @@ describe("运营端端点存在性", () => {
     const gaps = [...calls]
       .filter((c) => !backend.has(c))
       .filter((c) => !UNBUILT_DOMAINS.has(domainOf(c.split(" ")[1]!)))
-      .filter((c) => !(c in KNOWN_GAPS));
+      .filter((c) => !(c in KNOWN_GAPS) && !pending.has(c));
 
     expect(
       gaps.sort(),

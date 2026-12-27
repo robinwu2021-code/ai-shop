@@ -77,7 +77,11 @@ export function readSchema(root, dirs = [MIGRATION_DIR]) {
   // 各目录**各自按版本号排序后再拼**：两条 Flyway 历史都从 V1 开始，
   // 混在一起排会让 inv 的 V1 插到平台的 V1 后面。表是两套互不相干的，
   // 顺序无所谓 —— 但这句要写明，免得以后有人以为编号可以合并。
-  const sql = present.map(concatMigrations).join("\n");
+  return parseSchema(present.map(concatMigrations).join("\n"));
+}
+
+export function parseSchema(sql) {
+  const tables = new Map();
 
   for (const { name, body, tail } of createDefinitions(sql)) {
     const cols = [];
@@ -369,4 +373,48 @@ function splitTopLevel(body) {
   if (depth !== 0) throw new Error("Malformed SQL: unclosed parenthesis");
   if (clean.slice(start).trim()) parts.push(clean.slice(start).trim());
   return parts;
+}
+
+// 当前模块迁移优先。未从 V1 建表的主库与已搬迁的服务表，按仓内建库快照补齐。
+// 旧单库只为仍在部署清单内或显式绑定的 JDBC 表提供迁移依据。
+export function readShopSchema(root, entities) {
+  const read = f => readFileSync(join(root, f), "utf8");
+  const {libs} = JSON.parse(read("docs/technical/design/schema/ddl/flyway-map.json"));
+  const current = readSchema(root, ["n_trade_full", "n_service", "n_secret", "cim", "n_job"]
+    .flatMap(db => libs[db].sequences));
+  const inventory = new Set([...read("docs/technical/reference/数据库表清单.md")
+    .matchAll(/^\| `(\w+)` \|/gm)].map(m => m[1]));
+  for (const name of entities) inventory.add(name);
+  for (const name of ["lgs_precheck_cache", "lgs_push_event", "lgs_update_log"]) inventory.add(name);
+  const owners = JSON.parse(read("scripts/lib/persistence-owners.json"));
+  const snapshot = name => read("backend/shop-app/src/test/resources/schema-" + name + ".sql");
+  const base = parseSchema([snapshot("platform-test"),
+    ...libs.n_base.sequences.map(d => concatMigrations(join(root, d)))].join("\n"));
+  const fixtures = parseSchema(snapshot("test"));
+  const service = parseSchema(snapshot("service-test"));
+  const legacy = readSchema(root);
+  // 旧平台的同名审计表是 staff_no 结构，新审计投影使用公共库定义。
+  const audit = parseSchema(read("docs/technical/design/schema/ddl/02-n_common.sql"));
+  current.set("legacy.sys_audit_log", legacy.get("sys_audit_log"));
+  current.set("sys_audit_log", audit.get("sys_audit_log"));
+  // 这六列只出现在合并后的服务库建表快照，单独跑 invoice 迁移不会创建它们。
+  for (const [name, columns] of Object.entries({
+    ivc_invoice_application: ["issued_at", "reject_reason", "operator_no"],
+    ivc_regime_profile: ["active_account_no", "route_version", "environment"],
+  })) {
+    const table = current.get(name);
+    for (const column of columns) {
+      const field = service.get(name).cols.find(c => c.name === column);
+      if (!field) throw new Error("Missing service column " + name + "." + column);
+      if (!table.cols.some(c => c.name === column)) table.cols.push(field);
+    }
+  }
+  for (const name of inventory) {
+    const def = base.get(name) ?? current.get(name) ?? service.get(name) ?? fixtures.get(name) ?? legacy.get(name);
+    if (def) current.set(name, def);
+  }
+  for (const name of Object.keys(owners)) {
+    if (!current.has(name) && legacy.has(name)) current.set(name, legacy.get(name));
+  }
+  return current;
 }

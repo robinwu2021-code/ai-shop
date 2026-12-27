@@ -635,6 +635,10 @@ def build(base_dir):
         iorder[k:k] = news
         for n in news:
             ind[n] = device[n]
+    for name in ['fnb_operation_receipt', 'fnb_return_action', 'fnb_order_exception', 'fnb_order_line_portion', 'fnb_line_gift', 'fnb_print_fact', 'fnb_notice_rule', 'fnb_notice_delivery']:
+        if name not in ind:
+            iorder.append(name)
+            ind[name] = device[name]
     # 其余餐饮表也以定稿结构为准（代码测过的结构，含按 ADR-068 第 4 条补回的防重列与唯一键）
     for n in device:
         if n not in ind:

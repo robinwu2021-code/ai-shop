@@ -18,7 +18,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error -- 生成器是 .mjs，没有类型声明；它是 DDL 解析的唯一真源
-import { readSchema, AUDIT, MIGRATION_DIR, MEMBER_MIGRATION_DIR } from "../../../scripts/lib/ddl.mjs";
+import { readSchema, AUDIT, readShopSchema, MEMBER_MIGRATION_DIR } from "../../../scripts/lib/ddl.mjs";
 
 import { BACKEND, BASE_FIELDS, ROOT, camel, scanEntities } from "./helpers/java-entities";
 // @ts-expect-error -- shared evidence validator is an ES module without declarations
@@ -32,6 +32,16 @@ import { persistenceOwners } from "../../../scripts/lib/persistence-owners.mjs";
  * 删不掉说明还没做完。
  */
 const NO_ENTITY_YET: Record<string, string> = {
+  sys_sequence: "JdbcDocumentNumberRepository.SEQUENCES 按天登记单据号游标",
+  sys_number_range: "CosIdSequences.TABLE 分段申请业务号",
+  ivc_channel_application: "V16 通道申请旧结构，服务库当前快照使用通道请求",
+  ivc_channel_application_revision: "V16 通道申请修订历史，随旧通道申请保留",
+  ivc_channel_application_event: "V16 通道申请事件，随旧通道申请保留",
+  ivc_channel_account_revision: "V16 账户修订，当前通道配置并入开票档案",
+  ivc_channel_route: "V16 路由已并入 ivc_regime_profile",
+  ivc_channel_route_event: "V16 路由事件随旧路由保留",
+  ivc_invoice_application_event: "旧申请事件，当前申请直接维护操作人与驳回原因",
+  ivc_invoice_delivery: "旧投递表，当前使用发票传输记录",
   mch_brand_financial_change: "既有P6预留品牌财务变更投影；当前没有独立生产读写入口，P6完整阶段仍待交付，不作为本批餐饮数据来源。",
   mkt_counter_campaign_fence: "共享 marketing owner 协调行由 CounterCampaignFenceMapper 显式 exact-PK SQL 维护，SELECT revision 返回 Long；不映射 ORM 实体，不是 beauty 表或业务账。",
   sys_outbox_stream: "平台事件流序号由 JdbcOutboxStore 固定 Source.PLATFORM 的 JdbcTemplate 加锁分配，按 stream_key 查询 next_sequence；采用 source-bound JDBC 适配器，无独立 ORM 实体。",
@@ -41,89 +51,9 @@ const NO_ENTITY_YET: Record<string, string> = {
   prd_stock_alignment_batch: "库存初始对齐批次由 StockAlignmentService 的 JdbcTemplate 维护，按 batch_no/entity_no/store_no 查询 Batch 并生成 BatchView；已有 JDBC/record 工作流模型，无独立 ORM 实体。",
   prd_stock_alignment_line: "库存初始对齐明细由 StockAlignmentService 的 JdbcTemplate 追加和回写，按 batch_no/line_no 查询 StoredLine 并生成 LineView；已有 JDBC/record 快照模型，无独立 ORM 实体。",
   ord_refund_coupon_scope: "退款券分摊冻结范围由 RefundObligationMapper 的持久 SQL 写入并按 order_no 查询，RefundCouponScopeServiceImpl/RefundObligationServiceImpl 读写 Scope record 的 JSON 快照；采用 SQL mapper/record 模型，无独立 ORM 实体。",
-  ord_refund_obligation: "退款券/库存义务由 RefundObligationMapper 的持久 SQL 创建、锁定和回写，按 execution_no 查询 Map 行并由退款服务生成 Progress record；采用 SQL mapper/record 模型，无独立 ORM 实体。",
-  inv_outbox_stream: "库存事件流序号由 JdbcOutboxStore 固定 Source.INVENTORY 的 JdbcTemplate 加锁分配，按 stream_key 查询 next_sequence；采用 source-bound JDBC 适配器，无独立 ORM 实体。",
-  inv_outbox_delivery: "库存投递状态由 JdbcOutboxStore 固定 Source.INVENTORY 的 JdbcTemplate 追加、认领和回写，按投递 id 或 event_no/handler_id 查询；采用 source-bound JDBC 适配器，无独立 ORM 实体。",
-  inv_outbox_operation: "库存重放/跳过审计由 JdbcOutboxStore 固定 Source.INVENTORY 的 JdbcTemplate 追加，按 request_id 查询幂等操作；采用 source-bound JDBC 适配器，无独立 ORM 实体。",
-  inv_event_consumed: "库存消费幂等收件记录由 TransactionalOutboxHandler 的 JdbcTemplate 与消费效果同事务插入，按 event_no/handler 唯一键冲突识别已消费；OutboxConfiguration 为 INVENTORY 选择该收件表和库存事务，无独立 ORM 实体。",
-  pay_platform_collection_head: "平台线下收款档案的当前版本指针，由 PlatformOfflineLedger 经 JdbcTemplate 在行锁内读写，不使用 ORM 实体。",
-  pay_platform_collection_profile: "平台线下收款档案的不可变版本（发出后的指引原样保留），由 PlatformOfflineLedger 经 JdbcTemplate 追加与按版本读取，不使用 ORM 实体。",
-  inv_coordinated_reservation: "商城硬件协调预留（生命周期3），只由 CoordinatedInventoryService 经 JdbcTemplate 在库存事务内读写，旧库存接口不得改写，不使用 ORM 实体。",
-  inv_coordinated_shipment: "商城硬件协调发货证据，只由 CoordinatedInventoryService 经 JdbcTemplate 追加，不使用 ORM 实体。",
-  pts_statement_final_fact: "可信终局发生时间与首次就绪序列投影，由PointsConfigurationMapper维护，按积分SQL mapper设计无ORM实体。",
-  pts_statement_build: "大账单构建状态及高水位由PointsConfigurationMapper与MybatisStatementBuildStore与不可变record维护，按积分SQL mapper设计无ORM实体。",
-  pts_statement_source_history: "大账单来源版本的只增历史由PointsConfigurationMapper与MybatisStatementBuildStore维护，用于分页重建旧修订，不设独立ORM实体。",
-  pts_statement_build_item: "大账单固定来源分页明细由PointsConfigurationMapper与MybatisStatementBuildStore维护，与build同事务，按积分SQL mapper设计无ORM实体。",
-  pts_statement_confirmation: "每修订通知与确认期限由StatementConfirmationMapper维护，按积分SQL mapper设计无ORM实体。",
-  pts_user_adjustment: "双人调账原申请及审批版本由PointsAdjustmentMapper维护，账务经统一posting，按积分SQL mapper设计无ORM实体。",
-  pts_availability_projection: "可重建的版本水位派生投影，由PointsAvailabilityMapper与AcceptanceAvailabilityProjection读写不可变快照，不是独立业务聚合，按现有积分SQL mapper方案不设ORM实体。",
-  prd_category_points: "旧版类目积分规则表；生产只读审计为空，新积分方案不再读取，由 points integration policy 按门店×场景控制；不迁移、不删除历史表。",
-  ord_points_refund_execution: "SQL mapper 由 RefundExecutionMapper/RefundLedgerMapper 直接访问，事务与恢复队列共用投影，无独立 ORM 实体。",
   lgs_push_event: "物流推送审计由 PushIngestion 通过 JdbcTemplate 追加与回写，按事件号定点读取，不使用 ORM 实体。",
   lgs_precheck_cache: "渠道预检缓存由 LogisticsPortImpl 通过 JdbcTemplate 读写，按运单身份定点读取，不使用 ORM 实体。",
   lgs_update_log: "物流更新审计由 WaybillUpdateAudit 通过 JdbcTemplate 追加并按运单查询，不使用 ORM 实体。",
-  pts_point_type: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsConfigurationMapper, PointsPostingMapper 维护，无独立 ORM 实体。",
-  pts_fund_pool: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsConfigurationMapper, PointsPostingMapper 维护，无独立 ORM 实体。",
-  pts_account: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsConfigurationMapper, PointsOperationsMapper, PointsPostingMapper 维护，无独立 ORM 实体。",
-  pts_voucher: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsConfigurationMapper, PointsOperationsMapper, PointsPostingMapper 维护，无独立 ORM 实体。",
-  pts_ledger_entry: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsOperationsMapper, PointsPostingMapper 维护，无独立 ORM 实体。",
-  pts_pool_flow: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsPostingMapper 维护，无独立 ORM 实体。",
-  pts_fund_evidence: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsOperationsMapper, PointsPostingMapper 维护，无独立 ORM 实体。",
-  pts_refund_reserve: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsConfigurationMapper, PointsPostingMapper 维护，无独立 ORM 实体。",
-  pts_grant_position: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsOperationsMapper 维护，无独立 ORM 实体。",
-  pts_redeem_position: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsConfigurationMapper, PointsOperationsMapper, PointsPostingMapper 维护，无独立 ORM 实体。",
-  pts_refund_preparation: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsConfigurationMapper, PointsPostingMapper 维护，无独立 ORM 实体。",
-  pts_payout_ticket: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsConfigurationMapper, PointsPostingMapper 维护，无独立 ORM 实体。",
-  pts_store_statement: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsConfigurationMapper, PointsOperationsMapper, PointsPostingMapper 维护，无独立 ORM 实体。",
-  pts_fund_transfer: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsConfigurationMapper, PointsPostingMapper 维护，无独立 ORM 实体。",
-  pts_grant_line: "预留关系投影表，当前业务权威记录由 PointsPositionMapper/PointsRecordMapper 的不可变 JSON 快照维护；此表不作为生产写入或查询入口。",
-  pts_redeem_line: "预留关系投影表，当前业务权威记录由 PointsPositionMapper/PointsRecordMapper 的不可变 JSON 快照维护；此表不作为生产写入或查询入口。",
-  pts_merchant_agreement: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsConfigurationMapper, PointsOperationsMapper 维护，无独立 ORM 实体。",
-  pts_statement_revision: "预留关系投影表，当前业务权威记录由 PointsPositionMapper/PointsRecordMapper 的不可变 JSON 快照维护；此表不作为生产写入或查询入口。",
-  pts_statement_line: "预留关系投影表，当前业务权威记录由 PointsPositionMapper/PointsRecordMapper 的不可变 JSON 快照维护；此表不作为生产写入或查询入口。",
-  pts_receivable: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsConfigurationMapper, PointsOperationsMapper, PointsPostingMapper 维护，无独立 ORM 实体。",
-  pts_receivable_allocation: "预留关系投影表，当前业务权威记录由 PointsPositionMapper/PointsRecordMapper 的不可变 JSON 快照维护；此表不作为生产写入或查询入口。",
-  pts_refund_preparation_line: "预留关系投影表，当前业务权威记录由 PointsPositionMapper/PointsRecordMapper 的不可变 JSON 快照维护；此表不作为生产写入或查询入口。",
-  pts_pool_request: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsConfigurationMapper 维护，无独立 ORM 实体。",
-  pts_topup_plan: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsConfigurationMapper, PointsOperationsMapper 维护，无独立 ORM 实体。",
-  pts_switch: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsConfigurationMapper, PointsOperationsMapper 维护，无独立 ORM 实体。",
-  pts_switch_log: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsConfigurationMapper 维护，无独立 ORM 实体。",
-  pts_pause_interval: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsConfigurationMapper 维护，无独立 ORM 实体。",
-  pts_lifecycle_fact: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsConfigurationMapper 维护，无独立 ORM 实体。",
-  pts_inbox: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsConfigurationMapper, PointsEventMapper 维护，无独立 ORM 实体。",
-  pts_outbox: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsEventMapper, PointsOperationsMapper, PointsPostingMapper 维护，无独立 ORM 实体。",
-  pts_stat_daily: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsOperationsMapper 维护，无独立 ORM 实体。",
-  pts_cursor: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsEventMapper 维护，无独立 ORM 实体。",
-  stl_split_intent: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 SplitIntentMapper 维护，无独立 ORM 实体。",
-  ord_points_integration_policy: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 OrderPointsBindingMapper 维护，无独立 ORM 实体。",
-  ord_points_command: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 OrderPointsBindingMapper 维护，无独立 ORM 实体。",
-  ord_points_binding: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 OrderPointsFactMapper, OrderPointsBindingMapper 维护，无独立 ORM 实体。",
-  ord_points_source_counter: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 OrderPointsFactMapper 维护，无独立 ORM 实体。",
-  ord_points_source_fact: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 OrderPointsFactMapper 维护，无独立 ORM 实体。",
-  ord_points_placement: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 OrderPointsPlacementMapper 维护，无独立 ORM 实体。",
-  ord_points_refund_binding: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 RefundExecutionMapper, OrderPointsRefundBindingMapper 维护，无独立 ORM 实体。",
-  ord_points_recovery_cursor: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 OrderPointsRecoveryCursorMapper 维护，无独立 ORM 实体。",
-  stl_points_refund_hold: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 PointsSettlementRefundHoldMapper 维护，无独立 ORM 实体。",
-  ord_points_refund_retry: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 OrderPointsRefundRetryMapper 维护，无独立 ORM 实体。",
-  ord_points_work_cursor: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 OrderPointsWorkCursorMapper 维护，无独立 ORM 实体。",
-  stl_cash_refund_reverse: "持久 SQL mapper 与不可变 record/JSON 快照模型，由 CashRefundSplitMapper 维护，无独立 ORM 实体。",
-  // 新表如果一时来不及配实体，登记在这里并写清何时补，别让守卫红着过夜。
-  // （ful_batch 已在「按业务模块整理实体」时补齐 FulBatch。）
-  /*
-   * 裂变邀请台账。**这是真欠账，而且欠的不是一个实体，是整条链路。**
-   *
-   * <p>V121 建了表，`FissionService` 的注释也写着「发奖与新客判定挂在台账
-   * mkt_fission_invite 上，由 C 端注册/首单链路触发」—— 而**没有任何代码碰过它**。
-   *
-   * <p>连带的后果在运营端看得见：`MktFissionCampaign.invitedCount /
-   * convertedCount` 的注释说自己是「台账的聚合快照」，实际只在
-   * `FissionServiceImpl` 新建活动时 `set(0)`，**再没有一处递增**。
-   * 而 ops-web 的「邀请有礼」列表就渲染这两列 —— 运营看到的两个 0
-   * 不是「还没人参加」，是永远不会变。
-   *
-   * <p>补实体之前要先定「谁写台账」：C 端注册链路还是首单链路，
-   * 以及幂等键 uk_fission_invitee 怎么用。那是功能，不是补一个类。
-   */
 };
 
 // shedlock 进这里而不是 NO_ENTITY_YET：**它不是欠账，是框架自管表**。
@@ -152,16 +82,18 @@ function unregisteredBusinessTables(
     .filter((t) => !IGNORE.test(t) && !entities.has(t) && !sqlOwners.has(t) && !Object.hasOwn(registrations, t));
 }
 
-const schema: Map<string, { cols: { name: string }[] }> = existsSync(BACKEND)
-  ? readSchema(ROOT, [MIGRATION_DIR])
-  : new Map();
-const entities = existsSync(BACKEND) ? scanEntities(BACKEND) : new Map();
+const entities = existsSync(BACKEND) ? scanEntities(BACKEND, new Map(), true) : new Map();
+const schema: Map<string, { cols: { name: string }[] }> = readShopSchema(ROOT, entities.keys());
+for (const [table, entity] of scanEntities(join(ROOT, "backend-plugins"))) {
+  if (schema.has(table) && !entities.has(table)) entities.set(table, entity);
+}
 /*
  * 会员营销的表在自己的库（db/n_member），由 member-entity-alignment.test.ts 对；这里从两边都拿掉。
  * 旧库里同前缀、已没有实体的表是搬库前的旧结构，也不再归本文件管。
  * 求团询价（mkt_request / mkt_quote）、集单期（pmt_period）、内容位（mkt_content_slot）不是会员营销的，照旧在这里报。
  */
-for (const table of readSchema(ROOT, [MEMBER_MIGRATION_DIR]).keys()) {
+const memberSchema = readSchema(ROOT, [MEMBER_MIGRATION_DIR]);
+for (const table of memberSchema.keys()) {
   // 专题的 mapper 走商品库，会员营销库里那份只是副本，仍归本文件
   if (table.startsWith("prd_topic")) continue;
   schema.delete(table);
@@ -172,8 +104,20 @@ for (const table of [...schema.keys()]) {
       && !entities.has(table)) schema.delete(table);
 }
 const sqlOwners = persistenceOwners(ROOT, JSON.parse(readFileSync(join(ROOT, "scripts/lib/persistence-owners.json"), "utf8")));
+// 只登记具体生产 SQL，注释与同名文案不能作为读写证据。
+const bindings: Record<string, string> = JSON.parse(readFileSync(join(ROOT, "scripts/lib/direct-sql-bindings.json"), "utf8"));
+for (const [table, file] of Object.entries(bindings)) {
+  const src = readFileSync(join(ROOT, file), "utf8");
+  const literals = [...src.matchAll(/"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g)]
+    .filter(m => m[0].startsWith('"')).map(m => m[0]).join("\n");
+  if (!/^backend(-plugins)?\/.*\/src\/main\/java\/.*\.java$/.test(file)
+      || !new RegExp("\\b(?:from|into|update|join)\\s+\x60?" + table + "\\b", "i").test(literals)) {
+    throw new Error("Missing SQL binding for " + table + " in " + file);
+  }
+  sqlOwners.add(table);
+}
 for (const table of sqlOwners) {
-  if (!schema.has(table)) throw new Error(`Persistence owner names a missing table: ${table}`);
+  if (!schema.has(table) && !memberSchema.has(table)) throw new Error(`Persistence owner names a missing table: ${table}`);
 }
 
 /** SQL adapters are mappings too: require their real table binding and every business column. */
@@ -183,8 +127,7 @@ const SQL_PERSISTENCE: Record<string, string> = {
   prd_stock_alignment_line: "shop-gateway/src/main/java/ai/neargo/shop/invbridge/StockAlignmentService.java",
   ord_refund_coupon_scope: "shop-core/src/main/java/ai/neargo/shop/trade/order/mapper/RefundObligationMapper.java",
   ord_refund_obligation: "shop-core/src/main/java/ai/neargo/shop/trade/order/mapper/RefundObligationMapper.java",
-  inv_event_consumed: "shop-store-mybatis/src/main/java/ai/neargo/shop/event/outbox/runtime/TransactionalOutboxHandler.java",
-  ...Object.fromEntries(["sys", "inv"].flatMap((prefix) =>
+  ...Object.fromEntries(["sys"].flatMap((prefix) =>
     ["stream", "delivery", "operation"].map((suffix) => [
       `${prefix}_outbox_${suffix}`,
       "shop-store-mybatis/src/main/java/ai/neargo/shop/event/outbox/runtime/JdbcOutboxStore.java",
@@ -226,10 +169,10 @@ function sqlForTable(src: string, table: string): string[] {
   const expand = (expression: string): string => [...expression.matchAll(/"(?:\\.|[^"\\])*"|\b[a-zA-Z_]\w*(?:\.\w+)*\b/g)]
     .map((m) => m[0].startsWith('"') ? m[0].slice(1, -1) : variables.get(m[0]) ?? " ").join("");
   for (const match of clean.matchAll(/(?:String\s+|this\.)(\w+)\s*=\s*([^;]+);/g)) {
-    variables.set(match[1]!, expand(match[2]!));
+    variables.set(match[1]!, expand(match[2]!.replace(/\bcatalogPrefix\s*\+/, "")));
   }
   const sql: string[] = [];
-  for (const match of clean.matchAll(/(?:jdbc\.\w+|@(Select|Insert|Update|Delete))\s*\(/g)) {
+  for (const match of clean.matchAll(/(?:(?:jdbc|writer|db)\.\w+|@(Select|Insert|Update|Delete))\s*\(/g)) {
     const expression = firstArgument(clean, match.index! + match[0].length);
     const text = expand(expression);
     if (!/^\s*(SELECT|INSERT|UPDATE|DELETE)\b/i.test(text)) continue;
@@ -262,9 +205,9 @@ describe("Java 实体与库表对齐", () => {
     expect(fields?.has("sourceSnapshotJson")).toBe(false);
   });
 
-  it("打印实体继承的业务归属与修订字段参与真实列对齐", () => {
+  it("打印实体的业务归属与版本字段参与真实列对齐", () => {
     expect(entities.get("prn_agent")?.fields.has("entityNo")).toBe(true);
-    expect(entities.get("prn_agent")?.fields.has("revision")).toBe(true);
+    expect(entities.get("prn_agent")?.fields.has("version")).toBe(true);
   });
 
   it("解析到了实体与表 —— 一个都没有多半是路径或注解写法变了", () => {
@@ -282,6 +225,28 @@ describe("Java 实体与库表对齐", () => {
  * 这张表上任何真正的漏字段都不会再报。
  */
 const DELIBERATELY_UNMAPPED: Record<string, Record<string, string>> = {
+  sys_audit_log: Object.fromEntries([
+    "auditNo", "requestId", "roleSnapshot", "face", "fromStatus", "toStatus", "beforeVersion",
+    "afterVersion", "subjectHash", "approvalRef", "evidenceRef",
+  ].map(field => [field, "SysAuditRecord 只映射本仓写入列，审批与状态流转列由支付服务写入"])),
+  auth_ticket: Object.fromEntries([
+    "verifiedType", "verifiedValue", "agreed", "marketCode", "originTokenHash", "originPrincipal", "originKind", "identityNos", "canCreateOwner", "resetMethod", "attempts", "consumedAt",
+  ].map(field => [field, "会员码只映射票据公共字段，身份验证与重置字段由各用途 SQL 维护"])),
+  ops_staff: Object.fromEntries([
+    "roles",
+  ].map(field => [field, "角色已迁移到 sys_role_member，OpsStaffRoles 显式停用旧列"])),
+  mch_entity: Object.fromEntries([
+    "legalSubjectNo", "posPinEnabled", "ownershipChangeNo", "payOnboardingState", "payApprovedRevision", "payApprovedRef", "payRegistrationNo", "payMerchantNo", "invoiceUsage", "payObservedRequestNo", "payObservedActor", "payNextCheckAt", "paySyncedAt",
+  ].map(field => [field, "主体通用资料不覆盖归属、POS 验证和支付入驻投影，独立服务按业务命令更新"])),
+  mch_role: Object.fromEntries([
+    "perms", "originKind", "templateCode", "adoptedRev", "reviewedRev", "adoptedName", "adoptedAt", "activeSource", "activeName",
+  ].map(field => [field, "权限与模板采用版本由角色授权模块单独维护"])),
+  mch_store: Object.fromEntries([
+    "defaultEntityNo", "defaultTaxType", "invoiceTiming", "ownershipChangeNo", "operationalReviewNo",
+  ].map(field => [field, "默认主体、开票和归属审批由各业务投影维护，门店资料不回写"])),
+  file_media_asset: Object.fromEntries([
+    "storageProviderCode", "storageLocationRef",
+  ].map(field => [field, "存储后端定位信息保留在库内，媒体资产实体按对象键访问"])),
   prd_goods: {
     pointsConfig: "旧版商品积分配置列保留在已应用 schema；新积分方案不按商品写配置，避免 MyBatis updateById 覆盖遗留值。",
   },
@@ -354,10 +319,10 @@ const DELIBERATELY_UNMAPPED: Record<string, Record<string, string>> = {
 
   it("删去真实非 ORM 登记后，真实业务表与未知 probe 都被拒绝", () => {
     const registrations = { ...NO_ENTITY_YET };
-    delete registrations.pts_account;
+    delete registrations.lgs_precheck_cache;
     const probe = "quality_unregistered_business_probe";
     expect(unregisteredBusinessTables([...schema.keys(), probe], entities, registrations).sort())
-      .toEqual([probe, "pts_account"].sort());
+      .toEqual([probe, "lgs_precheck_cache"].sort());
   });
 
   it("已验证 SQL owner 可独立提供分类，未知来源仍被拒绝", () => {
@@ -369,9 +334,9 @@ const DELIBERATELY_UNMAPPED: Record<string, Record<string, string>> = {
   });
 
   it("已有积分、物流登记与新增 JDBC owner 表共同参与分类", () => {
-    const tables = ["pts_account", "lgs_push_event", "sys_outbox_stream", "prd_stock_sync_operation",
+    const tables = ["lgs_precheck_cache", "lgs_push_event", "sys_outbox_stream", "prd_stock_sync_operation",
       "prd_stock_alignment_batch", "prd_stock_alignment_line", "ord_refund_coupon_scope",
-      "ord_refund_obligation", "inv_outbox_delivery", "inv_event_consumed"];
+      "sys_outbox_delivery", "sys_outbox_operation"];
     for (const table of tables) {
       expect(schema.has(table), `真实迁移缺少 ${table}`).toBe(true);
       expect(entities.has(table), `${table} 应由非 ORM owner 维护`).toBe(false);
@@ -393,8 +358,9 @@ const DELIBERATELY_UNMAPPED: Record<string, Record<string, string>> = {
       expect(schema.has(table), `Stale SQL mapping: ${table}`).toBe(true);
       expect(hasSqlTableBinding(src, table), `No real SQL table binding: ${table} in ${file}`).toBe(true);
       const mapped = mappedSqlColumns(src, table);
+      // 退款义务由 SQL 与 OrdRefundObligation 共同读写。
       for (const col of schema.get(table)?.cols ?? []) {
-        if (!AUDIT.has(col.name) && !mapped.has(col.name)) missing.push(`${table}.${col.name} in ${file}`);
+        if (!AUDIT.has(col.name) && !mapped.has(col.name) && !entities.get(table)?.fields.has(camel(col.name))) missing.push(`${table}.${col.name} in ${file}`);
       }
     }
     expect(missing, "SQL mapping misses business columns: " + missing.join(", ")).toEqual([]);
@@ -421,9 +387,7 @@ const DELIBERATELY_UNMAPPED: Record<string, Record<string, string>> = {
 
 
 describe("manual execution permanent authority entity alignment", () => {
-  const schema = readSchema(ROOT);
-  const entities = scanEntities(BACKEND);
-  for (const table of ["ord_service_execution_unit", "ord_service_execution", "ord_service_execution_action"]) {
+  for (const table of ["ord_fulfillment_unit", "ord_execution", "ord_fulfillment"]) {
     it(`${table} declares every business column and inherits actual BaseEntity`, () => {
       const entity = entities.get(table);
       expect(entity).toBeDefined();

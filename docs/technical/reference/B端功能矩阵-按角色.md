@@ -135,6 +135,7 @@
 - `/biz/staff/store`
 - `/biz/staff/{mchAccountNo}/status`
 - `/biz/staff/{mchAccountNo}/store`
+- `/biz/store-public-phone/update`
 - `/biz/store/create`
 - `/biz/store/default`
 - `/biz/store/entity`
@@ -146,7 +147,6 @@
 - `/biz/store/rename`
 - `/biz/store/settings/basic`
 - `/biz/store/settings/contact`
-- `/biz/store/settings/public-phone`
 - `/biz/store/ship-setting/update`
 - `/biz/store/slug`
 - `/biz/store/status`
@@ -449,12 +449,12 @@
 
 - `/biz/deposit`
 - `/biz/deposit/txns`
-- `/biz/funds/accounts`
-- `/biz/funds/daily`
-- `/biz/funds/overview`
-- `/biz/funds/payouts`
-- `/biz/funds/rates`
-- `/biz/funds/reconcile`
+- `/biz/fund/account/list`
+- `/biz/fund/daily`
+- `/biz/fund/overview`
+- `/biz/fund/payout/list`
+- `/biz/fund/rate/list`
+- `/biz/fund/reconcile`
 - `/biz/merchant/debt`
 - `/biz/merchant/onboarding`
 - `/biz/merchant/pay-channel`

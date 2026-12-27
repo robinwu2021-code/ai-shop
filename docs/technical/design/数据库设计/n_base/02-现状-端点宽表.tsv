@@ -92,10 +92,10 @@ D2 门店	B端	POST	/biz/plan/trial	BizPlanController#startTrial	mch_store	mch_a
 D2 门店	B端	GET	/biz/staff/logs	BizStaffController#staffLogs		mch_account mch_store sys_audit_log	@apiActionGuard.check()	mStaffLogs	员工与授权变更记录	—	—
 D2 门店	B端	POST	/biz/staff/status	BizStaffController#setStaffStatus		mch_account mch_store sys_audit_log	@apiActionGuard.check()	mSetStaffStatus	停用/启用员工	—	—
 D2 门店	B端	POST	/biz/staff/{mchAccountNo}/status	BizStaffController#legacySetStaffStatus		mch_account mch_store sys_audit_log	@apiActionGuard.check()			—	—
+D2 门店	B端	POST	/biz/store-public-phone/update	BizStoreSettingsController#publicPhone	mch_store		biz:store:admin			—	—
 D2 门店	B端	POST	/biz/store/settings/basic	BizStoreSettingsController#basic	mch_store		biz:store:admin			—	—
 D2 门店	B端	POST	/biz/store/settings/contact	BizStoreSettingsController#contact	mch_store		biz:store:admin			—	—
 D2 门店	B端	POST	/biz/store/settings/hours	BizStoreSettingsController#hours	mch_store		biz:store			—	—
-D2 门店	B端	POST	/biz/store/settings/public-phone	BizStoreSettingsController#publicPhone	mch_store		biz:store:admin			—	—
 D2 门店	B端	PUT	/biz/store/ship-setting	BizStoreShipController#save	mch_store	mch_account	biz:store:admin	mSaveShipSetting	改发货设置	—	—
 D2 门店	B端	POST	/biz/store/ship-setting/update	BizStoreShipController#update	mch_store	mch_account	biz:store:admin			—	—
 D2 门店	B端	GET	/biz/store/{storeNo}/offline-sale	BizOfflineSaleController#list		mch_store	biz:stock	mOfflineSales	本店某天的线下卖出	—	—

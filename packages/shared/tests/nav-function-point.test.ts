@@ -138,7 +138,10 @@ function navLeaves() {
   const src = readFileSync(join(ROOT, "ops-web/lib/nav.ts"), "utf8");
   // platformCatalog includes canonical aliases as well as the retained business NAV.
   const aliases = JSON.parse(readFileSync(join(ROOT, "ops-web/lib/platform-menu-aliases.json"), "utf8")) as { href: string }[];
-  return [...src.matchAll(/\{\s*href:\s*"([^"]+)",\s*label:/g)].map((m) => m[1]).concat(aliases.map(a => a.href));
+  const payment = readFileSync(join(ROOT, "ops-web/app/payment-center/module.ts"), "utf8");
+  const tabs = payment.split("export const PAY_CENTER_TABS:")[1]!.split("];")[0]!;
+  const pages = [...tabs.matchAll(/\{\s*key: "([^"]+)"/g)].map(m => `/payment-center?tab=${m[1]}`);
+  return [...src.matchAll(/\{\s*href:\s*"([^"]+)",\s*label:/g)].map((m) => m[1]).concat(aliases.map(a => a.href), pages);
 }
 
 /**
@@ -166,7 +169,15 @@ describe("菜单 ↔ 功能点", () => {
     expect(seeded.size, "一个功能点都没解析到，迁移里的 INSERT 列序变了？").toBeGreaterThan(50);
 
     const onlyNav = [...nav].filter((h) => !seeded.has(h)).sort();
-    const onlyDb = [...seeded].filter((h) => !nav.has(h)).sort();
+    // 近端支付中心由 PAY_CENTER_TABS 提供。独立支付服务的授权点不在本地导航内。
+    const external = new Set(
+      "access alert-events alert-rules api-catalog app-applications approval-flows apps attempts channel-callbacks channel-calls clearing-details commission-rules credentials disputes fund-accounts fund-ledger fund-summary ledger-entries payouts platform-keys refunds request-logs restrictions settlement-rules settlements sv-accounts sv-transactions withdrawals".split(" ").map(k => `/payment-center?tab=${k}`),
+    );
+    for (const href of external) {
+      expect(seeded.has(href), href).toBe(true);
+      expect(nav.has(href), href).toBe(false);
+    }
+    const onlyDb = [...seeded].filter(h => !nav.has(h) && !external.has(h)).sort();
 
     expect(
       { 只在nav里: onlyNav, 只在库里: onlyDb },

@@ -16,16 +16,16 @@
 | GET | `/biz/deposit` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 已入网关 | BizDepositController |
 | GET | `/biz/deposit/txns` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 已入网关 | BizDepositController |
 
-### funds（6）
+### fund（6）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/biz/funds/accounts` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 未部署 | BizFundsController |
-| GET | `/biz/funds/daily` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 未部署 | BizFundsController |
-| GET | `/biz/funds/overview` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 未部署 | BizFundsController |
-| GET | `/biz/funds/payouts` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 未部署 | BizFundsController |
-| GET | `/biz/funds/rates` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 未部署 | BizFundsController |
-| GET | `/biz/funds/reconcile` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 未部署 | BizFundsController |
+| GET | `/biz/fund/account/list` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 未部署 | BizFundsController |
+| GET | `/biz/fund/daily` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 未部署 | BizFundsController |
+| GET | `/biz/fund/overview` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 未部署 | BizFundsController |
+| GET | `/biz/fund/payout/list` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 未部署 | BizFundsController |
+| GET | `/biz/fund/rate/list` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 未部署 | BizFundsController |
+| GET | `/biz/fund/reconcile` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 未部署 | BizFundsController |
 
 ### invoices（20）
 
@@ -1258,7 +1258,7 @@
 | POST | `/biz/staff/{mchAccountNo}/status` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizStaffController |
 | POST | `/biz/staff/{mchAccountNo}/store` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizStaffController |
 
-### store（69）
+### store（68）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -1297,7 +1297,6 @@
 | POST | `/biz/store/settings/basic` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizStoreSettingsController |
 | POST | `/biz/store/settings/contact` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizStoreSettingsController |
 | POST | `/biz/store/settings/hours` | `@perm.canBiz('biz:store')` | 能提前判 | 默认构建 | 已入网关 | BizStoreSettingsController |
-| POST | `/biz/store/settings/public-phone` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 未部署 | BizStoreSettingsController |
 | GET | `/biz/store/share-kit` | `@perm.canBiz('biz:store')` | 能提前判 | 默认构建 | 已入网关 | BizDashboardController |
 | PUT | `/biz/store/ship-setting` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 未部署 | BizStoreShipController |
 | POST | `/biz/store/ship-setting/update` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 未部署 | BizStoreShipController |
@@ -1363,6 +1362,12 @@
 | POST | `/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/return` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizStoreOrderTerminalRefundController |
 | POST | `/biz/store-orders/{storeOrderNo}/terminal-refunds` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizStoreOrderTerminalRefundController |
 | GET | `/biz/store-orders/{storeOrderNo}/terminal-refunds/{refundAttemptNo}` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizStoreOrderTerminalRefundController |
+
+### store-public-phone（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| POST | `/biz/store-public-phone/update` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 未部署 | BizStoreSettingsController |
 
 ### store-sales-catalog（2）
 
@@ -2220,7 +2225,7 @@
 |---|---|---|---|---|---|---|
 | POST | `/biz/x/beauty/customer-allergy/delete` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizCustomerAllergyController |
 | GET | `/biz/x/beauty/customer-allergy/get` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizCustomerAllergyController |
-| POST | `/biz/x/beauty/customer-allergy/save` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizCustomerAllergyController |
+| POST | `/biz/x/beauty/customer-allergy/update` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizCustomerAllergyController |
 
 ### x/beauty/day-overview（1）
 

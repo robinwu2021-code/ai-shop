@@ -387,6 +387,17 @@ function registered(): Set<string> {
 
 describe("数据域表册覆盖", () => {
   const cols = tableColumns();
+  // 旧单库中保留的建表历史。预约已切到 rsv，求团改为 rfq，打印使用新版表。
+  // 仅剔除列出的退役名称，清单中重新出现或新增的表仍进入检查。
+  const current = readFileSync(join(ROOT, "docs/technical/reference/数据库表清单.md"), "utf8");
+  const retired = [
+    "mch_resource", "mch_resource_bucket", "mch_resource_command", "mch_resource_occupation",
+    "mch_resource_occupation_bucket", "mch_resource_occupation_segment", "mch_resource_occupation_unit",
+    "mch_booking_hold", "mch_booking_hold_unit", "mch_booking_owner",
+    "mkt_quote", "mkt_quote_revision", "mkt_request", "mkt_request_interest",
+    "prn_device", "prn_route", "prn_template", "ord_store_pricing_config", "ord_store_pricing_revision",
+  ];
+  for (const name of retired) if (!current.includes("`" + name + "`")) cols.delete(name);
   const reg = registered();
 
   it("两个源都读得到（正则失效时不要静默通过）", () => {

@@ -1,6 +1,6 @@
 # v2 发布检查修复
 
-状态：实施中
+状态：已实施
 
 ## 1. 边界
 
@@ -27,3 +27,9 @@
 | `/biz/funds/accounts` | `/biz/fund/account/list` |
 | `/biz/store/settings/public-phone` | `/biz/store-public-phone/update` |
 | `/biz/x/beauty/customer-allergy/save` | `/biz/x/beauty/customer-allergy/update` |
+
+## 4. 核对边界
+
+- 实体按模块迁移、主库合并脚本和仓内建表快照核对。审计表依配置区分两种列结构。服务库快照中的发票申请和开票档案各有三列在独立 invoice 迁移中缺失，独立部署需另核对。
+- 行业库核对在临时库依次回放模块迁移与 flyway-map.json 登记的独立部署 SQL。通过不代表线上已执行。
+- 打印提交回调按导出号认领，批处理仍按队列顺序。首次认领时间截断到毫秒。发票同号重开与期末提醒使用独立测试场景。

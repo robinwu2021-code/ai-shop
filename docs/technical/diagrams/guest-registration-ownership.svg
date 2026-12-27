@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14"><desc>按图中箭头展示访客注册数据归属及各环节之间的衔接。</desc>
   <title>散客登记现在和迁移后由谁读写</title>
   <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#475569"/></marker></defs>
   <rect width="960" height="520" fill="#ffffff"/>

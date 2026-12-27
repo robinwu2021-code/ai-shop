@@ -81,6 +81,9 @@ function pathToBackendReturn(): Map<string, string> {
         const full = raw.startsWith("/ops/") ? raw : (prefix.startsWith("/ops") ? prefix + raw : null);
         if (!full) continue;
         const verb = m[1]!.toUpperCase().replace("DELETE", "DEL");
+        // 远程库存的退役接口只会拒绝调用，不存在成功返回体。
+        if (e.name === "OpsInventoryRemoteUnavailableController.java" &&
+            /^\)\s*\{\s*throw BizException\.of\(ErrorCode\.FORBIDDEN\);\s*\}/.test(src.slice(re.lastIndex))) continue;
         out.set(`${verb} ${norm(full)}`, m[3]!.trim().replace(/\s+/g, " "));
       }
     }

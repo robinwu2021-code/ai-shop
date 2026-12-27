@@ -39,15 +39,15 @@ const MODULES = backendModules(BACKEND);
  * 扫不到的东西恰好表现为「没有违规」，于是漏扫与全绿长得一模一样。
  *
  * 硬编码清单会漏（模块改名），只看一层的自动发现也会漏
- * （backend/pay/pay-domain 是嵌套的）—— **「自动发现」不天然等于「发现得全」，
+ * （backend/pay/pay-api 是嵌套的）—— **「自动发现」不天然等于「发现得全」，
  * 它只是把硬编码换成了另一条假设**。所以这里把假设写成断言：
  * 支付域与主应用必须在里面，且总数不能突然缩水。
  */
-if (!MODULES.includes("pay/pay-domain") || !MODULES.includes("job/job-core")
+if (!MODULES.includes("pay/pay-api") || !MODULES.includes("job/job-core")
     || !MODULES.includes("shop-app") || MODULES.length < 10) {
   throw new Error(
     `后端模块扫描面不对：${MODULES.length} 个 [${MODULES.join(", ")}]。\n` +
-    "  期望至少 10 个、且含 shop-app、pay/pay-domain、job/job-core。\n" +
+    "  期望至少 10 个、且含 shop-app、pay/pay-api、job/job-core。\n" +
     "  少扫在这几条闸门上不会报错 —— 它表现为「没有违规」，所以这里当场抛。");
 }
 const REGISTRATION = join(
@@ -84,33 +84,6 @@ const SCOPE_BYPASS_OK: Record<string, string> = {
   "PaymentResolutionOpsServiceImpl#list":
     "allowed已由visibleParents按全部子单均在当前数据域内筛定；仅按该批已授权主单号回捞退款资格，"
     + "不扩大列表可见范围。主单本身不具备商家锚点，不能代替子单全量可见性判定",
-
-  /*
-   * 套餐商城运营查询（/ops/biz-mall/**，可移植 commerce starter）。静态调用图从
-   * MallHttpContextPort 进到 ShopMallAuthority，而它的**商家分支**会经 BizIdentityResolver
-   * 解析门店成员；运营分支（operator(...)）只读运营会话与功能点，不解析商家身份。
-   * 商城运营数据本身是平台口径（套餐目录、平台收款、全平台订单），**没有接运营数据域**：
-   * 成立的前提是 commerce:* 功能点只授给 SUPER_ADMIN（V625/V627）。要把这些码授给
-   * 配了数据域的角色，必须先给商城查询接上数据域，并删掉这一条。
-   */
-  "BizIdentityResolverImpl#resolve":
-    "商城运营路由经 ShopMallAuthority 的静态可达；运行时运营分支不解析商家身份。商城运营查询为平台口径，"
-    + "commerce:* 只授 SUPER_ADMIN（V625/V627）；授给有数据域的角色前须先接数据域并删除本条",
-  // 合并进统一主线后，BizIdentityResolverImpl 的门店成员解析落在 membershipFor（理由同上一条）。
-  "BizIdentityResolverImpl#membershipFor":
-    "商城运营路由经 ShopMallAuthority 的静态可达；运行时运营分支不解析商家身份。商城运营查询为平台口径，"
-    + "commerce:* 只授 SUPER_ADMIN（V625/V627）；授给有数据域的角色前须先接数据域并删除本条",
-  /*
-   * 供应商收款账户的回捞（ADR-011）。这个方法**同时服务两侧**：
-   * B 端商家看自己的账户（那边的会话里没有运营数据域，直查会 SELECT 不到），
-   * 和 ops 付款清单按主体取「这家的钱打去哪」。
-   * ops 这一侧是**按已授权主键回捞**：entityNo 来自上一步 opsPayables 的结算单列表，
-   * 而 stl_bill 注册了 MERCHANT 锚点、那条主查询已经过域 —— 这一步只按那个主体点查一行，
-   * 不放大任何可见范围。与 toOpsVO 的回捞同一类。
-   */
-  "PayoutAccountServiceImpl#activeAccount":
-    "按已授权的 entityNo 回捞该主体生效中的收款账户；主体来自已过数据域的 opsPayables 结算单列表，"
-    + "不放大可见范围。方法本身要绕域是因为 B 端商家会话里没有运营的数据域",
   "PlatformActivityServiceImpl#opsList":
     "平台活动那一行 entity_no = 'PLATFORM'，不属于任何商家：走 MERCHANT 维度的话，"
     + "只看某些商家的运营连一个平台活动都看不到（整页空白）。边界靠显式 owner = PLATFORM，"
@@ -127,57 +100,6 @@ const SCOPE_BYPASS_OK: Record<string, string> = {
     "按入参的商家号汇总评分与条数，商家由调用方给定；只回聚合数，不带出评价内容，也不多出商家",
   "PlatformActivityServiceImpl#requirePlatform":
     "同上：按活动号取平台活动那一行，钉死 owner = PLATFORM。审核页随后列报名走域，只看得到授权商家的报名",
-  /*
-   * ── 2026-08-29 逐条处置的六处 ──
-   *
-   * 同批还有四处**去掉了绕过**（OpsMemberServiceImpl 的 members/person/reachStats、
-   * OpsPromotionServiceImpl#coupons）—— 那四处是 ops 专用口径，且它们碰的表
-   * （mbr_member / pmt_coupon）都登记了 MERCHANT 锚点，接上之后
-   * 「配了只看某商家」这件事才第一次真的生效。
-   */
-
-  // #draftOf 不在这张表里：它只被 /biz 端点调用（编辑页读草稿），不在任何
-  // ops 查询路径上 —— G1 不扫它，登进来就是死条目。归属由 mine(merchantNo) 在代码里核
-
-  "InventoryHealthServiceImpl#merchantNameOf":
-    "健康度页取商家名填展示列。行级可见性由上一步的库存扫描决定，这里只是把 no 换成名字",
-
-  /*
-   * 商家查**自己的**社区提报（`/biz/community-applies`）。守卫按方法名把它挂到了
-   * ops 端点上，但它唯一的调用方是 `BizCommunityApplyController`，
-   * 而且入参就是 `BizContext.requireMerchantNo()` —— 归属由代码显式比对，不靠数据域。
-   *
-   * <p>这处绕过**必须留着**：B 端会话的维度是 SELF，而 cmt_community_apply
-   * 只有 MERCHANT / COMMUNITY 锚点 —— 不绕就 fail-closed 拼成 1=0，
-   * 商家打开「我的提报」是一片空白且不报错。
-   *
-   * <p>运营端那条全量队列（`applies(status)`）是另一个方法，2026-08-30 已经
-   * **去掉**了绕过 —— 那一条才是数据域该起作用的地方。
-   */
-  /*
-   * 准入判断要先查主体「是什么档位」。**这处绕过是修一个真缺陷，不是放宽**：
-   * `mch_entity` 是 MERCHANT 维度，而 `requireOrderAllowed` 的主调用方是
-   * **下单请求，跑在买家会话里**（SELF 维度）——买家在这张表上没有锚点，
-   * fail-closed 拼成 1=0，查不到主体就直接 return，于是单笔限额 / 日累计上限 /
-   * 限品类 / 保证金四道闸在真实下单链路上一道都没跑，零异常零日志。
-   * 见 S3AdmissionRealPathTest 与 backend/known-failures.txt 里那段复盘。
-   *
-   * <p>ops 侧也会走到它（`GET /ops/merchant/fulfillment`）。
-   * **那一侧不构成越权**：该端点真正返回的门店数据来自 `mch_store` /
-   * `mch_fulfillment_channel`，两张表都登记了 MERCHANT 维度、照样被裁 ——
-   * 绕过只影响准入矩阵的 S 轴（主体档位），配了商家域的运营看别家仍然是空列表。
-   */
-  /*
-   * 商家查**自己的**进项票。守卫按方法名把它挂到 ops 端点上，但它的入参就是
-   * 当前商家号，归属由参数保证。**这处绕过必须留着**：B 端会话是 SELF 维度，
-   * 而 stl_purchase_invoice 只有 MERCHANT 锚点，不绕就 fail-closed 拼成 1=0,
-   * 商家打开「我的进项票」是一片空白且不报错。
-   *
-   * <p>同一张表上的 `opsInvoices(status)` 是全量队列，2026-08-30 已经**去掉**绕过 ——
-   * 那一条才是数据域该起作用的地方。与 CommunityAdminServiceImpl 那一对同形。
-   */
-  "SettleServiceImpl#myInvoices":
-    "B 端查自己的进项票，入参就是当前商家号；B 端会话是 SELF 维度，不绕会 fail-closed",
 
   /*
    * 算价：这件商品此刻在哪些活动里。**跑在买家会话（SELF 维度）**，
@@ -323,9 +245,6 @@ const SCOPE_BYPASS_OK: Record<string, string> = {
     + "按运营的商家数据域裁掉一部分门店，会把有供给的聚落误报成「有人无货」",
   "ReachMatcher#cellsOf":
     "与 areasOf 同一件事：同一次覆盖计算里按门店号取格子，只用于计数，不回明细",
-  "PeriodOrderPortImpl#lines":
-    "集单期已下单件数。期号来自已过数据域的商品所挂的集单活动（按 entity_no 圈定），"
-    + "这里按 period_no 等值回捞、只汇总成一个件数；裁掉的话期内已下单数被低估，名额判断跟着错",
 
   // ── 批① ord_sub_order 之后留下的 ──
   "MerchantOrderServiceImpl#toOpsVO":
@@ -368,25 +287,6 @@ const SCOPE_BYPASS_OK: Record<string, string> = {
     "同上：违规记录列表补商家名",
   "MerchantStaffServiceImpl#storeNames":
     "同上：员工的门店授权列表补门店名",
-
-  // ── 批③（2026-08-14 完成）：prd_goods 上的 ops 只读查询已接数据域 ──
-  //
-  // 接上的三条不在这张表里了（列在这里只为说明批③ 到底动了什么）：
-  //   · MerchantGoodsServiceImpl#auditQueue     —— 新拆出来的 ops 待审队列
-  //   · MerchantGoodsServiceImpl#listForOps     —— 运营商品池
-  //   · MerchantGoodsServiceImpl#requireByNoInScope —— 运营商品详情
-  // `MerchantGoodsServiceImpl#list` 与 `#requireByNo` **刻意不在这张表里**：
-  // 批③ 之后它们已经不在任何 ops 查询路径上（前者只剩 B 端商家列表，后者只剩写路径），
-  // 而 G2 会把留在这里的条目当死条目报出来。它们各自为什么仍然豁免，写在方法上。
-
-  // ── 批④（2026-08-14 完成）：结算与履约的 ops 查询已接数据域 ──
-  //
-  // 接上的四条不在这张表里了：SettleServiceImpl#opsBills / #opsPayables、
-  // FulfillmentStatsPortImpl#openPickupOrders / #expressOrders。
-  // 剩下这两条是**永久豁免**：
-  "SelfOperatedExposurePortImpl#selfOperatedExposure":
-    "装饰性回填：入参 entityNos 来自已授权的主查询（无照自营风险清单，批② 已接域），"
-    + "这里只是按这批主体号求敞口金额",
   /*
    * 商品可见性改为查询时现算（方案-商品可见性改查询时关联，2026-10-07）。
    * 这两个方法是**买家可见性**的判定本身 —— 买家会话没有数据域，判定必须全局；
@@ -430,8 +330,8 @@ const OWNER_COLUMNS = [
 ];
 
 const ANCHOR_WAIVED: Record<string, string> = {
-  "ord_industry_fulfillment:COMMUNITY": "行业订单来源与履约投影按经营主体授权；只持社区或自提点域的运营直接查询应为空，必须经原订单主体授权入口，不能把行业来源按地点公开。",
-  "ord_industry_fulfillment:PICKUP": "行业订单来源与履约投影按经营主体授权；只持社区或自提点域的运营直接查询应为空，必须经原订单主体授权入口，不能把行业来源按地点公开。",
+  "mch_personnel:COMMUNITY": "门店人员由主体及门店管理，人员档案不按社区划分",
+  "mch_personnel:PICKUP": "人员档案没有自提点归属，按主体及门店授权",
   "ord_industry_order_source:COMMUNITY": "行业订单来源与履约投影按经营主体授权；只持社区或自提点域的运营直接查询应为空，必须经原订单主体授权入口，不能把行业来源按地点公开。",
   "ord_industry_order_source:PICKUP": "行业订单来源与履约投影按经营主体授权；只持社区或自提点域的运营直接查询应为空，必须经原订单主体授权入口，不能把行业来源按地点公开。",
   "ord_manual_price_adjustment:COMMUNITY": "价格配置、报价及资金来源按经营主体/门店的受信上下文授权；只持社区或自提点域的运营直接查询应为空，不允许把价格策略与结账资金事实按地点公开。",
@@ -442,14 +342,6 @@ const ANCHOR_WAIVED: Record<string, string> = {
   "ord_price_quote:PICKUP": "价格配置、报价及资金来源按经营主体/门店的受信上下文授权；只持社区或自提点域的运营直接查询应为空，不允许把价格策略与结账资金事实按地点公开。",
   "ord_pricing_funding_source:COMMUNITY": "价格配置、报价及资金来源按经营主体/门店的受信上下文授权；只持社区或自提点域的运营直接查询应为空，不允许把价格策略与结账资金事实按地点公开。",
   "ord_pricing_funding_source:PICKUP": "价格配置、报价及资金来源按经营主体/门店的受信上下文授权；只持社区或自提点域的运营直接查询应为空，不允许把价格策略与结账资金事实按地点公开。",
-  "ord_store_pricing_config:COMMUNITY": "价格配置、报价及资金来源按经营主体/门店的受信上下文授权；只持社区或自提点域的运营直接查询应为空，不允许把价格策略与结账资金事实按地点公开。",
-  "ord_store_pricing_config:PICKUP": "价格配置、报价及资金来源按经营主体/门店的受信上下文授权；只持社区或自提点域的运营直接查询应为空，不允许把价格策略与结账资金事实按地点公开。",
-  "ord_store_pricing_revision:COMMUNITY": "价格配置、报价及资金来源按经营主体/门店的受信上下文授权；只持社区或自提点域的运营直接查询应为空，不允许把价格策略与结账资金事实按地点公开。",
-  "ord_store_pricing_revision:PICKUP": "价格配置、报价及资金来源按经营主体/门店的受信上下文授权；只持社区或自提点域的运营直接查询应为空，不允许把价格策略与结账资金事实按地点公开。",
-  "prn_incident:COMMUNITY": "打印中心按经营主体/门店授权；只持社区或自提点域的运营不可直接读取设备、凭据、任务和审计，预期为空。PrintActorFactory先核验指定门店授权，DataScopeHandler保持fail-closed。",
-  "prn_incident:PICKUP": "打印中心按经营主体/门店授权；只持社区或自提点域的运营不可直接读取设备、凭据、任务和审计，预期为空。PrintActorFactory先核验指定门店授权，DataScopeHandler保持fail-closed。",
-  "prn_operation:COMMUNITY": "打印中心按经营主体/门店授权；只持社区或自提点域的运营不可直接读取设备、凭据、任务和审计，预期为空。PrintActorFactory先核验指定门店授权，DataScopeHandler保持fail-closed。",
-  "prn_operation:PICKUP": "打印中心按经营主体/门店授权；只持社区或自提点域的运营不可直接读取设备、凭据、任务和审计，预期为空。PrintActorFactory先核验指定门店授权，DataScopeHandler保持fail-closed。",
   "prn_printer:COMMUNITY": "打印中心按经营主体/门店授权；只持社区或自提点域的运营不可直接读取设备、凭据、任务和审计，预期为空。PrintActorFactory先核验指定门店授权，DataScopeHandler保持fail-closed。",
   "prn_printer:PICKUP": "打印中心按经营主体/门店授权；只持社区或自提点域的运营不可直接读取设备、凭据、任务和审计，预期为空。PrintActorFactory先核验指定门店授权，DataScopeHandler保持fail-closed。",
   "prn_request:COMMUNITY": "打印中心按经营主体/门店授权；只持社区或自提点域的运营不可直接读取设备、凭据、任务和审计，预期为空。PrintActorFactory先核验指定门店授权，DataScopeHandler保持fail-closed。",
@@ -460,14 +352,8 @@ const ANCHOR_WAIVED: Record<string, string> = {
   "prn_template_catalog:PICKUP": "打印中心按经营主体/门店授权；只持社区或自提点域的运营不可直接读取设备、凭据、任务和审计，预期为空。PrintActorFactory先核验指定门店授权，DataScopeHandler保持fail-closed。",
   "prn_attempt:COMMUNITY": "打印设备、模板、路由与任务属于经营主体/门店；只持社区或自提点域的运营直接查询应为空，避免暴露门店设备、凭证内容与打印任务。",
   "prn_attempt:PICKUP": "打印设备、模板、路由与任务属于经营主体/门店；只持社区或自提点域的运营直接查询应为空，避免暴露门店设备、凭证内容与打印任务。",
-  "prn_device:COMMUNITY": "打印设备、模板、路由与任务属于经营主体/门店；只持社区或自提点域的运营直接查询应为空，避免暴露门店设备、凭证内容与打印任务。",
-  "prn_device:PICKUP": "打印设备、模板、路由与任务属于经营主体/门店；只持社区或自提点域的运营直接查询应为空，避免暴露门店设备、凭证内容与打印任务。",
   "prn_job:COMMUNITY": "打印设备、模板、路由与任务属于经营主体/门店；只持社区或自提点域的运营直接查询应为空，避免暴露门店设备、凭证内容与打印任务。",
   "prn_job:PICKUP": "打印设备、模板、路由与任务属于经营主体/门店；只持社区或自提点域的运营直接查询应为空，避免暴露门店设备、凭证内容与打印任务。",
-  "prn_route:COMMUNITY": "打印设备、模板、路由与任务属于经营主体/门店；只持社区或自提点域的运营直接查询应为空，避免暴露门店设备、凭证内容与打印任务。",
-  "prn_route:PICKUP": "打印设备、模板、路由与任务属于经营主体/门店；只持社区或自提点域的运营直接查询应为空，避免暴露门店设备、凭证内容与打印任务。",
-  "prn_template:COMMUNITY": "打印设备、模板、路由与任务属于经营主体/门店；只持社区或自提点域的运营直接查询应为空，避免暴露门店设备、凭证内容与打印任务。",
-  "prn_template:PICKUP": "打印设备、模板、路由与任务属于经营主体/门店；只持社区或自提点域的运营直接查询应为空，避免暴露门店设备、凭证内容与打印任务。",
   "ent_code_token:COMMUNITY": "身份凭证或订单权益协调记录不按社区/自提点公开；仅该维度运营查询应为空，须用实际主体权限入口，不得查看他人凭证。",
   "ent_code_token:PICKUP": "身份凭证或订单权益协调记录不按社区/自提点公开；仅该维度运营查询应为空，须用实际主体权限入口，不得查看他人凭证。",
   "ord_ent_order_use:COMMUNITY": "身份凭证或订单权益协调记录不按社区/自提点公开；仅该维度运营查询应为空，须用实际主体权限入口，不得查看他人凭证。",
@@ -537,8 +423,8 @@ const ANCHOR_WAIVED: Record<string, string> = {
   "mkt_campaign:PICKUP": "同上",
     "pmt_group:COMMUNITY":
     "拼团挂商家与自提点，不挂片区。**看到空白的是**：配了社区域的运营打开拼团治理页",
-  "mkt_quote:COMMUNITY": "报价属于商家，不属于片区",
-  "mkt_quote:PICKUP":
+  "rfq_quote:COMMUNITY": "报价属于商家，不属于片区",
+  "rfq_quote:PICKUP":
     "报价是商家对需求单的应答，与自提点无关 —— 需求单那一头才有 pickup_no",
     "stl_settle_batch:COMMUNITY":
     "账期批次属于商家。**看到空白的是**：配了社区域的运营打开放款队列。"
@@ -585,11 +471,6 @@ const ANCHOR_WAIVED: Record<string, string> = {
     + "而那一页是 CAMPAIGN_OPS 的活，社区运营本来就不该有 marketing:*",
   "pmt_activity:PICKUP":
     "同上，自提点运营者更不该出现在活动治理页里",
-  "pmt_period:COMMUNITY":
-    "集单的一期是活动的实例，同 pmt_activity：属于商家，不属于片区。"
-    + "一期里的订单可以落在多个自提点、多个社区 —— 按片区裁会把同一期拆散，汇总就不是那一期了",
-  "pmt_period:PICKUP":
-    "同上。「按自提点看份数」是期详情里的一个汇总维度，不是期的归属",
   "pmt_enrollment:COMMUNITY":
     "平台活动的报名单属于报名的商家，不属于片区。**看到空白的是**：配了社区域的运营打开报名审核。"
     + "审核是 CAMPAIGN_OPS 的活，社区运营本来就不该有 marketing:*",
@@ -651,10 +532,10 @@ const ANCHOR_WAIVED: Record<string, string> = {
     + "**看到空白的是**配了自提点域的运营打开提报队列，"
     + "而审核新社区是社区运营的活，不是站长的",
 
-  "ord_order:MERCHANT":
+  "ord_pay_group:MERCHANT":
     "主单跨商家（一次结算拆成多个商家的子单），没有单一 entity_no。"
     + "运营端不直接列主单，只经已授权子单按主键回捞 —— 见 SCOPE_BYPASS_OK 的 toOpsVO",
-  "ord_order:PICKUP": "同上：自提点挂在子单上，主单没有",
+  "ord_pay_group:PICKUP": "同上：自提点挂在子单上，主单没有",
 
   "prd_goods:COMMUNITY":
     "商品属于商家而不属于社区（可售社区在 prd_goods_pool，多值）。"
@@ -1095,17 +976,32 @@ function templateBranchSafe(accessBody: string, callerBody: string, taxBody = ""
       || (/access\.platform\(\)/.test(callerBody) && /return pricing\.draft\(true\)/.test(taxBody)));
 }
 
-function invoiceEnrichmentSafe(selector: string, enrichment: string): boolean {
-  return selector.includes("purchaseInvoiceMapper.selectList(") && !selector.includes("executeWithoutScope")
-    && selector.includes("return invoiceViews(rows)")
-    && enrichment.includes("invoices.stream().map(StlPurchaseInvoice::getInvoiceNo).toList()")
-    && enrichment.includes(".in(StlBill::getPurchaseInvoiceNo, ids)");
+function methodBody(cls: string, method: string): string {
+  return (classes.get(cls)?.methods.get(method) ?? []).join("\n");
+}
+
+function staffEnrichmentSafe(selector: string, enrichment: string): boolean {
+  return selector.includes("accounts = accounts(merchantNo)")
+    && selector.includes("linked = linkedPersonnel(merchantNo)")
+    && selector.includes("return accounts.stream().map(")
+    && selector.includes("linked.get(a.getMchAccountNo())")
+    && enrichment.includes(".eq(MchPersonnel::getEntityNo, merchantNo)")
+    && enrichment.includes(".isNotNull(MchPersonnel::getMchAccountNo)");
 }
 
 function provenBypass(endpoint: {path:string;cls:string;method:string}, site: string): boolean {
-  if (site === "SettleServiceImpl#invoiceViews" && endpoint.path === "/ops/purchase-invoices") {
-    return invoiceEnrichmentSafe((classes.get("SettleServiceImpl")?.methods.get("opsInvoices") ?? []).join("\n"),
-      (classes.get("SettleServiceImpl")?.methods.get("invoiceViews") ?? []).join("\n"));
+  if (site === "MerchantStaffServiceImpl#linkedPersonnel" && endpoint.path === "/ops/merchant/staff") {
+    return staffEnrichmentSafe(methodBody("MerchantStaffServiceImpl", "list"),
+      methodBody("MerchantStaffServiceImpl", "linkedPersonnel"));
+  }
+  if (site === "MerchantPortImpl#storeProfileOf" && ["/ops/orders/exceptions", "/ops/orders/{orderNo}"].includes(endpoint.path)) {
+    const profile = methodBody("MerchantPortImpl", "storeProfileOf");
+    return profile.includes(".eq(MchStore::getStoreNo, storeNo)")
+      && profile.includes(".eq(MchEntity::getEntityNo, store.getEntityNo())");
+  }
+  if (site === "MerchantPortImpl#marketOf" && endpoint.path === "/ops/store-orders") {
+    const market = methodBody("MerchantPortImpl", "marketOf");
+    return market.includes(".select(MchEntity::getMarket)") && market.includes(".eq(MchEntity::getEntityNo, merchantNo)");
   }
   if (!["StoreDirectoryPortImpl#activeEntities", "StoreDirectoryPortImpl#cards"].includes(site)) return false;
   if (!["/ops/pricing-tax-settings", "/ops/pricing-templates/{no}/draft",
@@ -1130,11 +1026,11 @@ describe("运营端数据域接入", () => {
     expect(templateBranchSafe(access, "access.draft(true)")).toBe(true);
     expect(templateBranchSafe(access.replace("user.realm() != Realm.OPERATOR", "false"), "access.draft(true)")).toBe(false);
     expect(templateBranchSafe(access, "access.draft(false)")).toBe(false);
-    const selector = (classes.get("SettleServiceImpl")?.methods.get("opsInvoices") ?? []).join("\n");
-    const enrich = (classes.get("SettleServiceImpl")?.methods.get("invoiceViews") ?? []).join("\n");
-    expect(invoiceEnrichmentSafe(selector, enrich)).toBe(true);
-    expect(invoiceEnrichmentSafe("executeWithoutScope " + selector, enrich)).toBe(false);
-    expect(invoiceEnrichmentSafe(selector, enrich.replace(".in(StlBill::getPurchaseInvoiceNo, ids)", ""))).toBe(false);
+    const selector = methodBody("MerchantStaffServiceImpl", "list");
+    const enrich = methodBody("MerchantStaffServiceImpl", "linkedPersonnel");
+    expect(staffEnrichmentSafe(selector, enrich)).toBe(true);
+    expect(staffEnrichmentSafe(selector.replace("accounts(merchantNo)", "accounts()"), enrich)).toBe(false);
+    expect(staffEnrichmentSafe(selector, enrich.replace(".eq(MchPersonnel::getEntityNo, merchantNo)", ""))).toBe(false);
   });
 
   it("解析没失效 —— 扫不到东西时不能静默通过", () => {
@@ -1196,6 +1092,8 @@ describe("运营端数据域接入", () => {
    *   · 接上会打断 C 端 —— 买家会话在这张表上没有锚点，fail-closed 变空白
    */
   const OPS_READS_UNREGISTERED_OK: Record<string, string> = {
+    ord_terminal_payment: "PAY_ORDER_VIEW 授权的全租户异常收款核对，限 EXCEPTION/RETURNED；订单列表只按已选门店单关联",
+    ord_terminal_refund: "异常收款退回仅按当前核对结果的 payment_attempt_no 回查 RETURN 明细",
     stl_payment: "源检查先从原绑定验证 PointsOpsAccess.store，再按原支付号核验；不提供无范围支付列表。",
     ord_payment_resolution:
       "ops 单详情先由 requireInScope 授权子单，再按子单对应主单号与买家号读取单条待核验记录；仅用于已授权详情补充，不作为行级授权或运营列表入口。",
@@ -1372,11 +1270,11 @@ describe("运营端数据域接入", () => {
      * 要接得冗余一列 entity_no（开票是针对某一单的，单上有商家），
      * 是一次迁移加一处写入路径，值不值得看开票会不会按商家分工。
      *
-     * `mkt_request`（需求单）只有 pickup_no 与 group_no —— 求团是**买家发起**的，
-     * 商家来应答（应答在 mkt_quote 上，那张已登记 MERCHANT）。
+     * `rfq_request`（需求单）只有 pickup_no 与 group_no —— 求团是**买家发起**的，
+     * 商家来应答（应答在 rfq_quote 上，那张已登记 MERCHANT）。
      * PICKUP 维度理论上能接，但 `opsDemands` 那条注释写着「需求单无商家数据域」，
      * 而运营端求团治理页今天不按自提点分工。
-     * `mkt_request_interest`（意向）只有 user_no，跟着需求单走。
+     * `rfq_request_interest`（意向）只有 user_no，跟着需求单走。
      *
      * `mch_store_role`（门店授权）只有 store_no —— **数据域的三个维度里没有 STORE**。
      * 要接得先回答「门店要不要成为第四个维度」，那是设计决定不是补一行。
@@ -1392,8 +1290,8 @@ describe("运营端数据域接入", () => {
 
         ord_invoice_request: "只有 user_no，提申请的是买家；SELF 会让运营只看到自己提的",
     notify_ticket: "同上，工单是买家提的",
-    mkt_request: "求团由买家发起，只有 pickup_no/group_no；商家的应答在 mkt_quote（已登记）",
-    mkt_request_interest: "只有 user_no，跟着需求单走",
+    rfq_request: "求团由买家发起，只有 pickup_no/group_no；商家的应答在 rfq_quote（已登记）",
+    rfq_request_interest: "只有 user_no，跟着需求单走",
     mch_store_role: "只有 store_no，而数据域三个维度里没有 STORE —— 要接先做设计决定",
     mch_account: "list(merchantNo) 是 ops 与 B 端共用且按参数过滤；ops 侧归属由 requireInScope 保证",
     mch_role: "GET /ops/biz-roles 只读平台预置行（entity_no='*'），不属于任何商家；按商家裁会把预置角色整页裁空",

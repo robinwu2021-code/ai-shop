@@ -14,15 +14,18 @@ export const camel = (s: string) =>
   s.split("_").map((p, i) => (i ? p[0]!.toUpperCase() + p.slice(1) : p)).join("");
 
 /** 收集 backend 下所有 `@TableName("xxx")` 的实体，键是表名 */
-export function scanEntities(dir: string, out = new Map<string, { file: string; fields: Set<string>; source: string }>()) {
+export function scanEntities(dir: string, out = new Map<string, { file: string; fields: Set<string>; source: string }>(), splitAudit = false) {
   for (const e of readdirSync(dir)) {
     if (e === "target" || e === "node_modules") continue;
     const p = join(dir, e);
-    if (statSync(p).isDirectory()) scanEntities(p, out);
+    if (statSync(p).isDirectory()) scanEntities(p, out, splitAudit);
     else if (e.endsWith(".java")) {
       let src = readFileSync(p, "utf8");
-      const t = src.match(/@TableName\("(\w+)"\)/)?.[1];
-      if (!t) continue;
+      const table = src.match(/@TableName\("(\w+)"\)/)?.[1];
+      if (!table) continue;
+      // shop.audit.table-shape 在同一表名下切换两种互斥结构，不能取字段并集。
+      const t = splitAudit && table === "sys_audit_log" && e === "SysAuditLog.java"
+        ? "legacy.sys_audit_log" : table;
       const seen = new Set<string>([p]);
       let child = src;
       let childFile = p;

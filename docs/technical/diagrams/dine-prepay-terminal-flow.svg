@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1032" width="1280" height="1032" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1032" width="1280" height="1032" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif"><title>餐饮终端先付后吃流程</title><desc>按图中箭头展示餐饮终端先付后吃流程及各环节之间的衔接。</desc>
 <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#64748B"/></marker></defs>
 <rect width="1280" height="1032" fill="#fff"/>
 <text x="16.0" y="30.0" font-size="17" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">先付后吃：三个端的流程 · 模块接口 · MQ 事件</text>

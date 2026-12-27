@@ -5,7 +5,7 @@
 必须在白名单里登记处置，否则本检查失败。
 
 做法：在一个临时 MySQL 实例里，每个库建两个空库 —— 一个执行设计 DDL，一个按 flyway-map.json
-依次执行该库的模块迁移 —— 再从 information_schema 取表名与主键/唯一键比对。普通索引与列不在本检查范围。
+依次执行该库的模块迁移与明确列出的部署脚本 —— 再从 information_schema 取表名与主键/唯一键比对。普通索引与列不在本检查范围。
 
     python3 scripts/check-ddl-vs-flyway.py                    # 报告差异（不判失败）
     python3 scripts/check-ddl-vs-flyway.py --check            # 有未登记或已过期的白名单项则退出码 1
@@ -110,6 +110,17 @@ def design_sql(path: Path) -> str:
     return DB_STMT.sub("", path.read_text(encoding="utf-8"))
 
 
+def deployment_sql(relative: str) -> str:
+    """只接受仓内部署 SQL，必须使用检查器分配的临时库。"""
+    script = (ROOT / relative).resolve()
+    if not script.is_relative_to((ROOT / "deploy").resolve()) or script.suffix != ".sql":
+        raise ValueError(relative)
+    text = script.read_text(encoding="utf-8")
+    if re.search(r"(?im)(?:^|;)\s*(?:USE\b|(?:CREATE|ALTER|DROP)\s+(?:DATABASE|SCHEMA)\b)", text):
+        raise ValueError(f"部署脚本不能切换数据库 {relative}")
+    return text
+
+
 def migrations(seq: Path) -> list[tuple[tuple[int, ...], Path]]:
     out = []
     for f in seq.iterdir():
@@ -186,6 +197,15 @@ def compare(lib: str, cfg: dict, server: Server, tag: str) -> list[tuple[str, st
                 code, _, err = server.run(f.read_text(encoding="utf-8"), m_db, check=False)
                 if code:
                     findings.append((lib, "执行失败", str(f.relative_to(ROOT)), first_error(err)))
+
+        # Some food tables are provisioned by explicit deployment SQL after Flyway.
+        # Report the separate source and fail if the deployment script cannot run.
+        for relative in cfg.get("deployment_sql", []):
+            print(f"  {lib} 追加部署脚本 {relative}")
+            text = deployment_sql(relative)
+            code, _, err = server.run(text, m_db, check=False)
+            if code:
+                findings.append((lib, "执行失败", relative, first_error(err)))
 
         design, actual = schema(server, d_db), schema(server, m_db)
         if not cfg.get("ddl"):

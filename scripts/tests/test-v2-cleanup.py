@@ -1,6 +1,8 @@
 """v2 release surface and schema references."""
 import json
 import unittest
+import runpy
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -33,6 +35,18 @@ class CleanupTest(unittest.TestCase):
             source = (ROOT / file).read_text()
             for name in ('b-app', 'c-app'):
                 self.assertNotIn(name, source)
+
+    def test_deployment_sql(self):
+        load = runpy.run_path(str(ROOT / 'scripts/check-ddl-vs-flyway.py'))['deployment_sql']
+        rules = json.loads((ROOT / 'docs/technical/design/schema/ddl/flyway-map.json').read_text())
+        sql = '\n'.join(load(f) for f in rules['libs']['n_industry']['deployment_sql'])
+        for token in ('print_fact', 'notice_rule', 'notice_delivery', 'open_prepay_table_no'):
+            self.assertIn(token, sql)
+        with self.assertRaises(ValueError):
+            load('deploy/../outside.sql')
+        for bad in ('USE other;', 'SELECT 1; DROP DATABASE other;', 'CREATE SCHEMA other;'):
+            with patch.object(Path, 'read_text', return_value=bad), self.assertRaises(ValueError):
+                load('deploy/example.sql')
 
     def test_migrations(self):
         ddl = ROOT / 'docs/technical/design/schema/ddl'

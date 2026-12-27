@@ -23,6 +23,18 @@
 
 /** [方法或 *, 路径正则, 权限码, 理由（只在不显然时写）] */
 export const RULES = [
+  ["POST", /^\/ops\/biz-mall\/orders\/\{orderNo\}\/recover$/, "commerce:mall:order:read"],
+  ["GET", /^\/ops\/biz-role-template\/audit$/, "iam:template:read"],
+  ["PUT", /^\/ops\/biz-role-template\/availability$/, "iam:template:publish"],
+  ["POST", /^\/ops\/biz-role-template\/draft$/, "iam:template:edit"],
+  ["GET", /^\/ops\/biz-role-template\/history$/, "iam:template:read"],
+  ["POST", /^\/ops\/biz-role-template\/publish$/, "iam:template:publish"],
+  ["GET", /^\/ops\/biz-role-templates$/, "iam:template:read"],
+  ["POST", /^\/ops\/device-bindings\/revoke$/, "merchant:merchant:ban"],
+  ["POST", /^\/ops\/login-logs\/search$/, "merchant:merchant:read"],
+  ["GET", /^\/ops\/print\/alerts$/, "ops:print:read"],
+  ["GET", /^\/ops\/sms\/routes$/, "system:param:read"],
+  ["GET", /^\/ops\/terminal-payments$/, "pay:order:view"],
   // 单个编号走查询串（09 §0.6）：/ops/customers/user/stores?userNo=、/ops/customers/operating-entity?id=
   ["GET", /^\/ops\/customers\/(?:users|user\/stores)$/, "customer:user:read"],
   ["GET", /^\/ops\/customers\/operating-entity$/, "merchant:merchant:read"],
@@ -82,9 +94,6 @@ export const RULES = [
   ["PUT", /^\/ops\/x\/commerce\/product-profiles\/[^/]+$/, "system:commerce:update"],
   ["GET", /^\/ops\/print\/(?:health|incidents|operations\/[^/]+)$/, "ops:print:read"],
   ["POST", /^\/ops\/print\/reconciliations$/, "ops:print:resolve"],
-  ["GET", /^\/ops\/points\/(?:earning-context|earning-rules|earning-rule-history|order-earning)$/, "finance:settle:read"],
-  ["POST", /^\/ops\/points\/earning-preview$/, "finance:settle:read"],
-  ["POST", /^\/ops\/points\/(?:earning-rules|type-name)$/, "finance:settle:execute"],
 
   ["GET", /^\/ops\/pricing-tax-settings$/, "pricing:tax:read"],
   ["PUT", /^\/ops\/pricing-tax-settings$/, "pricing:tax:update"],
@@ -93,13 +102,6 @@ export const RULES = [
   ["POST", /^\/ops\/pricing-templates\/[^/]+\/publish$/, "pricing:template:publish"],
   ["PUT", /^\/ops\/pricing-templates\/[^/]+\/draft$/, "pricing:template:update"],
   ["POST", /^\/ops\/pricing-templates(?:\/seed-import)?$/, "pricing:template:update"],
-  ["GET", /^\/ops\/points\/accounts$/, "finance:settle:read"],
-  ["GET", /^\/ops\/points\/stats-period$/, "finance:settle:read"],
-  ["GET", /^\/ops\/points\/transactions$/, "finance:settle:read"],
-  ["GET", /^\/ops\/points\/transactions\/\{voucherNo\}$/, "finance:settle:read"],
-  ["GET", /^\/ops\/points\/adjustments$/, "finance:settle:read"],
-  ["POST", /^\/ops\/points\/adjustments$/, "finance:settle:execute"],
-  ["POST", /^\/ops\/points\/adjustment-review$/, "finance:payout:execute"],
   // 2026-10-18：与当前受保护接口逐项对齐；分操作权限用 / 标示，非运行时授权规则。
   ["GET", /^\/ops\/banned-word$/, "product:category:read"],
   ["POST", /^\/ops\/banned-word$/, "product:category:update"],
@@ -112,19 +114,6 @@ export const RULES = [
   ["POST", /^\/ops\/merchant\/\{entityNo\}\/pay-service\/migrate$/, "merchant:merchant:pay-apply"],
   ["GET", /^\/ops\/merchant\/\{entityNo\}\/pay-service$/, "merchant:merchant:pay-apply"],
   ["POST", /^\/ops\/merchant\/\{entityNo\}\/stock-doubt$/, "inventory:stock:read"],
-  ["GET", /^\/ops\/merchant\/chain$/, "merchant:merchant:read"],
-  ["GET", /^\/ops\/points\/account$/, "finance:settle:read"],
-  ["GET", /^\/ops\/points\/accounts$/, "finance:settle:read"],
-  ["POST", /^\/ops\/points\/account-freeze$/, "finance:settle:execute"],
-  ["GET", /^\/ops\/points\/agreements$/, "finance:settle:read"],
-  ["GET", /^\/ops\/points\/entries$/, "finance:settle:read"],
-  ["POST", /^\/ops\/points\/event-retry$/, "finance:settle:execute"],
-  ["GET", /^\/ops\/points\/events$/, "finance:settle:read"],
-  ["GET", /^\/ops\/points\/fallback-rule$/, "finance:settle:read"],
-  ["POST", /^\/ops\/points\/fallback-rule$/, "finance:settle:execute"],
-  ["GET", /^\/ops\/points\/flows$/, "finance:settle:read"],
-  ["GET", /^\/ops\/points\/funds$/, "finance:settle:read"],
-  ["POST", /^\/ops\/points\/funds-recovery$/, "finance:payout:execute"],
   ["GET", /^\/ops\/points\/order-integration$/, "finance:settle:read"],
   ["POST", /^\/ops\/points\/order-integration$/, "finance:settle:execute"],
   ["GET", /^\/ops\/points\/order-integration\/inspection$/, "finance:settle:read"],
@@ -132,39 +121,6 @@ export const RULES = [
   ["POST", /^\/ops\/points\/order-integration\/refunds\/\{afterSaleNo\}\/close$/, "finance:settle:execute"],
   ["POST", /^\/ops\/points\/order-integration\/refunds\/\{afterSaleNo\}\/retry$/, "finance:settle:execute"],
   ["GET", /^\/ops\/points\/order-integration\/refunds\/manual$/, "finance:settle:read"],
-  ["POST", /^\/ops\/points\/plan-cancel$/, "finance:settle:execute"],
-  ["POST", /^\/ops\/points\/plan-generate$/, "finance:settle:execute"],
-  ["POST", /^\/ops\/points\/plan-receipt$/, "finance:settle:execute"],
-  ["GET", /^\/ops\/points\/plans$/, "finance:settle:read"],
-  ["POST", /^\/ops\/points\/plans$/, "finance:settle:execute"],
-  ["GET", /^\/ops\/points\/position$/, "finance:settle:read"],
-  ["POST", /^\/ops\/points\/receivable-recovery$/, "finance:settle:execute"],
-  ["GET", /^\/ops\/points\/receivables$/, "finance:settle:read"],
-  ["POST", /^\/ops\/points\/reconcile$/, "finance:recon:resolve"],
-  ["GET", /^\/ops\/points\/reconciliation$/, "finance:recon:read"],
-  ["GET", /^\/ops\/points\/refund$/, "finance:settle:read"],
-  ["POST", /^\/ops\/points\/refund-revise$/, "finance:settle:execute"],
-  ["POST", /^\/ops\/points\/request-review$/, "finance:payout:execute"],
-  ["GET", /^\/ops\/points\/requests$/, "finance:settle:read"],
-  ["POST", /^\/ops\/points\/requests$/, "finance:settle:execute"],
-  ["POST", /^\/ops\/points\/statement-change$/, "finance:payout:execute / finance:settle:execute"],
-  ["POST", /^\/ops\/points\/statement-draft$/, "finance:settle:execute"],
-  ["GET", /^\/ops\/points\/statements$/, "finance:settle:read"],
-  ["GET", /^\/ops\/points\/stats$/, "finance:settle:read"],
-  ["GET", /^\/ops\/points\/stats-period$/, "finance:settle:read"],
-  ["POST", /^\/ops\/points\/stats-rebuild$/, "finance:settle:execute"],
-  ["GET", /^\/ops\/points\/switches$/, "finance:settle:read"],
-  ["POST", /^\/ops\/points\/switches$/, "finance:settle:execute"],
-  ["GET", /^\/ops\/points\/terms$/, "finance:settle:read"],
-  ["GET", /^\/ops\/points\/transactions$/, "finance:settle:read"],
-  ["GET", /^\/ops\/points\/transactions\/\{voucherNo\}$/, "finance:settle:read"],
-  ["POST", /^\/ops\/points\/terms$/, "finance:settle:execute"],
-  ["POST", /^\/ops\/points\/type-state$/, "finance:settle:execute"],
-  ["GET", /^\/ops\/points\/types$/, "finance:settle:read"],
-  ["POST", /^\/ops\/points\/types$/, "finance:settle:execute"],
-  ["GET", /^\/ops\/points\/vouchers$/, "finance:settle:read"],
-  ["POST", /^\/ops\/points\/withdrawal-execute$/, "finance:payout:execute"],
-  ["GET", /^\/ops\/product\/\{goodsNo\}\/chain$/, "product:sku:read"],
   ["GET", /^\/ops\/product\/policy$/, "product:category:read"],
   ["POST", /^\/ops\/product\/policy$/, "product:category:update"],
   ["GET", /^\/ops\/product\/stats$/, "product:sku:read"],
@@ -224,38 +180,6 @@ export const RULES = [
   ["POST", /^\/ops\/store\/qrcode\/(issue|reissue)$/, "store:page:audit"],
   ["GET", /^\/ops\/stores\/qrcodes\/export$/, "store:page:audit"],
   ["GET", /^\/ops\/merchants\/mode-risk$/, "merchant:mode:read"],
-  // 自营应付账款。**制单与付款分权**：确认对账用 settle:execute，
-  // 而登记付款用 payout:execute —— 今天两个码都在 FINANCE 一个角色上
-  // （Perms 的注释里记着这是「改配置解决不了」的一条），但登记表按码走，
-  // 将来拆角色时不用再回来改这里。
-  // 四轴对账总览。与 recon-diffs 同一个码 —— 它们是同一件事的两个视图
-  ["GET", /^\/ops\/payments\/recon-axes$/, "finance:recon:read"],
-  /*
-   * 渠道报文（O1）。**与对账同一个码** —— 查报文与查对账差异是同一件事的两面：
-   * 都是「账对不上时去找原因」。新开一个码要在五处登记，
-   * 而多一个码就多一处会被落下的地方。
-   */
-  ["GET", /^\/ops\/channel-messages/, "finance:recon:read"],
-  /*
-   * 付款清单导出。**必须排在下面那条 /ops/payables 通配之前** ——
-   * codeOf 是先匹配先返回，排后面的话这条会被算成 settle:read，
-   * 而它的响应里带明文账号、后端判的是 payout:execute。
-   * 两处不一致的后果是权限矩阵说「读就够」而实际点不动，
-   * 或者更糟：将来按矩阵去拆码时把它放宽到只需 settle:read。
-   */
-  ["GET", /^\/ops\/payables\/payout-list$/, "finance:payout:execute"],
-  /*
-   * 银行流水导入（V363，TDD §10）。**与付款清单导出同一个码** ——
-   * 上传流水是出款岗工作的闭环那一半（导出清单 → 网银付款 → 传回流水对账），
-   * 不是新角色。而且它改的是对账的判据：能决定「银行到底划没划」的人，
-   * 就是能决定付款的人。
-   * 排在下面那条 /ops/payables 通配之前：通配今天是 GET，但别指望它一直是。
-   */
-  ["POST", /^\/ops\/payables\/bank-flows\/import$/, "finance:payout:execute"],
-  ["GET", /^\/ops\/payables/, "finance:settle:read"],
-  ["POST", /^\/ops\/payables\/[^/]+\/confirm$/, "finance:settle:execute"],
-  ["POST", /^\/ops\/payables\/[^/]+\/paid$/, "finance:payout:execute"],
-  ["POST", /^\/ops\/payables\/[^/]+\/no-invoice$/, "finance:invoice:verify"],
   /*
    * 供应商收款账户（V358，ADR-011）。**与登记付款同一个码** ——
    * 审核收款账户就是决定下一期的钱打到哪里，和把钱付出去是同一个岗位的一体两面，
@@ -263,14 +187,6 @@ export const RULES = [
    * 新开一个码要在五处登记，而多一个码就多一处会被落下的地方。
    */
   ["*", /^\/ops\/payout-accounts/, "finance:payout:execute"],
-  /*
-   * 结算口径的经营统计。**与分账明细同一个码**（finance:settle:read）——
-   * 两页都是「看这段时间结算了多少」，没有「能看明细不能看合计」这种岗位。
-   */
-  ["GET", /^\/ops\/settle-stats$/, "finance:settle:read"],
-  // 进项票：它决定平台能不能付款，所以核验权与开票权同一个码
-  ["GET", /^\/ops\/purchase-invoices/, "finance:invoice:read"],
-  ["POST", /^\/ops\/purchase-invoices\//, "finance:invoice:verify"],
   // 电子发票开通代办与通道账户（invoice 模块；旧的 invoice-channel-applications 已下线，规则删掉）
   ["POST", /^\/ops\/invoice-channel-routes\/activations$/, "finance:invoice:verify"],
   ["GET", /^\/ops\/invoice-channel-(requests|accounts)$/, "finance:invoice:read"],
@@ -283,8 +199,6 @@ export const RULES = [
   // 电子发票（门店当场开立的法定发票，invoice 模块）：同一批财务人员经办，复用同一对码
   ["GET", /^\/ops\/sales-invoice/, "finance:invoice:read"],
   ["POST", /^\/ops\/sales-invoice/, "finance:invoice:verify"],
-  // 积分资金看板。**是资金表不是营销表** —— 读它的是财务
-  ["GET", /^\/ops\/points\/overview$/, "finance:settle:read"],
   // 类目策略：能不能当面付、发多少积分。挂**类目**码不挂规格码 ——
   // 改「这一类能不能当面付」与改规格绑定不是同一类决定
   ["GET", /^\/ops\/category-pay-modes$/, "product:category:read"],
@@ -481,16 +395,6 @@ export const RULES = [
   // 求团需求：看需求是 BD 日常，而**代商家报价**是替别人做决定，另算一码
   ["GET", /^\/ops\/demands$/, "group:demand:read"],
   ["POST", /^\/ops\/demands\/[^/]+\/quotes$/, "group:demand:assign"],
-
-  // ── 结算与资金 ─────────────────────────────────────────────────────────
-  ["POST", /^\/ops\/payables\/[^/]+\/paid$/, "finance:payout:execute",
-    "登记付款是财务在网银付款的依据 —— 与「看结算单」同码是内控问题，不是粒度问题"],
-  ["POST", /^\/ops\/payables\/[^/]+\/no-invoice$/, "finance:invoice:verify",
-    "标记无票 = 接受这笔支出不能税前列支，是税务判断"],
-  ["POST", /^\/ops\/payables\/[^/]+\/confirm$/, "finance:settle:execute"],
-  ["GET", /^\/ops\/(settlements|split-records|payables)/, "finance:settle:read"],
-  ["GET", /^\/ops\/(purchase-invoices|finance\/invoice-title)/, "finance:invoice:read"],
-  ["*", /^\/ops\/(purchase-invoices|finance\/invoice-title)/, "finance:invoice:verify"],
   // 开票申请（**销项**，平台开给消费者）。与上面的 purchase-invoices（进项）
   // 复用同一对权限码 —— 经办的是同一批财务人员；但**不能合并成一条规则**：
   // 两者方向相反，将来若要分权（比如销项交给客服代办），得先分得开
@@ -518,10 +422,6 @@ export const RULES = [
    */
   ["GET", /^\/ops\/finance\/(invoices|tax-rule)/, "finance:invoice:read"],
   ["*", /^\/ops\/finance\/(invoices|tax-rule)/, "finance:invoice:verify"],
-  // 退款回退分账（P-12.1.5 / E4）。**归结算不归售后**：这个动作动的是分账
-  // （把钱从商家账户收回），不是裁决 —— 裁决在 /ops/after-sales 由售后组做
-  ["GET", /^\/ops\/refund-split-backs/, "finance:settle:read"],
-  ["*", /^\/ops\/refund-split-backs/, "finance:settle:execute"],
   // 关单策略（P-4.2.3）。**读写必须分开**：这个数与掉单直接因果 ——
   // 调短了会把正在付款的人关掉，而客服、数据这类角色需要看得到「现在配的是多久」
   // 才能判断一次投诉是不是撞上了它。给他们只读，不给写。
@@ -550,24 +450,8 @@ export const RULES = [
   ["GET", /^\/ops\/payments\/platform-keys(\/[^/]+\/versions)?$/, "sec:key:view"],
   ["POST", /^\/ops\/payments\/platform-keys\/[^/]+\/versions\/[^/]+\/enable$/, "sec:key:enable"],
   ["POST", /^\/ops\/payments\/platform-keys\/[^/]+\/versions\/[^/]+\/revoke$/, "sec:key:write"],
-  ["GET", /^\/ops\/payments\/recon/, "finance:recon:read"],
-  ["*", /^\/ops\/payments\/recon/, "finance:recon:resolve"],
   ["GET", /^\/ops\/settle\/fee-rules/, "finance:rate:read"],
   ["*", /^\/ops\/settle\/fee-rules/, "finance:rate:update"],
-  // 通道费率与佣金费率是两笔钱，但**看与改的门槛相同** ——
-  // 能调佣金的人就是能调通道费率的人，分成两个码只会多一层没人配的开关
-  ["GET", /^\/ops\/settle\/pay-channels/, "finance:rate:read"],
-  ["*", /^\/ops\/settle\/pay-channels/, "finance:rate:update"],
-
-  // 账期批次。**看与放不是同一档**：能看结算单的人就该看得到钱卡在哪一批
-  // （否则客服答不上「为什么还没到」），但放行是一次真的动钱。
-  ["GET", /^\/ops\/settle-batches/, "finance:settle:read"],
-  // 放款是运营端唯一让钱出去的动作，与付款清单 / 凭证回填同一个码；排在通配之前
-  ["POST", /^\/ops\/settle-batches\/[^/]+\/release$/, "finance:payout:execute"],
-  ["*", /^\/ops\/settle-batches/, "finance:settle:execute"],
-  // 放款记录（V391）
-  ["GET", /^\/ops\/payouts/, "finance:settle:read"],
-  ["POST", /^\/ops\/payouts\/[^/]+\/(paid|fail)$/, "finance:payout:execute"],
   // 商家欠款。抵扣动的是商家的**本金**（保证金），比放行更重一档 ——
   // 用 payout:execute 而不是 settle:execute
   ["GET", /^\/ops\/debts/, "finance:settle:read"],
@@ -650,10 +534,6 @@ export const RULES = [
   // 单个员工的启停 / 角色 / 数据域 / 免二次验证：员工号在请求体（09 §0.6）
   ["POST", /^\/ops\/staff\/(enabled|roles|scope|second-factor-exempt)$/, "iam:staff:update"],
   ["GET", /^\/ops\/audit-log/, "iam:audit:read"],
-
-  // 与 Controller 现有权限一致；电话策略读取另允许代申请，运行时复合授权保持不变。
-  ["GET", /^\/ops\/market-phone-policies$/, "system:param:read"],
-  ["POST", /^\/ops\/market-phone-policies\/\{market\}$/, "system:param:update"],
   ["GET", /^\/ops\/store-industries$/, "commerce:catalog:read"],
   ["POST", /^\/ops\/store-industries$/, "commerce:catalog:edit"],
 

@@ -77,9 +77,15 @@ function walk(dir, ext, out = []) {
 /** 后端可能下发或接受的全部取值。Java 常量、switch 分支、迁移脚本里的种子与默认值都算 */
 export function backendVocabulary() {
   const out = new Set();
-  for (const f of walk(join(ROOT, "backend"), ".java")) {
-    if (f.includes("/target/") || f.includes("/src/test/")) continue;
+  for (const f of ["backend", "backend-plugins"].flatMap(d => walk(join(ROOT, d), ".java"))) {
+    if (f.includes("/target/") || !f.includes("/src/main/")) continue;
     const src = readFileSync(f, "utf8");
+    for (const e of src.matchAll(/\benum\s+\w+\s*\{([^;}]+)/g)) {
+      for (const item of e[1].split(",")) {
+        const value = item.trim().match(/^([A-Z][A-Z0-9_]+)(?:\s*\(|$)/)?.[1];
+        if (value) out.add(value);
+      }
+    }
     for (const m of src.matchAll(/"([A-Z][A-Z0-9_]{2,})"/g)) {
       out.add(m[1]);
     }
@@ -98,7 +104,8 @@ export function backendVocabulary() {
       out.add(m[1]);
     }
   }
-  for (const f of walk(join(ROOT, "backend/shop-app/src/main/resources/db/migration"), ".sql")) {
+  for (const f of ["backend", "backend-plugins"].flatMap(d => walk(join(ROOT, d), ".sql"))) {
+    if (!f.includes("/src/main/resources/db/") || f.includes("/target/")) continue;
     for (const m of readFileSync(f, "utf8").matchAll(/'([A-Z][A-Z0-9_]{2,})'/g)) {
       out.add(m[1]);
     }
@@ -144,13 +151,34 @@ export function clientEnums() {
   return out;
 }
 
+// 独立服务与兼容响应按具体类型核对，避免把跨服务同名字面量当成本地证据。
+const externalValues = new Map(Object.entries({
+  // near-pay 869d46ca，SettleServiceImpl、StlBill、StlSettleBatch、积分协议和流水
+  PickupFeeMode: ["PER_ITEM", "RATE"],
+  StorePointAgreementSettleMode: ["PER_ORDER"],
+  SettleBillStatus: ["SPLITTING", "SPLIT_CONFIRMED", "OFFLINE_SETTLED", "PENDING_RECON", "RETRYING"],
+  SettleBatchStatus: ["RECONCILING"],
+  PointsFlow: ["EARN", "REDEEM", "BOTH"],
+  PointsTransactionDirection: ["EARN", "REDEEM"],
+  PointsPositionKind: ["REDEEM", "PAYOUT"],
+  PointsHolder: ["MINT", "RECEIVE"],
+  PayoutChannel: ["BANK_API"],
+  PointsFallbackMode: ["FIXED"],
+  // inventory 9b42c5a
+  StockDocKind: ["IN"], InvDocKind: ["IN"], InvModeBlockerKind: ["OUTBOUND"],
+  InvHealthKind: ["NEGATIVE", "ZERO_ON_SALE"],
+  // 历史订单响应仍可读，拆分前 778f7bc4a5^ 的 OrderPointsEarningViewService
+  OrderPointsEarningState: ["EXPECTED", "RECLAIMED"],
+  OrderPointsRedemptionState: ["REFUND_PROCESSING", "PARTIALLY_RETURNED"],
+}));
+
 export function findGaps() {
   const vocab = backendVocabulary();
   const gaps = [];
   for (const { client, name, values } of clientEnums()) {
     if (CLIENT_ONLY.has(name)) continue;
     // 只查形似枚举值的 token：小写或带空格的是展示文案，本来就不该在后端出现
-    const missing = values.filter((v) => /^[A-Z][A-Z0-9_]*$/.test(v) && !vocab.has(v));
+    const missing = values.filter((v) => /^[A-Z][A-Z0-9_]*$/.test(v) && !vocab.has(v) && !externalValues.get(name)?.includes(v));
     if (missing.length) gaps.push({ client, name, missing, total: values.length });
   }
   return gaps;

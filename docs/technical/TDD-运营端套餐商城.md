@@ -141,7 +141,7 @@
 
 订单在报价时预分配订单号，确认后从 QUOTE 进入 ORDERED；财务历史只查询 ORDERED。线下核款的申请与处置按记录类型区分。退款复核按原请求的冻结证据计算。门店端开通使用商城履约任务登记排期，商城事务提交后更新平台授权段，失败任务由商城恢复作业继续处理。
 
-商城库通过 shop.modules.mall.datasource 指定，基础能力库通过 shop.modules.foundation.datasource 指定。平台授权使用平台模块的数据源。空库建表顺序见 [商城库初始化](../../backend/commerce/commerce-persistence/src/main/resources/db/mall/README.md)。绑定数据源前须完成历史数据迁移与对账。
+商城库通过 shop.modules.mall.datasource 指定，基础能力库通过 shop.modules.foundation.datasource 指定。平台授权使用平台模块的数据源。空库建表顺序见 商城库初始化（外部仓库 backend/commerce/commerce-persistence/src/main/resources/db/mall/README.md）。绑定数据源前须完成历史数据迁移与对账。
 
 ### v2 商城剩余任务（2026-11-27）
 
@@ -160,7 +160,7 @@
 
 新单的作废动作使用同一商城表的 `VOID` 记录，操作人、动作号、原付款尝试和银行对账凭证一并冻结。商户库的 `CLOSING` 记录供恢复任务继续解除主体购买占用。运营在原订单上查实收和已退金额，有差额或在途退款时须先完成退款。主体套餐详情与商城订单详情使用同一个补证入口，按门店、订单、原核款动作追加资料。切换时已由旧库受理的作废动作继续按旧动作号恢复。
 
-目标表与事务边界见 [商城库字段设计](design/数据库设计/字段/04-平台商城库.md)。普通门店的纯硬件与硬件加套餐订单已验证分批发货、仓库回执丢失后按原操作查回，以及平台授权恢复后按原 plan 开通。运营发货使用订单详情的 `hardwareItems[].orderComponentNo`，门店从原订单的成功发货记录读取承运商、运单号和数量。见 [组合履约用例](../../backend/commerce/commerce-persistence/src/test/java/ai/neargo/commerce/persistence/MallOfflineOrderDeliveryMysqlTest.java)。第 2 项已有 [平台门店授权测试](../../backend/commerce/commerce-persistence/src/test/java/ai/neargo/commerce/persistence/PlatformEndActivationMysqlTest.java)。目标库建表顺序见 [商城库初始化](../../backend/commerce/commerce-persistence/src/main/resources/db/mall/README.md)。
+目标表与事务边界见 [商城库字段设计](design/数据库设计/字段/04-平台商城库.md)。普通门店的纯硬件与硬件加套餐订单已验证分批发货、仓库回执丢失后按原操作查回，以及平台授权恢复后按原 plan 开通。运营发货使用订单详情的 `hardwareItems[].orderComponentNo`，门店从原订单的成功发货记录读取承运商、运单号和数量。见 [组合履约用例](../../backend/commerce/commerce-persistence/src/test/java/ai/neargo/commerce/persistence/MallOfflineOrderDeliveryMysqlTest.java)。第 2 项已有 [平台门店授权测试](../../backend/commerce/commerce-persistence/src/test/java/ai/neargo/commerce/persistence/PlatformEndActivationMysqlTest.java)。目标库建表顺序见 商城库初始化（外部仓库 backend/commerce/commerce-persistence/src/main/resources/db/mall/README.md）。
 
 #### 主体套餐归属与交易交接
 

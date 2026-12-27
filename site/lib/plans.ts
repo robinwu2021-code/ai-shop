@@ -2,7 +2,7 @@
  * 订阅档位 —— 官网这一份是**展示层**，真源在数据库。
  *
  * 额度与能力位的真源是 `sys_merchant_plan_def` 的三档种子
- * （backend/.../db/migration/V150__merchant_plan.sql），运营可以不发版就调。
+ * （backend/.../db/migration/V150、V221、V649），运营可以不发版就调。
  * 官网上写的数字与商家进后台看到的对不上，是最难解释的一种不一致 ——
  * 所以 lib/plans.test.ts 直接去解析那份迁移，对不上就红。
  *
@@ -37,8 +37,8 @@ export const PLANS: readonly Plan[] = [
     code: "FREE",
     name: "免费版",
     dbName: "孵化版",
-    who: "单店经营，由老板本人管理",
-    storeQuota: 1,
+    who: "最多三家门店，由老板本人管理",
+    storeQuota: 3,
     staffQuota: 0,
     crossStoreStats: false,
     trialDays: 0,
@@ -48,8 +48,8 @@ export const PLANS: readonly Plan[] = [
     code: "PRO",
     name: "专业版",
     dbName: "成长版",
-    who: "开设第二、三家门店，并有员工分工",
-    storeQuota: 3,
+    who: "多店经营，需要员工分工",
+    storeQuota: 10,
     staffQuota: 3,
     crossStoreStats: true,
     trialDays: 14,
@@ -60,7 +60,7 @@ export const PLANS: readonly Plan[] = [
     name: "旗舰版",
     dbName: "连锁版",
     who: "多店多人协作，依据数据做经营决策",
-    storeQuota: 10,
+    storeQuota: 30,
     staffQuota: 15,
     crossStoreStats: true,
     trialDays: 14,
