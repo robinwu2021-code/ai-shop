@@ -98,6 +98,7 @@ class FunctionPointPermAlignmentTest {
         unimplemented.removeAll(ai.neargo.shop.gateway.PayOpsPermissionCodesTest.nearPayCodes());
         // 外部工作流还会直接按登记的审批人权限码派发待办。
         unimplemented.removeAll(ai.neargo.shop.gateway.PayOpsPermissionCodesTest.nearPayApproverCodes());
+        unimplemented.removeAll(compatibilityConsumers());
         unimplemented.removeAll(KNOWN_UNIMPLEMENTED.keySet());
 
         assertThat(unimplemented)
@@ -293,6 +294,39 @@ class FunctionPointPermAlignmentTest {
             if (rendered.contains(k) && menu.permission().equals(permOfTab.get(k))) out.add(menu.permission());
         }
         return out;
+    }
+
+    /** near-pay 主线契约与 S1 分开，不能把 S1 才有的接口当成当前主线已经支持。 */
+    private Set<String> compatibilityConsumers() throws IOException {
+        Path root = Path.of("../..").toRealPath();
+        Path contracts = root.resolve("backend/shop-app/src/test/resources/contracts");
+        Set<String> codes = new TreeSet<>();
+        // near-pay develop/s1 629b5341 的 docs/api 两份原始清单。只接受已在本仓声明的操作员权限。
+        var constants = new TreeSet<>(permLiterals().values());
+        for (String file : List.of("near-pay-s1-ops-v2.txt", "near-pay-s1-approvers.txt")) {
+            for (String code : Files.readAllLines(contracts.resolve(file))) {
+                if (code.startsWith("pay:") && constants.contains(code)) codes.add(code);
+            }
+        }
+        // 同一版本 PointsEventWorkerImpl 的积分异常通知按这个权限选人。
+        codes.add("finance:recon:resolve");
+        String subscriber = withoutComments(Files.readString(root.resolve(
+                "backend/shop-gateway/src/main/java/ai/neargo/shop/paybridge/EntitlementExceptionNotificationSubscriber.java")));
+        if (subscriber.contains("staffNosWithPermForEntity(Perms.ENT_EXCEPTION_READ,")) {
+            codes.add(ai.neargo.shop.auth.Perms.ENT_EXCEPTION_READ);
+        }
+        Path web = root.resolve("ops-web");
+        String review = withoutComments(Files.readString(web.resolve("app/payment-center/entity-review.tsx")));
+        if (review.contains("VIEW_SENSITIVE = \"pay:merchant:view-sensitive\"") && review.contains("allow(VIEW_SENSITIVE)")) {
+            codes.add("pay:merchant:view-sensitive");
+        }
+        String nav = withoutComments(Files.readString(web.resolve("lib/nav.ts")));
+        String finance = withoutComments(Files.readString(web.resolve("app/finance/page.tsx")));
+        if (nav.lines().anyMatch(line -> line.contains("/finance?tab=channel-messages") && line.contains("finance:recon:read"))
+                && finance.contains("tab === \"channel-messages\" && <ChannelMessageTab")) {
+            codes.add("finance:recon:read");
+        }
+        return codes;
     }
 
     private static String withoutComments(String source) {

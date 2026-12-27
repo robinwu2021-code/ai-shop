@@ -148,6 +148,18 @@ public class PayOpsPermissionCodesTest {
                 + " WHERE point_code = 'OPS_FINANCE__PAYCENTER_MERCHANT_CHANGES'", String.class)).isEqualTo("IMPLEMENTED");
     }
 
+    @Test
+    void onlyRetiredEntitlementActionsAreDisabled() {
+        assertThat(jdbc.queryForList("""
+                SELECT point_code FROM sys_function_point WHERE point_code LIKE 'ACT__PAY_ENT_%'
+                  AND deleted=0 AND backend_status='NOT_IMPLEMENTED' AND perm_code IS NULL
+                """, String.class)).containsExactlyInAnyOrder(
+                "ACT__PAY_ENT_FREEZE", "ACT__PAY_ENT_RECOVER", "ACT__PAY_ENT_VERIFY");
+        assertThat(jdbc.queryForObject("""
+                SELECT perm_code FROM sys_function_point WHERE point_code='ACT__PAY_ENT_READ' AND deleted=0
+                """, String.class)).isEqualTo("ops:pay:ent:read");
+    }
+
     private static Set<String> missing(Set<String> wanted, Set<String> have) {
         Set<String> out = new TreeSet<>(wanted);
         out.removeAll(have);
