@@ -54,3 +54,15 @@ batch	database	table	reason
 7	n_service	file_short_link	短链实体映射 lnk_short
 7	n_service	geo_community	社区实体映射 cmt_community
 7	n_service	notify_faq	帮助中心实体映射 msg_faq
+8	n_base	mall_store_writer_change	写入切换与并发票据由 n_mall 同名表管理
+8	n_base	mall_store_writer_ticket	写入切换与并发票据由 n_mall 同名表管理
+8	n_base	mch_subscription_migration_map	一次性迁移映射，无存量记录
+8	n_base	mch_trusted_device	旧登录设备信任表，历史预检不可重跑
+9	n_base	mall_store_writer	写入归属由 n_mall.mall_store_writer 管理，原审计字段已备份
+9	n_member	pmt_preset_template	旧营销预设已停用，保留历史迁移与测试输入
+10	n_base	nf_bak_designation	四域回退快照已独立归档，不能直接运行 09-rollback.sql
+10	n_base	nf_bak_entity	四域回退快照已独立归档，不能直接运行 09-rollback.sql
+10	n_base	nf_bak_grant	四域回退快照已独立归档，不能直接运行 09-rollback.sql
+10	n_base	nf_bak_setting	四域回退快照已独立归档，不能直接运行 09-rollback.sql
+10	n_base	nf_bak_store	四域回退快照已独立归档，不能直接运行 09-rollback.sql
+10	n_base	nf_bak_sys_sequence_20261203	序列合并前快照已归档，不得用旧游标覆盖现库

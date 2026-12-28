@@ -470,6 +470,7 @@ def status(db, name, ref, calls):
 
 def inventory_doc(rows, calls, titles):
     lines = ['# v2 数据库表清单', '',
+             '查现场表、视图和未匹配项见[部署表清单](../design/数据库设计/部署表清单.md)。', '',
              '按部署库归集，同库同名表只计一次。使用状态依据本仓生产代码，不代表线上读写频率。', '',
              '| 数据库 | 业务范围 | 表数 | ' + ' | '.join(STATES) + ' |',
              '|---|---|---:|---:|---:|---:|---:|---:|']
@@ -492,17 +493,13 @@ def inventory_doc(rows, calls, titles):
               '开店防重通过平台数据源访问 n_base.commerce_event_inbox。商城行业字典来自 platstore 的 V2 迁移，与平台字典分开。',
               '- [部署退役记录](../../../deploy/ume/db-cleanup/retired-tables.tsv)按库名、表名核对，不含其他库的同名对象。',
               '- [21 张未调用表复核](../design/TDD-v2未调用表复核.md)说明保留理由与替代实现。已替代仅指当前业务路径，不说明旧库已删表或已搬数据。',
-              '- 使用 `python3 scripts/table_inventory.py` 更新两份清单，追加 `--check` 校验。']
+              '- 使用 `python3 scripts/table_inventory.py` 更新代码与部署清单，追加 `--check` 校验。']
     for db, tables in rows.items():
         lines += ['', '## ' + db, '', '| 表名 | 用途 | 使用状态 | 判断依据 | 代码位置 | 迁移或路由 |',
                   '|---|---|---|---|---|---|']
         for name, (_, ref, src) in sorted(tables.items()):
             state, kind, proof = status(db, name, ref, calls)
-            title = titles[name]
-            if db == 'n_mall' and name == 'sys_dict_item':
-                title = '商城行业目录及版本'
-            elif db == 'n_base' and name == 'commerce_event_inbox':
-                title = '开店命令防重与重试结果查询'
+            title = table_title(db, name, titles)
             lines.append(f'| `{name}` | {title} | {state} | {kind} | {link(proof)} | {link(src)} |')
     return '\n'.join(lines) + '\n'
 
@@ -566,16 +563,106 @@ def review_doc(extra, calls, titles):
     return '\n'.join(lines) + '\n'
 
 
+DESIGN = ROOT / 'docs/technical/design/数据库设计'
+STRUCTURE = DESIGN / '部署结构.tsv'
+
+
+def format_structure(source):
+    """Convert the seven-column metadata export, preserving ordinal position."""
+    fields = defaultdict(list)
+    for db, name, kind, column, sql_type, nullable, key in csv.reader(source, delimiter='\t'):
+        if db not in SCHEMAS or kind not in ('BASE TABLE', 'VIEW') or nullable not in ('YES', 'NO'):
+            raise ValueError(f'部署结构格式错误 {db}.{name}')
+        fields[db, name, kind].append(column + ' ' + sql_type
+                                    + ('?' if nullable == 'YES' else '') + (' PK' if key == 'PRI' else ''))
+    return ('数据库\t对象\t类型\t字段（按序，? 可空，PK 主键列）\n'
+            + ''.join(f'{db}\t{name}\t{kind}\t{", ".join(cols)}\n'
+                      for (db, name, kind), cols in sorted(fields.items())))
+
+
+def deployed_doc(rows, calls, titles, structure):
+    deployed, extra = {}, {}
+    for db, name, kind, fields in csv.reader(structure.splitlines()[1:], delimiter='\t'):
+        if db not in SCHEMAS or (db, name) in deployed or kind not in ('BASE TABLE', 'VIEW') or not fields:
+            raise ValueError(f'部署结构重复或无效 {db}.{name}')
+        deployed[db, name] = '视图' if kind == 'VIEW' else '表'
+    for db, name, title, state, action, proof in csv.reader(
+            read(DESIGN / '清单外表.tsv').splitlines()[1:], delimiter='\t'):
+        if (db, name) in extra or not all((title, state, action, proof)):
+            raise ValueError(f'清单外表重复或缺少依据 {db}.{name}')
+        extra[db, name] = title, state, action
+    if {db for db, _ in deployed} != set(SCHEMAS):
+        raise ValueError('部署快照应包含全部七库')
+    expected = {(db, name) for db, tables in rows.items() for name in tables}
+    retired = retired_objects().keys() & deployed.keys()
+    if retired:
+        raise ValueError(f'退役表重新出现 {sorted(retired)}')
+    delta = (deployed.keys() - expected) ^ extra.keys()
+    if delta:
+        raise ValueError(f'请复核清单外表 {sorted(delta)}')
+
+    lines = ['# 七库部署表与代码差异', '', '状态：已按七库部署结构和当前代码清单核对。', '',
+             '由 scripts/table_inventory.py 生成。参见[数据库设计](README.md)、[代码依据](../../reference/数据库表清单.md)、'
+             '[字段结构](部署结构.tsv)和[清单外表核查依据](清单外表.tsv)。', '',
+             '按库名和对象名匹配。未匹配可能来自路由、配置或发布差异，不自动补建或删除。', '',
+             '| 数据库 | 实体表 | 视图 | 代码清单 | 已匹配 | 仅现场 | 仅代码清单 |', '|---|---:|---:|---:|---:|---:|---:|']
+    totals = Counter()
+    for db in SCHEMAS:
+        live = {name for d, name in deployed if d == db}
+        views = sum(deployed[db, name] == '视图' for name in live)
+        code = set(rows[db])
+        counts = [len(live) - views, views, len(code), len(code & live), len(live - code), len(code - live)]
+        totals.update(dict(enumerate(counts)))
+        lines.append(f'| [{db}](#{db}) | ' + ' | '.join(map(str, counts)) + ' |')
+    lines.append('| 合计 | ' + ' | '.join(str(totals[i]) for i in range(6)) + ' |')
+    for db, tables in rows.items():
+        lines += ['', '## ' + db, '', '| 对象 | 类型 | 用途 | 使用情况 | 对照结果 |', '|---|---|---|---|---|']
+        for name in sorted(n for d, n in deployed if d == db):
+            if name in tables:
+                state = status(db, name, tables[name][1], calls)[0]
+                title, note = table_title(db, name, titles), '已匹配'
+            else:
+                title, state, action = extra[db, name]
+                note = '仅现场 · ' + action
+            lines.append(f'| `{name}` | {deployed[db, name]} | {title} | {state} | {note} |')
+        missing = sorted(name for name in tables if (db, name) not in deployed)
+        if missing:
+            lines += ['', f'**预期库未匹配（{len(missing)}）**', '',
+                      '| 对象 | 用途 | 代码状态 |', '|---|---|---|']
+            for name in missing:
+                state = status(db, name, tables[name][1], calls)[0]
+                lines.append(f'| `{name}` | {table_title(db, name, titles)} | {state} |')
+    return '\n'.join(lines) + '\n'
+
+
+def table_title(db, name, titles):
+    if db == 'n_mall' and name == 'sys_dict_item':
+        return '商城行业目录及版本'
+    if db == 'n_base' and name == 'commerce_event_inbox':
+        return '开店命令防重与重试结果查询'
+    return titles[name]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--only', choices=['inventory', 'review'])
+    parser.add_argument('--structure', type=Path, help='read-structure.sql 的无表头 TSV 输出')
     args = parser.parse_args()
+    if args.structure and args.only:
+        parser.error('--structure 不能与 --only 同用')
     rows, excluded = collect()
     calls, titles = usage(), purposes()
     files = {'inventory': (DOC, inventory_doc(rows, calls, titles)),
              'review': (REVIEW, review_doc(history(rows, excluded), calls, titles))}
     if not args.only:
+        if args.structure:
+            with args.structure.open(encoding='utf8') as source:
+                structure = format_structure(source)
+            files['structure'] = (STRUCTURE, structure)
+        else:
+            structure = read(STRUCTURE)
+        files['deployed'] = (DESIGN / '部署表清单.md', deployed_doc(rows, calls, titles, structure))
         files['postcheck'] = (ROOT / POSTCHECK, postcheck_sql(retired_objects()))
     stale = []
     for key, (target, content) in files.items():

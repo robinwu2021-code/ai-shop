@@ -48,15 +48,18 @@ const GENERATORS = [
   ["scripts/gen-api-detail.mjs", ["docs/api/API详情-B端.md", "docs/api/API详情-C端.md", "docs/api/API详情-平台端.md"]],
   ["scripts/gen-biz-role-matrix.mjs", ["docs/technical/reference/B端功能矩阵-按角色.md"]],
   ["scripts/gen-perm-endpoint-matrix.mjs", ["packages/shared/tests/fixtures/ops-role-endpoint-matrix.json"]],
-  ["scripts/gen-table-inventory.mjs", ["docs/technical/reference/数据库表清单.md"]],
+  ["scripts/gen-table-inventory.mjs", [
+    "docs/technical/reference/数据库表清单.md",
+    "docs/technical/design/旧库调用清单.md",
+    "docs/technical/design/数据库设计/部署表清单.md",
+    "deploy/ume/db-cleanup/check-retired.sql",
+  ]],
   ["scripts/gen-backend-layers.mjs", ["docs/technical/reference/后端分层清单.md"]],
   // 只维护 README 末尾那个「未归类」小节，人工分组它不碰（理由见生成器文件头）
   ["scripts/gen-doc-index.mjs", ["docs/technical/README.md"]],
   // 运营端功能清单：它比权限矩阵多量一样东西 —— **谁看得见哪个菜单**。
   // 权限码可达（那是上面那份端点矩阵管的）不等于菜单里有那一行
   ["scripts/gen-ops-feature-list.py", ["docs/technical/reference/运营端-功能清单.md"]],
-  // 旧库下线的工作清单（用户 2026-11-27：业务不再访问旧库）：每迁一个模块就会变，不重跑就推不上去
-  ["scripts/gen-legacy-db-usage.py", ["docs/technical/design/旧库调用清单.md"]],
   // 商品领域的测试建表脚本按新库设计 DDL 生成：设计改了不重跑，测试就会跑在过时的表上
   ["backend/scripts/gen-product-test-schema.py", ["backend/shop-app/src/test/resources/schema-product-test.sql"]],
   // 平台基础库换表第 2 步：已换到新结构的平台表按新库设计建测试表

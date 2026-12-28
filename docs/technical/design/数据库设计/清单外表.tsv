@@ -1,0 +1,51 @@
+数据库	表名	用途	使用情况	处理建议	依据
+n_base	mall_recovery_cursor	按订单 ID 保存商城恢复任务进度	未见现行任务	排查独立补偿任务及旧版回滚配置，确认不再依赖游标。	切库 tables.tsv 曾指定主库，现行宿主未找到 ShopMallRecoveryJob。
+n_base	mch_end_schedule_event	门店端权益排期变更及前后快照	兼容分支仍有 SQL	核实同库模式是否彻底停用，归档排期快照，账户匹配不能替代事件。	JdbcSubscriptionRepository:232/250/423 存在同库逻辑。27 条涉及的门店均能匹配商城账户。
+n_base	mch_subscription_account	门店按业务类型管理订阅权益及版本	现行走商城库，旧库有独有数据	逐店核实归属、补迁或确认作废，重新比对后再处理。	按 ID 缺 6 条，再按租户、门店、主体、业务类型核对仍缺失。两表涉及同一批 6 家门店，均未逻辑删除。
+n_base	mch_subscription_period	订阅生效周期、时长及撤销记录	现行走商城库，旧库有独有数据	逐店核实归属、补迁或确认作废，重新比对后再处理。	按 ID 缺 6 条，再按租户和周期号核对仍缺失。两表涉及同一批 6 家门店，均未逻辑删除。
+n_base	sys_open_app	外部应用身份、权限范围及签名配置	外部调用未确认	核对支付、库存接口及网关授权关系，不随授权表删除。	保留 3 条注册信息，未见宿主直接访问。
+n_industry	bty_service_execution_fence	防止服务任务重复执行	旧链路停用，触发器仍在	先核对测试绑定，再按 V9 迁移	V9__drop_unused.sql 涵盖此表。有防改、防删触发器，两套旧库元数据过程也提到表名。
+n_industry	bty_service_execution_stock_intent	记录执行服务时的库存变更意图	旧链路停用，触发器仍在	先核对测试绑定，再按 V9 迁移	V9__drop_unused.sql 涵盖此表。有防改、防删触发器，两套旧库元数据过程也提到表名。
+n_industry	bty_source_observation	记录服务来源和结账关联信息	旧链路停用，触发器仍在	先核对测试绑定，再按 V9 迁移	V9__drop_unused.sql 涵盖此表。仍有 trg_bty_source_observation_domain_guard。
+n_mall	mall_catalog_schema_history	商城商品目录的数据库迁移版本与校验记录	迁移管理依赖	保留版本基线，防止重复迁移或校验失败。	2 条均成功，最后安装于 2026-12-28。窗口内有 1 次 INSERT。
+n_mall	mall_event_schema_history	商城事件的数据库迁移版本与校验记录	迁移管理依赖	保留版本基线，防止重复迁移或校验失败。	2 条均成功，最后安装于 2026-12-17。
+n_mall	mall_fulfillment_schema_history	商城履约的数据库迁移版本与校验记录	迁移管理依赖	保留版本基线，防止重复迁移或校验失败。	2 条均成功，最后安装于 2026-12-17。
+n_mall	mall_offline_schema_history	商城线下业务的数据库迁移版本与校验记录	迁移管理依赖	保留版本基线，防止重复迁移或校验失败。	2 条均成功，最后安装于 2026-12-17。
+n_mall	mall_order_schema_history	商城订单的数据库迁移版本与校验记录	迁移管理依赖	保留版本基线，防止重复迁移或校验失败。	3 条均成功，最后安装于 2026-12-17。
+n_mall	mall_refund_schema_history	商城退款的数据库迁移版本与校验记录	迁移管理依赖	保留版本基线，防止重复迁移或校验失败。	2 条均成功，最后安装于 2026-12-17。
+n_mall	mall_store_writer	门店写入方、状态和切换版本	商城代码在用	正式实例连接 n_mall。保留，切换或并发执行时可能短暂写入。	platstore 的 JdbcMallStoreWriter:51/60 插入并读取门店写入方。
+n_mall	mall_store_writer_change	记录门店写入方切换和对账	商城代码在用	正式实例连接 n_mall。保留，切换或并发执行时可能短暂写入。	platstore 的 JdbcMallStoreWriter:93/133 记录切换及对账。
+n_mall	mall_store_writer_ticket	切换期间追踪未完成写入	商城代码在用	正式实例连接 n_mall。保留，切换或并发执行时可能短暂写入。	platstore 的 JdbcMallStoreWriter:187/195 创建并释放临时票据。
+n_mall	mall_subscription_schema_history	商城订阅的数据库迁移版本与校验记录	迁移管理依赖	保留版本基线，防止重复迁移或校验失败。	2 条均成功，最后安装于 2026-12-17。
+n_member	ent_code_token	一次性核销令牌、过期时间和消费记录	仅见权限注册	核对发码、核销与缓存回退路径，再移除注册。	DataScopeRegistration:41 和部署包仍注册此表，未见直接读写。
+n_member	mbr_customer_profile	会员档案条目、可见范围与服务记录	有查询，来源未明	追踪报表或排查脚本来源，确认调用退出。	12 月 24 日有一次成功的跨库会员查询，子查询引用本表。
+n_member	mbr_guest_registration	散客登记、联系信息和账号认领	现行已转行业库	复核认领令牌和旧库专有字段、回退需求及个人信息留存期限。	GuestRegistrationStore 使用 ind_guest_registration。18 条按租户、主体、散客号全部匹配，门店、认领人及时间、联系密文、显示名、状态均相同。
+n_secret	flyway_schema_history	密钥库的数据库迁移版本与校验记录	迁移管理依赖	保留版本基线，防止重复迁移或校验失败。	5 条均成功，最后安装于 2026-11-27。
+n_secret	pay_channel_env_credential	支付渠道按环境绑定凭据	支付配置，调用未确认	由支付侧核对绑定、轮换与恢复链路。禁止按宿主零引用清理。	两表有外键关联。支付包 V52、V111、V122 引用，未见直接类引用。
+n_secret	pay_channel_env_credential_version	记录凭据版本、状态与材料引用	支付配置，调用未确认	由支付侧核对绑定、轮换与恢复链路。禁止按宿主零引用清理。	两表有外键关联。支付包 V52、V111、V122 引用，未见直接类引用。
+n_service	flyway_schema_history	服务库的数据库迁移版本与校验记录	迁移管理依赖	保留版本基线，防止重复迁移或校验失败。	4 条均成功，最后安装于 2026-11-27。
+n_service	geo_place	坐标对应的地址和地名	代码在用，落库待核	先追踪实际 SQL 数据源并验证功能，避免删掉唯一实表。	GeoPlace、PlaceResolver。默认 Mapper 走主库，七库只在 n_service 找到实表。
+n_service	geo_poi_cache	按区域缓存地图地点列表	代码在用，落库待核	先追踪实际 SQL 数据源并验证功能，避免删掉唯一实表。	GeoPoiCache、EstateCacheServiceImpl。默认 Mapper 走主库，七库只在 n_service 找到实表。
+n_service	lgs_carrier	承运商及配送能力配置	代码在用，落库待核	先追踪实际 SQL 数据源并验证功能，避免删掉唯一实表。	FulCarrier、LogisticsServiceImpl:194。默认 Mapper 走主库，七库只在 n_service 找到实表。
+n_service	notify_store_recipient	门店通知接收人和渠道地址	在用视图的底表	保留底表，迁移前需替换视图并验证通知读写。	information_schema 显示 mch_notify_recipient 视图依赖本表，宿主有对应实体。
+n_service	notify_store_setting	门店通知渠道与开关偏好	在用视图的底表	保留底表，迁移前需替换视图并验证通知读写。	information_schema 显示 mch_notify_pref 视图依赖本表，宿主有对应实体。
+n_service	svc_subject_evidence_file	主体证明文件元数据与加密材料引用	存量用途待核	先追踪主体档案、文件存储和留存要求。	38 条证明记录含 profile_id、file_no 和用途字段，未见直接宿主 SQL。
+n_trade_full	bty_appointment_operation	美业预约操作及经办人记录	未见现行读写	4 张工单未通过作废检查，暂缓整批清理	美业收尾 run.sh 的 OLD 明列此表。未发现生产类直接引用。
+n_trade_full	ord_appointment	旧预约主单、预约时间和顾客关联	旧链路无现行读写	4 张工单未通过作废检查，暂缓整批清理	4 张 OPEN 工单关联的预约仅见于旧主表，行业库缺失。
+n_trade_full	ord_appointment_command	预约指令和幂等结果	旧链路无现行读写	4 张工单未通过作废检查，暂缓整批清理	4 张 OPEN 工单关联的预约仅见于旧主表，行业库缺失。本表为配套历史数据。
+n_trade_full	ord_appointment_item	预约服务项目与资源明细	旧链路无现行读写	4 张工单未通过作废检查，暂缓整批清理	4 张 OPEN 工单关联的预约仅见于旧主表，行业库缺失。本表为配套历史数据。
+n_trade_full	ord_appointment_revision	预约变更版本与快照	旧链路无现行读写	4 张工单未通过作废检查，暂缓整批清理	4 张 OPEN 工单关联的预约仅见于旧主表，行业库缺失。本表为配套历史数据。
+n_trade_full	ord_checkout_confirmation	结账确认、请求摘要与金额	未见现行读写	4 张工单未通过作废检查，暂缓整批清理	美业收尾 run.sh 的 OLD 明列此表。未发现生产类直接引用。
+n_trade_full	ord_checkout_line	结账来源行与商品订单行关联	未见现行读写	4 张工单未通过作废检查，暂缓整批清理	美业收尾 run.sh 的 OLD 明列此表。未发现生产类直接引用。
+n_trade_full	ord_checkout_operation	结账操作主体和防重请求	未见现行读写	4 张工单未通过作废检查，暂缓整批清理	美业收尾 run.sh 的 OLD 明列此表。未发现生产类直接引用。
+n_trade_full	ord_checkout_payment_request	结账与支付操作的关联请求	未见现行读写	4 张工单未通过作废检查，暂缓整批清理	美业收尾 run.sh 的 OLD 明列此表。未发现生产类直接引用。
+n_trade_full	ord_checkout_quote	报价版本、计价结果与有效期	未见现行读写	4 张工单未通过作废检查，暂缓整批清理	美业收尾 run.sh 的 OLD 明列此表。未发现生产类直接引用。
+n_trade_full	ord_manual_service_admission	手工服务准入及订单原始凭证	历史订单仍读取	订单详情、退款与退库存需要查询，空表也必须保留。	HistoricalManualReceiptMapper:19 在源码和部署包均存在。
+n_trade_full	ord_manual_service_admission_action	手工准入变更动作、原因与结果	未见现行读写	4 张工单未通过作废检查，暂缓整批清理	美业收尾 run.sh 的 OLD 明列此表。与仍在读取的准入主表分开处理。
+n_trade_full	rsv_booking	预约资源占用主记录	现行同名表走行业库	4 张工单未通过作废检查，暂缓整批清理	BookingMappers 与 BeautyIndustryTables 指向 n_industry，同名表实测 8 行。
+n_trade_full	rsv_booking_segment	预约分段和资源切换	现行同名表走行业库	4 张工单未通过作废检查，暂缓整批清理	BookingMappers 与 BeautyIndustryTables 指向 n_industry，同名表实测 3 行。
+n_trade_full	rsv_booking_unit	预约所占资源及时段明细	现行同名表走行业库	4 张工单未通过作废检查，暂缓整批清理	BookingMappers 与 BeautyIndustryTables 指向 n_industry，同名表实测 71 行。
+n_trade_full	rsv_personnel_skill	人员能服务的商品及技能等级	现行同名表走行业库	4 张工单未通过作废检查，暂缓整批清理	BookingMappers 与 BeautyIndustryTables 指向 n_industry，同名表实测 2 行。
+n_trade_full	rsv_resource	技师、房间等可预约资源	现行同名表走行业库	4 张工单未通过作废检查，暂缓整批清理	BookingMappers 与 BeautyIndustryTables 指向 n_industry，同名表实测 3 行。
+n_trade_full	rsv_resource_bucket	时段容量及锁定、确认数量	现行同名表走行业库	4 张工单未通过作废检查，暂缓整批清理	BookingMappers 与 BeautyIndustryTables 指向 n_industry，同名表实测 64 行。
+n_trade_full	rsv_schedule_rule	资源排班及日期例外	现行同名表走行业库	4 张工单未通过作废检查，暂缓整批清理	BookingMappers 与 BeautyIndustryTables 指向 n_industry，同名表实测 2 行。

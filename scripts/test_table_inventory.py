@@ -93,6 +93,19 @@ class InventoryTest(unittest.TestCase):
         self.assertIn('sys_dict_item', self.rows['n_mall'])
         self.assertFalse(self.rows['n_mall']['sys_dict_item'][1])
 
+    def test_deployed_structure(self):
+        from table_inventory import STRUCTURE, deployed_doc, format_structure, read
+        export = ['n_base\tx\tBASE TABLE\tid\tbigint unsigned\tNO\tPRI',
+                  'n_base\tx\tBASE TABLE\ttitle\tvarchar(32)\tYES\t']
+        self.assertIn('id bigint unsigned PK, title varchar(32)?', format_structure(export))
+        with self.assertRaisesRegex(ValueError, '七库'):
+            deployed_doc(self.rows, {}, {}, format_structure(export))
+        structure = read(STRUCTURE)
+        with self.assertRaisesRegex(ValueError, '退役表重新出现'):
+            deployed_doc(self.rows, {}, {}, structure + 'n_base\tmall_store_writer\tBASE TABLE\tid int\n')
+        with self.assertRaisesRegex(ValueError, '请复核清单外表'):
+            deployed_doc(self.rows, {}, {}, structure + 'n_base\tnew_table\tBASE TABLE\tid int\n')
+
     def test_cleanup_scope(self):
         from table_inventory import retired_objects, check_retired
         objects = retired_objects()
@@ -101,6 +114,12 @@ class InventoryTest(unittest.TestCase):
         self.assertIn(('n_member', 'prd_topic'), objects)
         self.assertNotIn(('n_trade_full', 'prd_topic'), objects)
         self.assertFalse(any(name == 'commerce_event_inbox' for _, name in objects))
+        for name in ('mall_store_writer', 'mall_store_writer_change', 'mall_store_writer_ticket'):
+            self.assertIn(('n_base', name), objects)
+            self.assertNotIn(('n_mall', name), objects)
+        self.assertIn(('n_member', 'pmt_preset_template'), objects)
+        self.assertEqual(6, sum(db == 'n_base' and name.startswith('nf_bak_')
+                               for db, name in objects))
         check_retired(self.rows, objects)
         with self.assertRaisesRegex(ValueError, 'n_base.mall_order'):
             check_retired({'n_base': {'mall_order': None}}, objects)
