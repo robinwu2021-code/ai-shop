@@ -95,6 +95,10 @@ class PosSaleCanonicalMysqlTest {
         assertThat(lines).extracting(Line::memberAtPayment).containsExactly(false, false);
         assertThat(lines).extracting(Line::discount).containsExactly(20L, 0L);
         assertThat(lines).extracting(Line::paid).containsExactly(230L, 50L);
+        db.update("UPDATE ord_price_quote SET retained_ref='UNRELATED' WHERE retained_ref='S01'");
+        var unmatched = facts.canonicalLines("MAIN", "E1", "S1", "ACT1", 0, 2000, endUtc);
+        assertThat(unmatched).extracting(Line::discount).containsExactly(0L, 0L);
+        assertThat(unmatched).allMatch(line -> line.memberAtPayment() == null);
     }
 
     private static OrdItem item(long id, int quantity, long unitPrice, long paid) {

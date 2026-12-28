@@ -27075,111 +27075,6 @@ SELECT p.point_code, 'BIZ_ROLE_PERMS', p.name, p.point_code, 'IMPLEMENTED', p.ui
         UNION ALL SELECT 'biz:staff:pwd-reset' AS point_code, '重发员工临时密码' AS name, 1 AS ui_ready, 810 AS sort) p
  WHERE NOT EXISTS (SELECT 1 FROM sys_function_point x WHERE x.point_code = p.point_code)
 $$
-CREATE TABLE IF NOT EXISTS ord_payment
-(
-    id bigint NOT NULL AUTO_INCREMENT,
-    tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
-    record_no varchar(32) DEFAULT NULL,
-    entity_no varchar(32) DEFAULT NULL,
-    store_no varchar(32) DEFAULT NULL,
-    amount_minor bigint NOT NULL DEFAULT 0,
-    currency char(3) DEFAULT NULL,
-    method varchar(16) DEFAULT NULL,
-    pay_group_no varchar(32) DEFAULT NULL,
-    biz_type varchar(16) DEFAULT NULL,
-    biz_no varchar(64) DEFAULT NULL,
-    store_order_no varchar(32) DEFAULT NULL,
-    source varchar(16) DEFAULT NULL,
-    purpose varchar(16) DEFAULT NULL,
-    note varchar(400) DEFAULT NULL,
-    received_at datetime(3) DEFAULT NULL,
-    status varchar(10) DEFAULT NULL,
-    corrected tinyint NOT NULL DEFAULT 0,
-    corrects_record_no varchar(32) DEFAULT NULL,
-    recorded_by varchar(32) DEFAULT NULL,
-    cash_shift_no varchar(32) DEFAULT NULL,
-    pay_order_no varchar(64) DEFAULT NULL,
-    pay_channel varchar(32) DEFAULT NULL,
-    trade_no varchar(128) DEFAULT NULL,
-    connection_no varchar(32) DEFAULT NULL,
-    redemption_no varchar(32) DEFAULT NULL,
-    quantity decimal(20,6) NOT NULL DEFAULT 0,
-    unit varchar(32) DEFAULT NULL,
-    reversal_no varchar(32) DEFAULT NULL,
-    external_receipt_ref varchar(256) DEFAULT NULL,
-    property_no varchar(32) DEFAULT NULL,
-    room_ref varchar(64) DEFAULT NULL,
-    external_ref varchar(64) DEFAULT NULL,
-    split_share_no varchar(32) DEFAULT NULL,
-    exception_reason varchar(32) DEFAULT NULL,
-    refund_no varchar(32) DEFAULT NULL,
-    deleted tinyint NOT NULL DEFAULT 0,
-    request_key varchar(64) DEFAULT NULL,
-    offline_request_hash char(64) DEFAULT NULL,
-    offline_history TEXT NULL,
-    pay_entry varchar(32) DEFAULT NULL,
-    version bigint NOT NULL DEFAULT 0,
-    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    created_by varchar(64) DEFAULT NULL,
-    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    updated_by varchar(64) DEFAULT NULL,
-    PRIMARY KEY (id),
-    CONSTRAINT uk_ord_payment_offline_record_no UNIQUE (tenant_no,record_no),
-    CONSTRAINT uk_ord_payment_entity_no_source_request_key UNIQUE (entity_no,source,request_key),
-    CONSTRAINT uk_ord_payment_pay_order_no UNIQUE (pay_order_no,store_order_no),
-    CONSTRAINT uk_ord_payment_redemption_n UNIQUE (redemption_no),
-    CONSTRAINT uk_ord_payment_reversal_no UNIQUE (reversal_no)
-)
-$$
-CREATE TABLE IF NOT EXISTS ord_terminal_payment
-(
-    id bigint NOT NULL AUTO_INCREMENT,
-    tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
-    attempt_no varchar(32) NOT NULL,
-    entity_no varchar(32) NOT NULL,
-    store_no varchar(32) NOT NULL,
-    pay_group_no varchar(32) DEFAULT NULL,
-    store_order_no varchar(32) NOT NULL,
-    terminal_no varchar(64) DEFAULT NULL,
-    entry varchar(24) NOT NULL,
-    present_as varchar(8) DEFAULT NULL,
-    pay_order_no varchar(100) DEFAULT NULL,
-    amount_minor bigint NOT NULL,
-    currency char(3) NOT NULL,
-    product_code varchar(32) DEFAULT NULL,
-    status varchar(12) NOT NULL,
-    active_key varchar(32) GENERATED ALWAYS AS (CASE WHEN status IN ('CREATING','PENDING','UNKNOWN','CLOSING') THEN store_order_no END),
-    idem_key varchar(64) NOT NULL,
-    request_sha256 char(64) NOT NULL,
-    expire_at datetime(3) NOT NULL,
-    paid_minor bigint DEFAULT NULL,
-    pay_channel varchar(32) DEFAULT NULL,
-    payment_method varchar(16) DEFAULT NULL,
-    channel_trade_no varchar(128) DEFAULT NULL,
-    card_brand varchar(16) DEFAULT NULL,
-    card_masked varchar(24) DEFAULT NULL,
-    entry_mode varchar(16) DEFAULT NULL,
-    auth_code varchar(16) DEFAULT NULL,
-    card_source varchar(8) DEFAULT NULL,
-    paid_at datetime(3) DEFAULT NULL,
-    refunded_minor bigint NOT NULL DEFAULT 0,
-    fail_code varchar(48) DEFAULT NULL,
-    last_event_id varchar(96) DEFAULT NULL,
-    operator_no varchar(64) DEFAULT NULL,
-    settled_at datetime(3) DEFAULT NULL,
-    deleted tinyint NOT NULL DEFAULT 0,
-    version bigint NOT NULL DEFAULT 0,
-    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    created_by varchar(64) DEFAULT NULL,
-    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    updated_by varchar(64) DEFAULT NULL,
-    PRIMARY KEY (id),
-    CONSTRAINT uk_otp_attempt UNIQUE (tenant_no,attempt_no),
-    CONSTRAINT uk_otp_idem UNIQUE (tenant_no,store_no,idem_key),
-    CONSTRAINT uk_otp_active UNIQUE (tenant_no,active_key),
-    CONSTRAINT uk_otp_pay_order UNIQUE (tenant_no,pay_order_no)
-)
-$$
 CREATE TABLE IF NOT EXISTS ord_split_plan
 (
     id bigint NOT NULL AUTO_INCREMENT,
@@ -27246,6 +27141,115 @@ CREATE TABLE IF NOT EXISTS ord_split_share
     CONSTRAINT uk_ord_split_share_share_no UNIQUE (share_no)
 )
 $$
+ALTER TABLE ord_status_log ADD COLUMN action_code varchar(40) DEFAULT NULL
+$$
+ALTER TABLE ord_status_log ADD COLUMN action_params text DEFAULT NULL
+$$
+CREATE TABLE IF NOT EXISTS ord_payment
+(
+    id bigint NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+    record_no varchar(32) DEFAULT NULL,
+    entity_no varchar(32) DEFAULT NULL,
+    store_no varchar(32) DEFAULT NULL,
+    amount_minor bigint NOT NULL DEFAULT 0,
+    currency char(3) DEFAULT NULL,
+    method varchar(16) DEFAULT NULL,
+    pay_group_no varchar(32) DEFAULT NULL,
+    biz_type varchar(16) DEFAULT NULL,
+    biz_no varchar(64) DEFAULT NULL,
+    store_order_no varchar(32) DEFAULT NULL,
+    source varchar(16) DEFAULT NULL,
+    purpose varchar(16) DEFAULT NULL,
+    note varchar(400) DEFAULT NULL,
+    received_at datetime(3) DEFAULT NULL,
+    status varchar(24) DEFAULT NULL,
+    corrected tinyint NOT NULL DEFAULT 0,
+    corrects_record_no varchar(32) DEFAULT NULL,
+    recorded_by varchar(32) DEFAULT NULL,
+    cash_shift_no varchar(32) DEFAULT NULL,
+    pay_order_no varchar(64) DEFAULT NULL,
+    pay_channel varchar(32) DEFAULT NULL,
+    trade_no varchar(128) DEFAULT NULL,
+    connection_no varchar(32) DEFAULT NULL,
+    redemption_no varchar(32) DEFAULT NULL,
+    quantity decimal(20,6) NOT NULL DEFAULT 0,
+    unit varchar(32) DEFAULT NULL,
+    reversal_no varchar(32) DEFAULT NULL,
+    external_receipt_ref varchar(256) DEFAULT NULL,
+    property_no varchar(32) DEFAULT NULL,
+    room_ref varchar(64) DEFAULT NULL,
+    external_ref varchar(64) DEFAULT NULL,
+    split_share_no varchar(32) DEFAULT NULL,
+    exception_reason varchar(32) DEFAULT NULL,
+    refund_no varchar(32) DEFAULT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    request_key varchar(64) DEFAULT NULL,
+    offline_request_hash char(64) DEFAULT NULL,
+    offline_history TEXT NULL,
+    pay_entry varchar(32) DEFAULT NULL,
+    version bigint NOT NULL DEFAULT 0,
+    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by varchar(64) DEFAULT NULL,
+    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by varchar(64) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_ord_payment_offline_record_no UNIQUE (tenant_no,record_no),
+    CONSTRAINT uk_ord_payment_entity_no_source_request_key UNIQUE (entity_no,source,request_key),
+    CONSTRAINT uk_ord_payment_pay_order_no UNIQUE (pay_order_no,store_order_no),
+    CONSTRAINT uk_ord_payment_redemption_n UNIQUE (redemption_no),
+    CONSTRAINT uk_ord_payment_reversal_no UNIQUE (reversal_no)
+)
+$$
+CREATE TABLE IF NOT EXISTS ord_terminal_payment
+(
+    id bigint NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+    attempt_no varchar(32) NOT NULL,
+    entity_no varchar(32) NOT NULL,
+    store_no varchar(32) NOT NULL,
+    pay_group_no varchar(32) DEFAULT NULL,
+    store_order_no varchar(32) NOT NULL,
+    terminal_no varchar(64) DEFAULT NULL,
+    entry varchar(24) NOT NULL,
+    present_as varchar(8) DEFAULT NULL,
+    pay_order_no varchar(100) DEFAULT NULL,
+    amount_minor bigint NOT NULL,
+    currency char(3) NOT NULL,
+    product_code varchar(32) DEFAULT NULL,
+    status varchar(24) NOT NULL,
+    active_key varchar(32) GENERATED ALWAYS AS (CASE WHEN status IN ('CREATING','PENDING','UNKNOWN','CLOSING') THEN store_order_no END),
+    idem_key varchar(64) NOT NULL,
+    request_sha256 char(64) NOT NULL,
+    expire_at datetime(3) NOT NULL,
+    paid_minor bigint DEFAULT NULL,
+    pay_channel varchar(32) DEFAULT NULL,
+    payment_method varchar(16) DEFAULT NULL,
+    channel_trade_no varchar(128) DEFAULT NULL,
+    card_brand varchar(16) DEFAULT NULL,
+    card_masked varchar(24) DEFAULT NULL,
+    entry_mode varchar(16) DEFAULT NULL,
+    auth_code varchar(16) DEFAULT NULL,
+    card_source varchar(8) DEFAULT NULL,
+    paid_at datetime(3) DEFAULT NULL,
+    refunded_minor bigint NOT NULL DEFAULT 0,
+    fail_code varchar(48) DEFAULT NULL,
+    last_event_id varchar(96) DEFAULT NULL,
+    operator_no varchar(64) DEFAULT NULL,
+    settled_at datetime(3) DEFAULT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    version bigint NOT NULL DEFAULT 0,
+    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by varchar(64) DEFAULT NULL,
+    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by varchar(64) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_otp_attempt UNIQUE (tenant_no,attempt_no),
+    CONSTRAINT uk_otp_idem UNIQUE (tenant_no,store_no,idem_key),
+    CONSTRAINT uk_otp_active UNIQUE (tenant_no,active_key),
+    CONSTRAINT uk_otp_pay_order UNIQUE (tenant_no,pay_order_no)
+)
+$$
 CREATE TABLE IF NOT EXISTS ord_terminal_refund
 (
     id bigint NOT NULL AUTO_INCREMENT,
@@ -27264,7 +27268,7 @@ CREATE TABLE IF NOT EXISTS ord_terminal_refund
     amount_minor bigint NOT NULL,
     currency char(3) NOT NULL,
     reason varchar(128) DEFAULT NULL,
-    status varchar(12) NOT NULL,
+    status varchar(24) NOT NULL,
     operator_no varchar(32) NOT NULL,
     approver_no varchar(32) DEFAULT NULL,
     grant_no varchar(32) DEFAULT NULL,
@@ -27300,7 +27304,7 @@ CREATE TABLE IF NOT EXISTS ord_fulfillment
     source_version bigint DEFAULT NULL,
     actor_no varchar(64) DEFAULT NULL,
     verify_code_hash char(64) DEFAULT NULL,
-    status varchar(10) DEFAULT NULL,
+    status varchar(24) DEFAULT NULL,
     inventory_receipt_json longtext NULL,
     error_code varchar(32) DEFAULT NULL,
     fulfillment_kind varchar(32) DEFAULT NULL,
@@ -27350,7 +27354,7 @@ CREATE TABLE IF NOT EXISTS ord_fulfillment_unit
     work_order_no varchar(32) DEFAULT NULL,
     binding_no varchar(32) DEFAULT NULL,
     binding_revision bigint DEFAULT NULL,
-    state varchar(10) DEFAULT NULL,
+    state varchar(24) DEFAULT NULL,
     current_execution_no varchar(32) DEFAULT NULL,
     attempt_no int DEFAULT NULL,
     source_kind varchar(32) DEFAULT NULL,
@@ -27383,7 +27387,7 @@ CREATE TABLE IF NOT EXISTS ord_pricing_definition
     template_no varchar(32) NOT NULL,
     version_no bigint NOT NULL,
     revision_no varchar(32) NOT NULL,
-    status varchar(10) NOT NULL,
+    status varchar(24) NOT NULL,
     active_flag tinyint GENERATED ALWAYS AS (CASE WHEN status = 'ACTIVE' AND deleted = 0 THEN 1 END),
     effective_from datetime(3) DEFAULT NULL,
     effective_to datetime(3) DEFAULT NULL,
@@ -27427,6 +27431,8 @@ ALTER TABLE ord_pay_group ADD COLUMN payable_sealed_at bigint DEFAULT NULL
 $$
 ALTER TABLE ord_pay_group ADD COLUMN replaces_pay_group_no varchar(32) DEFAULT NULL
 $$
+ALTER TABLE ord_store_order ADD COLUMN store_remark varchar(255) DEFAULT NULL
+$$
 ALTER TABLE ord_store_order ADD COLUMN order_kind varchar(16) NOT NULL DEFAULT 'NORMAL'
 $$
 ALTER TABLE ord_store_order ADD COLUMN source_system varchar(32) DEFAULT NULL
@@ -27459,11 +27465,7 @@ ALTER TABLE ord_store_order ADD COLUMN cancel_reason varchar(100) DEFAULT NULL
 $$
 ALTER TABLE ord_store_order ADD COLUMN inventory_owner varchar(32) DEFAULT NULL
 $$
-ALTER TABLE ord_store_order ADD COLUMN store_remark varchar(255) DEFAULT NULL
-$$
-ALTER TABLE ord_status_log ADD COLUMN action_code varchar(40) DEFAULT NULL
-$$
-ALTER TABLE ord_status_log ADD COLUMN action_params text DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN dine_idem_key varchar(128) DEFAULT NULL
 $$
 ALTER TABLE ord_item ADD COLUMN line_no varchar(32) DEFAULT NULL
 $$
@@ -27499,7 +27501,7 @@ ALTER TABLE ord_price_quote_allocation ADD COLUMN currency char(3) DEFAULT NULL
 $$
 ALTER TABLE ord_price_quote_allocation ADD COLUMN points bigint DEFAULT NULL
 $$
-ALTER TABLE ord_price_quote_allocation ADD COLUMN status varchar(10) DEFAULT NULL
+ALTER TABLE ord_price_quote_allocation ADD COLUMN status varchar(24) DEFAULT NULL
 $$
 ALTER TABLE ord_price_quote_allocation ADD COLUMN authorization_no varchar(32) DEFAULT NULL
 $$
@@ -27517,7 +27519,7 @@ ALTER TABLE ord_price_quote_allocation ADD COLUMN actor_no varchar(64) DEFAULT N
 $$
 ALTER TABLE ord_price_quote_allocation ADD COLUMN review_no varchar(32) DEFAULT NULL
 $$
-ALTER TABLE ord_price_quote_allocation ADD COLUMN review_status varchar(10) DEFAULT NULL
+ALTER TABLE ord_price_quote_allocation ADD COLUMN review_status varchar(24) DEFAULT NULL
 $$
 ALTER TABLE ord_price_quote_allocation ADD COLUMN fee_scope_no varchar(32) DEFAULT NULL
 $$
@@ -27539,9 +27541,9 @@ ALTER TABLE ord_after_sale ADD COLUMN actor_no varchar(64) DEFAULT NULL
 $$
 ALTER TABLE ord_after_sale ADD COLUMN review_no varchar(32) DEFAULT NULL
 $$
-ALTER TABLE ord_after_sale ADD COLUMN kitchen_status varchar(10) DEFAULT NULL
+ALTER TABLE ord_after_sale ADD COLUMN kitchen_status varchar(24) DEFAULT NULL
 $$
-ALTER TABLE ord_after_sale ADD COLUMN refund_status varchar(10) DEFAULT NULL
+ALTER TABLE ord_after_sale ADD COLUMN refund_status varchar(24) DEFAULT NULL
 $$
 ALTER TABLE ord_after_sale ADD COLUMN currency varchar(8) DEFAULT NULL
 $$
@@ -27614,6 +27616,12 @@ $$
 ALTER TABLE ord_refund_obligation ADD COLUMN created_by varchar(64) DEFAULT NULL
 $$
 ALTER TABLE ord_refund_obligation ADD COLUMN updated_by varchar(64) DEFAULT NULL
+$$
+ALTER TABLE ord_refund_obligation ADD COLUMN entity_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE ord_refund_obligation ADD COLUMN store_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE prd_goods ADD COLUMN category_name varchar(64) DEFAULT NULL
 $$
 ALTER TABLE ord_store_order MODIFY COLUMN pay_group_no varchar(64) NULL
 $$
@@ -28403,4 +28411,36 @@ $$
 CALL t_nullable('ent_usage', 'tenant_no,usage_no,usage_type,promo_type,user_no,entity_no,status,occurred_at')
 $$
 SET SESSION sql_mode = DEFAULT
+$$
+CREATE TRIGGER trg_order_batch_insert BEFORE INSERT ON ord_store_order FOR EACH ROW
+SET NEW.dine_idem_key = IF(NEW.order_kind='DINE_BATCH',
+    (SELECT c.idem_key FROM ord_create_intent c WHERE c.pay_no=NEW.pay_group_no), NULL)
+$$
+CREATE TRIGGER trg_refund_scope_insert BEFORE INSERT ON ord_refund_obligation FOR EACH ROW
+SET NEW.entity_no = (SELECT s.entity_no FROM ord_store_order s
+                     WHERE s.tenant_no=NEW.tenant_no AND s.store_order_no=NEW.store_order_no),
+    NEW.store_no = (SELECT s.store_no FROM ord_store_order s
+                    WHERE s.tenant_no=NEW.tenant_no AND s.store_order_no=NEW.store_order_no)
+$$
+CREATE TRIGGER trg_goods_category_insert BEFORE INSERT ON prd_goods FOR EACH ROW
+SET NEW.category_name = (SELECT c.name FROM prd_category c
+                         WHERE c.category_no=NEW.category_no AND c.deleted=0 FOR SHARE)
+$$
+CREATE TRIGGER trg_goods_category_update BEFORE UPDATE ON prd_goods FOR EACH ROW
+SET NEW.category_name = IF(NEW.category_no <=> OLD.category_no, NEW.category_name,
+    (SELECT c.name FROM prd_category c WHERE c.category_no=NEW.category_no AND c.deleted=0 FOR SHARE))
+$$
+CREATE TRIGGER trg_category_insert AFTER INSERT ON prd_category FOR EACH ROW
+UPDATE prd_goods SET category_name=IF(NEW.deleted=0,NEW.name,NULL), updated_at=updated_at
+WHERE category_no=NEW.category_no
+$$
+CREATE TRIGGER trg_category_update AFTER UPDATE ON prd_category FOR EACH ROW
+UPDATE prd_goods SET category_name=IF(category_no=NEW.category_no AND NEW.deleted=0,NEW.name,NULL),
+    updated_at=updated_at
+WHERE category_no IN (OLD.category_no,NEW.category_no)
+  AND (NOT (OLD.category_no <=> NEW.category_no) OR NOT (CAST(OLD.name AS BINARY) <=> CAST(NEW.name AS BINARY))
+       OR NOT (OLD.deleted <=> NEW.deleted))
+$$
+CREATE TRIGGER trg_category_delete AFTER DELETE ON prd_category FOR EACH ROW
+UPDATE prd_goods SET category_name=NULL, updated_at=updated_at WHERE category_no=OLD.category_no
 $$

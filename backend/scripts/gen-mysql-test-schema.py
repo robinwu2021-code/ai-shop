@@ -268,7 +268,10 @@ def render_one(names):
 
 
 def render():
-    return render_one(SOURCES)
+    # V28 原生同步仅安装在 MySQL。旧混合库已有设计表和补充列。
+    migration = RES.parents[3] / "shop-core/src/main/resources/db/n_trade/V28__trade_read_projections.sql"
+    triggers = re.findall(r"(?ms)^CREATE TRIGGER .*?;", migration.read_text(encoding="utf-8"))
+    return render_one(SOURCES) + "".join(t[:-1] + SEP for t in triggers)
 
 
 def main():

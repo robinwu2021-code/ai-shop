@@ -117,7 +117,9 @@ CREATE TABLE `prd_goods` (
   `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
+  `category_name` varchar(64) DEFAULT NULL COMMENT '收银快照的有效平台类目名',
   PRIMARY KEY (`id`),
+  KEY `idx_goods_category` (`category_no`),
   KEY `idx_entity` (`entity_no`),
   KEY `idx_goods_cat_sales` (`deleted`, `on_sale`, `audit_status`, `category_no`, `sales`),
   KEY `idx_goods_sales` (`deleted`, `on_sale`, `audit_status`, `sales`),
@@ -193,7 +195,7 @@ CREATE TABLE `prd_sku` (
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
-  KEY `idx_goods` (`goods_no`),
+  KEY `idx_goods` (`goods_no`, `market`, `tenant_no`, `sku_no`, `deleted`, `status`, `price`, `barcode`, `updated_at`),
   KEY `idx_sku_barcode` (`tenant_no`, `barcode`),
   UNIQUE KEY `uk_entity_sku_market` (`entity_no`, `sku_no`, `market`),
   UNIQUE KEY `uk_sku_merchant_code` (`tenant_no`, `entity_no`, `merchant_sku_code`)
@@ -931,7 +933,9 @@ CREATE TABLE `ord_store_order` (
   `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
+  `dine_idem_key` varchar(128) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '后付点菜单的建单幂等键',
   PRIMARY KEY (`id`),
+  KEY `idx_order_store_paid` (`tenant_no`, `store_no`, `admission_kind`, `paid_at`),
   KEY `idx_entity_status` (`entity_no`, `status`),
   KEY `idx_pay_group` (`pay_group_no`),
   KEY `idx_sub_order_community` (`community_no`, `id`),
@@ -1002,6 +1006,7 @@ CREATE TABLE `ord_item` (
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
+  KEY `idx_item_batch_order` (`source_batch_no`, `store_order_no`),
   KEY `idx_pay_group` (`pay_group_no`),
   KEY `idx_store_order` (`store_order_no`),
   UNIQUE KEY `uk_ord_item_store_order_no_line_no` (`store_order_no`, `line_no`)
@@ -1771,7 +1776,10 @@ CREATE TABLE `ord_refund_obligation` (
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
   `input_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '义务输入摘要（防重放）',
+  `entity_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '原门店订单所属主体编号',
+  `store_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '原门店订单所属门店编号',
   PRIMARY KEY (`id`),
+  KEY `idx_refund_store_time` (`tenant_no`, `entity_no`, `store_no`, `created_at`),
   KEY `idx_refund_obligation_recover` (`state`, `next_attempt_at`),
   UNIQUE KEY `uk_refund_obligation_source` (`execution_no`, `kind`, `source_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='退款义务：一次售后要退的各项——现金、券、积分、库存，各自执行、各自重试'

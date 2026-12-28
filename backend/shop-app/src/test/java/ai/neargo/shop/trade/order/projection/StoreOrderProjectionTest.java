@@ -428,7 +428,8 @@ class StoreOrderProjectionTest {
     private String batch(String batchNo) {
         String g = group("WAIT_PAY");
         String s = store(g, "WAIT_FULFILL", "STORE", "DINE_IN", 0, 1000);
-        jdbc.update("UPDATE ord_store_order SET caller='FOOD', order_kind='DINE_BATCH' WHERE store_order_no=?", s);
+        jdbc.update("UPDATE ord_store_order SET caller='FOOD', order_kind='DINE_BATCH', dine_idem_key=?"
+                + " WHERE store_order_no=?", batchNo, s);
         jdbc.update("INSERT INTO ord_create_intent(pay_no,user_no,endpoint,idem_key,request_hash,stock_authority,"
                 + "stock_needs_json,status,next_attempt_at,created_at,updated_at) VALUES(?,'USER',?,?,'H','INVENTORY','[]',"
                 + "'COMMITTED',0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", g, "INDUSTRY_ORDER:" + g, batchNo);

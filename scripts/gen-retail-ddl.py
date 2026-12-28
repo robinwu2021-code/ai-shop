@@ -692,6 +692,24 @@ def build(base_dir):
             t['keys'] = fix_keys(name, t['keys'], t['cols'])
     for t in trade.values():
         ensure_audit(t)
+    # V28 已确认的四个读字段。序列中的建单意图表与同步触发器随 Flyway 安装。
+    trade['prd_goods']['cols'].append("  `category_name` varchar(64) DEFAULT NULL COMMENT '收银快照的有效平台类目名'")
+    trade['ord_sub_order']['cols'].append(
+        "  `dine_idem_key` varchar(128) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '后付点菜单的建单幂等键'")
+    trade['ord_refund_obligation']['cols'] += [
+        "  `entity_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '原门店订单所属主体编号'",
+        "  `store_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '原门店订单所属门店编号'"]
+    for table, key in {
+        'prd_goods': 'idx_goods_category category_no',
+        'ord_sub_order': 'idx_order_store_paid tenant_no store_no admission_kind paid_at',
+        'ord_item': 'idx_item_batch_order source_batch_no sub_order_no',
+        'ord_refund_obligation': 'idx_refund_store_time tenant_no entity_no store_no created_at',
+    }.items():
+        name, *columns = key.split()
+        trade[table]['keys'].insert(1, '  KEY `%s` (`%s`)' % (name, '`, `'.join(columns)))
+    sku_keys = trade['prd_sku']['keys']
+    sku_keys[sku_keys.index('  KEY `idx_goods` (`goods_no`)')] = (
+        '  KEY `idx_goods` (`goods_no`, `market`, `tenant_no`, `sku_no`, `deleted`, `status`, `price`, `barcode`, `updated_at`)')
     move_booking(trade, torder, ind, iorder)
     header = ('-- 门店交易库 n_trade：建库建表（零售域第二段定稿，ADR-068）。由 scripts/gen-retail-ddl.py 生成，不要手改。\n'
               '-- 基础：ai-shop-slim 字段草案生成的 05-n_trade.sql；改动：方案与表清单 A1–A6、B1–B2、C1，状态短值换值表。\n\n'

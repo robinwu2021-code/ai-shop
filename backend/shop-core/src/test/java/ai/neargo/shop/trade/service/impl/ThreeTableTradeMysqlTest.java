@@ -83,22 +83,24 @@ class ThreeTableTradeMysqlTest {
                 db.update("INSERT INTO ord_item(store_order_no,source_batch_no) SELECT 'BILL',CONCAT('B',i) FROM sample");
                 db.update("INSERT INTO ord_item(store_order_no,source_batch_no) VALUES ('BILL','B1'),('OTHER','B1')");
                 var batchNos = IntStream.rangeClosed(1, 100).mapToObj(i -> "A" + i).toList();
-                check("unpaid", session::clearCache, () -> dine.unpaidOf("BILL"), 100, 2);
-                check("paid", session::clearCache, () -> dine.paidBillsOf(batchNos), 100, 2);
+                check("unpaid", session::clearCache, () -> dine.unpaidOf("BILL"), 100, 1);
+                check("paid", session::clearCache, () -> dine.paidBillsOf(batchNos), 100, 1);
                 db.update("INSERT INTO prd_category(category_no,name) VALUES ('C','Tea')");
                 db.update("INSERT INTO prd_goods(goods_no,store_no,entity_no,category_no) VALUES ('G','S','E','C')");
                 db.update("INSERT INTO prd_sku(sku_no,goods_no,market) SELECT CONCAT('K',i),'G','TW' FROM sample");
                 var page = check("sku", session::clearCache, () -> products.page("MAIN","E","S","TW",null,null,
-                        true,true,null,null,null,100), 100, 2);
+                        true,true,null,null,null,100), 100, 1);
                 assertThat(page).allMatch(r -> "Tea".equals(r.categoryName()));
+                assertThat(db.queryForObject("SELECT category_name FROM prd_goods WHERE goods_no='G'", String.class))
+                        .isEqualTo("Tea");
                 db.update("""
                         INSERT INTO ord_refund_obligation(execution_no,store_order_no,authority_proof,kind,state,payload_json)
                         SELECT CONCAT('SRX',i),CONCAT('A',i),CONCAT('R',i),'COLLECT','FAILED','PAY' FROM sample
                         """);
                 var refs = IntStream.rangeClosed(1, 100).mapToObj(i -> "R" + i).toList();
-                check("refund", session::clearCache, () -> refunds.payRefunds("E", refs), 100, 2);
-                check("heads", session::clearCache, () -> refunds.page("E","S",null,null,null,null,null,null,50), 50, 2);
-                check("legs", session::clearCache, () -> refunds.legs("E","S",null,null,null), 100, 2);
+                check("refund", session::clearCache, () -> refunds.payRefunds("E", refs), 100, 1);
+                check("heads", session::clearCache, () -> refunds.page("E","S",null,null,null,null,null,null,50), 50, 1);
+                check("legs", session::clearCache, () -> refunds.legs("E","S",null,null,null), 100, 1);
                 db.update("""
                         INSERT INTO ord_store_order(store_order_no,entity_no,store_no,admission_kind,paid_at,currency)
                         SELECT CONCAT('POS',i),'E','S','STORE_SALE',1000,'TWD' FROM sample
@@ -107,7 +109,7 @@ class ThreeTableTradeMysqlTest {
                 db.update("UPDATE ord_store_order SET refund_progress='FULL' WHERE store_order_no='POS1'");
                 var end = LocalDateTime.of(2026,12,25,0,0);
                 var lines = check("pos", session::clearCache,
-                        () -> sales.canonicalLines("MAIN","E","S","ACT",0,2000,end), 100, 3);
+                        () -> sales.canonicalLines("MAIN","E","S","ACT",0,2000,end), 100, 2);
                 assertThat(lines).filteredOn(PosActivitySaleMapper.Line::missingReturn)
                         .extracting(PosActivitySaleMapper.Line::subNo).containsExactly("POS1");
                 db.update("""
@@ -145,11 +147,61 @@ class ThreeTableTradeMysqlTest {
                 });
                 assertThat(adjusted).filteredOn(PosActivitySaleMapper.Line::cashReturned)
                         .extracting(PosActivitySaleMapper.Line::subNo).containsExactly("POS5");
+                checkScopeAndNames(db, refunds, dine);
+                session.clearCache();
+                checkSaleBatches(db, sales, end);
                 channelProof(db, session.getMapper(StatusCasMapper.class));
             } finally {
                 session.rollback(true);
             }
         }
+    }
+
+    private void checkScopeAndNames(JdbcTemplate db, StoreRefundListMapper refunds, DineBatchMapper dine) {
+        assertThat(dine.paidBillsOf(List.of())).isEmpty();
+        assertThat(refunds.payRefunds("E", List.of())).isEmpty();
+        assertThat(dine.paidBillsOf(List.of("A2"))).containsExactly(new DineBatchMapper.Bill("A2", "BILL"));
+        assertThat(dine.paidBillsOf(List.of("A1"))).containsExactly(new DineBatchMapper.Bill("A1", "BILL"));
+        assertThat(refunds.payRefunds("OTHER", List.of("R1"))).isEmpty();
+        assertThat(refunds.legs("E", "T", null, null, null)).isEmpty();
+        db.update("""
+                INSERT INTO ord_refund_obligation(execution_no,store_order_no,authority_proof,kind,state,entity_no,store_no)
+                VALUES ('SRX-FOREIGN','UNKNOWN','FOREIGN','COLLECT','FAILED','E','S')
+                """);
+        assertThat(refunds.payRefunds("E", List.of("FOREIGN"))).isEmpty();
+        assertThat(refunds.legs("E", "S", null, List.of("SRX-FOREIGN"), null)).isEmpty();
+        Supplier<String> name = () -> db.queryForObject("SELECT category_name FROM prd_goods WHERE goods_no='G'",
+                String.class);
+        db.update("UPDATE prd_category SET name='TEA' WHERE category_no='C'");
+        assertThat(name.get()).isEqualTo("TEA");
+        db.update("UPDATE prd_category SET deleted=1 WHERE category_no='C'");
+        assertThat(name.get()).isNull();
+        db.update("UPDATE prd_category SET deleted=0 WHERE category_no='C'");
+        assertThat(name.get()).isEqualTo("TEA");
+        db.update("UPDATE prd_goods SET category_no='C2' WHERE goods_no='G'");
+        assertThat(name.get()).isNull();
+        db.update("INSERT INTO prd_category(category_no,name) VALUES ('C2','Coffee')");
+        assertThat(name.get()).isEqualTo("Coffee");
+        db.update("DELETE FROM prd_category WHERE category_no='C2'");
+        assertThat(name.get()).isNull();
+    }
+
+    private void checkSaleBatches(JdbcTemplate db, PosActivitySaleMapper sales, LocalDateTime end) {
+        db.update("""
+                INSERT INTO ord_store_order(store_order_no,entity_no,store_no,admission_kind,paid_at,currency)
+                VALUES ('MANY','E','S','STORE_SALE',999,'TWD')
+                """);
+        db.update("""
+                INSERT INTO ord_item(store_order_no,qty,paid_share_minor)
+                SELECT 'MANY',1,10 FROM sample a CROSS JOIN (SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4
+                    UNION ALL SELECT 5 UNION ALL SELECT 6) b LIMIT 513
+                """);
+        count.calls = 0;
+        var rows = sales.canonicalLines("MAIN", "E", "S", "ACT", 998, 2000, end);
+        assertThat(count.calls).isEqualTo(3);
+        assertThat(rows).hasSize(613);
+        assertThat(rows.subList(0, 513)).allMatch(r -> "MANY".equals(r.subNo()));
+        assertThat(rows).extracting(PosActivitySaleMapper.Line::itemId).doesNotHaveDuplicates();
     }
 
     private void channelProof(JdbcTemplate db, StatusCasMapper mapper) {
