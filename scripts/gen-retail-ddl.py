@@ -81,6 +81,7 @@ BOOKING_ADD_COLUMNS = {  # 接在哪一列之后
 }
 BOOKING_ADD_KEYS = {
     'rsv_booking_segment': [
+        "  KEY `idx_rcs_busy` (`tenant_no`,`entity_no`,`resource_no`,(COALESCE(GREATEST(actual_end_at,IF(cleaning_from IS NULL,actual_end_at,cleaning_completed_at)),CAST('9999-12-31 23:59:59.999' AS DATETIME(3))))) INVISIBLE",
         "  KEY `idx_rcs_overdue` (`tenant_no`,`deleted`,`actual_end_at`,`expected_end_at` DESC,`id`,`entity_no`,`source_appointment_no`,`resource_personnel_no`,`source_group_ref`) INVISIBLE",
     ],
     'bty_appointment_revision': [

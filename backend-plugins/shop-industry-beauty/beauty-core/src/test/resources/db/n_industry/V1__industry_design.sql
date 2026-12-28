@@ -1460,6 +1460,7 @@ CREATE TABLE `rsv_booking_segment` (
   `source_appointment_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '未结束段所属有效预约占用的来源单号',
   `resource_personnel_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '未结束段当前有效资源的技师号，区别于开段快照',
   PRIMARY KEY (`id`),
+  KEY `idx_rcs_busy` (`tenant_no`,`entity_no`,`resource_no`,(COALESCE(GREATEST(actual_end_at,IF(cleaning_from IS NULL,actual_end_at,cleaning_completed_at)),CAST('9999-12-31 23:59:59.999' AS DATETIME(3))))) INVISIBLE,
   KEY `idx_rcs_overdue` (`tenant_no`,`deleted`,`actual_end_at`,`expected_end_at` DESC,`id`,`entity_no`,`source_appointment_no`,`resource_personnel_no`,`source_group_ref`) INVISIBLE,
   KEY `idx_rcs_resource` (`tenant_no`, `entity_no`, `resource_no`, `actual_start_at`),
   UNIQUE KEY `uk_rcs_group` (`tenant_no`, `entity_no`, `occupation_no`, `segment_no`, `logical_demand_no`),

@@ -159,6 +159,8 @@ DELIMITER ;
             AND index_name='uk_ord_sub_order_pickup_no_verify_code'""", 'drift')[1].strip())
         verify = ddl.ROOT / 'deploy/ume/beauty-industry-cutover/08-verify-v20.sql'
         self.assertEqual(['9', '0', '0'], server.run(verify.read_text(), 'beauty')[1].splitlines())
+        usage = verify.with_name('09-verify-v21.sql')
+        self.assertEqual(['4', '0'], server.run(usage.read_text(), 'beauty')[1].splitlines())
         invisible = server.run("""SELECT is_visible,GROUP_CONCAT(column_name ORDER BY seq_in_index)
             FROM information_schema.statistics WHERE table_schema=DATABASE()
             AND table_name='rsv_booking_segment' AND index_name='idx_rcs_overdue' GROUP BY is_visible""",

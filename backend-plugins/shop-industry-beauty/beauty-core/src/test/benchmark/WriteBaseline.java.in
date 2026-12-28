@@ -12,6 +12,8 @@ class WriteBaseline {
         if (Boolean.getBoolean("beauty.jdbc.old-server")) previous += "&useServerPrepStmts=true";
         old.industryDatabase(previous);
         try (var oldPool = (HikariDataSource) old.sql.getDataSource()) {
+            // 历史对照的夹具必须恢复 V21 前的写入成本。
+            old.sql.execute("ALTER TABLE rsv_booking_segment DROP INDEX idx_rcs_busy");
             if (args[2].equals("19")) {
                 old.sql.execute("""
                         ALTER TABLE rsv_booking_segment DROP INDEX idx_rcs_overdue,
@@ -24,6 +26,12 @@ class WriteBaseline {
             try (var newPool = (HikariDataSource) now.sql.getDataSource()) {
                 var subjects = List.of(new Fixture("old", old.booking, old.sql, old.tx, old.clock::set),
                         new Fixture("new", now.booking, now.sql, now.tx, now.clock::set));
+                for (var f : subjects) {
+                    var zone = f.jdbc().queryForObject("SELECT @@session.time_zone", String.class);
+                    System.out.printf("session %s %s%n", f.label(), zone);
+                    if (System.getProperty("beauty.test.admin-url").contains("forceConnectionTimeZoneToSession=true")
+                            && !List.of("UTC", "+00:00").contains(zone)) throw new AssertionError(zone);
+                }
                 BookingWriteComparison.compare(args, subjects);
             } finally {
                 now.drop();

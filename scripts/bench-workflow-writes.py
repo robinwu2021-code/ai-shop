@@ -323,7 +323,7 @@ def lock_order(server, db, domain):
             other = job.result()
             b.rollback()
     print('lock-order', db, outcome, other, flush=True)
-    if db in ('trade29', 'trade30', 'trade31', 'trade32', 'beauty19', 'beauty20') and (outcome or other):
+    if db in ('trade29', 'trade30', 'trade31', 'trade32', 'beauty19', 'beauty20', 'beauty21') and (outcome or other):
         raise AssertionError((db, outcome, other))
 
 
@@ -367,7 +367,7 @@ def check_active_segment(server, db):
         print(report.split('LATEST DETECTED DEADLOCK')[-1].split('TRANSACTIONS')[0])
     delta = {k: after[k]-before[k] for k in before}
     print('active-segment', db, delta, flush=True)
-    if db in ('beauty19', 'beauty20') and (delta['lock_deadlocks'] or delta['lock_timeouts']):
+    if db in ('beauty19', 'beauty20', 'beauty21') and (delta['lock_deadlocks'] or delta['lock_timeouts']):
         raise AssertionError((db, delta))
 
 
@@ -553,7 +553,7 @@ def main():
             start_workload(server, args)
             return
         for domain, versions, cases in [('trade',[27,28,29,30,32],['rename','goods','price','dine','refund']),
-                                        ('beauty',[16,18,19,20],['book','serve','settle'])]:
+                                        ('beauty',[16,18,19,20,21],['book','serve','settle'])]:
             if args.domain not in (domain,'all'):
                 continue
             dbs = [prepare(server, domain, v) for v in versions]
@@ -571,12 +571,12 @@ def main():
                 dbs = dbs[1:] + dbs[:1]
             for db in dbs:
                 lock_order(server, db, domain)
-                if db in ("beauty18", "beauty19", "beauty20"):
+                if db in ("beauty18", "beauty19", "beauty20", "beauty21"):
                     for i in range(args.hot_runs):
                         if i:
                             server.run("UPDATE rsv_booking SET deleted=0 WHERE hold_no='appt-0-0-0'", db)
                         check_active_segment(server, db)
-                if db in ('beauty19', 'beauty20'):
+                if db in ('beauty19', 'beauty20', 'beauty21'):
                     explain_routines(server, db)
     finally:
         server.close()
