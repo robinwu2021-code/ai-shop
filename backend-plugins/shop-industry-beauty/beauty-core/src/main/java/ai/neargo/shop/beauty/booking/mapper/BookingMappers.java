@@ -196,13 +196,14 @@ public final class BookingMappers {
 
     @InterceptorIgnore(dataPermission = "true")
     public interface BucketMapper extends IndustryTableMapper<RsvResourceBucket> {
+        @Lang(BookingWindowDriver.class)
         @Select("""
                 <script>
                 SELECT id,resource_no,bucket_no,start_at,end_at,status,capacity,held_qty,confirmed_qty,
                        occupied_qty,cleaning_qty
                 FROM rsv_resource_bucket WHERE tenant_no=#{tenant} AND entity_no=#{entity}
                    AND resource_no IN
-                   <foreach collection="resources" item="resource" open="(" separator="," close=")">#{resource}</foreach>
+                """ + BookingWindowDriver.RESOURCES + """
                    AND deleted=0 AND start_at &lt; #{end} AND end_at &gt; #{start}
                 LIMIT 10001
                 </script>
@@ -646,6 +647,7 @@ public final class BookingMappers {
                 @Param("store") String store, @Param("holds") List<String> holds, @Param("items") List<String> items);
 
         // 占用单元固定五分钟。同看板按起点双向限界，实际使用段和清洁仍按完整区间查。
+        @Lang(BookingWindowDriver.class)
         @Select("""
                 <script>
                 SELECT u.resource_no,u.bucket_no,u.start_at,u.end_at,u.status,u.qty,u.hold_no,
@@ -654,7 +656,7 @@ public final class BookingMappers {
                   ON h.tenant_no=u.tenant_no AND h.entity_no=u.entity_no AND h.hold_no=u.hold_no
                   AND h.store_no=u.store_no AND h.deleted=0
                 WHERE u.tenant_no=#{tenant} AND u.entity_no=#{entity} AND u.resource_no IN
-                  <foreach collection="resources" item="resource" open="(" separator="," close=")">#{resource}</foreach>
+                """ + BookingWindowDriver.RESOURCES + """
                   AND u.deleted=0 AND u.start_at &gt; #{start} - INTERVAL 5 MINUTE
                   AND u.start_at &lt; #{end} AND u.end_at &gt; #{start}
                 LIMIT 10001
@@ -805,6 +807,7 @@ public final class BookingMappers {
             return result;
         }
 
+        @Lang(BookingWindowDriver.class)
         @Select("""
                 <script>
                 SELECT s.resource_no,s.qty,s.actual_start_at,s.actual_end_at,s.expected_end_at,s.cleaning_from,
@@ -813,7 +816,7 @@ public final class BookingMappers {
                   ON h.tenant_no=s.tenant_no AND h.entity_no=s.entity_no
                   AND h.hold_no=s.occupation_no AND h.deleted=0
                 WHERE s.tenant_no=#{tenant} AND s.entity_no=#{entity} AND s.resource_no IN
-                  <foreach collection="resources" item="resource" open="(" separator="," close=")">#{resource}</foreach>
+                """ + BookingWindowDriver.RESOURCES + """
                   AND s.deleted=0 AND
                    ((s.actual_start_at &lt; #{end} AND (s.actual_end_at IS NULL OR s.actual_end_at &gt; #{start}))
                     OR (s.cleaning_from &lt; #{end} AND

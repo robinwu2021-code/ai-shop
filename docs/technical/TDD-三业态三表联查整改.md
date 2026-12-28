@@ -44,6 +44,7 @@
 |AC36 验证行业连接的预编译复用和隔离|beauty81/run.sh、test-beauty81-pool.py、BeautyBookingIT|
 |AC37 确认只合并无空洞的时段主键|BookingMappers、BeautyBookingServiceImpl、BeautyBookingIT|
 |AC38 固定 UTC 下预留写入、等待和一致性|BookingMappers、BeautyBookingIT、BookingWriteComparison、compare-writes.sh、WriteBaseline.java.in|
+|AC39 对比单资源和多资源容量读取|BookingMappers、BeautyBookingIT|
 
 ## §1 设计
 
@@ -123,6 +124,8 @@ beauty81 的行业库连接只缓存 JDBC 会话状态和预编译解析结果�
 - [x] AC37 固定 UTC 下确认 P95 仍有波动。确认沿用开工已验证的连续主键判定，比较区间和原列表，验证混排不误写与窗口外多余单元导致整单回滚。
 
 - [ ] AC38 在本机隔离库固定 UTC 和 4 连接，比较 7c55b537eb 及 b6b280afbe。分别测请求、借连接、逐请求扣除借连接后的耗时和行锁。依据执行计划验证批量 INSERT 的准备成本，缓存仅限 SQL 结构，验证换参、批次边界、并发串值和失败回滚。复测 4 / 8 并发、8 连接和热点混合流量。
+
+- [ ] AC39 预留、确认、开工共用的单资源窗口查询按固定参数解析，保持多资源展开、结果刷新与时间边界。单独复测原两版和混合读取，比较收益再决定是否保留。
 
 ## §3 兼容与回退
 
