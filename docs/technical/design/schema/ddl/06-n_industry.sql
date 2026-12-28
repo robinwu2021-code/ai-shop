@@ -384,20 +384,26 @@ CREATE TABLE `ind_store_device` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='门店设备：点餐屏、厨显、叫号屏、离线收银的登记与状态；屏用店员账号登录，设备在册且在用才能连';
 
 CREATE TABLE `fnb_kds_subscription` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
-  `entity_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '所属主体编号',
-  `store_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '门店编号',
-  `device_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '厨显设备号，见 ind_store_device',
-  `stations` json NOT NULL COMMENT '这台厨显看的工位编号列表',
-  `version` bigint NOT NULL DEFAULT '0' COMMENT '乐观锁版本号，每次修改加 1',
-  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
-  `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
-  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
-  `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_kds_subscription_device` (`device_no`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='厨显订阅：哪台厨显看哪些工位';
+  `subscription_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `entity_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `store_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `device_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `actor_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `stations` varchar(4000) NOT NULL,
+  `device_version` bigint NOT NULL,
+  `expires_at` datetime(3) NOT NULL,
+  `status` varchar(16) NOT NULL,
+  `version` bigint NOT NULL DEFAULT '0',
+  `requested_by` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `request_key` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `request_hash` varchar(64) NOT NULL,
+  `revoke_key` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
+  `revoke_reason` varchar(255) DEFAULT NULL,
+  `revoked_by` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
+  PRIMARY KEY (`subscription_no`),
+  UNIQUE KEY `uk_kds_grant` (`entity_no`,`store_no`,`requested_by`,`request_key`),
+  KEY `ix_kds_device` (`entity_no`,`store_no`,`device_no`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE `fnb_kitchen_event` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',

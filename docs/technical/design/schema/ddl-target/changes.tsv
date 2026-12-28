@@ -123,6 +123,7 @@ n_base	ops_login_log	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetim
 n_base	mch_store	delivery_min_order_minor	T7.3	_minor 改 _amount	delivery_min_order_minor	delivery_min_order_amount
 n_base	mch_store	delivery_fee_minor	T7.3	_minor 改 _amount	delivery_fee_minor	delivery_fee_amount
 n_base	mch_store	delivery_free_threshold_minor	T7.3	_minor 改 _amount	delivery_free_threshold_minor	delivery_free_threshold_amount
+n_base	mch_manager_grant	amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	amount_minor	amount
 n_common	sys_open_app_grant	pay_app_id	T7.4	物理主键引用改业务编号	pay_app_id bigint：被授权应用 sys_open_app.id（同库）	app_no varchar(32)；原来存 sys_open_app.id
 n_common	sys_open_app	sec_key_id	T7.4	物理主键引用改业务编号	sec_key_id bigint：签名或 AppSecret 在密钥库的密钥编号 sec_key.id；本表不存任何密钥	sec_key_alias varchar(64)；原来存密钥库 sec_key.id；密钥库给业务表引用的是别名
 n_common	sys_open_app	uk_pay_app_1	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (app_no)

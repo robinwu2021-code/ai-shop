@@ -22,7 +22,7 @@ ord_price_quote_allocation 加优惠承担主体（D8）；平台库 mch_hq_rele
 商家端独立登录（TDD-商家端独立登录与员工帐号 W1）：平台库补 mch_login、mch_login_credential，取自
 retail-ddl/merchant-login-tables.sql，接在 mch_login_log 之后；成员、主体等表加 login_no 列（merchant_login()）。
 打印事实（用户 2026-12-08）：交易库新增 biz_print_fact，取自 retail-ddl/print-fact-tables.sql，接在 rfq_quote 之后。
-产物：docs/technical/design/schema/ddl/01-n_base.sql、05-n_trade.sql、06-n_industry.sql。
+产物：ddl-target/inputs/01-n_base.sql（规划输入）、ddl/05-n_trade.sql、ddl/06-n_industry.sql。
 """
 import re
 import sys
@@ -794,7 +794,7 @@ def main():
         raise SystemExit(__doc__)
     base = Path(sys.argv[1])
     platform_sql, trade_sql, ind_sql, nt, ni = build(base)
-    targets = {OUT / '01-n_base.sql': platform_sql, OUT / '05-n_trade.sql': trade_sql,
+    targets = {OUT.parent / 'ddl-target/inputs/01-n_base.sql': platform_sql, OUT / '05-n_trade.sql': trade_sql,
                OUT / '06-n_industry.sql': ind_sql}
     if '--check' in sys.argv:
         stale = [str(p) for p, s in targets.items() if not p.exists() or p.read_text(encoding='utf-8') != s]

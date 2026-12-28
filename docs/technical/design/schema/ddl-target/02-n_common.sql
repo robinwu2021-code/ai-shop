@@ -1,6 +1,6 @@
 -- 基础能力库 n_common：目标形态（2026-12-22 用户决定，零售任务清单 T7.1–T7.5）。
 -- 由 scripts/gen-target-ddl.py 从 ../ddl/02-n_common.sql 加 rules.json 的规则生成，不要手改；改规则后重跑。
--- 现行结构仍是 ../ddl/02-n_common.sql（实体生成器与测试建库在读）。两者的差异见 changes.tsv，
+-- 规划输入与目标形态的差异见 changes.tsv，现行迁移对照见 ../ddl/flyway-map.json，
 -- 落地要走各模块的迁移，清单见 docs/technical/库表目标形态-迁移与改名清单.md。
 
 CREATE DATABASE IF NOT EXISTS `n_common` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
@@ -463,6 +463,13 @@ CREATE TABLE `sys_sequence` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_sys_sequence_name` (`seq_name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='发号：各类业务编号的序号；一个序列名一行（发号代码按 seq_name 领段，依赖此唯一键）';
+
+CREATE TABLE `sys_number_range` (
+  `range_key` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '计数键：shop/<前缀或名字>，如 shop/OD、shop/store_login_code',
+  `next_value` bigint NOT NULL COMMENT '下一个要发的值，只增不减',
+  `sealed` boolean NOT NULL DEFAULT FALSE COMMENT '是否封存（CosId 周期计数用，本系统恒为 0）',
+  PRIMARY KEY (`range_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='发号计数：一个前缀或名字一行；列由 CosId 规定，没有公共列';
 
 -- 代码里的登记表名可配：shop.numbering.register-table，不配时用旧库名 core_document_number（旧全量库、测试库）；
 -- n_base 部署须配成 sys_document_number（RUNBOOK-166 §配置项，TDD-单据号登记表名可配）。27 号文档 §11.1 第 6 项，2026-12-14 补注。

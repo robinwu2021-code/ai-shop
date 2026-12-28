@@ -1,5 +1,4 @@
--- 任务库 n_job：建库建表。由字段数据生成，不要手改。
--- 字段是草案；保留的表带上了原表里列都还在的索引，新建的表只有主键。
+-- 任务库 n_job：按模块回放与代码路由校订。
 
 CREATE DATABASE IF NOT EXISTS `n_job` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE `n_job`;
@@ -53,7 +52,7 @@ CREATE TABLE `job_run` (
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
-  KEY `uk_job_run_name` (`job_name`)
+  UNIQUE KEY `uk_job_run_name` (`job_name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='任务现状：任务现状';
 
 CREATE TABLE `job_log` (
@@ -92,7 +91,7 @@ CREATE TABLE `job_log` (
   PRIMARY KEY (`id`),
   KEY `idx_job_log_name_time` (`job_name`, `started_at`),
   KEY `idx_job_log_started` (`started_at`),
-  KEY `uk_job_log_run` (`run_id`)
+  UNIQUE KEY `uk_job_log_run` (`run_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='运行记录：每次运行一行';
 
 CREATE TABLE `job_cursor` (

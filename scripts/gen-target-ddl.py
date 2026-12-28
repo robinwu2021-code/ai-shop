@@ -7,7 +7,7 @@
         # 用目标形态跑一遍比对闸门（scripts/check-ddl-vs-flyway.py 的逻辑，临时 MySQL）：先把每个目标库实建一遍，
         # 再与模块迁移比表名和主键/唯一键；白名单用 ddl-target/flyway-drift-allowlist.tsv，不动现行设计的那份
 
-输入：docs/technical/design/schema/ddl/<库>.sql（现行结构，实体生成器与测试建库在读，本脚本不改它）
+输入：n_base、n_report 的规划原稿取自 ddl-target/inputs/，其他库取自 docs/technical/design/schema/ddl/<库>.sql（现行结构，实体生成器与测试建库在读，本脚本不改它）
       docs/technical/design/schema/ddl-target/rules.json（规则：拆表、改名、键、注释，一处改）
 产物：docs/technical/design/schema/ddl-target/<库>.sql      目标形态建表语句
       docs/technical/design/schema/ddl-target/changes.tsv   逐项改动（库、表、对象、任务、改动、原、新）
@@ -162,7 +162,10 @@ class Lib:
     def __init__(self, name):
         self.name = name
         self.file = LIBS[name]['file']
-        self.tables, self.trailer = parse((SRC / self.file).read_text(encoding='utf-8'))
+        # 规划稿依赖拆表前的品牌绑定及报表草案，不能用模块实建结构反推。
+        self.input_dir = 'inputs' if name in ('n_base', 'n_report') else '../ddl'
+        source = OUT / self.input_dir
+        self.tables, self.trailer = parse((source / self.file).read_text(encoding='utf-8'))
         self.head = self.tables[0].pre
         self.tables[0].pre = []
         self.changes = []
@@ -462,8 +465,8 @@ def build():
         money(lib)
         head = [
             f"-- {LIBS[lib.name]['title']} {lib.name}：目标形态（2026-12-22 用户决定，零售任务清单 T7.1–T7.5）。",
-            f"-- 由 scripts/gen-target-ddl.py 从 ../ddl/{lib.file} 加 rules.json 的规则生成，不要手改；改规则后重跑。",
-            f"-- 现行结构仍是 ../ddl/{lib.file}（实体生成器与测试建库在读）。两者的差异见 changes.tsv，",
+            f"-- 由 scripts/gen-target-ddl.py 从 {lib.input_dir}/{lib.file} 加 rules.json 的规则生成，不要手改；改规则后重跑。",
+            f"-- 规划输入与目标形态的差异见 changes.tsv，现行迁移对照见 ../ddl/flyway-map.json，",
             "-- 落地要走各模块的迁移，清单见 docs/technical/库表目标形态-迁移与改名清单.md。",
             '',
         ]

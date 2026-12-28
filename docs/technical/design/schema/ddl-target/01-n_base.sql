@@ -1,6 +1,6 @@
 -- 平台基础库 n_base：目标形态（2026-12-22 用户决定，零售任务清单 T7.1–T7.5）。
--- 由 scripts/gen-target-ddl.py 从 ../ddl/01-n_base.sql 加 rules.json 的规则生成，不要手改；改规则后重跑。
--- 现行结构仍是 ../ddl/01-n_base.sql（实体生成器与测试建库在读）。两者的差异见 changes.tsv，
+-- 由 scripts/gen-target-ddl.py 从 inputs/01-n_base.sql 加 rules.json 的规则生成，不要手改；改规则后重跑。
+-- 规划输入与目标形态的差异见 changes.tsv，现行迁移对照见 ../ddl/flyway-map.json，
 -- 落地要走各模块的迁移，清单见 docs/technical/库表目标形态-迁移与改名清单.md。
 
 CREATE DATABASE IF NOT EXISTS `n_base` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
@@ -577,7 +577,7 @@ CREATE TABLE `mch_manager_grant` (
   `method` varchar(16) NOT NULL COMMENT 'PASSWORD / PIN / OFFLINE（离线补报）',
   `grant_local_id` varchar(64) DEFAULT NULL COMMENT '离线补报：设备上的授权号，按申请人防重',
   `order_no` varchar(64) DEFAULT NULL COMMENT '绑定的单号（餐饮打折：帐单、批次或购物车号）；离线补报为关联单号',
-  `amount_minor` bigint DEFAULT NULL COMMENT '批准的减额上限，最小货币单位；空=没绑单号与减额',
+  `amount` bigint DEFAULT NULL COMMENT '批准的减额上限，最小货币单位；空=没绑单号与减额',
   `approver_had_perm` tinyint NOT NULL DEFAULT 1 COMMENT '离线补报时店长此刻是否仍有该权限（0 供稽核）',
   `approved_at` datetime(3) NOT NULL COMMENT '授权时刻（离线补报为设备时刻）',
   `expires_at` datetime(3) NOT NULL COMMENT '过期时刻',

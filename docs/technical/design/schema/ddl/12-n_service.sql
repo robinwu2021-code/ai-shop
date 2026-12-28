@@ -1,5 +1,4 @@
--- 平台服务库 n_service：建库建表。由字段数据生成，不要手改。
--- 字段是草案；保留的表带上了原表里列都还在的索引，新建的表只有主键。
+-- 平台服务库 n_service：按模块回放与代码路由校订。
 -- 2026-12-08 打印对齐（Pocket 04-B12打印方案与表清单，用户已定）：补 prn_agent；prn_print_fact 移到门店交易库 biz_print_fact；打印各表 uk_* 改为真唯一（版本表带 version_no），prn_route_rule 补规则序唯一，file_export 去掉操作号唯一。
 -- 2026-12-08（二）：新增 prn_device_log 设备日志；prn_printer 加 discovery_source、discovered_at，状态加 DISCOVERED（打印机发现）。依据：Pocket 文档《05-打印模块需求与设计》D1、D2。
 -- 2026-12-08 用户定 C1：删 prn_route_rule。路由规则是多条件、多目标打印机（各带份数、必打、模板选择），以 prn_route_catalog.rules 整版冻结为准；停用打印机时在应用里扫本店路由查引用
@@ -69,7 +68,7 @@ CREATE TABLE `notify_scene_channel` (
   UNIQUE KEY `uk_scene_channel` (`scene_code`, `audience`, `channel`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='场景与渠道的开关：某个场景（如订单已付款）对某类接收人走哪些渠道、推送级别。平台级';
 
-CREATE TABLE `notify_store_setting` (
+CREATE TABLE `mch_notify_pref` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
   `store_no` varchar(32) NOT NULL COMMENT '门店号，开关按门店而不是按主体，一个主体下各店各管各的',
@@ -86,7 +85,7 @@ CREATE TABLE `notify_store_setting` (
   UNIQUE KEY `uk_mch_notify_pref` (`store_no`, `scene`, `channel`, `tenant_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='门店通知开关：门店自己对每个场景、每个渠道的开关。和平台开关串联，平台关了门店开也不发';
 
-CREATE TABLE `notify_store_recipient` (
+CREATE TABLE `mch_notify_recipient` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
   `store_no` varchar(32) NOT NULL COMMENT '门店号',
@@ -134,8 +133,8 @@ CREATE TABLE `notify_message` (
   PRIMARY KEY (`id`),
   KEY `idx_msg_receiver_read` (`receiver_type`, `receiver_no`, `is_read`, `at`),
   KEY `idx_notify_payment_unread` (`receiver_type`, `receiver_no`, `biz_type`, `is_read`, `entity_no`, `store_no`),
-  KEY `uk_message_no` (`message_no`),
-  KEY `uk_msg_dedup` (`dedup_key`)
+  UNIQUE KEY `uk_message_no` (`message_no`),
+  UNIQUE KEY `uk_msg_dedup` (`dedup_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='一条通知：发给谁、标题正文、点开去哪、是否已读、关联的业务单。排队叫号、套餐到期提醒、储值变动、发到买方邮箱的发票，都是一条通知';
 
 CREATE TABLE `notify_delivery` (
@@ -241,7 +240,7 @@ CREATE TABLE `notify_subscribe` (
   UNIQUE KEY `uk_sub_user_template` (`user_no`, `template_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='微信订阅消息授权：用户对某个模板同意了几次、还剩几次可发';
 
-CREATE TABLE `notify_faq` (
+CREATE TABLE `msg_faq` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
   `faq_no` varchar(32) NOT NULL COMMENT '常见问题编号',
@@ -698,7 +697,7 @@ CREATE TABLE `ivc_regime_profile` (
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
-  KEY `uk_ivc_regime_profile` (`tenant_no`, `entity_no`, `regime_code`)
+  UNIQUE KEY `uk_ivc_regime_profile` (`tenant_no`, `entity_no`, `regime_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='主体开通的税制：卖方税号与名称、是否付款后自动开票、会员载具类别，以及当前用哪个通道账户';
 
 CREATE TABLE `ivc_channel_account` (
@@ -750,7 +749,7 @@ CREATE TABLE `ivc_channel_request` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_ivc_channel_request_no` (`tenant_no`, `request_no`),
   UNIQUE KEY `uk_ivc_channel_request_key` (`tenant_no`, `request_key`),
-  UNIQUE KEY `uk_ivc_channel_request_open` (`tenant_no`, `entity_no`, `channel_code`, `open_slot`),
+  UNIQUE KEY `uk_ivc_channel_request_open` (`tenant_no`, `entity_no`, `store_no`, `channel_code`, `open_slot`),
   KEY `idx_ivc_channel_request_status` (`tenant_no`, `status`, `created_at`),
   KEY `idx_ivc_channel_request_store` (`tenant_no`, `entity_no`, `store_no`)
 ) COMMENT='发票开通代办：店长申请，运营代建账户与凭据';
@@ -885,8 +884,8 @@ CREATE TABLE `ivc_invoice_application` (
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `idx_ivc_application_store` (`tenant_no`, `entity_no`, `store_no`, `status`, `id`),
-  KEY `uk_ivc_application_no` (`tenant_no`, `application_no`),
-  KEY `uk_ivc_application_source` (`tenant_no`, `entity_no`, `source_type`, `source_no`)
+  UNIQUE KEY `uk_ivc_application_no` (`tenant_no`, `application_no`),
+  UNIQUE KEY `uk_ivc_application_source` (`tenant_no`, `entity_no`, `source_type`, `source_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='开票申请：一个开票来源（一张订单、一笔收款）一条';
 
 CREATE TABLE `ivc_invoice_application_revision` (
@@ -1101,32 +1100,6 @@ CREATE TABLE `ivc_transmission_attempt` (
   UNIQUE KEY `uk_ivc_attempt_sequence` (`tenant_no`, `transmission_no`, `attempt_index`, `phase`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='上传尝试：上传任务的每次执行一行，记用的哪个通道账户与凭据版本、结果代码；不存凭据与原文';
 
-CREATE TABLE `lgs_carrier` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
-  `carrier` varchar(16) NOT NULL COMMENT '承运商代码：SF 顺丰 / JD 京东 / YTO 圆通 等',
-  `name` varchar(64) NOT NULL COMMENT '展示名',
-  `carrier_kind` varchar(16) DEFAULT NULL COMMENT '承运商类别：EXPRESS 快递 / INTRACITY 同城配送',
-  `enabled` tinyint NOT NULL COMMENT '是否启用：1 启用 / 0 停用',
-  `priority` int NOT NULL COMMENT '优先级，数值越小越优先，不允许重复',
-  `support_pickup` tinyint DEFAULT NULL COMMENT '是否支持上门取件：1 支持 / 0 不支持',
-  `support_eorder` tinyint DEFAULT NULL COMMENT '是否支持电子面单：1 支持 / 0 不支持',
-  `account_masked` varchar(64) DEFAULT NULL COMMENT '接入账号（脱敏展示）',
-  `sec_key_id` varchar(32) DEFAULT NULL COMMENT '接入密钥在密钥库中的密钥编号；空表示未配置',
-  `api_key_configured` tinyint NOT NULL COMMENT '接入密钥是否已配置：1 已配 / 0 未配',
-  `pickup_cutoff` varchar(8) NOT NULL COMMENT '每日截单时间 HH:mm，过点顺延到次日',
-  `sla_hours` int NOT NULL COMMENT '承诺时效（小时），须为正数',
-  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
-  `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
-  `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_carrier` (`carrier`),
-  UNIQUE KEY `uk_carrier_priority` (`priority`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='承运商：快递公司、同城配送商，名称与能力（是否支持上门取件、电子面单等）';
-
 CREATE TABLE `lgs_carrier_code` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `carrier` varchar(16) NOT NULL COMMENT '我方承运商代码（SF / STO / YTO 等，与微信 delivery_id 同一套）',
@@ -1220,8 +1193,8 @@ CREATE TABLE `lgs_waybill` (
   KEY `idx_shipment_carrier_waybill` (`carrier`, `waybill_no`),
   KEY `idx_shipment_status` (`status`),
   KEY `idx_waybill_sub_state` (`sub_state`),
-  KEY `uk_shipment_no` (`shipment_no`),
-  KEY `uk_shipment_sub_order` (`biz_ref`)
+  UNIQUE KEY `uk_shipment_no` (`shipment_no`),
+  UNIQUE KEY `uk_shipment_sub_order` (`biz_ref`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='运单：一个包裹或一次上门取件一行，记承运商、运单号、收寄信息、当前状态；向物流平台订阅轨迹、向渠道回传发货信息的状态也记在运单上';
 
 CREATE TABLE `lgs_waybill_node` (
@@ -1277,7 +1250,7 @@ CREATE TABLE `risk_rule` (
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
-  KEY `uk_risk_rule_type` (`type`)
+  UNIQUE KEY `uk_risk_rule_type` (`type`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='风控规则：两类，用类型区分。一类是风险识别（刷单、异常裂变、恶意退款），记阈值、统计窗口、是否自动拦截；另一类是监控指标（如支付成功率、退款率、渠道错误数），记指标、阈值、统计窗口、连续几次触发、通知谁。每行一版，带版本号与生效起止';
 
 CREATE TABLE `risk_signal_hit` (
@@ -1346,8 +1319,8 @@ CREATE TABLE `risk_event` (
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
-  KEY `uk_risk_event_dedup` (`dedup_key`),
-  KEY `uk_risk_event_no` (`risk_event_no`)
+  UNIQUE KEY `uk_risk_event_dedup` (`dedup_key`),
+  UNIQUE KEY `uk_risk_event_no` (`risk_event_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='风险事件：一次风险判定或一次监控告警。风险判定待运营确认或排除；监控告警记触发值、谁认领、怎么处置、何时恢复。也记对商家的违规处置（警告、限制、停业）';
 
 CREATE TABLE `risk_blacklist` (
@@ -1389,87 +1362,6 @@ CREATE TABLE `risk_banned_word` (
   UNIQUE KEY `uk_banned_word` (`word`, `tenant_no`, `deleted`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='禁售词：商品标题、店招、公告提审前的机器校验词库';
 
-CREATE TABLE `geo_community` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
-  `community_no` varchar(32) NOT NULL COMMENT '小区编号',
-  `name` varchar(128) NOT NULL COMMENT '名称',
-  `alias` varchar(128) DEFAULT NULL COMMENT '曾用名，逗号分隔，改名后参与查重',
-  `kind` varchar(16) NOT NULL COMMENT '聚落类别：ESTATE 小区 / VILLAGE 村，只用于展示与统计',
-  `parent_no` varchar(32) DEFAULT NULL COMMENT '所属上级聚落（楼栋挂小区或园区）；空表示顶层',
-  `address` varchar(255) DEFAULT NULL COMMENT '地址',
-  `city_code` varchar(32) DEFAULT NULL COMMENT '所属城市编码，按城市服务的商家据此判定可达',
-  `region_code` varchar(12) DEFAULT NULL COMMENT '所属行政区划编码，建议挂到街道级；空表示尚未归属',
-  `origin_code` varchar(12) DEFAULT NULL COMMENT '村聚落对应的官方 12 位村码；小区为空',
-  `grid` varchar(32) DEFAULT NULL COMMENT '运营网格，BD 按网格包干',
-  `lat_e6` int DEFAULT NULL COMMENT '纬度 ×1e6',
-  `lng_e6` int DEFAULT NULL COMMENT '经度 ×1e6',
-  `coords_source` varchar(16) DEFAULT NULL COMMENT '坐标来源：MERCHANT 商家提报 / OPS 运营补录 / SEED 种子数据',
-  `fence_radius` int NOT NULL COMMENT '覆盖围栏半径（米），判断地址是否落在本小区',
-  `points_enabled` tinyint NOT NULL COMMENT '是否开通社区积分灰度：1 开 / 0 关',
-  `source` varchar(16) DEFAULT NULL COMMENT '数据来源：MAP 地图 POI / OFFICIAL 官方名录 / MERCHANT 商家提报 / OPS 运营录入',
-  `status` varchar(10) NOT NULL COMMENT '状态：ACTIVE 可用 / PENDING 待核 / DISABLED 停用',
-  `archived_at` datetime DEFAULT NULL COMMENT '归档时间，有值即从默认列表隐藏',
-  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
-  `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
-  `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`),
-  KEY `idx_cmt_community_parent` (`parent_no`),
-  KEY `idx_cmt_community_region` (`region_code`),
-  UNIQUE KEY `uk_community_no` (`community_no`),
-  UNIQUE KEY `uk_community_origin` (`origin_code`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='小区：地理主数据，名称、地址、所属区划、坐标。门店服务范围、社区团购、顾客的常去小区都引用它';
-
-CREATE TABLE `geo_place` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
-  `geo_key` varchar(16) NOT NULL COMMENT 'geohash 8 位格子（约 38m×19m），同一栋楼命中同一行',
-  `lat_e6` int NOT NULL COMMENT '格子里首次落库的点的纬度 ×1e6',
-  `lng_e6` int NOT NULL COMMENT '格子里首次落库的点的经度 ×1e6',
-  `name` varchar(128) NOT NULL COMMENT '最具体的地名：建筑 > 小区 > 街道门牌',
-  `kind` varchar(16) NOT NULL COMMENT '地名档次：POI 建筑 / AOI 小区或园区 / STREET 街道 / REGION 行政区',
-  `address` varchar(255) DEFAULT NULL COMMENT '地址',
-  `region_code` varchar(12) DEFAULT NULL COMMENT '行政区划编码',
-  `township` varchar(32) DEFAULT NULL COMMENT '乡镇街道名',
-  `verified_at` datetime NOT NULL COMMENT '上次核对时刻，超期只表示该再核一次',
-  `hit_count` int NOT NULL COMMENT '被使用次数，沉淀为聚落的依据',
-  `last_hit_at` datetime DEFAULT NULL COMMENT '最近使用时刻',
-  `promoted_no` varchar(32) DEFAULT NULL COMMENT '已升级成小区时的小区编号',
-  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
-  `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
-  `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`),
-  KEY `idx_geo_place_promote` (`kind`, `hit_count`),
-  UNIQUE KEY `uk_geo_place_key` (`geo_key`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='地址库：坐标格子对应的地名（建筑、小区、街道），用得多的沉淀下来';
-
-CREATE TABLE `geo_poi_cache` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
-  `scope_code` varchar(32) NOT NULL COMMENT '缓存片区编码（街道或社区）',
-  `parent_code` varchar(32) NOT NULL COMMENT '上级区划编码',
-  `kind` varchar(16) NOT NULL COMMENT '缓存的地点类别，目前只有 ESTATE 小区',
-  `source` varchar(16) NOT NULL COMMENT '数据来源（地图服务商）',
-  `payload` mediumtext NOT NULL COMMENT '归一后的地点数组 JSON：名称、地址、坐标、POI 编号',
-  `item_count` int NOT NULL COMMENT '条数',
-  `fetched_at` datetime NOT NULL COMMENT '最后一次向地图服务取数的时刻，过期与刷新依据',
-  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
-  `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
-  `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`),
-  KEY `idx_geo_poi_parent` (`parent_code`, `kind`),
-  UNIQUE KEY `uk_geo_poi_scope` (`scope_code`, `kind`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='地点缓存：某个街道或社区下的小区列表，从地图服务取回后缓存';
-
 CREATE TABLE `file_media_asset` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `asset_key` varchar(255) NOT NULL COMMENT '相对路径，也是对象存储的对象键',
@@ -1498,26 +1390,6 @@ CREATE TABLE `file_media_asset` (
   KEY `idx_store_status` (`store_no`, `status`),
   UNIQUE KEY `uk_asset_key` (`asset_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='图片记账：每张上传图片的大小、归属门店、最后被谁引用，是空间统计与回收的依据';
-
-CREATE TABLE `file_short_link` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
-  `code` varchar(16) NOT NULL COMMENT '短码，放进短信里的那一段',
-  `target` varchar(1024) NOT NULL COMMENT '跳转的长链接（通常是微信 URL Link）',
-  `biz_type` varchar(32) NOT NULL COMMENT '业务类型：SHIP_TRACK 发货看件',
-  `biz_ref` varchar(64) DEFAULT NULL COMMENT '业务单号（子订单号），排查用',
-  `hits` bigint NOT NULL COMMENT '点击次数',
-  `expires_at` datetime DEFAULT NULL COMMENT '过期时间；空表示不过期，过期后给提示页',
-  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
-  `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
-  `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`),
-  KEY `idx_lnk_short_ref` (`biz_ref`),
-  UNIQUE KEY `uk_lnk_short_code` (`code`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='短链：短码对应的长链接、过期时间、点击次数，放在短信里用';
 
 CREATE TABLE `file_export` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
@@ -1603,3 +1475,56 @@ CREATE TABLE `rt_inbox` (
   KEY `idx_rt_inbox_store` (`entity_no`, `store_no`, `status`, `expires_at`),
   KEY `idx_rt_inbox_expiry` (`status`, `expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='实时通知收件箱：门店端消息（MESSAGE 类）推出后等端确认，未确认到期重推、过期作废；一条通知一个目标一行';
+
+CREATE TABLE `notify_ticket` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `ticket_no` varchar(64) NOT NULL,
+  `user_no` varchar(64) NOT NULL,
+  `subject` varchar(128) NOT NULL,
+  `content` varchar(1024) NOT NULL,
+  `order_no` varchar(64) DEFAULT NULL,
+  `status` varchar(16) NOT NULL DEFAULT 'OPEN',
+  `reply` varchar(1024) DEFAULT NULL,
+  `replied_at` bigint DEFAULT NULL,
+  `replied_by` varchar(64) DEFAULT NULL,
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN',
+  `created_at` datetime NOT NULL,
+  `created_by` varchar(64) DEFAULT NULL,
+  `updated_at` datetime NOT NULL,
+  `updated_by` varchar(64) DEFAULT NULL,
+  `version` bigint NOT NULL DEFAULT '0',
+  `deleted` tinyint NOT NULL DEFAULT '0',
+  `assigned_to` varchar(64) DEFAULT NULL,
+  `assigned_at` bigint DEFAULT NULL,
+  `source` varchar(16) NOT NULL DEFAULT 'C_USER',
+  `category` varchar(16) DEFAULT NULL,
+  `store_no` varchar(64) DEFAULT NULL,
+  `store_dropped` tinyint(1) NOT NULL DEFAULT '0',
+  `client_version` varchar(32) DEFAULT NULL,
+  `client_platform` varchar(16) DEFAULT NULL,
+  `error_code` varchar(64) DEFAULT NULL,
+  `page` varchar(128) DEFAULT NULL,
+  `diagnostics` text,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_ticket_no` (`ticket_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE `sys_notify_log` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `notify_no` varchar(32) NOT NULL,
+  `channel` varchar(16) NOT NULL,
+  `biz_type` varchar(32) NOT NULL,
+  `target` varchar(64) NOT NULL,
+  `template_code` varchar(64) DEFAULT NULL,
+  `status` varchar(16) NOT NULL,
+  `error` varchar(512) DEFAULT NULL,
+  `provider_msg_id` varchar(64) DEFAULT NULL,
+  `operator_no` varchar(32) DEFAULT NULL,
+  `client_ip` varchar(64) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `template_no` varchar(64) DEFAULT NULL,
+  `provider` varchar(16) DEFAULT NULL,
+  `content` text,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_notify_no` (`notify_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

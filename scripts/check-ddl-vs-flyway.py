@@ -5,7 +5,7 @@
 必须在白名单里登记处置，否则本检查失败。
 
 做法：在一个临时 MySQL 实例里，每个库建两个空库 —— 一个执行设计 DDL，一个按 flyway-map.json
-依次执行该库的模块迁移与明确列出的部署脚本 —— 再从 information_schema 取表名与主键/唯一键比对。普通索引与列不在本检查范围。
+加载必要的测试基线，执行模块迁移与部署脚本（已合并的 n_common 按合库清单核名） —— 再从 information_schema 取表名与主键/唯一键比对。普通索引与列不在本检查范围。
 
     python3 scripts/check-ddl-vs-flyway.py                    # 报告差异（不判失败）
     python3 scripts/check-ddl-vs-flyway.py --check            # 有未登记或已过期的白名单项则退出码 1
@@ -184,19 +184,81 @@ SELECT
 """
 
 
+def platform_baseline(directory: Path) -> str:
+    """测试 V2 已内嵌四个增量。仅还原检查用输入，完整执行生产 V3 起的每个版本。"""
+    versions = migrations(directory)
+    if [v for v, _ in versions] != [(1,), (2,)]:
+        raise ValueError("平台测试基线应为 V1、V2")
+    first, second = (path.read_text(encoding="utf-8") for _, path in versions)
+    for table, col in (("mch_entity", "pay_merchant_no"), ("mch_entity", "invoice_usage"),
+                       ("mch_store", "public_phone"), ("mch_manager_grant", "amount_minor")):
+        if col == "amount_minor":
+            pattern = r"(?ms)(^CREATE TABLE `mch_manager_grant` \([^;]*?)^  `amount_minor` bigint [^\n]+,\n"
+        else:
+            pattern = rf"(?m)^(ALTER TABLE `{table}` ADD COLUMN `{col}` [^\n]+;)$"
+        second, count = re.subn(pattern, r"\1" if col == "amount_minor" else "", second)
+        if count != 1:
+            raise ValueError(f"请核对平台基线 {table}.{col}")
+    return first + "\n" + second
+
+
+def table_sql(source: str, name: str) -> str:
+    """从现有快照只取完整 CREATE，不执行同文件的切库、搬数、回退等语句。"""
+    text = (ROOT / source).read_text(encoding="utf-8")
+    matches = re.findall(
+        rf"(?im)^CREATE TABLE (?:IF NOT EXISTS )?`?{re.escape(name)}`?\s*\(\n[\s\S]*?^\)[^\n]*", text)
+    if len(matches) != 1:
+        raise ValueError(f"{source}: {name} 建表语句数量 {len(matches)}")
+    return matches[0].rstrip(";") + ";"
+
+
+def service_baseline():
+    # 服务库除发票和打印外按实际 Mapper/JDBC 取表。通知与代办有专门的分库快照。
+    import table_inventory
+    rows, _ = table_inventory.collect()
+    names = {t for t, (kind, *_) in rows["n_service"].items() if kind.startswith("服务路由")}
+    invoice = "backend/invoice/invoice-domain/src/test/resources/db/n_service/"
+    for script in ("V3__notify_delivery.sql", "V5__ivc_channel_request.sql", "V6__ivc_channel_request_open_uk.sql"):
+        yield (ROOT / invoice / script).read_text(encoding="utf-8")
+    yield table_sql("deploy/ume/v2-166-release/63-service-realtime-inbox.sql", "rt_inbox")
+    tests = "backend/shop-app/src/test/resources/"
+    for name in sorted(names - {"notify_delivery", "notify_message", "ivc_channel_request"}):
+        if name == "file_media_asset":
+            yield table_sql(tests + "schema-service-mysql-test.sql", name)
+        else:
+            source = "sys_banned_word" if name == "risk_banned_word" else name
+            yield table_sql(tests + "schema-mysql-test.sql", source).replace(source, name)
+
+
+def common_tables(server, db):
+    # 跨库 RENAME 保留原有表结构。只对账合库来源，不虚构 n_common 的 Flyway。
+    rows = (ROOT / "deploy/ume/n-base-merge/tables.tsv").read_text().splitlines()
+    moved = {tuple(line.split("\t")[:2]) for line in rows if "\tmove\t" in line}
+    names = {name for name, source in moved if source == "n_common"}
+    if any(name == "sys_event_consumed" for name, _ in moved):
+        names.add("sys_event_consumed")
+    server.run(table_sql("deploy/ume/n-base-four-domains/30-number-range.sql", "sys_number_range"), db)
+    return names | set(schema(server, db))
+
+
 def compare(lib: str, cfg: dict, server: Server, tag: str) -> list[tuple[str, str, str, str]]:
     """返回 (库, 类别, 对象, 差异)。"""
     if "external" in cfg:
         return []
     seqs = [ROOT / s for s in cfg.get("sequences", [])]
-    if not seqs:
+    current = DDL_DIR.name == "ddl"
+    baseline = cfg.get("baseline") if current else None
+    common = current and lib == "n_common"
+    if not seqs and not common:
         return [(lib, "无迁移序列", "*", "本仓没有该库的模块 Flyway 序列")]
     findings = []
     for seq in seqs:
         vs = migrations(seq)
-        if not vs or vs[0][0] != (1,):
+        if not vs or vs[0][0] != ((3,) if baseline else (1,)):
             have = " ".join("V" + ".".join(map(str, v)) for v, _ in vs) or "无"
-            findings.append((lib, "序列不完整", str(seq.relative_to(ROOT)), f"不从 V1 开始：{have}"))
+            findings.append((lib, "序列不完整", str(seq.relative_to(ROOT)), f"不从 V{3 if baseline else 1} 开始：{have}"))
+        if baseline and vs and [v for v, _ in vs] != [(i,) for i in range(3, 3 + len(vs))]:
+            findings.append((lib, "序列不完整", "n_base", "V3 后版本缺失或重复"))
     if findings:
         return findings
 
@@ -214,6 +276,29 @@ def compare(lib: str, cfg: dict, server: Server, tag: str) -> list[tuple[str, st
             code, _, err = server.run(design_sql(DDL_DIR / cfg["ddl"]), d_db, check=False)
             if code:
                 return [(lib, "执行失败", cfg["ddl"], first_error(err))]
+        if common:
+            expected, actual = schema(server, d_db), common_tables(server, m_db)
+            print(f"  合库清单与发号脚本：{len(actual)} 张表，迁入表仅核名称")
+            for t in sorted(expected.keys() ^ actual):
+                findings.append((lib, "合库归属不同", t, "仅设计" if t in expected else "仅合库或部署"))
+            if expected.get("sys_number_range") != schema(server, m_db)["sys_number_range"]:
+                findings.append((lib, "主键不同", "sys_number_range", "与发号脚本不同"))
+            return findings
+        if current and cfg.get("supplement"):
+            server.run(design_sql(DDL_DIR / cfg["supplement"]), d_db)
+        if baseline:
+            server.run(platform_baseline(ROOT / baseline), m_db)
+            # 商户登录部署脚本还更新两张存量申请表。
+            server.run(table_sql("backend/shop-app/src/test/resources/schema-mysql-test.sql",
+                                 "mch_entity_apply"), m_db)
+            server.run(table_sql("deploy/ume/n-base-four-domains/13-legacy-live-tables.sql",
+                                 "mch_entity_creation_request"), m_db)
+        if lib == "n_service":
+            server.run("\n".join(service_baseline()), m_db)
+        if lib == "n_industry":
+            for name in ("fnb_custody", "fnb_custody_movement", "fnb_kitchen_event", "ind_assignment",
+                         "ind_config_revision", "ind_store_device", "ind_store_policy"):
+                server.run(table_sql("deploy/ume/food-industry-cutover/final-tables.sql", name), m_db)
         # 某个迁移失败（常见是写了别的库的表）记一条，接着执行后面的，免得一处挡住整库比对。
         for seq in seqs:
             for _, f in migrations(seq):
@@ -221,7 +306,14 @@ def compare(lib: str, cfg: dict, server: Server, tag: str) -> list[tuple[str, st
                 if code:
                     findings.append((lib, "执行失败", str(f.relative_to(ROOT)), first_error(err)))
 
-        # Some food tables are provisioned by explicit deployment SQL after Flyway.
+        if lib == "n_job":
+            # food-job/pack.sh 的第三份 SQL 取自设计稿。独立核对 JobCursorMapper 依赖的作用域键。
+            server.run(table_sql("docs/technical/design/schema/ddl/14-n_job.sql", "job_cursor"), m_db)
+            scope = ("tenant_no", "job_name", "scope_type", "scope_no")
+            if schema(server, m_db)["job_cursor"] != {("id",): True, scope: False}:
+                findings.append((lib, "唯一性不同", "job_cursor", "游标主键或作用域唯一键不符"))
+
+        # Some tables are provisioned by explicit deployment SQL after Flyway.
         # Report the separate source and fail if the deployment script cannot run.
         for relative in cfg.get("deployment_sql", []):
             print(f"  {lib} 追加部署脚本 {relative}")
@@ -260,6 +352,9 @@ def compare(lib: str, cfg: dict, server: Server, tag: str) -> list[tuple[str, st
                 if dk[cols] != mk[cols]:
                     findings.append((lib, "主键不同", f"{t}.({','.join(cols)})",
                                      "设计为" + ("主键" if dk[cols] else "唯一键") + "，迁移为" + ("主键" if mk[cols] else "唯一键")))
+        return findings
+    except (RuntimeError, ValueError) as error:
+        findings.append((lib, "执行失败", "回放基线或补充设计", str(error).splitlines()[0]))
         return findings
     finally:
         server.run(f"DROP DATABASE IF EXISTS `{d_db}`; DROP DATABASE IF EXISTS `{m_db}`;", check=False)
@@ -324,6 +419,11 @@ def main() -> int:
         server.close()
 
     allow = read_allowlist()
+    if args.check and any(row[1] == "执行失败" for row in findings):
+        for row in findings:
+            if row[1] == "执行失败":
+                print("\t".join(row), file=sys.stderr)
+        return 1
     if args.write_allowlist:
         write_allowlist(findings, allow, set(names))
         print(f"已写 {ALLOWLIST.relative_to(ROOT)}：本次 {len(findings)} 处。", file=sys.stderr)

@@ -1,16 +1,21 @@
 {
-  "_说明": "设计 DDL 与模块 Flyway 序列的对照（2026-12-10 定：建库只认模块 Flyway，设计 DDL 只做目标文档）。scripts/check-ddl-vs-flyway.py 读本文件。sequences 按执行顺序列出，每项是一个独立的 Flyway 位置（各有各的 history）；external 表示迁移在别的仓库，本仓不比对；ddl 为 null 表示该序列的表没有任何设计 DDL 收录。",
+  "_说明": "现行模块表及主键、唯一键回放。ddl 和 supplement 合并为设计侧，sequences 是独立 Flyway 序列，baseline 仅提供测试起点，deployment_sql 为部署补充。外部仓库不在本地校验。详见 TDD-v2数据库迁移差异清理。",
   "libs": {
     "n_base": {
       "ddl": "01-n_base.sql",
       "sequences": [
         "backend/shop-app/src/main/resources/db/n_base"
+      ],
+      "baseline": "backend/shop-app/src/test/resources/db/n_base",
+      "deployment_sql": [
+        "deploy/ume/v2-166-release/46-merchant-login-schema.sql",
+        "deploy/ume/v2-166-release/56-platform-user-address.sql"
       ]
     },
     "n_common": {
       "ddl": "02-n_common.sql",
       "sequences": [],
-      "_note": "已合入 n_base。仅供历史设计生成和比对。"
+      "_note": "已合入 n_base。按合库清单校验迁入表，并验证后续发号表。"
     },
     "n_secret": {
       "ddl": "03-n_secret.sql",
@@ -27,7 +32,8 @@
       "sequences": [
         "backend/shop-core/src/main/resources/db/n_trade"
       ],
-      "_note": "目录名和设计文件保留 n_trade。"
+      "_note": "目录名和设计文件保留 n_trade。",
+      "supplement": "modules/n_trade_full.sql"
     },
     "cim": {
       "ddl": "cim.sql",
@@ -41,25 +47,29 @@
       "deployment_sql": [
         "deploy/ume/food-print-fact/01-create.sql",
         "deploy/ume/food-notice/01-create.sql",
-        "deploy/ume/food-tables/05-n_industry-occupancy-history.sql"
+        "deploy/ume/food-tables/05-n_industry-occupancy-history.sql",
+        "deploy/ume/v2-166-release/02-industry-commission-rule.sql"
       ],
       "sequences": [
         "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food",
         "backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty"
-      ]
+      ],
+      "supplement": "modules/n_industry.sql"
     },
     "n_member": {
       "ddl": "07-n_member.sql",
       "sequences": [
         "backend/shop-core/src/main/resources/db/n_member"
-      ]
+      ],
+      "supplement": "modules/n_member.sql"
     },
     "n_service": {
       "ddl": "12-n_service.sql",
       "sequences": [
         "backend/invoice/invoice-domain/src/main/resources/db/invoice",
         "backend/print/print-core/src/main/resources/db/print"
-      ]
+      ],
+      "supplement": "modules/n_service.sql"
     },
     "n_report": {
       "ddl": "13-n_report.sql",
