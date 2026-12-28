@@ -2,6 +2,7 @@
 # 在 beauty-core 目录执行。先用 Maven 跑 BeautyBatchReadIT，沿用同一 JDK 和本机一次性 MySQL 测试凭据。
 # bash src/test/benchmark/compare.sh 'jdbc:mysql://127.0.0.1:3309/mysql?useSSL=false&connectionTimeZone=UTC' 201 paired
 # paired 同库交替，mixed 每四对变更一次来源，direct 各自调用旧接口，original 在旧表上只测旧查询。
+# paired 和 direct 可传第四个参数作为并发数，每线程执行指定次数，四轮轮换先后顺序。
 set -euo pipefail
 url=${1:?需要本机 MySQL 测试管理连接}
 [[ $url == jdbc:mysql://127.0.0.1:*/mysql\?* ]] || exit 2
@@ -28,5 +29,5 @@ if [[ $mode == original ]]; then
 fi
 "$JAVA_HOME/bin/javac" -J-Xmx256m -parameters -proc:none -cp "$classpath" -d "$bench" \
     "$bench"/*.java src/test/benchmark/BeautyReadComparison.java
-"$JAVA_HOME/bin/java" -Xmx512m -cp "$bench:$classpath" -Dbeauty.test.admin-url="$url" \
+"$JAVA_HOME/bin/java" -Xmx512m -cp "$bench:$classpath" -Dbeauty.read.workers="${4:-1}" -Dbeauty.test.admin-url="$url" \
     ai.neargo.shop.beauty.scenario.BeautyReadComparison "${2:-201}" "$mode"

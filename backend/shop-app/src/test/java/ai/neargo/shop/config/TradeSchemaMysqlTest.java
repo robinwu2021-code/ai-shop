@@ -130,6 +130,11 @@ class TradeSchemaMysqlTest {
                     String.class)).isEqualTo("C123000");
             assertThat(column(root, fresh, "prd_goods", "category_name")).isZero();
             assertThat(column(root, existing, "prd_goods", "category_name")).isZero();
+            for (String schema : List.of(fresh, existing)) {
+                assertThat(root.queryForObject("SELECT COUNT(*) FROM information_schema.triggers"
+                        + " WHERE trigger_schema=? AND trigger_name='trg_order_batch_insert'", Integer.class, schema))
+                        .isZero();
+            }
             // V11（库-09）：毫秒列换成 UTC 时间、金额列改名，已有行的值不丢
             assertThat(old.queryForObject("SELECT CONCAT(DATE_FORMAT(cutoff_at, '%Y-%m-%d %H:%i:%s.%f'), '|',"
                     + " decide_deadline IS NULL) FROM cmt_period", String.class)).isEqualTo("2025-12-22 01:02:03.456000|1");

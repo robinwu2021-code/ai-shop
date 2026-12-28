@@ -87,6 +87,11 @@ class BeautyBatchReadIT extends BeautyExecutionFixture {
                     .containsExactlyInAnyOrderElementsOf(board.used().stream()
                             .map(row -> new BookingMappers.SegmentMapper.RunningSpan(row.appointmentNo(),
                                     row.resourceNo(), row.qty(), row.actualStartAt(), row.expectedEndAt())).toList());
+            // 正在使用的段按占用号聚合后仍要核对门店、开始时间和来源状态。
+            assertThat(segments.selectRunning("MAIN", "E", "T", List.of("R1"), T0.plusMinutes(1))).isEmpty();
+            assertThat(segments.selectRunning("MAIN", "E", "S", List.of("R1"), T0)).isEmpty();
+            assertThat(segments.selectOverdueSpans("MAIN", T0.plusMinutes(20), T0.plusHours(1), 40)).isEmpty();
+            assertThat(segments.selectOverdueSpans("MAIN", T0, T0.plusMinutes(20), 40)).hasSize(40);
             afterFirstQuery(context, () -> sql.update("UPDATE bty_appointment SET deleted=1"));
             var snapshot = units.selectBoardSpans("MAIN", "E", "S", List.of("R1"), T0, T0.plusHours(1));
             assertThat(snapshot.held()).hasSize(400);
@@ -103,6 +108,7 @@ class BeautyBatchReadIT extends BeautyExecutionFixture {
             assertThat(segments.selectOverdueSpans("MAIN", T0, T0.plusHours(1), 60))
                     .hasSize(50).allMatch(span -> "P2".equals(span.personnelNo()));
             sql.update("UPDATE rsv_booking SET deleted=1");
+            assertThat(segments.selectRunning("MAIN", "E", "S", List.of("R1"), T0.plusMinutes(1))).isEmpty();
             assertThat(segments.selectOverdueSpans("MAIN", T0, T0.plusHours(1), 1)).isEmpty();
             assertThat(units.selectHeldForExceptions("MAIN", "E", "S", List.of("R1"), T0, T0.plusHours(1)))
                     .hasSize(400);

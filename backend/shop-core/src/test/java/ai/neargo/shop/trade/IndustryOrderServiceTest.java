@@ -747,6 +747,8 @@ class IndustryOrderServiceTest {
         }
         assertThat(writtenOrder.get().getGoodsAmount()).isEqualTo(goodsAmount);
         assertThat(writtenOrder.get().getDiscountAmount()).isEqualTo(discount);
+        assertThat(writtenSub.get().getDineIdemKey())
+                .isEqualTo(mode == Mode.POSTPAY ? intent.get().getIdemKey() : null);
         assertThat(writtenSub.get().getDiscountAmount()).isEqualTo(discount);
         assertThat(writtenSub.get().getDiscountMerchant()).isEqualTo(discount);
         assertThat(writtenItem.get().getPrice()).isEqualTo(price);
@@ -844,7 +846,8 @@ class IndustryOrderServiceTest {
         // does.
         var quoteLines = new ArrayList<PricingCheckoutPort.LineVO>();
         quoteLines.add(bundleQuoteLine(main, 1200));
-        if (withAddon) quoteLines.add(bundleQuoteLine(addon, 0));
+        // 同一来源行的不同组件，故意让报价顺序与写入顺序不同。
+        if (withAddon) quoteLines.addFirst(bundleQuoteLine(addon, 0));
         var quote =
                 new PricingCheckoutPort.QuoteVO(
                         "PQ",

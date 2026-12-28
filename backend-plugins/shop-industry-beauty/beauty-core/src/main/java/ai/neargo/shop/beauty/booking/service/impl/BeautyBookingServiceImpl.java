@@ -252,16 +252,8 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
             qualify(scope, item, plan, facts, new Shifts(roster, roster));
             verifyUnits(scope, hold.getHoldNo(), plan, RsvBookingUnit.CONFIRMED);
             requireFree(scope, hold.getHoldNo(), item, plan, facts, now);
-            for (var demand : plan.buckets()) {
-                if (!isOpen(scope, demand.resourceNo(), demand.startAt())) {
-                    throw new Rejected(BeautyReasons.CAPACITY_UNAVAILABLE);
-                }
-            }
+            consumeBuckets(scope, plan);
             var at = UtcTime.of(now);
-            for (var demand : plan.buckets()) {
-                one(tables.buckets().consumeConfirmed(scope.tenantNo(), scope.entityNo(), demand.resourceNo(),
-                        UtcTime.of(demand.startAt()), demand.quantity()));
-            }
             if (tables.units().consume(scope.tenantNo(), scope.entityNo(), scope.storeNo(), hold.getHoldNo(),
                     linesOf(plan), at) != plan.units().size()) {
                 throw unavailable();
@@ -1077,6 +1069,32 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
         segment.setActualStartAt(start);
         segment.setExpectedEndAt(expectedEnd);
         return segment;
+    }
+
+    // 计划已按资源和时间去重、排序。按相邻的资源及数量分批，沿用原锁序。
+    // Rejected 会被转换成业务返回，必须先检查完所有批次；扣减行数异常则抛出异常回滚。
+    private void consumeBuckets(Scope scope, Plan plan) {
+        record Batch(String resource, int quantity, List<LocalDateTime> starts) {}
+        var groups = new ArrayList<Batch>();
+        for (var slot : plan.buckets()) {
+            if (groups.isEmpty() || !groups.getLast().resource().equals(slot.resourceNo())
+                    || groups.getLast().quantity() != slot.quantity() || groups.getLast().starts().size() == 128) {
+                groups.add(new Batch(slot.resourceNo(), slot.quantity(), new ArrayList<>()));
+            }
+            groups.getLast().starts().add(UtcTime.of(slot.startAt()));
+        }
+        for (var batch : groups) {
+            if (tables.buckets().countOpen(scope.tenantNo(), scope.entityNo(), batch.resource(), batch.starts())
+                    != batch.starts().size()) {
+                throw new Rejected(BeautyReasons.CAPACITY_UNAVAILABLE);
+            }
+        }
+        for (var batch : groups) {
+            if (tables.buckets().consumeConfirmed(scope.tenantNo(), scope.entityNo(), batch.resource(),
+                    batch.starts(), batch.quantity()) != batch.starts().size()) {
+                throw unavailable();
+            }
+        }
     }
 
     private boolean isOpen(Scope scope, String resource, Instant start) {

@@ -99,8 +99,51 @@ public class BeautyReadComparison {
         }
     }
 
+    private static void concurrent(String name, int workers, int n, List<Consumer<String>> runs, String value) {
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(workers)) {
+            for (int round = 0; round < 4; round++) {
+                for (int j = 0; j < 2; j++) {
+                    int k = (round + j) % 2;
+                    long[] samples = new long[workers * n];
+                    var start = new java.util.concurrent.CyclicBarrier(workers);
+                    var jobs = new java.util.ArrayList<java.util.concurrent.Future<Long>>();
+                    for (int worker = 0; worker < workers; worker++) {
+                        int offset = worker * n;
+                        jobs.add(pool.submit(() -> {
+                            var run = runs.get(k);
+                            for (int i = 0; i < 10; i++) run.accept(value);
+                            start.await(30, java.util.concurrent.TimeUnit.SECONDS);
+                            long begin = System.nanoTime();
+                            for (int i = 0; i < n; i++) {
+                                long t = System.nanoTime();
+                                run.accept(value);
+                                samples[offset + i] = System.nanoTime() - t;
+                            }
+                            return begin;
+                        }));
+                    }
+                    long first = Long.MAX_VALUE;
+                    for (var job : jobs) first = Math.min(first, job.get());
+                    long duration = System.nanoTime() - first;
+                    Arrays.sort(samples);
+                    System.out.printf("parallel %s %d %d %s %d %.1f %.3f %.3f%n", name, workers,
+                            round + 1, k == 0 ? "old" : "new", samples.length, samples.length * 1e9 / duration,
+                            samples[samples.length / 2] / 1e6, samples[(int) Math.ceil(samples.length * .95) - 1] / 1e6);
+                }
+            }
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
     private static void compare(ApplicationContext context, String name, String mode, int n, Consumer<String> old,
             Consumer<String> current, String initial, Consumer<String> change) {
+        int workers = Integer.getInteger("beauty.read.workers", 1);
+        if (workers > 1) {
+            if (!mode.equals("paired") && !mode.equals("direct")) throw new IllegalArgumentException(mode);
+            if (name.equals("booking")) concurrent(mode, workers, n, List.of(old, current), initial);
+            return;
+        }
         var trace = new Trace();
         context.getBean(ModuleDataSources.INDUSTRY_SQL_SESSION_FACTORY, SqlSessionFactory.class).getConfiguration()
                 .addInterceptor(trace);
@@ -150,6 +193,10 @@ public class BeautyReadComparison {
                     return rows;
                 }
                 var connection = statement.getConnection();
+                try (var analyze = connection.createStatement();
+                        var rs = analyze.executeQuery("EXPLAIN ANALYZE " + raw.substring(raw.indexOf("SELECT")))) {
+                    if (rs.next()) System.out.println(rs.getString(1));
+                }
                 try (var plan = connection.createStatement();
                         var rs = plan.executeQuery("EXPLAIN FORMAT=TRADITIONAL " + raw.substring(raw.indexOf("SELECT")))) {
                     System.out.print("plan " + connection.unwrap(com.mysql.cj.jdbc.JdbcConnection.class).getId());

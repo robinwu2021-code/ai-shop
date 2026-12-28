@@ -28410,10 +28410,6 @@ CALL t_nullable('ent_usage', 'tenant_no,usage_no,usage_type,promo_type,user_no,e
 $$
 SET SESSION sql_mode = DEFAULT
 $$
-CREATE TRIGGER trg_order_batch_insert BEFORE INSERT ON ord_store_order FOR EACH ROW
-SET NEW.dine_idem_key = IF(NEW.order_kind='DINE_BATCH',
-    (SELECT c.idem_key FROM ord_create_intent c WHERE c.pay_no=NEW.pay_group_no), NULL)
-$$
 CREATE TRIGGER trg_refund_scope_insert BEFORE INSERT ON ord_refund_obligation FOR EACH ROW
 SET NEW.entity_no = (SELECT s.entity_no FROM ord_store_order s
                      WHERE s.tenant_no=NEW.tenant_no AND s.store_order_no=NEW.store_order_no),

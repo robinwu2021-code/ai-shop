@@ -72,8 +72,8 @@ class ThreeTableTradeMysqlTest {
                         SELECT 'U',CONCAT('P',i),'TEST',CONCAT('B',i),'h','test','[]','OK',0,NOW(),NOW() FROM sample
                         """);
                 db.update("""
-                        INSERT INTO ord_store_order(store_order_no,pay_group_no,store_no,entity_no,order_kind,pay_state)
-                        SELECT CONCAT('A',i),CONCAT('P',i),'S','E','DINE_BATCH','UNPAID' FROM sample
+                        INSERT INTO ord_store_order(store_order_no,pay_group_no,store_no,entity_no,order_kind,pay_state,dine_idem_key)
+                        SELECT CONCAT('A',i),CONCAT('P',i),'S','E','DINE_BATCH','UNPAID',CONCAT('B',i) FROM sample
                         """);
                 db.update("""
                         INSERT INTO ord_store_order(store_order_no,store_no,entity_no,order_kind,order_channel,fulfillment,pay_state)
@@ -201,6 +201,13 @@ class ThreeTableTradeMysqlTest {
         assertThat(mixed.get(2).skuPrice()).isNull();
         assertThat(mixed.get(2).stock()).isNull();
         assertThat(mixed.get(2).storePrice()).isNull();
+        assertThat(mixed.get(2).durationMin()).isNull();
+        db.update("INSERT INTO prd_store_sku(store_no,sku_no,market,price,sellable_qty) VALUES ('S','Z2','TW',0,0)");
+        clear.run();
+        var zero = products.page("MAIN","E","S","TW",null,List.of("G2"),true,true,
+                null,null,null,1).getFirst();
+        assertThat(zero.storePrice()).isZero();
+        assertThat(zero.stock()).isZero();
         var after = products.page("MAIN","E","S","TW",null,List.of("G3"),true,false,
                 mixed.getLast().changedAt(), mixed.getLast().changedAt(), "Z2", 1);
         assertThat(after).containsExactly(mixed.getLast());

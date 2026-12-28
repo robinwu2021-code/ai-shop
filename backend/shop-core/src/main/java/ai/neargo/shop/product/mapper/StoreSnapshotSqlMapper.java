@@ -64,9 +64,19 @@ public interface StoreSnapshotSqlMapper extends ProductTableMapper<PrdGoods> {
         public Row getNullableResult(ResultSet rs, int index) throws SQLException {
             // 列顺序与 pageRows 的投影一致，保留未定价和未设置库存的 NULL。
             return new Row(rs.getString(1), rs.getString(2), rs.getString(3),
-                    rs.getObject(4, Long.class), rs.getObject(5, Long.class), rs.getString(6),
-                    rs.getObject(7, Integer.class), rs.getObject(8, Integer.class), rs.getString(9), null,
+                    price(rs, 4), price(rs, 5), rs.getString(6),
+                    quantity(rs, 7), quantity(rs, 8), rs.getString(9), null,
                     rs.getInt(10), rs.getObject(11, LocalDateTime.class));
+        }
+
+        private static Long price(ResultSet rs, int index) throws SQLException {
+            long value = rs.getLong(index);
+            return rs.wasNull() ? null : value;
+        }
+
+        private static Integer quantity(ResultSet rs, int index) throws SQLException {
+            int value = rs.getInt(index);
+            return rs.wasNull() ? null : value;
         }
 
         @Override

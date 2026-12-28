@@ -236,13 +236,24 @@ public final class BookingMappers {
         int heldToConfirmed(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("resource") String resource, @Param("bucket") String bucket, @Param("quantity") int quantity);
 
+        String OPEN_SLOTS = """
+                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND resource_no=#{resource}
+                  AND status='${@ai.neargo.shop.beauty.booking.entity.RsvResourceBucket@OPEN}' AND deleted=0
+                  AND start_at IN
+                  <foreach collection="starts" item="time" open="(" separator="," close=")">#{time}</foreach>
+                """;
+
+        @Select("<script>SELECT COUNT(*) FROM rsv_resource_bucket " + OPEN_SLOTS + "</script>")
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        int countOpen(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("resource") String resource, @Param("starts") List<LocalDateTime> starts);
+
         @Update("""
+                <script>
                 UPDATE rsv_resource_bucket SET confirmed_qty=confirmed_qty-#{quantity},version=version+1
-                WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND resource_no=#{resource} AND start_at=#{from}
-                  AND confirmed_qty>=#{quantity} AND status='${@ai.neargo.shop.beauty.booking.entity.RsvResourceBucket@OPEN}' AND deleted=0
-                """)
+                """ + OPEN_SLOTS + " AND confirmed_qty &gt;= #{quantity}</script>")
         int consumeConfirmed(@Param("tenant") String tenant, @Param("entity") String entity,
-                @Param("resource") String resource, @Param("from") LocalDateTime from,
+                @Param("resource") String resource, @Param("starts") List<LocalDateTime> starts,
                 @Param("quantity") int quantity);
 
         /** {@code since} 之后各格已约份数（预留与确认）的最大值；没有为 0。 */
@@ -612,23 +623,26 @@ public final class BookingMappers {
 
     @InterceptorIgnore(dataPermission = "true")
     public interface SegmentMapper extends IndustryTableMapper<RsvBookingSegment> {
-        /** 超时判断只依赖此刻仍在用的预约、资源和时段。 */
+        /** 同一占用、资源和时间的使用段先合计份数，再核对预约来源与门店。 */
         record RunningSpan(String appointmentNo, String resourceNo, int qty, LocalDateTime actualStartAt,
                 LocalDateTime expectedEndAt) {}
 
         @Select("""
                 <script>
-                SELECT a.appointment_no,s.resource_no,s.qty,s.actual_start_at,s.expected_end_at,COUNT(*) AS copies
-                FROM rsv_booking_segment s
-                JOIN rsv_booking b ON b.tenant_no=s.tenant_no AND b.entity_no=s.entity_no AND b.hold_no=s.occupation_no
+                SELECT a.appointment_no,s.resource_no,s.qty,s.actual_start_at,s.expected_end_at,s.copies
+                FROM (
+                    SELECT s.occupation_no,s.resource_no,s.qty,s.actual_start_at,s.expected_end_at,COUNT(*) AS copies
+                    FROM rsv_booking_segment s
+                    WHERE s.tenant_no=#{tenant} AND s.entity_no=#{entity} AND s.deleted=0 AND s.resource_no IN
+                      <foreach collection="resources" item="resource" open="(" separator="," close=")">#{resource}</foreach>
+                      AND s.actual_start_at &lt; #{now} AND (s.actual_end_at IS NULL OR s.actual_end_at &gt; #{now})
+                    GROUP BY s.occupation_no,s.resource_no,s.qty,s.actual_start_at,s.expected_end_at
+                ) s
+                JOIN rsv_booking b ON b.tenant_no=#{tenant} AND b.entity_no=#{entity} AND b.hold_no=s.occupation_no
                   AND b.store_no=#{store} AND b.deleted=0
                   AND b.source_type='${@ai.neargo.shop.beauty.booking.BeautyBooking@SOURCE_APPOINTMENT}'
                 JOIN bty_appointment a ON a.tenant_no=b.tenant_no AND a.entity_no=b.entity_no
                   AND a.appointment_no=b.source_no AND a.deleted=0
-                WHERE s.tenant_no=#{tenant} AND s.entity_no=#{entity} AND s.deleted=0 AND s.resource_no IN
-                  <foreach collection="resources" item="resource" open="(" separator="," close=")">#{resource}</foreach>
-                  AND s.actual_start_at &lt; #{now} AND (s.actual_end_at IS NULL OR s.actual_end_at &gt; #{now})
-                GROUP BY a.appointment_no,s.resource_no,s.qty,s.actual_start_at,s.expected_end_at
                 </script>
                 """)
         @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
@@ -674,7 +688,7 @@ public final class BookingMappers {
 
         /** 各店技师还没做完、预计结束落在 {@code (from, to]}（UTC）的各段，拖得最短的在前。 */
         @Select("""
-                SELECT /*+ JOIN_FIXED_ORDER() JOIN_INDEX(s idx_rcs_overdue) */
+                SELECT /*+ JOIN_FIXED_ORDER() INDEX(s idx_rcs_overdue) */
                        a.entity_no, a.store_no, a.appointment_no, i.appointment_item_no AS item_no,
                        JSON_UNQUOTE(JSON_EXTRACT(i.execution_snapshot,'$.goodsNo')) AS goods_no,
                        s.resource_personnel_no AS personnel_no, s.expected_end_at

@@ -27,8 +27,8 @@ def connect(server, db):
     return conn
 
 
-def prepare(server, domain, version):
-    db = domain + str(version)
+def prepare(server, domain, version, suffix=''):
+    db = domain + str(version) + suffix
     server.run(f"CREATE DATABASE {db} DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci")
     paths = ddl.migrations(TRADE if domain == 'trade' else BEAUTY)
     assert any(v == (version,) for v, _ in paths)
@@ -50,7 +50,7 @@ def prepare(server, domain, version):
     return db
 
 
-def statements(case, key, worker, confirmed):
+def statements(case, key, worker, confirmed, inline_key=False, capacity=False):
     if case == 'rename':
         return [f"UPDATE prd_category SET name='{key}' WHERE category_no='C'"]
     if case == 'price':
@@ -60,24 +60,33 @@ def statements(case, key, worker, confirmed):
         return [f"INSERT INTO prd_goods(goods_no,store_no,entity_no,category_no) VALUES ('{key}','S','E','C')",
                 f"UPDATE prd_goods SET category_no='D' WHERE goods_no='{key}'"]
     if case == 'dine':
+        column = ',dine_idem_key' if inline_key else ''
+        value = f",'B{key}'" if inline_key else ''
         return [f"""INSERT INTO ord_create_intent(user_no,pay_no,endpoint,idem_key,request_hash,stock_authority,
                      stock_needs_json,status,next_attempt_at,created_at,updated_at)
-                     VALUES ('U','{key}','TEST','{key}','h','test','[]','OK',0,NOW(),NOW())""",
-                f"""INSERT INTO ord_store_order(store_order_no,pay_group_no,store_no,entity_no,order_kind,pay_state)
-                     VALUES ('{key}','{key}','S','E','DINE_BATCH','UNPAID')""",
-                f"INSERT INTO ord_item(store_order_no,source_batch_no) VALUES ('{key}','{key}')"]
+                     VALUES ('U','{key}','TEST','B{key}','h','test','[]','OK',0,NOW(),NOW())""",
+                f"""INSERT INTO ord_store_order(store_order_no,pay_group_no,store_no,entity_no,order_kind,pay_state{column})
+                     VALUES ('{key}','{key}','S','E','DINE_BATCH','UNPAID'{value})""",
+                f"INSERT INTO ord_item(store_order_no,source_batch_no) VALUES ('{key}','B{key}')"]
     if case == 'refund':
         return [f"""INSERT INTO ord_store_order(store_order_no,entity_no,store_no,admission_kind,paid_at,currency)
                      VALUES ('{key}','E','S','STORE_SALE',1000,'TWD')""",
                 f"""INSERT INTO ord_refund_obligation(execution_no,store_order_no,authority_proof,kind,state,payload_json)
                      VALUES ('SRX{key}','{key}','{key}','COLLECT','FAILED','PAY')"""]
+    resource = f'R{worker}' if capacity else 'R'
+    begin, end = ('2026-01-01 10:00:00', '2026-01-01 11:00:00') if capacity else ('2026-01-01', '2026-01-02')
     if case == 'book':
         status = 'CONFIRMED' if confirmed else 'HELD'
-        values = ','.join(f"('E','{key}-{j}','{key}','S','R','{j}','2026-01-01','2026-01-02',1,'I:{j}','{status}')"
-                          for j in range(12))
+        def unit(j):
+            bucket = f'B{worker}-{j}' if capacity else str(j)
+            start_at = f"'{begin}' + INTERVAL {5*j} MINUTE" if capacity else f"'{begin}'"
+            end_at = f"'{begin}' + INTERVAL {5*j+5} MINUTE" if capacity else f"'{end}'"
+            return (f"('E','{key}-{j}','{key}','S','{resource}','{bucket}',"
+                    f"{start_at},{end_at},1,'I:{j}','{status}')")
+        values = ','.join(unit(j) for j in range(12))
         return [f"""INSERT INTO bty_appointment(entity_no,appointment_no,store_no,source,status,start_at,end_at,
                      timezone,hold_no,policy_version_no) VALUES ('E','{key}','S','PHONE','CONFIRMED',
-                     '2026-01-01','2026-01-02','UTC','{key}','PV')""",
+                     '{begin}','{end}','UTC','{key}','PV')""",
                 f"""INSERT INTO rsv_booking(entity_no,hold_no,store_no,source_type,source_no,status)
                      VALUES ('E','{key}','S','APPOINTMENT','{key}','CONFIRMED')""",
                 f"""INSERT INTO rsv_booking_unit(entity_no,unit_no,hold_no,store_no,resource_no,bucket_no,
@@ -91,7 +100,7 @@ def statements(case, key, worker, confirmed):
                      WHERE tenant_no='MAIN' AND entity_no='E' AND hold_no='{key}'{guard}""",
                 f"""INSERT INTO rsv_booking_segment(entity_no,segment_no,occupation_no,logical_demand_no,resource_no,
                      source_group_ref,role_slot,qty,qualification_json,actual_start_at,expected_end_at)
-                     VALUES ('E','{key}','{key}','L','R','I:1','MAIN',1,'{{}}','2026-01-01','2026-01-02')""",
+                     VALUES ('E','{key}','{key}','L','{resource}','I:1','MAIN',1,'{{}}','{begin}','{end}')""",
                 f"""UPDATE rsv_booking_segment SET actual_end_at=NOW(3)
                      WHERE tenant_no='MAIN' AND entity_no='E' AND segment_no='{key}'"""]
     if case == 'settle':
@@ -112,7 +121,7 @@ def counters(server):
     return {k: int(v) for k, v in (line.split() for line in rows.splitlines())}
 
 
-def bench(server, db, case, run, workers, n, confirmed=False):
+def bench(server, db, case, run, workers, n, confirmed=False, capacity=False):
     start = threading.Barrier(workers + 1, timeout=20, action=lambda: clock.append(time.perf_counter()))
     clock = []
     def worker(k):
@@ -120,14 +129,24 @@ def bench(server, db, case, run, workers, n, confirmed=False):
         with connect(server, db) as conn, conn.cursor() as cur:
             start.wait()
             for i in range(n):
-                key = f'{case if case not in ("book","serve","settle") else "appt"}-{run}-{k}-{i}'
-                batch = statements(case, key, k, confirmed)
+                key = f'{case if case not in ("book","serve","settle","start") else "appt"}-{run}-{k}-{i}'
+                batch = statements('serve' if case == 'start' else case, key, k, confirmed,
+                                   inline_key=db == 'trade30', capacity=capacity)
+                if case == 'start':
+                    batch = bucket_changes(db, k) + batch
                 before = time.perf_counter_ns()
                 for attempt in range(MAX_ATTEMPTS):
                     try:
                         conn.begin()
                         for sql in batch:
-                            cur.execute(sql)
+                            affected = cur.execute(sql)
+                            if case == 'start':
+                                if sql.startswith('SELECT COUNT'):
+                                    affected = cur.fetchone()[0]
+                                expected = 12 if ('rsv_booking_unit' in sql or
+                                                  ('rsv_resource_bucket' in sql and db.endswith('_batch'))) else 1
+                                if affected != expected:
+                                    raise AssertionError((db, sql, affected, expected))
                         conn.commit()
                         break
                     except pymysql.err.OperationalError as exc:
@@ -241,7 +260,7 @@ def lock_order(server, db, domain):
             other = job.result()
             b.rollback()
     print('lock-order', db, outcome, other, flush=True)
-    if db in ('trade29', 'beauty19') and (outcome or other):
+    if db in ('trade29', 'trade30', 'beauty19') and (outcome or other):
         raise AssertionError((db, outcome, other))
 
 
@@ -308,12 +327,102 @@ def explain_routines(server, db):
                                      for row in plan.splitlines()), flush=True)
 
 
+def bucket_changes(db, worker):
+    resource = f'R{worker}'
+    scope = f"tenant_no='MAIN' AND entity_no='E' AND resource_no='{resource}'"
+    starts = [f"'2026-01-01 10:{i*5:02}:00'" for i in range(12)]
+    open_slot = "status='OPEN' AND deleted=0"
+    update = "UPDATE rsv_resource_bucket SET confirmed_qty=confirmed_qty-1,version=version+1"
+    if db.endswith('_batch'):
+        where = f"{scope} AND {open_slot} AND start_at IN ({','.join(starts)})"
+        return [f"SELECT COUNT(*) FROM rsv_resource_bucket WHERE {where}",
+                f"{update} WHERE {where} AND confirmed_qty>=1"]
+    return [f"SELECT * FROM rsv_resource_bucket WHERE {scope} AND start_at={stamp} AND deleted=0"
+            for stamp in starts] + [
+        f"{update} WHERE {scope} AND start_at={stamp} AND {open_slot} AND confirmed_qty>=1" for stamp in starts]
+
+
+def start_workload(server, args):
+    """补测开工时的真实容量操作。每线程一项独立资源，12 个连续五分钟时段。"""
+    total = 8 + args.rounds * args.loops
+    dbs = []
+    for version, suffix in [(16, ''), (18, ''), (19, ''), (19, '_batch')]:
+        db = prepare(server, 'beauty', version, suffix)
+        dbs.append(db)
+        for k in range(args.workers):
+            server.run(f"""
+                INSERT INTO rsv_resource(entity_no,resource_no,resource_type,personnel_no,name,capacity,status)
+                    VALUES ('E','R{k}','STAFF','P{k}','Technician',{total},'ACTIVE');
+                INSERT INTO rsv_resource_bucket(entity_no,bucket_no,resource_no,store_no,start_at,end_at,
+                   capacity,confirmed_qty,status)
+                WITH RECURSIVE seq(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM seq WHERE i<11)
+                SELECT 'E',CONCAT('B{k}-',i),'R{k}','S','2026-01-01 10:00:00' + INTERVAL (i*5) MINUTE,
+                       '2026-01-01 10:00:00' + INTERVAL ((i+1)*5) MINUTE,{total},{total},'OPEN' FROM seq;
+            """, db)
+            # 同一资源的历史时段不能被批量扣减，亦不应进入锁定范围。
+            server.run(f"""
+                INSERT INTO rsv_resource_bucket(entity_no,bucket_no,resource_no,store_no,start_at,end_at,
+                   capacity,confirmed_qty,status)
+                WITH RECURSIVE seq(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM seq WHERE i<287)
+                SELECT 'E',CONCAT('H{k}-',i),'R{k}','S','2025-12-31' + INTERVAL (i*5) MINUTE,
+                       '2025-12-31' + INTERVAL ((i+1)*5) MINUTE,1,0,'CLOSED' FROM seq;
+            """, db)
+        server.run("ANALYZE TABLE rsv_resource_bucket", db)
+        sqls = bucket_changes(db, 0)
+        for sql in (sqls[0], sqls[-1]):
+            print('plan', db, server.run('EXPLAIN FORMAT=TRADITIONAL ' + sql, db)[1].strip())
+    for run in range(args.rounds + 1):
+        n = 8 if run == 0 else args.loops
+        for case in ('book', 'start'):
+            for db in dbs:
+                bench(server, db, case, run, args.workers, n, True, capacity=True)
+        for db in dbs:
+            done = 8 + run * args.loops
+            for sql, expected in [
+                ("SELECT COUNT(*) FROM rsv_resource_bucket WHERE status='CLOSED' AND version=0 AND confirmed_qty=0",
+                 args.workers * 288),
+                (f"SELECT COUNT(*) FROM rsv_resource_bucket WHERE confirmed_qty={total-done} AND version={done}",
+                 args.workers * 12),
+                ("SELECT COUNT(*) FROM rsv_booking_unit u JOIN rsv_resource_bucket b ON b.tenant_no=u.tenant_no"
+                 " AND b.entity_no=u.entity_no AND b.resource_no=u.resource_no AND b.bucket_no=u.bucket_no"
+                 " AND b.start_at=u.start_at AND b.end_at=u.end_at WHERE u.version=1 AND u.status='CONSUMED'"
+                 " AND u.consumed_at IS NOT NULL", done * args.workers * 12),
+                ("SELECT COUNT(*) FROM rsv_booking_segment s JOIN rsv_booking b ON b.tenant_no=s.tenant_no"
+                 " AND b.entity_no=s.entity_no AND b.hold_no=s.occupation_no JOIN rsv_resource r"
+                 " ON r.tenant_no=s.tenant_no AND r.entity_no=s.entity_no AND r.resource_no=s.resource_no"
+                 " WHERE s.actual_end_at IS NOT NULL" + ("" if db == "beauty16" else
+                 " AND s.source_appointment_no IS NULL AND s.resource_personnel_no IS NULL"), done * args.workers)
+            ]:
+                if int(server.run(sql, db)[1]) != expected:
+                    raise AssertionError((db, sql, expected))
+            print('verified', db, args.workers * done, flush=True)
+        dbs = dbs[1:] + dbs[:1]
+
+
+def dining_workload(server, args):
+    dbs = [prepare(server, 'trade', v) for v in (27, 28, 29, 30)]
+    for run in range(args.rounds + 1):
+        n = 8 if run == 0 else args.loops
+        for db in dbs:
+            bench(server, db, 'dine', run, args.workers, n)
+            expected = (8 + args.loops * run) * args.workers
+            condition = "" if db == 'trade27' else " AND BINARY s.dine_idem_key=BINARY c.idem_key"
+            count = server.run("""SELECT COUNT(*) FROM ord_store_order s
+                    JOIN ord_create_intent c ON c.pay_no=s.pay_group_no
+                    JOIN ord_item i ON i.store_order_no=s.store_order_no
+                    WHERE s.order_kind='DINE_BATCH' AND i.source_batch_no=c.idem_key""" + condition, db)[1]
+            if int(count) != expected:
+                raise AssertionError((db, count, expected))
+            print('verified', db, expected, flush=True)
+        dbs = dbs[1:] + dbs[:1]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--workers', type=int, default=4)
     parser.add_argument('--rounds', type=int, default=3)
     parser.add_argument('--loops', type=int, default=100)
-    parser.add_argument('--domain', choices=('trade','beauty','all'), default='all')
+    parser.add_argument('--domain', choices=('trade','beauty','start','dine','all'), default='all')
     parser.add_argument('--confirmed', action='store_true',
                         help='直接写已确认时段，核销使用实际来源行、状态和版本条件。默认用预留时段模拟批量写入。')
     parser.add_argument('--hot-runs', type=int, default=1, help='改派与换技师的交错轮数')
@@ -322,6 +431,8 @@ def main():
         parser.error('参数必须为正数')
     if args.workers > 100:
         parser.error("最多 100 个写入线程")
+    if args.domain == 'start':
+        args.confirmed = True
     server = ddl.Server(None, None)
     try:
         if not server.run('SELECT VERSION()')[1].startswith('9.'):
@@ -329,7 +440,13 @@ def main():
         print(server.run('SELECT VERSION(),@@transaction_isolation,@@innodb_flush_log_at_trx_commit')[1])
         print('confirmed', args.confirmed, 'workers', args.workers, 'hot-runs', args.hot_runs)
         print('batch db case round commits tps p50_ms p95_ms waits wait_ms deadlocks timeouts retries')
-        for domain, versions, cases in [('trade',[27,28,29],['rename','goods','price','dine','refund']),
+        if args.domain == 'dine':
+            dining_workload(server, args)
+            return
+        if args.domain == 'start':
+            start_workload(server, args)
+            return
+        for domain, versions, cases in [('trade',[27,28,29,30],['rename','goods','price','dine','refund']),
                                         ('beauty',[16,18,19],['book','serve','settle'])]:
             if args.domain not in (domain,'all'):
                 continue

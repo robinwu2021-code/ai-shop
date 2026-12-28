@@ -21,6 +21,7 @@ import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import com.mysql.cj.jdbc.MysqlDataSource;
+import java.sql.Connection;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -35,6 +36,11 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
+import org.apache.ibatis.executor.statement.StatementHandler;
+import org.apache.ibatis.plugin.Interceptor;
+import org.apache.ibatis.plugin.Intercepts;
+import org.apache.ibatis.plugin.Invocation;
+import org.apache.ibatis.plugin.Signature;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,6 +66,19 @@ class BeautyBookingIT {
     private JdbcTemplate sql;
     private TransactionTemplate tx;
     private BeautyBooking booking;
+    private final BucketTrace trace = new BucketTrace();
+
+    @Intercepts(@Signature(type = StatementHandler.class, method = "prepare", args = {Connection.class, Integer.class}))
+    static final class BucketTrace implements Interceptor {
+        int calls;
+
+        @Override
+        public Object intercept(Invocation invocation) throws Throwable {
+            var handler = (StatementHandler) invocation.getTarget();
+            if (handler.getBoundSql().getSql().contains("rsv_resource_bucket")) calls++;
+            return invocation.proceed();
+        }
+    }
     private final MutableClock clock = new MutableClock(NOW);
 
     @BeforeEach
@@ -85,6 +104,7 @@ class BeautyBookingIT {
 
         var configuration = new MybatisConfiguration();
         configuration.setMapUnderscoreToCamelCase(true);
+        configuration.addInterceptor(trace);
         for (Class<?> mapper : BookingMappers.class.getDeclaredClasses()) configuration.addMapper(mapper);
         var factory = new MybatisSqlSessionFactoryBean();
         factory.setDataSource(source);
@@ -122,6 +142,24 @@ class BeautyBookingIT {
     }
 
     @Test
+    void closedLastSlotOrInsufficientCapacityCannotPartiallyConsume() {
+        // 刻意跨过 128 个时段的批次边界，失败点落在第二批。
+        var plan = room("ROOM1", 600, 1260);
+        var target = confirmed("PART", plan);
+        clock.set(at(610));
+        String slot = " WHERE resource_no='ROOM1' AND start_at=?";
+        sql.update("UPDATE rsv_resource_bucket SET status='CLOSED'" + slot, local(1255));
+        assertThat(write(() -> booking.start(S, src("PART"), target, plan, "L1")).rejection())
+                .isEqualTo("CAPACITY_UNAVAILABLE");
+        assertThat(counter("ROOM1", 600, "confirmed_qty")).isOne();
+        sql.update("UPDATE rsv_resource_bucket SET status='OPEN',confirmed_qty=0" + slot, local(1255));
+        assertThrows(BizException.class, () -> write(() -> booking.start(S, src("PART"), target, plan, "L1")));
+        assertThat(counter("ROOM1", 600, "confirmed_qty")).isOne();
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM rsv_booking_unit WHERE consumed_at IS NOT NULL",
+                Integer.class)).isZero();
+    }
+
+    @Test
     void reserveConfirmStartEnd() {
         var held = write(() -> booking.reserve(S, src("A1"), "H1", room("ROOM1", 600, 660)));
         assertThat(held.rejection()).isNull();
@@ -137,7 +175,9 @@ class BeautyBookingIT {
         assertThat(counter("ROOM1", 600, "held_qty")).isZero();
 
         clock.set(at(610));
+        trace.calls = 0;
         var started = write(() -> booking.start(S, src("A1"), new Target("H1", 2), room("ROOM1", 600, 660), "L1"));
+        assertThat(trace.calls).as("一个资源的十二个时段应批量检查和扣减").isEqualTo(2);
         assertThat(started.hold().status()).isEqualTo("IN_USE");
         assertThat(started.hold().startedAt()).isEqualTo(at(610));
         assertThat(counter("ROOM1", 600, "confirmed_qty")).isZero();
