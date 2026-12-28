@@ -1513,7 +1513,8 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
                 sql.execute("DROP TABLE IF EXISTS " + table);
                 sql.execute("CREATE TABLE " + table + " (" + String.join(",", columns) + ")");
             }
-            sql.execute("CREATE TABLE fnb_check_batch_membership (entity_no VARCHAR(32),check_no VARCHAR(32),"
+            sql.execute("CREATE TABLE fnb_check_batch_membership (tenant_no VARCHAR(32) DEFAULT 'MAIN',"
+                    + "entity_no VARCHAR(32),check_no VARCHAR(32),"
                     + "batch_no VARCHAR(32),deleted INT DEFAULT 0,detached_at DATETIME(3))");
             sql.execute("CREATE TABLE fnb_check_line_membership (entity_no VARCHAR(32),store_no VARCHAR(32),"
                     + "check_no VARCHAR(32),batch_no VARCHAR(32),food_line_no VARCHAR(32),active_line_no VARCHAR(32),"

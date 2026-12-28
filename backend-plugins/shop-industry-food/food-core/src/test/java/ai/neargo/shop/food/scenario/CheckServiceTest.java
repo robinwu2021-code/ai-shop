@@ -1025,15 +1025,18 @@ class CheckServiceTest extends FoodWriteGuardFixture {
         f.sql().execute("DROP TABLE fnb_order_batch");
         f.sql().execute("DROP TABLE fnb_check_batch_membership");
         f.sql().execute("DROP TABLE fnb_check_line_membership");
-        f.sql().execute("CREATE TABLE fnb_order_batch (tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),store_no VARCHAR(32),"
+        f.sql().execute("CREATE TABLE fnb_order_batch (id BIGINT AUTO_INCREMENT PRIMARY KEY,"
+                + "tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),store_no VARCHAR(32),"
                 +"batch_no VARCHAR(32),check_no VARCHAR(32),status VARCHAR(24),created_at DATETIME(3),deleted INT DEFAULT 0)");
         f.sql().execute("CREATE TABLE fnb_check_batch_membership (tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),"
                 +"batch_no VARCHAR(32),check_no VARCHAR(32),detached_at DATETIME(3),deleted INT DEFAULT 0)");
-        f.sql().execute("CREATE TABLE fnb_order_line (tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),food_line_no VARCHAR(32),"
+        f.sql().execute("CREATE TABLE fnb_order_line (id BIGINT AUTO_INCREMENT PRIMARY KEY,"
+                + "tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),food_line_no VARCHAR(32),"
                 +"batch_no VARCHAR(32),goods_no VARCHAR(32),sku_no VARCHAR(32),qty DECIMAL(18,6),unit VARCHAR(16),seat_no VARCHAR(32),"
                 +"course_no VARCHAR(32),display_snapshot VARCHAR(2000),unit_amount BIGINT,deleted INT DEFAULT 0)");
         f.sql().execute("CREATE TABLE fnb_check_line_membership (tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),"
-                +"check_no VARCHAR(32),active_line_no VARCHAR(32),deleted INT DEFAULT 0)");
+                +"store_no VARCHAR(32) DEFAULT 'A',batch_no VARCHAR(32),check_no VARCHAR(32),"
+                +"active_line_no VARCHAR(32),deleted INT DEFAULT 0)");
         f.sql().execute("CREATE TABLE fnb_kitchen_task (tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),task_no VARCHAR(32),component_no VARCHAR(32),"
                 +"task_part_key VARCHAR(32),qty DECIMAL(18,6),"
                 +"food_line_no VARCHAR(32),station_no VARCHAR(32) DEFAULT 'S1',task_role VARCHAR(16) DEFAULT 'MAKE',status VARCHAR(16),"
@@ -1207,7 +1210,8 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             var a=s.openCheck("E","A","actor",open(t1,2,"EXCLUSIVE"),"a").check();
             var b=s.openCheck("E","A","actor",open(t2,2,"EXCLUSIVE"),"b").check();
             batch(f,"B1",a.checkNo(),"ACCEPTED",3);line(f,"L1","B1","G1","1");line(f,"L2","B1","G1","1");
-            f.sql().update("INSERT INTO fnb_check_line_membership(entity_no,check_no,active_line_no) VALUES('E',?,'L2')",b.checkNo());
+            f.sql().update("INSERT INTO fnb_check_line_membership(entity_no,check_no,batch_no,active_line_no)"
+                    + " VALUES('E',?,'B1','L2')", b.checkNo());
             batch(f,"B2","OTHER_CHECK","ACCEPTED",2);line(f,"L3","B2","G1","1");
             f.sql().update("INSERT INTO fnb_check_batch_membership(entity_no,batch_no,check_no) VALUES('E','B2',?)",a.checkNo());
             assertThat(s.listLines("E","A",a.checkNo()).lines()).extracting(l -> l.foodLineNo()).containsExactly("L1","L3");

@@ -50,9 +50,12 @@ class ProductionConsumptionListMapperTest extends FoodWriteGuardFixture {
             sql.update("UPDATE fnb_operation_receipt SET object_type='QUEUE' WHERE object_no='EV-BEFORE'");
             var inventory=mock(InventoryProductionPort.class);
             var service=service(c,stores(),inventory);
+            var budget = new FoodReadBudget(c.getBean("foodSqlSessionTemplate", SqlSessionTemplate.class)
+                    .getConfiguration());
             var result=service.list("E","S","actor",query(2,1,null,null,null));
             assertThat(result.total()).isEqualTo(3); assertThat(result.page()).isEqualTo(2); assertThat(result.size()).isEqualTo(1);
             assertThat(result.records()).extracting(v -> v.consumptionNo()).containsExactly("C2");
+            budget.verify("production date page", 9);
             var row=result.records().getFirst();
             assertThat(row.quantityEvidence()).isEqualTo("THEORETICAL_ONLY");
             assertThat(row.totalCostMinor()).isNull(); assertThat(row.costCurrency()).isNull();
@@ -63,6 +66,26 @@ class ProductionConsumptionListMapperTest extends FoodWriteGuardFixture {
             assertThat(service.list("E","S","actor",query(9,1,null,null,null)).records()).isEmpty();
             assertThat(service.list("E","S","actor",query(9,1,null,null,null)).total()).isEqualTo(3);
             verifyNoInteractions(inventory);
+        });
+    }
+
+    @Test void sameTimeReceiptsKeepIdOrderAndDoNotReloadSourcesPerDish() {
+        runner().withUserConfiguration(Mappers.class).run(c -> {
+            var sql = prepare(c).sql();
+            tables(sql);
+            for (int i = 0; i < 40; i++) {
+                String number = "R%02d".formatted(i);
+                source(sql, number, "S", "2026-10-21", "SKU");
+                mark(sql, number, "S", "UNKNOWN", "MATERIAL");
+            }
+            var list = service(c, stores(), mock(InventoryProductionPort.class));
+            var budget = new FoodReadBudget(c.getBean("foodSqlSessionTemplate", SqlSessionTemplate.class)
+                    .getConfiguration());
+            var page = list.list("E", "S", "actor", query(2, 20, "SKU", "MATERIAL", "UNKNOWN"));
+            assertThat(page.total()).isEqualTo(40);
+            assertThat(page.records()).hasSize(20).extracting(row -> row.consumptionNo())
+                    .startsWith("R19", "R18").endsWith("R00");
+            budget.verify("production 40 receipts page of 20 with SKU", 10);
         });
     }
 

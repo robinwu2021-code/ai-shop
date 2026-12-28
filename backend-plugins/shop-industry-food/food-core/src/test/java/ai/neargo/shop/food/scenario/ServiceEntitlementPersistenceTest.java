@@ -158,18 +158,21 @@ public class ServiceEntitlementPersistenceTest {
                     + " INT DEFAULT 0)");
         db.update("INSERT INTO fnb_check_cart VALUES('E','S','CART','CHECK','OPEN',3,0)");
         db.execute(
-                "CREATE TABLE fnb_order_batch(entity_no VARCHAR(32),store_no VARCHAR(32),batch_no"
+                "CREATE TABLE fnb_order_batch(tenant_no VARCHAR(32) DEFAULT 'MAIN',"
+                    + "entity_no VARCHAR(32),store_no VARCHAR(32),batch_no"
                         + " VARCHAR(32),check_no VARCHAR(32),status VARCHAR(16),deleted INT DEFAULT"
                         + " 0)");
         db.execute(
-                "CREATE TABLE fnb_order_line(entity_no VARCHAR(32),batch_no"
+                "CREATE TABLE fnb_order_line(tenant_no VARCHAR(32) DEFAULT 'MAIN',"
+                    + "entity_no VARCHAR(32),batch_no"
                         + " VARCHAR(32),food_line_no VARCHAR(32),goods_no VARCHAR(32),sku_no"
                         + " VARCHAR(32),qty DECIMAL(18,6),unit VARCHAR(16),deleted INT DEFAULT 0)");
         // V17 already supplies the full original line-membership table and its scope/quantity
         // constraints.
         PortionTable.create(db);
         db.execute(
-                "CREATE TABLE fnb_check_batch_membership(entity_no VARCHAR(32),batch_no"
+                "CREATE TABLE fnb_check_batch_membership(tenant_no VARCHAR(32) DEFAULT 'MAIN',"
+                    + "entity_no VARCHAR(32),batch_no"
                     + " VARCHAR(32),check_no VARCHAR(32),detached_at TIMESTAMP,deleted INT DEFAULT"
                     + " 0)");
         IndustrySchema.create(ds, "ind_store_policy");
@@ -435,9 +438,9 @@ public class ServiceEntitlementPersistenceTest {
     }
 
     void originalLine(String batch, String line, String quantity, String check) {
-        db.update("INSERT INTO fnb_order_batch VALUES('E','S',?,?,'ACCEPTED',0)", batch, check);
+        db.update("INSERT INTO fnb_order_batch VALUES('MAIN','E','S',?,?,'ACCEPTED',0)", batch, check);
         db.update(
-                "INSERT INTO fnb_order_line VALUES('E',?,?,'GOODS','SKU',?,'PIECE',0)",
+                "INSERT INTO fnb_order_line VALUES('MAIN','E',?,?,'GOODS','SKU',?,'PIECE',0)",
                 batch,
                 line,
                 new BigDecimal(quantity));

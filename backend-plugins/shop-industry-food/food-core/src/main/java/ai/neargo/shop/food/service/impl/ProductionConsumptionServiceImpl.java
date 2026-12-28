@@ -27,6 +27,8 @@ import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbOrderLine;
 import ai.neargo.shop.food.entity.FnbKitchenEvent;
+import ai.neargo.shop.food.mapper.DishOwnership;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper.ProductionHit;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenTaskMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenTicketMapper;
@@ -79,10 +81,13 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * 出品扣料：库存服务的生产操作是唯一的账，用厨房事件号防重；这里只推算该扣什么、记处理到哪
@@ -506,30 +511,22 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
                                         "REVERSAL_PENDING")
                                 .contains(query.status()))
             throw BizException.of(ErrorCode.BAD_REQUEST);
-        return DataScopeContext.executeWithoutScope(
-                () ->
-                        read.execute(
-                                status -> {
-                                    List<String> events = sources.skuEvents(entity, store, query.skuNo());
-                                    if (events != null && events.isEmpty())
-                                        return PageData.of(List.<ConsumptionVO>of(), 0, page, size);
-                                    long total = receipts.countProduction(entity, store, query, events);
-                                    var records =
-                                            total == 0
-                                                    ? List.<ConsumptionVO>of()
-                                                    : receipts
-                                                            .pageProduction(
-                                                                    entity,
-                                                                    store,
-                                                                    query,
-                                                                    events,
-                                                                    ((long) page - 1) * size,
-                                                                    size)
-                                                            .stream()
-                                                            .map(this::projected)
-                                                            .toList();
-                                    return PageData.of(records, total, page, size);
-                                }));
+        return DataScopeContext.executeWithoutScope(() ->
+                read.execute(status -> productionPage(entity, store, query, page, size)));
+    }
+
+    /** 在同一快照中先合并窄键，再精确计数、分页。不同出品单的事件时间可以交错。 */
+    private PageData<ConsumptionVO> productionPage(String entity, String store, ListQuery query, int page, int size) {
+        Set<String> lines = query.skuNo() == null ? null : sources.skuLines(entity, store, query);
+        if (lines != null && lines.isEmpty()) return PageData.of(List.of(), 0, page, size);
+        var numbers = receipts.productionTickets(entity, store, query);
+        var hits = DishOwnership.collect(numbers, group -> receipts.productionHits(entity, store, query, group));
+        if (lines != null) hits.removeIf(hit -> !lines.contains(hit.foodLineNo()));
+        hits.sort(Comparator.comparing(ProductionHit::eventTime, Comparator.nullsFirst(Comparator.naturalOrder()))
+                .thenComparingLong(ProductionHit::receiptId).reversed());
+        var ids = hits.stream().skip(((long) page - 1) * size).limit(size).map(ProductionHit::receiptId).toList();
+        if (ids.isEmpty()) return PageData.of(List.of(), hits.size(), page, size);
+        return PageData.of(projected(entity, store, ids), hits.size(), page, size);
     }
 
     @Override
@@ -559,10 +556,76 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
         return view(state, issued(state));
     }
 
-    /** 列表只给推算与处理状态，不逐行问库存服务；实扣与成本看单条。 */
-    private ConsumptionVO projected(FnbOperationReceipt row) {
-        return view(new State(derive(row.getEntityNo(), row.getStoreNo(), row.getObjectNo(), false), row,
-                marks.read(row)), null);
+    /** 列表按页批量读取，不为每一条回执重新走事件、任务、出品单、批次、菜和历史开做量。 */
+    private List<ConsumptionVO> projected(String entity, String store, List<Long> ids) {
+        var rows = index(receipts.selectList(Wrappers.<FnbOperationReceipt>lambdaQuery()
+                .eq(FnbOperationReceipt::getEntityNo, entity).eq(FnbOperationReceipt::getStoreNo, store)
+                .in(FnbOperationReceipt::getId, ids)), FnbOperationReceipt::getId);
+        var byEvent = index(events.selectList(Wrappers.<FnbKitchenEvent>lambdaQuery()
+                .eq(FnbKitchenEvent::getEntityNo, entity)
+                .in(FnbKitchenEvent::getEventNo,
+                        rows.values().stream().map(FnbOperationReceipt::getObjectNo).toList())),
+                FnbKitchenEvent::getEventNo);
+        var byTask = index(tasks.selectList(Wrappers.<FnbKitchenTask>lambdaQuery()
+                .eq(FnbKitchenTask::getEntityNo, entity)
+                .in(FnbKitchenTask::getTaskNo, byEvent.values().stream().map(FnbKitchenEvent::getTaskNo).toList())),
+                FnbKitchenTask::getTaskNo);
+        var byTicket = index(tickets.selectList(Wrappers.<FnbKitchenTicket>lambdaQuery()
+                .eq(FnbKitchenTicket::getEntityNo, entity)
+                .in(FnbKitchenTicket::getTicketNo, byTask.values().stream().map(FnbKitchenTask::getTicketNo).toList())),
+                FnbKitchenTicket::getTicketNo);
+        var byBatch = index(batches.selectList(Wrappers.<FnbOrderBatch>lambdaQuery()
+                .eq(FnbOrderBatch::getEntityNo, entity).eq(FnbOrderBatch::getStoreNo, store)
+                .in(FnbOrderBatch::getBatchNo, byTicket.values().stream().map(FnbKitchenTicket::getBatchNo).toList())),
+                FnbOrderBatch::getBatchNo);
+        var byLine = index(orderLines.selectList(Wrappers.<FnbOrderLine>lambdaQuery()
+                .eq(FnbOrderLine::getEntityNo, entity).in(FnbOrderLine::getBatchNo, byBatch.keySet())
+                .in(FnbOrderLine::getFoodLineNo, byTask.values().stream().map(FnbKitchenTask::getFoodLineNo).toList())),
+                FnbOrderLine::getFoodLineNo);
+        var components = byTask.values().stream().map(FnbKitchenTask::getComponentNo)
+                .filter(Objects::nonNull).distinct().toList();
+        Map<String, FoodProductionEvidenceMapper.Reference> refs = components.isEmpty() || evidence == null
+                ? Map.of() : evidence.componentReferences(entity, components).stream()
+                .collect(Collectors.toMap(FoodProductionEvidenceMapper.Reference::componentNo, Function.identity()));
+        var before = previousStarts(entity, byTask.keySet());
+        var result = new ArrayList<ConsumptionVO>();
+        for (Long id : ids) {
+            var row = required(rows, id);
+            var event = required(byEvent, row.getObjectNo());
+            var task = required(byTask, event.getTaskNo());
+            var ticket = required(byTicket, task.getTicketNo());
+            var batch = required(byBatch, ticket.getBatchNo());
+            var line = required(byLine, task.getFoodLineNo());
+            if (!batch.getBatchNo().equals(line.getBatchNo())) throw missing();
+            var use = derive(entity, store, event.getEventNo(), false, event, task, ticket, batch, line,
+                    before, refs);
+            result.add(view(new State(use, row, marks.read(row)), null));
+        }
+        return result;
+    }
+
+    private static <K, T> Map<K, T> index(List<T> rows, Function<T, K> key) {
+        if (rows.isEmpty()) throw missing();
+        return rows.stream().collect(Collectors.toMap(key, Function.identity()));
+    }
+
+    private static <K, T> T required(Map<K, T> rows, K key) {
+        var row = rows.get(key);
+        if (row == null) throw missing();
+        return row;
+    }
+
+    private Map<String, BigDecimal> previousStarts(String entity, Set<String> tasks) {
+        var totals = new HashMap<String, BigDecimal>();
+        var before = new HashMap<String, BigDecimal>();
+        for (var event : events.selectList(Wrappers.<FnbKitchenEvent>lambdaQuery()
+                .select(FnbKitchenEvent::getTaskNo, FnbKitchenEvent::getEventNo, FnbKitchenEvent::getQty)
+                .eq(FnbKitchenEvent::getEntityNo, entity).in(FnbKitchenEvent::getTaskNo, tasks)
+                .eq(FnbKitchenEvent::getAction, "START").orderByAsc(FnbKitchenEvent::getId))) {
+            before.put(event.getEventNo(), totals.getOrDefault(event.getTaskNo(), BigDecimal.ZERO));
+            totals.merge(event.getTaskNo(), event.getQty(), BigDecimal::add);
+        }
+        return before;
     }
 
     /**
@@ -596,13 +659,6 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
                                 .eq(FnbOrderBatch::getStoreNo, store)
                                 .eq(FnbOrderBatch::getBatchNo, ticket.getBatchNo()));
         if (batch == null) throw missing();
-        if (!Set.of("START", "MATERIAL_SUPPLEMENT", "MATERIAL_WASTE").contains(event.getAction())
-                || !"MAKE".equals(task.getTaskRole())
-                || first && !"ACCEPTED".equals(batch.getStatus())
-                || event.getCreatedAt() == null
-                || event.getQty() == null
-                || event.getQty().signum() <= 0
-                || first && event.getQty().compareTo(task.getQty()) > 0) throw unsupported();
         var line =
                 orderLines.selectOne(
                         Wrappers.<FnbOrderLine>lambdaQuery()
@@ -610,6 +666,19 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
                                 .eq(FnbOrderLine::getFoodLineNo, task.getFoodLineNo())
                                 .eq(FnbOrderLine::getBatchNo, batch.getBatchNo()));
         if (line == null) throw missing();
+        return derive(entity, store, eventNo, first, event, task, ticket, batch, line, null, null);
+    }
+
+    private ProductionUse derive(String entity, String store, String eventNo, boolean first, FnbKitchenEvent event,
+            FnbKitchenTask task, FnbKitchenTicket ticket, FnbOrderBatch batch, FnbOrderLine line,
+            Map<String, BigDecimal> started, Map<String, FoodProductionEvidenceMapper.Reference> refs) {
+        if (!Set.of("START", "MATERIAL_SUPPLEMENT", "MATERIAL_WASTE").contains(event.getAction())
+                || !"MAKE".equals(task.getTaskRole())
+                || first && !"ACCEPTED".equals(batch.getStatus())
+                || event.getCreatedAt() == null
+                || event.getQty() == null
+                || event.getQty().signum() <= 0
+                || first && event.getQty().compareTo(task.getQty()) > 0) throw unsupported();
         var frozen = json.readTree(batch.getFrozenRequest());
         var source = plannedSource(batch, line, frozen, entity, store);
         var routes = json.treeToValue(frozen.get("kitchenRoutes"), FrozenRoutes.class);
@@ -625,7 +694,7 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
         if (planNode == null || planNode.isNull())
             // 下单时有配方的菜一定有清单；没有，说明点的菜都不用扣原料
             return SELF_PLANNED.contains(String.valueOf(batch.getPayMode())) ? untracked(batch, ticket, event)
-                    : deriveLegacy(entity, store, eventNo, first);
+                    : deriveLegacy(entity, store, eventNo, event, task, ticket, batch, line, frozen);
         var plan = json.treeToValue(planNode, InventoryDemandPlanPort.Plan.class);
         try {
             InventoryDemandPlanFacts.validate(plan);
@@ -636,9 +705,13 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
         String componentRef;
         if (task.getComponentNo() != null) {
             if (evidence == null) throw unsupported();
-            componentRef =
-                    evidence.componentReference(
-                            entity, line.getFoodLineNo(), task.getComponentNo());
+            if (refs == null) {
+                componentRef = evidence.componentReference(entity, line.getFoodLineNo(), task.getComponentNo());
+            } else {
+                var ref = refs.get(task.getComponentNo());
+                componentRef = ref != null && line.getFoodLineNo().equals(ref.foodLineNo())
+                        ? ref.sourceComponentRef() : null;
+            }
         } else {
             var units = source.units().stream().filter(unit -> "MAIN".equals(unit.kind())).toList();
             if (units.size() != 1) throw conflict();
@@ -685,7 +758,10 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
                                                                         branch, leaf)))
                         && makers.getFirst().stationNo().equals(task.getStationNo());
         // 补料、报废各算各的，不和开做累计
-        var before = required && "START".equals(event.getAction()) ? startedBefore(event) : BigDecimal.ZERO;
+        var before = BigDecimal.ZERO;
+        if (required && "START".equals(event.getAction())) {
+            before = started == null ? startedBefore(event) : required(started, eventNo);
+        }
         var sourceLeaves = new ArrayList<InventoryProductionPort.SourceLeaf>();
         var materialQty = new TreeMap<String, BigDecimal>();
         var materialDefinitions = new HashMap<String, InventoryDemandPlanPort.Leaf>();
@@ -871,47 +947,9 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
                         .toList());
     }
 
-    private ProductionUse deriveLegacy(String entity, String store, String eventNo, boolean first) {
-        var event =
-                events.selectOne(
-                        Wrappers.<FnbKitchenEvent>lambdaQuery()
-                                .eq(FnbKitchenEvent::getEntityNo, entity)
-                                .eq(FnbKitchenEvent::getEventNo, eventNo));
-        if (event == null) throw missing();
-        var task =
-                tasks.selectOne(
-                        Wrappers.<FnbKitchenTask>lambdaQuery()
-                                .eq(FnbKitchenTask::getEntityNo, entity)
-                                .eq(FnbKitchenTask::getTaskNo, event.getTaskNo()));
-        if (task == null) throw missing();
-        var ticket =
-                tickets.selectOne(
-                        Wrappers.<FnbKitchenTicket>lambdaQuery()
-                                .eq(FnbKitchenTicket::getEntityNo, entity)
-                                .eq(FnbKitchenTicket::getTicketNo, task.getTicketNo()));
-        if (ticket == null) throw missing();
-        var batch =
-                batches.selectOne(
-                        Wrappers.<FnbOrderBatch>lambdaQuery()
-                                .eq(FnbOrderBatch::getEntityNo, entity)
-                                .eq(FnbOrderBatch::getStoreNo, store)
-                                .eq(FnbOrderBatch::getBatchNo, ticket.getBatchNo()));
-        if (batch == null) throw missing();
-        if (!"START".equals(event.getAction())
-                || !"MAKE".equals(task.getTaskRole())
-                || first && !"ACCEPTED".equals(batch.getStatus())
-                || event.getCreatedAt() == null
-                || event.getQty() == null
-                || event.getQty().signum() <= 0
-                || first && event.getQty().compareTo(task.getQty()) > 0) throw unsupported();
-        var line =
-                orderLines.selectOne(
-                        Wrappers.<FnbOrderLine>lambdaQuery()
-                                .eq(FnbOrderLine::getEntityNo, entity)
-                                .eq(FnbOrderLine::getFoodLineNo, task.getFoodLineNo())
-                                .eq(FnbOrderLine::getBatchNo, batch.getBatchNo()));
-        if (line == null) throw missing();
-        var frozen = json.readTree(batch.getFrozenRequest());
+    private ProductionUse deriveLegacy(String entity, String store, String eventNo, FnbKitchenEvent event,
+            FnbKitchenTask task, FnbKitchenTicket ticket, FnbOrderBatch batch, FnbOrderLine line, JsonNode frozen) {
+        if (!"START".equals(event.getAction())) throw unsupported();
         var facts = json.treeToValue(frozen.get("facts"), DiningPriceFacts.class);
         if (facts == null || facts.payload() == null || facts.payload().cart() == null)
             throw conflict();

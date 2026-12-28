@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.support;
 
+import ai.neargo.shop.food.dto.ProductionContracts.ListQuery;
 import ai.neargo.shop.food.dto.ProductionContracts.PendingVO;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
@@ -90,11 +91,9 @@ public final class ProductionSourceQuery {
         return found;
     }
 
-    /** 按商品筛选耗料时的事件号；不按商品筛时返回 null。 */
-    public List<String> skuEvents(String entity, String store, String sku) {
-        if (sku == null) return null;
-        var numbers = lines.lineNosBySku(entity, store, sku);
-        return numbers.isEmpty() ? List.of() : events.eventNosForLines(entity, numbers);
+    /** 只取当前营业日范围内符合 SKU 的菜号，避免为筛选再回查整店历史事件。 */
+    public Set<String> skuLines(String entity, String store, ListQuery query) {
+        return lines.lineNosBySku(entity, store, query);
     }
 
     private record BatchKey(String entityNo, String batchNo) {}

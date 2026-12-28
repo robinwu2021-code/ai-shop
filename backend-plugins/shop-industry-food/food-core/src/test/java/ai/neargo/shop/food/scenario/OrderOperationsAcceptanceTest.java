@@ -562,6 +562,7 @@ public class OrderOperationsAcceptanceTest {
             db.update("INSERT INTO fnb_table_occupancy(entity_no,check_no,table_no) VALUES ('E','C2','T2')");
             db.execute("CREATE TABLE fnb_check_cart ("+common+",store_no VARCHAR(32),check_no VARCHAR(32),status VARCHAR(32))");
             db.execute("CREATE TABLE fnb_order_batch (tenant_no VARCHAR(32) DEFAULT 'MAIN',"+common+",store_no VARCHAR(32),batch_no VARCHAR(32),check_no VARCHAR(32),status VARCHAR(32))");
+            common = "tenant_no VARCHAR(32) DEFAULT 'MAIN'," + common;
             db.execute("CREATE TABLE fnb_order_line ("+common+",batch_no VARCHAR(32),food_line_no VARCHAR(32),seat_no VARCHAR(32),qty DECIMAL(18,6),unit VARCHAR(16))");
             db.execute("CREATE TABLE fnb_check_batch_membership ("+common+",membership_no VARCHAR(32),check_no VARCHAR(32),batch_no VARCHAR(32),operation_no VARCHAR(32),attached_at TIMESTAMP,detached_at TIMESTAMP)");
             PortionTable.create(db);

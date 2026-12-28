@@ -50,11 +50,13 @@ class DiningBatchQueryServiceTest extends FoodWriteGuardFixture {
                 +"quote_ref VARCHAR(64),quote_hash VARCHAR(64),created_at DATETIME(3),accepted_at DATETIME(3),"
                 +"scheduled_at DATETIME(3),version BIGINT DEFAULT 0,frozen_request VARCHAR(10000),buyer_no VARCHAR(32),party_no VARCHAR(32),"
                 +"operator_no VARCHAR(32),table_no VARCHAR(32),actor_realm VARCHAR(16),payer_ref VARCHAR(64))");
-        f.sql().execute("CREATE TABLE fnb_order_line(tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),"
+        f.sql().execute("CREATE TABLE fnb_order_line(id BIGINT AUTO_INCREMENT PRIMARY KEY,"
+                + "tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),"
                 + "batch_no VARCHAR(32),food_line_no VARCHAR(32),deleted INT DEFAULT 0)");
         PortionTable.create(f.sql());
         f.sql().execute("CREATE TABLE fnb_check_line_membership(tenant_no VARCHAR(32) DEFAULT 'MAIN',"
-                + "entity_no VARCHAR(32),batch_no VARCHAR(32),check_no VARCHAR(32),active_line_no VARCHAR(32),deleted INT DEFAULT 0)");
+                + "store_no VARCHAR(32) DEFAULT 'A',entity_no VARCHAR(32),batch_no VARCHAR(32),"
+                + "check_no VARCHAR(32),active_line_no VARCHAR(32),deleted INT DEFAULT 0)");
         f.sql().execute("CREATE TABLE fnb_check(tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),"
                 +"store_no VARCHAR(32),check_no VARCHAR(32),deleted INT DEFAULT 0)");
         f.sql().execute("CREATE TABLE fnb_check_batch_membership(tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),"
@@ -107,6 +109,32 @@ class DiningBatchQueryServiceTest extends FoodWriteGuardFixture {
                         assertThat(row.currentCheckNos()).isEmpty(); });
         });
     }
+    @Test void splitPortionsFilterBeforePagingAndReadOncePerGroup() {
+        run(c -> {
+            var f = fixture(c);
+            for (int i = 0; i < 100; i++) {
+                String number = "B%02d".formatted(i);
+                batch(f, number, "OLD");
+                membership(f, number, "NEW", "MAIN", "E", false, 0);
+            }
+            f.sql().update("INSERT INTO fnb_check_line_membership(entity_no,batch_no,active_line_no,check_no)"
+                    + " VALUES('E','B99','B99-LINE','OLD'),('E','B98','B98-LINE','OLD')");
+            f.sql().update("INSERT INTO fnb_order_line_portion(entity_no,store_no,batch_no,food_line_no,portion_no,"
+                    + "check_no,status) VALUES ('E','A','B98','B98-LINE','P1','NEW','ACTIVE'),"
+                    + "('E','A','B98','B98-LINE','P2','NEW','ACTIVE'),"
+                    + "('E','A','B97','B97-LINE','P3','OLD','REPLACED')");
+            var budget = new FoodReadBudget(c.getBean("foodSqlSessionTemplate", SqlSessionTemplate.class)
+                    .getConfiguration());
+            var page = c.getBean(DiningBatchQueryService.class).list("E", "A", "staff",
+                    new ListDiningBatchesQuery(1, 100, null, "NEW", null, null, null));
+            assertThat(page.total()).isEqualTo(99);
+            assertThat(page.records()).hasSize(99).extracting(DiningBatchSummaryVO::batchNo)
+                    .startsWith("B98", "B97").endsWith("B00");
+            assertThat(page.records()).allSatisfy(row -> assertThat(row.currentCheckNos()).containsExactly("NEW"));
+            budget.verify("dining 100 batches", 7);
+        });
+    }
+
     @Test void countAndStablePagesUseIdenticalOriginalCurrentStatusDateAndSourceFilters() {
         run(c -> {
             var f=fixture(c); var s=c.getBean(DiningBatchQueryService.class);
@@ -225,10 +253,10 @@ class DiningBatchQueryServiceTest extends FoodWriteGuardFixture {
             var mapper=spy(originalMapper);
             doAnswer(call -> {
                 ListDiningBatchesQuery query=call.getArgument(2);
-                long count=originalMapper.count("E","A",query);
+                long count=originalMapper.count("E","A",query,null);
                 CompletableFuture.runAsync(() -> batch(f,"LATE","OLD")).orTimeout(5,TimeUnit.SECONDS).join();
                 return count;
-            }).when(mapper).count(anyString(),anyString(),any());
+            }).when(mapper).count(anyString(),anyString(),any(),any());
             var s=new DiningBatchQueryServiceImpl(mapper,c.getBean(StoreCardQueryPort.class),
                     c.getBean(PlatformTransactionManager.class));
             var result=s.list("E","A","staff",null);
