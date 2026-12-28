@@ -6,7 +6,11 @@
 
 初轮验收按 §2 的 AC1–AC5 执行。后续性能验收见 AC6–AC8，涉及美业 V17、V18 与交易 V28。AC1 对应 F2–F4，AC2 对应 B1、B3–B5，AC3 对应 R1、F3、S1、S5–S6，AC4 对应平台 S1。AC5 由脚本、预推送和逐项清单核对。表名和查询入口按 [13 逐项清单](design/数据库设计/数据库v2/13-联查逐项整改.tsv) 的原涉及表及文件列查阅。
 
-**最新结果**　本机对照拆分前 96cf380ac9。合并后预约看板与逾期提醒组合 P50 降低 7.6%，已付复查与当前绑定组合降低 18.7%。交易 100 笔样本八个场景的 P50 降低 10.8%–80.6%。最终各组及 SKU 扩样的 P95 也低于基线。§5 保留初测波动、样本定义和各轮证据。未验证生产并发吞吐与触发器写放大。上线前按 §3 复核。
+**上轮结果（V28 / V18）**　本机对照拆分前 96cf380ac9。合并后预约看板与逾期提醒组合 P50 降低 7.6%，已付复查与当前绑定组合降低 18.7%。交易 100 笔样本八个场景的 P50 降低 10.8%–80.6%。最终各组及 SKU 扩样的 P95 也低于基线。§5 保留初测波动、样本定义和各轮证据。未验证生产并发吞吐与触发器写放大。上线前按 §3 复核。
+
+**当前状态**　交易 V29 和美业 V19 已实现，25 个触发器保留 10 个，10 个读投影列保留 5 个。样本内死锁和超时为零，读写性能仍有未达项，详见 §5 AC9–AC12。
+
+写入复核按 AC9–AC12 执行。零售关注类目改名、商品换类、门店销售与退款。餐饮关注点单、支付和退款。美业关注预约、接待、开工、履约、复查与解绑。沿用 §3 各表及 13 清单，审查上轮 25 个触发器与配套索引。目标为数据一致、单条不超过三张表，读写与拆分前对照，无样本依据的场景不作保证。
 
 ## §1 设计
 
@@ -28,11 +32,33 @@
 - [x] AC7 交易七组。记录原始执行计划，减少冗余投影、重复参数和中间结果。核对会员、冲正、原单、类目、状态、金额与排序。仅在确需补索引时新增增量迁移。
 - [x] AC8 用原夹具测交易及美业，严格三表扫描和库表检查回归。区分未达标项和已验证项。
 
+### 写入性能复核（起点 380ac64e86）
+
+- [x] AC9 在本机 MySQL 9 独立重放交易 V27、V28 与美业 V16、V18。并发提交相同工作流，记录吞吐、P50、P95、锁等待与死锁。另用两个事务交错验证热点，区分正常序列化、锁反转及超时。
+- [x] AC10 零售和餐饮。核查交易七个触发器、五处索引变动的写入方、读路径与执行计划，先测改类目及退款归属。去掉引起放大且可按请求读取的投影，保留账单与门店隔离。
+- [x] AC11 美业。核查送审八个、预约十个触发器及四个索引。先复现父子反向锁、空范围更新及多时段写入，再按已有业务键缩小写集。验证跨店、软删、换绑、冻结、全局排序及可见性。
+- [x] AC12 清理用新增迁移，配套设计、启动核对、测试和回退说明同步更新。在独立库复测读写与锁，复跑三表检查，记录未达到的目标及适用范围。
+
 ## §3 兼容与回退
 
 不创建业务表。若确需改字段，先在本节记录写入方、回填及回退依据。无公共接口和权限码变更。执行环境为独立工作树和本机测试实例。
 
-### AC6 美业预约与结算
+### AC9–AC12 当前方案，交易 V29 与美业 V19
+
+以下为本轮最终结构。后面的 AC6、AC7 和 V28 回填 SQL 留作历史，只能在旧版本执行。V28 和 V18 先按原迁移安装，再执行增量升级。三业态仍共用原业务表。
+
+|工作流|移除的触发器、字段和索引|保留项及使用依据|
+|---|---|---|
+|零售商品换类、类目改名、收银快照|trg_category_insert/update/delete、trg_goods_category_insert/update 共 5 个，prd_goods.category_name 和 idx_goods_category。改名无需更新每一件商品|商品、SKU、店价按原游标取整页，再按去重类目号读一次名称，仅在本页复用。全局类目号唯一，软删、缺失、空号返回空名。保留 prd_sku.idx_goods 的市场和租户覆盖，改价会重写索引|
+|零售 POS、退款与餐饮结账|无|trg_order_batch_insert 取已创建的建单意图，保留 dine_idem_key。trg_refund_scope_insert 取同租户原门店订单，保留退款 entity_no、store_no。两者只在插入时写，依赖原单、幂等键与归属不变。idx_item_batch_order 支持来源批次，idx_order_store_paid 支持门店销售，idx_refund_store_time 支持门店隔离和日期范围|
+|美业预约、接待、履约|bty_unit_scope_bi/bu 两个和 rsv_booking_unit.source_appointment_no。占用头不再反写每个时段单元。idx_rcs_overdue 从九列缩到五列，去掉主体、预约来源、技师和使用组|预约号从实际占用头批取。看板和异常按同一事务快照还原，合并重复投影时保留份数。逾期仍需用有效预约和技师过滤、排序及补齐，保留 rsv_booking_segment.source_appointment_no、resource_personnel_no。bty_segment_scope_bi/bu、bty_booking_segment_ai/au/ad、bty_resource_segment_ai/au/ad 共 8 个，随开段、结束、重开、换人、删除或重建同步|
+|美业送审、退款结算复查|bty_submission_scope_bi/bu、bty_order_submission_ai/au/ad、bty_appt_submission_ai/au/ad 共 8 个。去掉送审 order_store_no、paid_opened_at、prepay_confirmed 及 idx_bty_submission_paid、idx_bty_submission_work|bty_current_binding 查有效门店工单后读取任务、当前绑定和送审。bty_due 对已挂单和预付两支取候选，再核对绑定和待开工任务。idx_bty_submission_prepay 的左前缀兼顾工单，idx_bty_binding_submission 用于按送审号查绑定|
+
+两个过程使用调用者权限，单句最多三张表，JSON_TABLE 也计一张。过程按 MAIN 租户处理。每批最多 100 个候选，按观察时刻与主键翻页，返回不超过 100 条，越过无效批后继续补齐。三个截止入参使用微秒精度。只在自动提交且无外部事务时开启只读可重复读，已有事务沿用原隔离级别，调用方需要一致快照时应使用可重复读。一次 CALL 包含多条 SQL，多轮补页仍有扫描成本。应用账户需相应 SELECT 和两个过程的 EXECUTE。
+
+升级前暂停旧读写和定时任务，排空事务并备份表、触发器、过程和迁移历史。用有结构修改和触发器权限的账户按顺序升级至 [交易 V29](../../backend/shop-core/src/main/resources/db/n_trade/V29__remove_category_fanout.sql)，保留下面两条批次与退款核对，结果须为 0。核实交易上表两个插入触发器及四个索引，确认类目触发器、列和索引均已删除。行业库按[美业升级与核对](../../deploy/ume/beauty-industry-cutover/README.md)及 [07 验收](../../deploy/ume/beauty-industry-cutover/07-verify-v19.sql)执行。须核实迁移账户例程权限，留足重建索引的磁盘和维护时间。库表变更隐式提交，旧版本读路径仍引用已删列。恢复流量前如需回退，成套恢复备份、版本历史与匹配的旧应用。恢复流量后先停写并保护新增业务数据，优先前向修复。此次未操作共享库。
+
+### AC6 美业预约与结算（历史 V18）
 
 看板共用有效占用与已用时段的事务快照，按本次预约号、项目号缓存。逾期提醒在 rsv_booking_segment 维护有效占用的 source_appointment_no 和在用资源的 resource_personnel_no，优先消除跨页重复查询。变更与删除在原事务内同步。独立冲突检查只查所需时段字段，未释放未核销的 rsv_booking_unit 保留来源预约号。部署前回填并核对。
 
@@ -47,7 +73,7 @@
 - prd_goods.category_name 只用于收银快照。类目号全局唯一，商品新增、改类目时读取当前有效名称，类目新增、改名、删除、恢复时按类目号索引同事务刷新。保留旧版 changed_at 计算。300 行实测增加回表耗时，原 idx_goods 扩为按商品、市场、租户过滤的覆盖索引，保留商品号左前缀。
 - 先在独立库验证存量回填和新增。部署须具备触发器权限，暂停相关写入直至回填核对结束。升级前备份数据、触发器和迁移历史，未开放写入时可恢复成套备份和 7eacc78c60 代码。恢复写入后需先停写、保护新增数据并前向修复。如需另行设计回退迁移，需同步恢复旧读取和版本校验，移除触发器、新增索引及四列，将 idx_goods 恢复为仅 goods_no。所有回填保持原 updated_at。
 
-### 回填验收
+### 回填验收（V28，V29 只执行前两条）
 
 在交易库执行以下只读核对。所有不一致数应为 0，缺失原单的退款义务不得出现主体或门店归属。若有不一致，先保留原读路径并定位缺失的来源、触发器或越过正常建单流程的手工写入。平台类目改名会写入关联商品，SKU 覆盖索引会增加改价成本。美业的开工与释放需要同步派生字段。正式上线前需在实际数据规模上复核写锁时长和索引空间。
 
@@ -61,6 +87,7 @@ FROM ord_refund_obligation o LEFT JOIN ord_store_order s
   ON s.tenant_no=o.tenant_no AND s.store_order_no=o.store_order_no
 WHERE NOT (s.entity_no <=> o.entity_no) OR NOT (s.store_no <=> o.store_no);
 
+-- 仅限 V28
 SELECT COUNT(*) AS category_mismatch
 FROM prd_goods g LEFT JOIN prd_category c ON c.category_no=g.category_no AND c.deleted=0
 WHERE NOT (CAST(g.category_name AS BINARY) <=> CAST(c.name AS BINARY));
@@ -73,6 +100,216 @@ WHERE NOT (CAST(g.category_name AS BINARY) <=> CAST(c.name AS BINARY));
 补充 AC3。部分 SQL 常量包含枚举，扫描只保留完整可展开常量时漏掉退款列表 page 和 legs。补查 51、52 初轮按业务范围缓存退款义务主键，V28 改为直接按退款义务上的原单归属筛选，保留原分组、紧急状态和游标。扩展只作用于联查原文核对，不能将部分 SQL 当成可执行语句。
 
 ## §5 验收与复测
+
+### AC9–AC12 写入复核及读回归（V29 / V19）
+
+**验收结论**　已实现迁移与查询调整，样本内一致性通过。性能目标仍有未达项，保留上线前复测要求。仅使用本机 MySQL 9.7.4 隔离实例和构造数据。不能从零次死锁推断任意事务组合安全。
+
+|验收|测试方法和证据|
+|---|---|
+|AC9|[并发脚本](../../scripts/bench-workflow-writes.py) 的 bench、lock_order、verify、check_active_segment。逐版重放后按轮换序，两个连接固定父子行再交错写入。另用活动段同时改派与换技师，最后软删除占用并关段|
+|AC10|ThreeTableTradeMysqlTest.batchFacts 及 checkScopeAndNames 核实类目大小写、补建、删除、跨店、双游标、售价与空值。TradeSchemaMysqlTest.emptyDatabaseIsBuiltFromV1AndExistingOneIsOnlyBaselined 同查空库与存量升级，覆盖批次、归属、类别原号与毫秒游标|
+|AC11|BeautyBatchReadIT.readersSeeTheWholeOrderChangeOnlyAfterCommit、paidRefillsPastTwoInvalidBatchesWithoutTouchingCallerTransaction、submissionFollowsParentScopeAndPreservesAudit、spansKeepMissingItemsOnBoardButRefillOverdueAfterInvalidFirstPage、boardKeepsBothResourcesForTheSameItemAndTime。覆盖跨批、原事务回滚、跨店、软删除、换人、份数和截止时间|
+|AC12|BeautySchemaMigrationIT.readColumnsBackfillFromSixteenWithoutChangingAudit、beautyFlywayBuildsTheDesignShapeOnAnIndustryDatabaseWithoutBeautyTables、untrackedDatabasePassesTheStartupCheckAtEveryStepOfTheSecondBatch。WorkflowTest.test_budget_includes_sql_inside_beauty_routines 检查过程内子查询，含一个四表反例|
+
+#### 并发写入
+
+需 Python、PyMySQL、MySQL 9 的 mysqld 和 mysql。实例禁用 TCP，独立数据目录，REPEATABLE-READ，innodb_flush_log_at_trx_commit=1。交易 V27、美业 V16 为新增读投影前，V28、V18 为本轮清理前，V29、V19 为清理后。每版每线程预热 8 次，之后三轮轮换执行次序。各轮单独计算 TPS、P50、P95，取三轮各自统计量的中位数。锁和重试为三轮总计。含客户端、事务往返、提交和重试退避。仅压测重试 1213、1205，单笔最多 64 次尝试。旧版送审在八并发第二轮曾耗尽 16 次尝试，保留失败事实，表中为完整重跑。没有给线上写路径增加自动重试。
+
+类目改名固定 100 件商品，写同一类目。换类为新增商品再改类目。改价各线程固定不同 SKU。餐饮建单包括意图、门店单和来源行，退款写入原单和退款义务。预约批量写 12 个时段，履约为核销 12 个单元、开段及关段。送审为创建工单、提交与冻结。每一轮校验总行数、价格增量、批次与归属、核销和结束、冻结、投影清空。下列为数据库写入片段，未模拟整个服务或支付网关。主批用预留单元直接写核销，另加已确认单元的业务条件复测。
+
+```bash
+python3 scripts/bench-workflow-writes.py --workers 4 --rounds 3 --loops 140
+python3 scripts/bench-workflow-writes.py --workers 8 --rounds 3 --loops 75
+python3 scripts/bench-workflow-writes.py --workers 4 --rounds 3 --loops 150 --domain beauty --confirmed --hot-runs 3
+python3 scripts/bench-workflow-writes.py --workers 8 --rounds 3 --loops 75 --domain beauty --confirmed --hot-runs 3
+```
+
+四并发，每场景每版本 1,680 笔，含预热验数 1,712 笔。
+
+|场景|版本|TPS|P50 毫秒|P95 毫秒|行锁等待次数|累计等待毫秒|死锁|超时|重试|
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+|类目改名|trade27|6239.5|0.602|0.897|1677|820|0|0|0|
+|类目改名|trade28|652.6|5.903|6.79|1677|9688|0|0|0|
+|类目改名|trade29|5987.1|0.636|0.905|1677|931|0|0|0|
+|商品换类|trade27|6783.3|0.514|0.849|0|0|0|0|0|
+|商品换类|trade28|6051.8|0.589|1.058|0|0|0|0|0|
+|商品换类|trade29|7132.2|0.51|0.845|0|0|0|0|0|
+|SKU 改价|trade27|8632.7|0.391|0.683|0|0|0|0|0|
+|SKU 改价|trade28|9092.6|0.398|0.656|0|0|0|0|0|
+|SKU 改价|trade29|8658.1|0.396|0.725|0|0|0|0|0|
+|点单建单|trade27|5755.4|0.633|1.074|0|0|0|0|0|
+|点单建单|trade28|4380.4|0.785|1.532|0|0|0|0|0|
+|点单建单|trade29|5130.3|0.723|1.108|0|0|0|0|0|
+|退款归属|trade27|6988.1|0.502|0.843|0|0|0|0|0|
+|退款归属|trade28|5582.5|0.639|1.08|0|0|0|0|0|
+|退款归属|trade29|6018.3|0.61|0.962|0|0|0|0|0|
+|预约|beauty16|3658.1|1.024|1.647|0|0|0|0|0|
+|预约|beauty18|2412.3|1.422|2.475|33|8|17|0|17|
+|预约|beauty19|3604.4|1.03|1.597|0|0|0|0|0|
+|履约|beauty16|3037.6|1.146|2.231|0|0|0|0|0|
+|履约|beauty18|2589.8|1.419|2.217|0|0|0|0|0|
+|履约|beauty19|2126.3|1.542|3.292|0|0|0|0|0|
+|工单送审|beauty16|4583.4|0.808|1.279|0|0|0|0|0|
+|工单送审|beauty18|1763.0|0.854|3.239|1343|224|200|0|200|
+|工单送审|beauty19|4399.3|0.798|1.27|0|0|0|0|0|
+
+八并发，每场景每版本 1,800 笔，含预热验数 1,864 笔。
+
+|场景|版本|TPS|P50 毫秒|P95 毫秒|行锁等待次数|累计等待毫秒|死锁|超时|重试|
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+|类目改名|trade27|5536.8|1.298|2.291|1797|2385|0|0|0|
+|类目改名|trade28|578.5|13.449|16.393|1797|20127|0|0|0|
+|类目改名|trade29|5417.7|1.309|1.966|1797|2043|0|0|0|
+|商品换类|trade27|7192.9|0.935|1.653|0|0|0|0|0|
+|商品换类|trade28|6804.5|1.014|1.774|0|0|0|0|0|
+|商品换类|trade29|7463.7|0.922|1.539|0|0|0|0|0|
+|SKU 改价|trade27|9567.5|0.745|1.284|0|0|0|0|0|
+|SKU 改价|trade28|8899.1|0.733|1.445|0|0|0|0|0|
+|SKU 改价|trade29|10888.2|0.666|1.078|0|0|0|0|0|
+|点单建单|trade27|5587.1|1.249|2.039|0|0|0|0|0|
+|点单建单|trade28|5730.2|1.299|2.01|0|0|0|0|0|
+|点单建单|trade29|5533.8|1.288|2.156|0|0|0|0|0|
+|退款归属|trade27|6701.2|1.073|1.918|0|0|0|0|0|
+|退款归属|trade28|6014.7|1.074|2.078|0|0|0|0|0|
+|退款归属|trade29|6728.0|1.075|1.78|0|0|0|0|0|
+|预约|beauty16|4421.6|1.596|2.716|0|0|0|0|0|
+|预约|beauty18|2419.3|2.118|4.104|69|237|40|0|40|
+|预约|beauty19|4400.1|1.591|2.747|0|0|0|0|0|
+|履约|beauty16|3062.8|1.926|5.089|0|0|0|0|0|
+|履约|beauty18|4649.7|1.623|2.431|0|0|0|0|0|
+|履约|beauty19|3661.5|1.811|3.607|0|0|0|0|0|
+|工单送审|beauty16|6182.6|1.189|1.868|0|0|0|0|0|
+|工单送审|beauty18|1784.4|0.877|5.863|1756|303|349|0|349|
+|工单送审|beauty19|6440.4|1.146|1.782|0|0|0|0|0|
+
+已确认预约补测，核销增加门店、12 个来源行、已确认状态、未释放、未核销、未删除条件并递增版本，逐行核对版本和状态。每场景每版本各 1,800 笔。先列四并发，再列八并发。
+
+|场景|版本|TPS|P50 毫秒|P95 毫秒|行锁等待次数|累计等待毫秒|死锁|超时|重试|
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+|预约|beauty16|4313.6|0.818|1.484|0|0|0|0|0|
+|预约|beauty18|2746.8|1.218|2.139|30|7|13|0|13|
+|预约|beauty19|3993.6|0.93|1.454|0|0|0|0|0|
+|履约|beauty16|2715.0|1.239|2.631|0|0|0|0|0|
+|履约|beauty18|3846.8|0.951|1.589|0|0|0|0|0|
+|履约|beauty19|3189.7|1.071|2.243|0|0|0|0|0|
+|工单送审|beauty16|6802.2|0.518|0.894|0|0|0|0|0|
+|工单送审|beauty18|1961.4|0.777|2.909|1456|191|200|0|200|
+|工单送审|beauty19|6798.2|0.526|0.912|0|0|0|0|0|
+
+|场景|版本|TPS|P50 毫秒|P95 毫秒|行锁等待次数|累计等待毫秒|死锁|超时|重试|
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+|预约|beauty16|4413.6|1.594|2.73|0|0|0|0|0|
+|预约|beauty18|2720.5|2.061|4.739|81|38|43|0|43|
+|预约|beauty19|4032.0|1.634|3.222|0|0|0|0|0|
+|履约|beauty16|3027.4|2.155|5.34|0|0|0|0|0|
+|履约|beauty18|3483.8|1.919|3.583|0|0|0|0|0|
+|履约|beauty19|3604.4|1.928|3.955|0|0|0|0|0|
+|工单送审|beauty16|5818.0|1.248|2.168|0|0|0|0|0|
+|工单送审|beauty18|1762.3|0.858|6.97|1726|319|379|0|379|
+|工单送审|beauty19|5474.3|1.286|2.158|0|0|0|0|0|
+
+- 类目热点仍须串行。八并发同样有 1,797 次等待，总等待从 20,127 降到 2,043 毫秒，原始 V27 为 2,385 毫秒。建单及退款保留的两个插入触发器仍有成本，四并发比 V27 吞吐低。改价四并发的 P95 高于 V27、V28，八并发反向。
+- 已确认场景四、八并发，V19 相对 V18 预约与送审吞吐均提高。送审八并发 P50 上升，P95 下降。履约四并发 3,846.8 → 3,189.7 TPS，八并发 3,483.8 → 3,604.4 TPS，两个并发度均快于 V16，但 P95 仍慢于 V18。这些场景没有记录到行锁等待。数据不足以将全部差异归因于某一个索引。
+- 反向锁序试验与正式计时分开，1213 表示死锁回滚，0 表示语句正常完成。V28 的类目和商品、V18 的工单和送审都可复现，清理后两组均正常。最初只删单元和送审触发器时，双连接改派与换技师还出现过死锁。InnoDB 显示改派持有 PRIMARY 并等 idx_rcs_overdue，换技师相反。去掉索引内可变投影等四列后，20 个段的小库重复 25 轮，每轮 40 次写入，零死锁和超时。已确认补测的 6 轮中 V18 有 3 次死锁，V19 有 89 次行锁等待，合计 11 毫秒，无死锁或超时。等待不等于死锁。
+
+```text
+verified trade29 1864
+lock-order trade28 0 1213
+lock-order trade29 0 0
+lock-order trade27 0 0
+verified beauty19 1864
+lock-order beauty18 0 1213
+lock-order beauty19 0 0
+active-segment beauty19 {'Innodb_row_lock_time': 1, 'Innodb_row_lock_waits': 18, 'lock_deadlocks': 0, 'lock_timeouts': 0}
+lock-order beauty16 0 0
+```
+
+#### 查询与执行计划
+
+交易基线为 96cf380ac9 的 Mapper 配 V27，当前为 V29。用 ThreeTableTradeMysqlTest.batchFacts 的相同数据、两库两会话、同 JVM 交替先后执行，清理会话缓存，比较结果与顺序。100 笔预热 25 对、正式 101 对，300 笔预热 15 对、正式 41 对。三轮独立建库取中位数，单位毫秒。曾误按文件数量截取 V27，执行计划发现旧库也走了新覆盖索引，已舍弃那次对照。重新按迁移版本号选取，核对 idx_goods 分别 1 列与 9 列，旧版按 goods_no 回表，新版按商品、市场、租户覆盖读取。点单命中 idx_item_batch_order，POS 命中 idx_order_store_paid。小样本的退款路径还可能选择状态索引，不能假定永远命中门店索引。
+
+```text
+按顺序列出场景、轮数、P50 前后、P95 前后及 P50 变化。long100、long300 为 SKU 的 1,001 对和 601 对扩样。
+v27_100 unpaid n=3 1.279 → 0.952 1.675 → 1.356 delta=-25.6%
+v27_100 paid n=3 4.566 → 1.144 5.281 → 1.415 delta=-74.9%
+v27_100 sku n=3 0.809 → 0.953 1.073 → 1.368 delta=17.8%
+v27_100 refund n=3 1.511 → 0.868 2.452 → 1.325 delta=-42.6%
+v27_100 heads n=3 1.118 → 0.959 1.553 → 1.203 delta=-14.2%
+v27_100 legs n=3 1.193 → 1.011 1.429 → 1.239 delta=-15.3%
+v27_100 pos n=3 2.035 → 1.799 2.972 → 3.400 delta=-11.6%
+v27_100 quoted n=3 17.531 → 3.662 18.973 → 4.452 delta=-79.1%
+v27_300 unpaid n=3 2.820 → 2.182 5.775 → 4.268 delta=-22.6%
+v27_300 paid n=3 32.925 → 2.709 42.280 → 4.459 delta=-91.8%
+v27_300 sku n=3 1.846 → 2.008 3.198 → 3.390 delta=8.8%
+v27_300 refund n=3 3.507 → 2.053 4.864 → 3.056 delta=-41.5%
+v27_300 heads n=3 2.213 → 1.671 3.369 → 2.496 delta=-24.5%
+v27_300 legs n=3 2.765 → 2.231 4.571 → 3.815 delta=-19.3%
+v27_300 pos n=3 4.891 → 4.141 6.944 → 5.784 delta=-15.3%
+v27_300 quoted n=3 156.735 → 8.563 171.503 → 11.975 delta=-94.5%
+long100 sku n=3 0.624 → 0.649 1.026 → 1.234 delta=4.0%
+long300 sku n=3 1.475 → 1.305 2.130 → 2.072 delta=-11.5%
+```
+
+美业用 compare.sh 在同一个 V19 夹具中交替运行拆分前和当前 Mapper，比较 SQL 形态，旧读也能使用新索引。看板含 400 待开工、400 使用段及 40 逾期，前面有 70 个无效段。复查含 400 送审及 100 绑定。mixed 每四对修改一次 SKU 或绑定。SQL 数表示客户端往返次数。独立解释过程内部的 SELECT，共 7 个静态语句，含空结果和跨页分支。预付路径在已付样本上使用 idx_bty_submission_prepay，写压测数据未设置 PAID，解释时会选履约索引。逾期走缩短后的 idx_rcs_overdue 范围扫描，当前工单、任务、绑定、送审分别用唯一键或任务索引。执行计划只代表相关样本。
+
+```text
+perf paired booking old n=501 SQL=3 p50=5.423ms p95=9.727ms
+perf paired booking new n=501 SQL=3 p50=5.837ms p95=10.046ms
+perf paired paid old n=501 SQL=2 p50=4.307ms p95=18.112ms
+perf paired paid new n=501 SQL=2 p50=3.048ms p95=6.710ms
+perf direct booking old n=501 SQL=3 p50=4.258ms p95=7.207ms
+perf direct booking new n=501 SQL=4 p50=4.471ms p95=7.393ms
+perf mixed booking old n=501 SQL=3 p50=4.292ms p95=6.780ms
+perf mixed booking new n=501 SQL=3 p50=4.284ms p95=6.609ms
+perf mixed paid old n=501 SQL=2 p50=4.250ms p95=15.199ms
+perf mixed paid new n=501 SQL=2 p50=2.846ms p95=5.400ms
+perf paired booking old n=1001 SQL=3 p50=4.330ms p95=7.490ms
+perf paired booking new n=1001 SQL=3 p50=4.379ms p95=7.791ms
+perf paired paid old n=1001 SQL=2 p50=3.476ms p95=10.893ms
+perf paired paid new n=1001 SQL=2 p50=2.611ms p95=4.461ms
+perf direct booking old n=1001 SQL=3 p50=4.217ms p95=6.635ms
+perf direct booking new n=1001 SQL=4 p50=4.372ms p95=6.677ms
+perf mixed booking old n=1001 SQL=3 p50=4.337ms p95=7.696ms
+perf mixed booking new n=1001 SQL=3 p50=4.282ms p95=7.052ms
+perf mixed paid old n=1001 SQL=2 p50=4.096ms p95=12.372ms
+perf mixed paid new n=1001 SQL=2 p50=2.825ms p95=5.369ms
+```
+
+已付复查和当前绑定的 1,001 对纯读 P50 降低 24.9%，P95 降低 59.0%。看板改为合并跨度后查技师，异常查询按份数还原使用段。混合读写的看板和复查均有所改善，但纯读看板 P50 增加 0.049 毫秒，P95 增加 0.301 毫秒。延时组合多一次读取占用头的往返，P50 增加 0.155 毫秒。没有恢复会导致锁反转的九列索引。
+
+交易 8 组的两档样本中，除 SKU 外的 7 组 P50 都下降。100 笔普通 POS 的 P95 有回退。拆掉商品写放大后，每页 SKU 增加一次类目查询。扩样后三轮 300 行 SKU 的 P50 和 P95 均改善，但 100 行仍分别慢 4.0%、20.3%。跨请求缓存会引入改名、删除和恢复的可见性问题，本次只复用当前页结果。以上按本机样本报告，未对不同基数、网络往返、长事务、线上数据倾斜和持续混合负载给出保证。发布前应重点复测小页 SKU、预约与延时、履约、建单与退款，并确认性能门槛，不宜直接据此上线。
+
+#### 数据库及测试结果
+
+交易核心、集成和餐饮分组 87、8、31 项通过，应用层另有 11 项架构检查。第一次漏启商业插件导致编译失败，启用相关 Maven profile 后，发现元数据 UNION 分支内排序会被优化器忽略，存量库与新库列集合相同但返回顺序不同。改为在外层按类型、索引名及序号排序，保留结构和列序断言。启用 SHOP_TEST_DB=mysql 重跑迁移、原生 Mapper 核对和订单投影共 21 项，包含原先跳过的 1 项。美业初轮 159 项通过，微秒边界及异常分组复跑 43 项，最后索引和时段合并复跑 15 项。没有把重跑次数相加。截止时间小于实际观察时刻 1 微秒时，原毫秒入参会提前选入一行，改为微秒后返回零行。显式事务调用复查后回滚，外部写入未提交。07 脚本能检出旧九列索引，最终实例的 6 项结果如下。
+
+```text
+[INFO] Tests run: 159, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 43, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 15, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 87, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 31, Failures: 0, Errors: 0, Skipped: 0
+trade prepare: prepared=1378 failed=202 undecided=387
+[INFO] Tests run: 21, Failures: 0, Errors: 0, Skipped: 0
+0 项联查超限或需复核
+49 项映射待核
+14 库，467 表，10886 列，3783 列待核，主链 193 表
+旧协议夹具补入 20 表，仍有 0 项差异
+07-verify-v19.sql
+8
+2
+3
+0
+0
+0
+```
+
+工作流脚本 13 项、处置脚本 11 项，SQL 方言、V2 文档、三份测试结构生成检查通过。设计与迁移对账中交易 19、行业 74 处已登记差异，未登记和过期白名单均为 0。原生 PREPARE 仍有 202 条失败及 387 条未判定，核对的是既存清单，不能解释为所有 Mapper 均可在独立交易库执行。全库仍有 49 项历史映射及 3,783 列待核。
+
+
+### AC1–AC5 历史验收
 
 在 [13 逐项清单](design/数据库设计/数据库v2/13-联查逐项整改.tsv) 追溯基线文件、位置、原表、改写和测试组。第 1–50 项按 96cf380ac9 原始记录保留。第 51、52 项为枚举常量遮住的退款列表，单列补查。[11 现状](design/数据库设计/数据库v2/11-联查超限.tsv) 由生成器输出，只剩表头。初轮未新增存储字段。性能复核新增的冗余列见 §3。无跨请求授权缓存或共享库操作。
 
@@ -407,4 +644,46 @@ fa7569aa56 perf(beauty): 在同一快照拼排程并同步送审和活动占用�
  scripts/review-workflow-db.py                                 |   8 +-
  scripts/test-workflow-db.py                                   |  18 ++
  4 files changed, 207 insertions(+), 183 deletions(-)
+```
+
+### AC9–AC12 写入复核实现对账
+
+AC9 对应并发脚本。AC10 对应交易 V29、收银 Mapper、交易测试与结构生成器。AC11 对应美业 V19、时段和结算 Mapper、启动核对及场景测试。AC12 对应验收脚本、设计 DDL、两份工作流清单、过程内 SQL 扫描和回退说明。
+
+偏差说明　复查改为两个只读过程，增加应用调用权限和对过程内部 SQL 的扫描。一次调用内可能多次补页。双连接交错试验促使逾期索引再缩短四列。交易迁移测试显式排序以避免优化器消除分支排序。没有改动共享库、前端、公共接口或生产重试策略。性能未达项见 §5。以下为实现提交，验收记录单独提交。
+
+```text
+d322059520 精简交易与美业写入触发器并验证并发锁序和复查一致性
+ .../java/ai/neargo/shop/beauty/booking/mapper/BookingMappers.java   | 107 +++++----
+ .../ai/neargo/shop/beauty/config/BeautyIndustrySchemaCheck.java     |  19 +-
+ .../main/java/ai/neargo/shop/beauty/config/BeautySchemaCheck.java   |   2 +-
+ .../src/main/java/ai/neargo/shop/beauty/mapper/BeautyMappers.java   |  42 +---
+ .../resources/db/industry/beauty/V19__reduce_booking_writes.sql     | 180 +++++++++++++++
+ .../beauty-core/src/test/benchmark/BeautyReadComparison.java        |   5 +
+ .../test/java/ai/neargo/shop/beauty/scenario/BeautyBatchReadIT.java | 117 ++++++----
+ .../ai/neargo/shop/beauty/scenario/BeautyIndustryDatabaseIT.java    |   9 +-
+ .../ai/neargo/shop/beauty/scenario/BeautySchemaMigrationIT.java     |  36 ++-
+ .../src/test/resources/db/n_industry/V1__industry_design.sql        | 311 +++++++++++--------------
+ backend/scripts/gen-mysql-test-schema.py                            |   4 +-
+ backend/scripts/gen-trade-design-test-overlay.py                    |   3 -
+ .../src/test/java/ai/neargo/shop/config/TradeSchemaMysqlTest.java   |  29 ++-
+ backend/shop-app/src/test/resources/schema-mysql-test.sql           |  24 --
+ backend/shop-app/src/test/resources/schema-test-extra.sql           |   1 -
+ .../shop-app/src/test/resources/schema-trade-design-mysql-test.sql  |   2 -
+ .../java/ai/neargo/shop/product/mapper/StoreSnapshotSqlMapper.java  |  98 +++++++-
+ .../src/main/resources/db/n_trade/V29__remove_category_fanout.sql   |   7 +
+ .../ai/neargo/shop/trade/service/impl/ThreeTableTradeMysqlTest.java |  36 ++-
+ deploy/ume/beauty-industry-cutover/07-verify-v19.sql                |  34 +++
+ deploy/ume/beauty-industry-cutover/README.md                        |   9 +-
+ docs/technical/design/schema/ddl/05-n_trade.sql                     |   2 -
+ docs/technical/design/schema/ddl/06-n_industry.sql                  | 311 +++++++++++--------------
+ docs/technical/design/schema/retail-ddl/beauty-execution-tables.sql |   6 +-
+ docs/technical/design/数据库设计/数据库v2/05-工作流表清单.tsv       | 338 ++++++++++++++--------------
+ docs/technical/design/数据库设计/数据库v2/13-联查逐项整改.tsv       |   8 +-
+ scripts/bench-workflow-writes.py                                    | 363 ++++++++++++++++++++++++++++++
+ scripts/gen-retail-ddl.py                                           |  23 +-
+ scripts/review-workflow-db.py                                       |   3 +-
+ scripts/test-workflow-db.py                                         |  14 ++
+ scripts/workflow_joins.py                                           |  23 ++
+ 31 files changed, 1388 insertions(+), 778 deletions(-)
 ```
