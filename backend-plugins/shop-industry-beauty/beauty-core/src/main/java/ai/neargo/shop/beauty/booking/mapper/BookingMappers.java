@@ -389,9 +389,24 @@ public final class BookingMappers {
                 isolation = Isolation.REPEATABLE_READ)
         default BoardSpans selectBoardSpans(String tenant, String entity, String store, Collection<String> resources,
                 LocalDateTime from, LocalDateTime to) {
-            var rows = occupations(tenant, entity, store, resources, from, to);
+            return spans(tenant, entity, store, resources, from, to, true);
+        }
+
+        /** 延时和排班异常共用同一快照，省去已用段和项目。 */
+        @Transactional(transactionManager = ModuleDataSources.INDUSTRY_TX_MANAGER,
+                isolation = Isolation.REPEATABLE_READ)
+        default List<HeldSpanRow> selectHeldForExceptions(String tenant, String entity, String store,
+                Collection<String> resources, LocalDateTime from, LocalDateTime to) {
+            return spans(tenant, entity, store, resources, from, to, false).held();
+        }
+
+        private BoardSpans spans(String tenant, String entity, String store, Collection<String> resources,
+                LocalDateTime from, LocalDateTime to, boolean board) {
+            if (resources.isEmpty()) return new BoardSpans(List.of(), List.of());
+            var rows = occupations(tenant, entity, store, resources, from, to, board);
             var holds = rows.stream().map(Occupation::holdNo).distinct().toList();
-            var items = rows.stream().map(Occupation::itemNo).filter(Objects::nonNull).distinct().toList();
+            List<String> items = board ? rows.stream().map(Occupation::itemNo).filter(Objects::nonNull).distinct().toList()
+                    : List.of();
             var bookings = new HashMap<String, SpanSource>();
             var skus = new HashMap<String, String>();
             for (int start = 0; start < Math.max(holds.size(), items.size()); start += SPAN_BATCH) {
@@ -436,27 +451,30 @@ public final class BookingMappers {
         record Occupation(boolean held, String holdNo, String resourceNo, String personnelNo, String itemNo,
                 LocalDateTime startAt, LocalDateTime endAt, LocalDateTime expectedEndAt, int qty, int copies) {}
 
-        // 资源主键唯一决定资源和技师。二次分组只比较主键，避免重复比较两个长字符串。
+        // 先还原每个占用来源行的跨度，再按相同投影计数，最后每组只查一次技师。
         @Select("""
                 <script>
-                SELECT 1 AS held, hold_no, ANY_VALUE(resource_no) AS resource_no,
-                       ANY_VALUE(personnel_no) AS personnel_no, item_no, start_at, end_at,
-                       NULL AS expected_end_at, qty, COUNT(*) AS copies
+                SELECT 1 AS held, h.hold_no, r.resource_no, r.personnel_no, h.item_no, h.start_at, h.end_at,
+                       NULL AS expected_end_at, h.qty, h.copies
                 FROM (
-                  SELECT u.hold_no, r.id AS resource_id, r.resource_no, r.personnel_no,
-                         SUBSTRING_INDEX(u.source_line_ref,':',1) COLLATE utf8mb4_bin AS item_no,
-                         MIN(u.start_at) AS start_at, MAX(u.end_at) AS end_at, MAX(u.qty) AS qty
-                  FROM rsv_booking_unit u
-                  JOIN rsv_resource r ON r.tenant_no=u.tenant_no AND r.entity_no=u.entity_no
-                    AND r.resource_no=u.resource_no
-                  WHERE u.tenant_no=#{tenant} AND u.entity_no=#{entity} AND u.store_no=#{store} AND u.deleted=0
-                    AND u.resource_no IN
-                    <foreach collection="resources" item="r" open="(" separator="," close=")">#{r}</foreach>
-                    AND u.start_at &gt; #{from} - INTERVAL 5 MINUTE AND u.start_at &lt; #{to} AND u.end_at &gt; #{from}
-                    AND u.released_at IS NULL AND u.consumed_at IS NULL AND u.source_appointment_no IS NOT NULL
-                  GROUP BY u.hold_no, item_no, u.source_line_ref, r.id
-                ) g
-                GROUP BY hold_no, resource_id, item_no, start_at, end_at, qty
+                  SELECT hold_no, resource_no, item_no, start_at, end_at, qty, COUNT(*) AS copies
+                  FROM (
+                    SELECT u.hold_no, u.resource_no,
+                           <choose><when test="board">SUBSTRING_INDEX(u.source_line_ref,':',1) COLLATE utf8mb4_bin</when>
+                           <otherwise>NULL</otherwise></choose> AS item_no,
+                           MIN(u.start_at) AS start_at, MAX(u.end_at) AS end_at, MAX(u.qty) AS qty
+                    FROM rsv_booking_unit u
+                    WHERE u.tenant_no=#{tenant} AND u.entity_no=#{entity} AND u.store_no=#{store} AND u.deleted=0
+                      AND u.resource_no IN
+                      <foreach collection="resources" item="r" open="(" separator="," close=")">#{r}</foreach>
+                      AND u.start_at &gt; #{from} - INTERVAL 5 MINUTE AND u.start_at &lt; #{to} AND u.end_at &gt; #{from}
+                      AND u.released_at IS NULL AND u.consumed_at IS NULL
+                    GROUP BY u.hold_no, item_no, u.source_line_ref, u.resource_no
+                  ) g
+                  GROUP BY hold_no, resource_no, item_no, start_at, end_at, qty
+                ) h
+                JOIN rsv_resource r ON r.tenant_no=#{tenant} AND r.entity_no=#{entity} AND r.resource_no=h.resource_no
+                <if test="board">
                 UNION ALL
                 SELECT 0 AS held, s.occupation_no AS hold_no, s.resource_no, NULL AS personnel_no,
                        SUBSTRING_INDEX(s.source_group_ref,':',1) COLLATE utf8mb4_bin AS item_no,
@@ -469,12 +487,13 @@ public final class BookingMappers {
                   AND (s.actual_end_at IS NOT NULL OR s.source_appointment_no IS NOT NULL)
                 GROUP BY s.occupation_no, s.resource_no, item_no, s.actual_start_at, s.actual_end_at,
                          s.expected_end_at, s.qty
+                </if>
                 </script>
                 """)
         @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
         List<Occupation> occupations(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("store") String store, @Param("resources") Collection<String> resources,
-                @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+                @Param("from") LocalDateTime from, @Param("to") LocalDateTime to, @Param("board") boolean board);
 
         /** 占用按预约当前占用号校验，已经发生的段按原占用来源校验。项目可以缺失。 */
         record SpanSource(String number, String appointmentNo, String workOrderNo, String status,
@@ -509,32 +528,6 @@ public final class BookingMappers {
         @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
         List<SpanSource> spanSources(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("store") String store, @Param("holds") List<String> holds, @Param("items") List<String> items);
-
-        /** 排程异常和延时冲突只取资源和预约。项目是否存在不影响占用，调用方不使用 SKU。 */
-        @Select("""
-                <script>
-                SELECT a.appointment_no, a.work_order_no, a.status, a.start_at AS appointment_start_at,
-                       a.end_at AS appointment_end_at, r.resource_no, r.personnel_no,
-                       MIN(u.start_at) AS start_at, MAX(u.end_at) AS end_at, NULL AS sku_no, MAX(u.qty) AS qty
-                FROM rsv_booking_unit u
-                JOIN rsv_resource r ON r.tenant_no=u.tenant_no AND r.entity_no=u.entity_no AND r.resource_no=u.resource_no
-                JOIN bty_appointment a ON a.tenant_no=u.tenant_no AND a.entity_no=u.entity_no
-                  AND a.appointment_no=u.source_appointment_no AND a.hold_no=u.hold_no AND a.store_no=u.store_no
-                  AND a.deleted=0 AND a.status IN ('${@ai.neargo.shop.beauty.entity.BtyAppointment@CONFIRMED}',
-                    '${@ai.neargo.shop.beauty.entity.BtyAppointment@ARRIVED}',
-                    '${@ai.neargo.shop.beauty.entity.BtyAppointment@IN_SERVICE}')
-                WHERE u.tenant_no=#{tenant} AND u.entity_no=#{entity} AND u.store_no=#{store} AND u.deleted=0
-                  AND u.resource_no IN
-                  <foreach collection="resources" item="resource" open="(" separator="," close=")">#{resource}</foreach>
-                  AND u.start_at &gt; #{from} - INTERVAL 5 MINUTE AND u.start_at &lt; #{to} AND u.end_at &gt; #{from}
-                  AND u.released_at IS NULL AND u.consumed_at IS NULL
-                GROUP BY a.id, u.source_line_ref, r.id
-                </script>
-                """)
-        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
-        List<HeldSpanRow> selectHeldForExceptions(@Param("tenant") String tenant, @Param("entity") String entity,
-                @Param("store") String store, @Param("resources") Collection<String> resources,
-                @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
         @Select("""
                 <script>
@@ -625,7 +618,7 @@ public final class BookingMappers {
 
         @Select("""
                 <script>
-                SELECT a.appointment_no,s.resource_no,s.qty,s.actual_start_at,s.expected_end_at
+                SELECT a.appointment_no,s.resource_no,s.qty,s.actual_start_at,s.expected_end_at,COUNT(*) AS copies
                 FROM rsv_booking_segment s
                 JOIN rsv_booking b ON b.tenant_no=s.tenant_no AND b.entity_no=s.entity_no AND b.hold_no=s.occupation_no
                   AND b.store_no=#{store} AND b.deleted=0
@@ -635,12 +628,28 @@ public final class BookingMappers {
                 WHERE s.tenant_no=#{tenant} AND s.entity_no=#{entity} AND s.deleted=0 AND s.resource_no IN
                   <foreach collection="resources" item="resource" open="(" separator="," close=")">#{resource}</foreach>
                   AND s.actual_start_at &lt; #{now} AND (s.actual_end_at IS NULL OR s.actual_end_at &gt; #{now})
+                GROUP BY a.appointment_no,s.resource_no,s.qty,s.actual_start_at,s.expected_end_at
                 </script>
                 """)
         @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
-        List<RunningSpan> selectRunning(@Param("tenant") String tenant, @Param("entity") String entity,
+        List<RunningGroup> runningGroups(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("store") String store, @Param("resources") Collection<String> resources,
                 @Param("now") LocalDateTime now);
+
+        record RunningGroup(String appointmentNo, String resourceNo, int qty, LocalDateTime actualStartAt,
+                LocalDateTime expectedEndAt, int copies) {}
+
+        default List<RunningSpan> selectRunning(String tenant, String entity, String store, Collection<String> resources,
+                LocalDateTime now) {
+            if (resources.isEmpty()) return List.of();
+            var result = new ArrayList<RunningSpan>();
+            for (var row : runningGroups(tenant, entity, store, resources, now)) {
+                var span = new RunningSpan(row.appointmentNo(), row.resourceNo(), row.qty(), row.actualStartAt(),
+                        row.expectedEndAt());
+                for (int i = 0; i < row.copies(); i++) result.add(span);
+            }
+            return result;
+        }
 
         @Select("""
                 <script>

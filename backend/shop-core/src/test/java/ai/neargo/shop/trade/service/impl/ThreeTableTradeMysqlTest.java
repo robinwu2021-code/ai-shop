@@ -89,10 +89,11 @@ class ThreeTableTradeMysqlTest {
                 db.update("INSERT INTO prd_goods(goods_no,store_no,entity_no,category_no) VALUES ('G','S','E','C')");
                 db.update("INSERT INTO prd_sku(sku_no,goods_no,market) SELECT CONCAT('K',i),'G','TW' FROM sample");
                 var page = check("sku", session::clearCache, () -> products.page("MAIN","E","S","TW",null,null,
-                        true,true,null,null,null,100), 100, 1);
+                        true,true,null,null,null,100), 100, 2);
                 assertThat(page).allMatch(r -> "Tea".equals(r.categoryName()));
-                assertThat(db.queryForObject("SELECT category_name FROM prd_goods WHERE goods_no='G'", String.class))
-                        .isEqualTo("Tea");
+                assertThat(db.queryForObject("SELECT COUNT(*) FROM information_schema.triggers"
+                        + " WHERE trigger_schema=DATABASE() AND trigger_name LIKE 'trg_%category%'", Integer.class))
+                        .as("类目和商品之间不再互锁").isZero();
                 db.update("""
                         INSERT INTO ord_refund_obligation(execution_no,store_order_no,authority_proof,kind,state,payload_json)
                         SELECT CONCAT('SRX',i),CONCAT('A',i),CONCAT('R',i),'COLLECT','FAILED','PAY' FROM sample
@@ -147,7 +148,7 @@ class ThreeTableTradeMysqlTest {
                 });
                 assertThat(adjusted).filteredOn(PosActivitySaleMapper.Line::cashReturned)
                         .extracting(PosActivitySaleMapper.Line::subNo).containsExactly("POS5");
-                checkScopeAndNames(db, refunds, dine);
+                checkScopeAndNames(db, refunds, dine, products, session::clearCache);
                 session.clearCache();
                 checkSaleBatches(db, sales, end);
                 channelProof(db, session.getMapper(StatusCasMapper.class));
@@ -157,7 +158,8 @@ class ThreeTableTradeMysqlTest {
         }
     }
 
-    private void checkScopeAndNames(JdbcTemplate db, StoreRefundListMapper refunds, DineBatchMapper dine) {
+    private void checkScopeAndNames(JdbcTemplate db, StoreRefundListMapper refunds, DineBatchMapper dine,
+            StoreSnapshotSqlMapper products, Runnable clear) {
         assertThat(dine.paidBillsOf(List.of())).isEmpty();
         assertThat(refunds.payRefunds("E", List.of())).isEmpty();
         assertThat(dine.paidBillsOf(List.of("A2"))).containsExactly(new DineBatchMapper.Bill("A2", "BILL"));
@@ -170,8 +172,11 @@ class ThreeTableTradeMysqlTest {
                 """);
         assertThat(refunds.payRefunds("E", List.of("FOREIGN"))).isEmpty();
         assertThat(refunds.legs("E", "S", null, List.of("SRX-FOREIGN"), null)).isEmpty();
-        Supplier<String> name = () -> db.queryForObject("SELECT category_name FROM prd_goods WHERE goods_no='G'",
-                String.class);
+        Supplier<String> name = () -> {
+            clear.run();
+            return products.page("MAIN","E","S","TW",null,null,true,true,null,null,null,1)
+                    .getFirst().categoryName();
+        };
         db.update("UPDATE prd_category SET name='TEA' WHERE category_no='C'");
         assertThat(name.get()).isEqualTo("TEA");
         db.update("UPDATE prd_category SET deleted=1 WHERE category_no='C'");
@@ -182,6 +187,23 @@ class ThreeTableTradeMysqlTest {
         assertThat(name.get()).isNull();
         db.update("INSERT INTO prd_category(category_no,name) VALUES ('C2','Coffee')");
         assertThat(name.get()).isEqualTo("Coffee");
+        db.update("INSERT INTO prd_goods(goods_no,store_no,entity_no,category_no) "
+                + "VALUES ('G2','S','E','C'), ('G3','S','E',NULL)");
+        db.update("INSERT INTO prd_sku(sku_no,goods_no,market,price,barcode) "
+                + "VALUES ('Z2','G2','TW',99,'bar'), ('Z3','G3','TW',NULL,NULL)");
+        clear.run();
+        var mixed = products.page("MAIN","E","S","TW",null,List.of("G","G2","G3"),true,true,
+                null,null,"K98",5);
+        assertThat(mixed).extracting(StoreSnapshotSqlMapper.Row::skuNo).containsExactly("K99","Z2","Z3");
+        assertThat(mixed).extracting(StoreSnapshotSqlMapper.Row::categoryName).containsExactly("Coffee","TEA",null);
+        assertThat(mixed.get(1).skuPrice()).isEqualTo(99L);
+        assertThat(mixed.get(1).barcode()).isEqualTo("bar");
+        assertThat(mixed.get(2).skuPrice()).isNull();
+        assertThat(mixed.get(2).stock()).isNull();
+        assertThat(mixed.get(2).storePrice()).isNull();
+        var after = products.page("MAIN","E","S","TW",null,List.of("G3"),true,false,
+                mixed.getLast().changedAt(), mixed.getLast().changedAt(), "Z2", 1);
+        assertThat(after).containsExactly(mixed.getLast());
         db.update("DELETE FROM prd_category WHERE category_no='C2'");
         assertThat(name.get()).isNull();
     }

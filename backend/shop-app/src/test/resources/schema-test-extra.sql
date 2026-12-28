@@ -644,7 +644,6 @@ ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS created_by varchar(64
 ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS updated_by varchar(64) DEFAULT NULL;
 ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS entity_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS store_no varchar(32) DEFAULT NULL;
-ALTER TABLE prd_goods ADD COLUMN IF NOT EXISTS category_name varchar(64) DEFAULT NULL;
 ALTER TABLE ord_store_order MODIFY COLUMN pay_group_no varchar(64) NULL;
 ALTER TABLE ord_item MODIFY COLUMN pay_group_no varchar(64) NULL;
 ALTER TABLE ord_after_sale MODIFY COLUMN pay_group_no varchar(64) NULL;

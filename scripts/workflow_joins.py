@@ -57,8 +57,31 @@ def group(tables, file, name):
     return '新增未归类'
 
 
+def routine_statements(sql):
+    """逐句计数，JSON_TABLE 也按一张表。排除 SELECT INTO 的局部变量。"""
+    for name, body in re.findall(r'^CREATE PROCEDURE (bty_\w+)\(.*?^BEGIN\s*(.*?)^END\$\$', sql, re.M | re.S):
+        for statement in body.split(';'):
+            if not re.search(r'\b(?:FROM|JOIN)\s+', statement, re.I):
+                continue
+            yield name, re.sub(r'\bINTO\s+\w+(?:\s*,\s*\w+)*\s+(?=FROM\b)', '', statement, flags=re.I)
+
+
+def routine_overages():
+    path = 'backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V19__reduce_booking_writes.sql'
+    sql = (Path(__file__).resolve().parents[1] / path).read_text()
+    statements = list(routine_statements(sql))
+    if {name for name, _ in statements} != {'bty_current_binding', 'bty_due'}:
+        raise ValueError('未解析到美业 V19 的两份复查过程')
+    for name, statement in statements:
+        tables, peak = relations(statement)
+        if len(tables) > 3 or peak >= 3:
+            fingerprint = hashlib.sha256(statement.encode()).hexdigest()[:20]
+            yield ('B5 结算复查', '读', path, name, '过程', len(tables), peak, ' '.join(tables), fingerprint)
+
+
 def review(path):
     yield ('方案', '类型', '文件', '位置', '展开', '整句不同表数', '片段JOIN峰值', '涉及表', '语句指纹')
+    yield from routine_overages()
     for line in path.read_text().splitlines():
         file, name, _, resolution, sql, fragment = line.split('\t', 5)
         tables, peak = combined_relations(sql, fragment)

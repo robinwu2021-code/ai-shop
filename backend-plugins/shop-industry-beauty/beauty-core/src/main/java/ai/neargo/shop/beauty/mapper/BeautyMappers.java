@@ -1431,28 +1431,8 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
          * 或者工单在 {@code openedSince} 之后开的、绑着还没开工的任务（可能已被退掉）。预约线上付、还没到店的，观察时刻早于
          * {@code upcomingBefore}（可能已整单退掉）。最早观察的先来，时刻一律 UTC。
          */
-        @Select("""
-                <script>
-                SELECT s.* FROM bty_service_submission s
-                WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.deleted=0
-                  AND s.trade_state='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@PAID}'
-                  AND s.action IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
-                  AND s.trade_observed_at &lt;= #{observedBefore}
-                  AND (s.paid_opened_at IS NOT NULL OR (s.paid_opened_at IS NULL
-                    AND s.prepay_confirmed=1 AND s.trade_observed_at &lt;= #{upcomingBefore}))
-                  AND ((s.work_order_no IS NULL
-                    AND s.action='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@APPOINTMENT_PREPAY}')
-                    OR (s.work_order_no IS NOT NULL AND s.paid_opened_at>=#{openedSince}
-                      AND EXISTS (SELECT 1 FROM bty_trade_binding b JOIN bty_service_task t
-                        ON t.tenant_no=b.tenant_no AND t.entity_no=b.entity_no AND t.task_no=b.task_no
-                          AND t.binding_revision=b.binding_revision AND t.deleted=0
-                        WHERE b.tenant_no=s.tenant_no AND b.entity_no=s.entity_no AND b.submission_no=s.submission_no
-                          AND b.deleted=0 AND t.work_order_no=s.work_order_no
-                          AND t.status='${@ai.neargo.shop.beauty.entity.BtyServiceTask@PENDING}')))
-                ORDER BY s.trade_observed_at,s.id
-                LIMIT <choose><when test="limit > 0 and limit &lt;= 100">#{limit}</when><otherwise>0</otherwise></choose>
-                </script>
-                """)
+        @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+        @Select("CALL bty_due(#{observedBefore},#{openedSince},#{upcomingBefore},#{limit})")
         List<BtyServiceSubmission> selectPaidRecheckDue(@Param("observedBefore") LocalDateTime observedBefore,
                 @Param("openedSince") LocalDateTime openedSince, @Param("upcomingBefore") LocalDateTime upcomingBefore,
                 @Param("limit") int limit);
@@ -1971,20 +1951,10 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
     /** 不可变来源绑定历史；从双父链确认范围，按版本批读。 */
     public interface TradeBindingMapper extends IndustryTableMapper<BtyTradeBinding> {
         /** 当前绑定必须同时匹配本店有效工单、任务当前版本、同一工单的有效送审行。 */
-        @Select("""
-                SELECT /*+ JOIN_FIXED_ORDER() JOIN_INDEX(t idx_bty_service_task_1) JOIN_INDEX(b uk_bty_trade_binding_2) */
-                       b.* FROM bty_service_task t
-                JOIN bty_trade_binding b ON b.tenant_no=t.tenant_no AND b.entity_no=t.entity_no
-                  AND b.task_no=t.task_no AND b.binding_revision=t.binding_revision AND b.deleted=0
-                JOIN bty_service_submission s ON s.tenant_no=b.tenant_no AND s.entity_no=b.entity_no
-                  AND s.submission_no=b.submission_no AND s.deleted=0 AND s.store_no=#{storeNo}
-                  AND s.work_order_no=t.work_order_no
-                WHERE t.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND t.entity_no=#{entityNo}
-                  AND t.deleted=0 AND t.work_order_no=#{workOrderNo} AND s.order_store_no=#{storeNo}
-                ORDER BY b.source_no,b.source_line_ref,b.task_no,b.binding_no
-                """)
-        List<BtyTradeBinding> selectCurrentForWorkOrder(@Param("entityNo") String entityNo, @Param("storeNo") String storeNo,
-                @Param("workOrderNo") String workOrderNo);
+        @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+        @Select("CALL bty_current_binding(#{entity},#{store},#{workOrder})")
+        List<BtyTradeBinding> selectCurrentForWorkOrder(@Param("entity") String entity,
+                @Param("store") String store, @Param("workOrder") String workOrder);
 
         /** 按指定历史版本读取时，尚未挂到工单上的送审行也可用。 */
         @Transactional(transactionManager = ModuleDataSources.INDUSTRY_TX_MANAGER,

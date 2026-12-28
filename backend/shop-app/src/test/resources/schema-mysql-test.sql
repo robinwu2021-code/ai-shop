@@ -27621,8 +27621,6 @@ ALTER TABLE ord_refund_obligation ADD COLUMN entity_no varchar(32) DEFAULT NULL
 $$
 ALTER TABLE ord_refund_obligation ADD COLUMN store_no varchar(32) DEFAULT NULL
 $$
-ALTER TABLE prd_goods ADD COLUMN category_name varchar(64) DEFAULT NULL
-$$
 ALTER TABLE ord_store_order MODIFY COLUMN pay_group_no varchar(64) NULL
 $$
 ALTER TABLE ord_item MODIFY COLUMN pay_group_no varchar(64) NULL
@@ -28421,26 +28419,4 @@ SET NEW.entity_no = (SELECT s.entity_no FROM ord_store_order s
                      WHERE s.tenant_no=NEW.tenant_no AND s.store_order_no=NEW.store_order_no),
     NEW.store_no = (SELECT s.store_no FROM ord_store_order s
                     WHERE s.tenant_no=NEW.tenant_no AND s.store_order_no=NEW.store_order_no)
-$$
-CREATE TRIGGER trg_goods_category_insert BEFORE INSERT ON prd_goods FOR EACH ROW
-SET NEW.category_name = (SELECT c.name FROM prd_category c
-                         WHERE c.category_no=NEW.category_no AND c.deleted=0 FOR SHARE)
-$$
-CREATE TRIGGER trg_goods_category_update BEFORE UPDATE ON prd_goods FOR EACH ROW
-SET NEW.category_name = IF(NEW.category_no <=> OLD.category_no, NEW.category_name,
-    (SELECT c.name FROM prd_category c WHERE c.category_no=NEW.category_no AND c.deleted=0 FOR SHARE))
-$$
-CREATE TRIGGER trg_category_insert AFTER INSERT ON prd_category FOR EACH ROW
-UPDATE prd_goods SET category_name=IF(NEW.deleted=0,NEW.name,NULL), updated_at=updated_at
-WHERE category_no=NEW.category_no
-$$
-CREATE TRIGGER trg_category_update AFTER UPDATE ON prd_category FOR EACH ROW
-UPDATE prd_goods SET category_name=IF(category_no=NEW.category_no AND NEW.deleted=0,NEW.name,NULL),
-    updated_at=updated_at
-WHERE category_no IN (OLD.category_no,NEW.category_no)
-  AND (NOT (OLD.category_no <=> NEW.category_no) OR NOT (CAST(OLD.name AS BINARY) <=> CAST(NEW.name AS BINARY))
-       OR NOT (OLD.deleted <=> NEW.deleted))
-$$
-CREATE TRIGGER trg_category_delete AFTER DELETE ON prd_category FOR EACH ROW
-UPDATE prd_goods SET category_name=NULL, updated_at=updated_at WHERE category_no=OLD.category_no
 $$

@@ -144,6 +144,11 @@ public class BeautyReadComparison {
             if (explain) {
                 var statement = (Statement) call.getArgs()[0];
                 String raw = statement.toString();
+                // CALL 的各条内部语句由独立数据库脚本检查。MySQL 不支持 EXPLAIN CALL。
+                if (raw.contains("CALL bty_")) {
+                    System.out.println("procedure " + raw.substring(raw.indexOf("CALL"), raw.indexOf('(', raw.indexOf("CALL"))));
+                    return rows;
+                }
                 var connection = statement.getConnection();
                 try (var plan = connection.createStatement();
                         var rs = plan.executeQuery("EXPLAIN FORMAT=TRADITIONAL " + raw.substring(raw.indexOf("SELECT")))) {

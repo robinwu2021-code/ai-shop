@@ -70,9 +70,6 @@ BOOKING_TO_INDUSTRY = {
 }
 BOOKING_DROP_COLUMNS = {'bty_appointment_revision': ['next_retry_at', 'applying_key']}  # 只为跨方「在途」存在
 BOOKING_ADD_COLUMNS = {  # 接在哪一列之后
-    'rsv_booking_unit': ('updated_by', [
-        "`source_appointment_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '未释放未核销单元的预约来源单号，使用时仍校验预约当前占用号'",
-    ]),
     'rsv_booking_segment': ('updated_by', [
         "`source_appointment_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '未结束段所属有效预约占用的来源单号'",
         "`resource_personnel_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '未结束段当前有效资源的技师号，区别于开段快照'",
@@ -84,7 +81,7 @@ BOOKING_ADD_COLUMNS = {  # 接在哪一列之后
 }
 BOOKING_ADD_KEYS = {
     'rsv_booking_segment': [
-        "  KEY `idx_rcs_overdue` (`tenant_no`,`deleted`,`actual_end_at`,`expected_end_at` DESC,`id`,`entity_no`,`source_appointment_no`,`resource_personnel_no`,`source_group_ref`)",
+        "  KEY `idx_rcs_overdue` (`tenant_no`,`deleted`,`actual_end_at`,`expected_end_at` DESC,`id`)",
     ],
     'bty_appointment_revision': [
         "  UNIQUE KEY `uk_bty_appointment_revision_request` (`tenant_no`, `entity_no`, `store_no`, `action`, `request_key_hash`)",
@@ -702,15 +699,13 @@ def build(base_dir):
             t['keys'] = fix_keys(name, t['keys'], t['cols'])
     for t in trade.values():
         ensure_audit(t)
-    # V28 已确认的四个读字段。序列中的建单意图表与同步触发器随 Flyway 安装。
-    trade['prd_goods']['cols'].append("  `category_name` varchar(64) DEFAULT NULL COMMENT '收银快照的有效平台类目名'")
+    # V29 保留的三个读字段。序列中的建单意图表与同步触发器随 Flyway 安装。
     trade['ord_sub_order']['cols'].append(
         "  `dine_idem_key` varchar(128) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '后付点菜单的建单幂等键'")
     trade['ord_refund_obligation']['cols'] += [
         "  `entity_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '原门店订单所属主体编号'",
         "  `store_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '原门店订单所属门店编号'"]
     for table, key in {
-        'prd_goods': 'idx_goods_category category_no',
         'ord_sub_order': 'idx_order_store_paid tenant_no store_no admission_kind paid_at',
         'ord_item': 'idx_item_batch_order source_batch_no sub_order_no',
         'ord_refund_obligation': 'idx_refund_store_time tenant_no entity_no store_no created_at',
@@ -736,13 +731,15 @@ def build(base_dir):
               'CREATE DATABASE IF NOT EXISTS `n_industry` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;\n'
               'USE `n_industry`;\n')
     ind_sql = header + '\n' + '\n'.join(render(n, ind[n]) for n in iorder)
-    # 空库也必须建立送审和逾期读字段的同步触发器，定义与美业 Flyway 保持同源。
+    # 只保留在用段的八个触发器。按当前迁移版本拼装全新库定义。
     beauty_db = ROOT / 'backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty'
-    for migration in ('V17__submission_scope.sql', 'V18__overdue_scope.sql'):
-        sql = (beauty_db / migration).read_text(encoding='utf-8')
-        start = sql.index('\n-- ', sql.index('ALTER TABLE'))
-        end = sql.index('DELIMITER ;\n', start) + len('DELIMITER ;\n')
-        ind_sql += sql[start:end]
+    v18 = (beauty_db / 'V18__overdue_scope.sql').read_text(encoding='utf-8')
+    v19 = (beauty_db / 'V19__reduce_booking_writes.sql').read_text(encoding='utf-8')
+    ind_sql += '\n-- 仅维护未结束的使用段。\nDELIMITER $$\n'
+    ind_sql += v18[v18.index('CREATE TRIGGER bty_segment_scope_bi'):v18.index('CREATE TRIGGER bty_booking_segment_ai')]
+    ind_sql += v19[v19.index('CREATE TRIGGER bty_booking_segment_ai'):v19.index('DELIMITER ;')]
+    ind_sql += v18[v18.index('CREATE TRIGGER bty_resource_segment_ai'):v18.index('DELIMITER ;') + len('DELIMITER ;\n')]
+    ind_sql += v19[v19.index('\nDELIMITER $$', v19.index('DELIMITER ;')):]
     # 平台库：基础 DDL 原样，只去掉搬到行业库的门店设备
     platform = (base_dir / '01-n_base.sql').read_text(encoding='utf-8')
     m = re.search(r'CREATE TABLE `%s` \(.*?\n\)[^;]*;\n\n?' % PLATFORM_MOVED, platform, re.S)

@@ -18,6 +18,20 @@ FOOD = ddl.ROOT / 'backend-plugins/shop-industry-food/food-core/src'
 
 
 class WorkflowTest(unittest.TestCase):
+    def test_budget_includes_sql_inside_beauty_routines(self):
+        joins = module('workflow_joins.py')
+        sql = """CREATE PROCEDURE bty_sample()
+BEGIN
+  SELECT a.id INTO local_ids FROM table_a a JOIN table_b b ON b.id=a.id JOIN table_c c USING(id);
+  SELECT * FROM table_a WHERE id IN (SELECT id FROM table_b JOIN table_c JOIN table_d);
+END$$
+"""
+        statements = list(joins.routine_statements(sql))
+        self.assertEqual(len(statements), 2)
+        self.assertEqual(joins.relations(statements[0][1])[0], ['table_a','table_b','table_c'])
+        self.assertEqual(len(joins.relations(statements[1][1])[0]), 4)
+        self.assertNotIn('CREATE PROCEDURE', module('review-workflow-db.py').without_beauty_triggers(sql))
+
     def test_beauty_triggers_are_installed_once_from_migrations(self):
         review = module('review-workflow-db.py')
         design = """DELIMITER $$

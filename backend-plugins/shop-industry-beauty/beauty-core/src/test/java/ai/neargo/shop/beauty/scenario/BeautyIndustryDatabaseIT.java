@@ -90,13 +90,10 @@ public class BeautyIndustryDatabaseIT {
             }
         });
         assertTrue(failures.isEmpty(), String.join("\n", failures));
-        // 只保留送审和逾期提醒范围同步的触发器。
-        assertEquals(List.of("bty_appt_submission_ad", "bty_appt_submission_ai", "bty_appt_submission_au",
-                "bty_booking_segment_ad", "bty_booking_segment_ai", "bty_booking_segment_au",
-                "bty_order_submission_ad", "bty_order_submission_ai", "bty_order_submission_au",
+        // 只有未结束段的来源和技师仍需同步。
+        assertEquals(List.of("bty_booking_segment_ad", "bty_booking_segment_ai", "bty_booking_segment_au",
                 "bty_resource_segment_ad", "bty_resource_segment_ai", "bty_resource_segment_au",
-                "bty_segment_scope_bi", "bty_segment_scope_bu",
-                "bty_submission_scope_bi", "bty_submission_scope_bu", "bty_unit_scope_bi", "bty_unit_scope_bu"),
+                "bty_segment_scope_bi", "bty_segment_scope_bu"),
                 industry.queryForList("SELECT trigger_name FROM information_schema.triggers"
                 + " WHERE trigger_schema=DATABASE() ORDER BY 1", String.class));
     }

@@ -86,9 +86,6 @@ for table in ['ord_pay_group', 'ord_store_order', 'ord_item', 'ord_price_quote',
                 lines.append('-- 正式库是 int；H2 按它推断同一算式里毫秒参数的类型，int 会溢出')
                 t = t.replace('int ', 'bigint ', 1)
             lines.append('ALTER TABLE %s ADD COLUMN IF NOT EXISTS %s %s;' % (table, n, nullable(t)))
-# V28 快照类目镜像。商品的其他设计列由商品测试结构负责。
-category = dict(design_cols('prd_goods')[0])['category_name']
-lines.append('ALTER TABLE prd_goods ADD COLUMN IF NOT EXISTS category_name %s;' % nullable(category))
 # the legacy chain has these NOT NULL / narrower; a single-store sale has no pay group and statuses are 24 wide
 for table in ['ord_store_order', 'ord_item', 'ord_after_sale']:
     lines.append('ALTER TABLE %s MODIFY COLUMN pay_group_no varchar(64) NULL;' % table)

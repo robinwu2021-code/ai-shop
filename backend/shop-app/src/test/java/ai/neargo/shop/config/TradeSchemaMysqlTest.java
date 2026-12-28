@@ -126,8 +126,10 @@ class TradeSchemaMysqlTest {
                     .isEqualTo("batch1");
             assertThat(old.queryForObject("SELECT CONCAT(entity_no,store_no) FROM ord_refund_obligation", String.class))
                     .isEqualTo("E1S1");
-            assertThat(old.queryForObject("SELECT CONCAT(category_name,MICROSECOND(updated_at)) FROM prd_goods",
-                    String.class)).isEqualTo("Tea123000");
+            assertThat(old.queryForObject("SELECT CONCAT(category_no,MICROSECOND(updated_at)) FROM prd_goods",
+                    String.class)).isEqualTo("C123000");
+            assertThat(column(root, fresh, "prd_goods", "category_name")).isZero();
+            assertThat(column(root, existing, "prd_goods", "category_name")).isZero();
             // V11（库-09）：毫秒列换成 UTC 时间、金额列改名，已有行的值不丢
             assertThat(old.queryForObject("SELECT CONCAT(DATE_FORMAT(cutoff_at, '%Y-%m-%d %H:%i:%s.%f'), '|',"
                     + " decide_deadline IS NULL) FROM cmt_period", String.class)).isEqualTo("2025-12-22 01:02:03.456000|1");
@@ -288,14 +290,21 @@ class TradeSchemaMysqlTest {
 
     /** 表的排序规则、每一列（顺序、类型、可空、默认值、自动值、排序规则）和每个索引列；不含注释 */
     private static List<Map<String, Object>> shape(JdbcTemplate root, String schema, String table) {
-        return root.queryForList("SELECT 'T' AS k, table_collation AS a, engine AS b, NULL AS c, NULL AS d, NULL AS e, NULL AS f"
-                + " FROM information_schema.tables WHERE table_schema = ? AND table_name = ?"
-                + " UNION ALL SELECT 'C', column_name, column_type, is_nullable, column_default, extra, collation_name"
-                + " FROM (SELECT * FROM information_schema.columns WHERE table_schema = ? AND table_name = ?"
-                + " ORDER BY ordinal_position) c"
-                + " UNION ALL SELECT 'I', index_name, column_name, non_unique, seq_in_index, NULL, NULL"
-                + " FROM (SELECT * FROM information_schema.statistics WHERE table_schema = ? AND table_name = ?"
-                + " ORDER BY index_name, seq_in_index) i", schema, table, schema, table, schema, table);
+        // UNION ALL 子查询中的 ORDER BY 可能被优化掉。外层显式保留列序及各索引内的列序。
+        return root.queryForList("""
+                SELECT k,a,b,c,d,e,f FROM (
+                  SELECT 'T' AS k, table_collation AS a, engine AS b, NULL AS c, NULL AS d, NULL AS e,
+                         NULL AS f, 0 AS ordinal_no
+                  FROM information_schema.tables WHERE table_schema = ? AND table_name = ?
+                  UNION ALL
+                  SELECT 'C', column_name, column_type, is_nullable, column_default, extra, collation_name, ordinal_position
+                  FROM information_schema.columns WHERE table_schema = ? AND table_name = ?
+                  UNION ALL
+                  SELECT 'I', index_name, column_name, non_unique, seq_in_index, NULL, NULL, seq_in_index
+                  FROM information_schema.statistics WHERE table_schema = ? AND table_name = ?
+                ) metadata_rows
+                ORDER BY k, CASE WHEN k='I' THEN a END, ordinal_no
+                """, schema, table, schema, table, schema, table);
     }
 
     private static int column(JdbcTemplate root, String schema, String table, String column) {

@@ -65,17 +65,20 @@ public final class BeautyIndustrySchemaCheck {
                     + new TreeSet<>(entities.keySet()));
         List<String> failures = new ArrayList<>();
         try (Connection connection = industry.getConnection(); var statement = connection.createStatement()) {
+            try (var rows = statement.executeQuery("""
+                    SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema=DATABASE()
+                      AND routine_type='PROCEDURE' AND security_type='INVOKER' AND sql_data_access='READS SQL DATA'
+                      AND routine_name IN ('bty_current_binding','bty_due')
+                    """)) {
+                if (!rows.next() || rows.getInt(1) != 2) {
+                    failures.add("bty_current_binding / bty_due (V19): verify installation and EXECUTE grants");
+                }
+            }
             for (var entry : entities.entrySet()) {
                 try {
                     var required = columns(entry.getValue());
-                    // 只供读查询使用的派生列由触发器维护，不能让实体写入，也要拦住尚未升级的无历史库。
-                    switch (entry.getKey()) {
-                        case "bty_service_submission" -> required.addAll(
-                                List.of("order_store_no", "paid_opened_at", "prepay_confirmed"));
-                        case "rsv_booking_segment" -> required.addAll(
-                                List.of("source_appointment_no", "resource_personnel_no"));
-                        case "rsv_booking_unit" -> required.add("source_appointment_no");
-                        default -> { }
+                    if (entry.getKey().equals("rsv_booking_segment")) {
+                        required.addAll(List.of("source_appointment_no", "resource_personnel_no"));
                     }
                     statement.executeQuery("SELECT " + String.join(",", required) + " FROM "
                             + entry.getKey() + " WHERE 1=0").close();

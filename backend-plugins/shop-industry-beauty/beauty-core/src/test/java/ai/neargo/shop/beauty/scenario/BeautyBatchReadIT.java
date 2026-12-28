@@ -79,7 +79,7 @@ class BeautyBatchReadIT extends BeautyExecutionFixture {
             assertThat(StoreSaleFixture.queries(context, () -> {
                 units.selectHeldForExceptions("MAIN", "E", "S", List.of("R1"), T0, T0.plusHours(1));
                 segments.selectRunning("MAIN", "E", "S", List.of("R1"), T0.plusMinutes(1));
-            })).isEqualTo(2);
+            })).isEqualTo(3);
             assertThat(units.selectHeldForExceptions("MAIN", "E", "S", List.of("R1"), T0, T0.plusHours(1)))
                     .usingRecursiveFieldByFieldElementComparatorIgnoringFields("skuNo")
                     .containsExactlyInAnyOrderElementsOf(board.held());
@@ -111,7 +111,7 @@ class BeautyBatchReadIT extends BeautyExecutionFixture {
                     .isEmpty();
             sql.update("UPDATE rsv_booking SET source_no='AP'");
             sql.update("UPDATE rsv_booking_unit SET released_at=?", T0);
-            assertThat(sql.queryForObject("SELECT COUNT(source_appointment_no) FROM rsv_booking_unit", Integer.class))
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM rsv_booking_unit WHERE released_at IS NULL", Integer.class))
                     .isZero();
             sql.update("UPDATE rsv_booking_segment SET actual_end_at=?", T0.plusHours(1));
             assertThat(sql.queryForObject("""
@@ -186,7 +186,7 @@ class BeautyBatchReadIT extends BeautyExecutionFixture {
             };
             int queries = StoreSaleFixture.queries(context, read);
             timing("400 paid + 100 bindings", queries, read);
-            assertThat(queries).isLessThanOrEqualTo(2);
+            assertThat(queries).isEqualTo(2);
             assertThat(bindings.selectCurrentForWorkOrder("E", "OTHER", "W")).isEmpty();
             assertThat(bindings.selectCurrentForWorkOrder("OTHER", "S", "W")).isEmpty();
             afterFirstQuery(context, () -> sql.update("UPDATE bty_service_task SET binding_revision=2"));
@@ -211,6 +211,28 @@ class BeautyBatchReadIT extends BeautyExecutionFixture {
     }
 
     @Test
+    void paidRefillsPastTwoInvalidBatchesWithoutTouchingCallerTransaction() throws Exception {
+        seedPaid();
+        sql.update("UPDATE bty_work_order SET deleted=0 WHERE work_order_no='OLD'");
+        sql.update("UPDATE bty_service_task SET binding_revision=2 WHERE id<=250");
+        var handle = database.industryHandle();
+        var jdbc = new JdbcTemplate(handle);
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(handle));
+        runner().run(context -> {
+            var mapper = context.getBean(BeautyMappers.ServiceSubmissionMapper.class);
+            tx.executeWithoutResult(status -> {
+                jdbc.update("UPDATE bty_work_order SET scope_frozen=1 WHERE work_order_no='W'");
+                assertThat(mapper.selectPaidRecheckDue(T0, T0, T0, 100))
+                        .hasSize(100).extracting(BtyServiceSubmission::getSubmissionNo)
+                        .startsWith("251").endsWith("350").doesNotHaveDuplicates();
+                status.setRollbackOnly();
+            });
+            assertThat(jdbc.queryForObject("SELECT scope_frozen+0 FROM bty_work_order WHERE work_order_no='W'",
+                    Integer.class)).isZero();
+        });
+    }
+
+    @Test
     void readersSeeTheWholeOrderChangeOnlyAfterCommit() throws Exception {
         seedPaid();
         var handle = database.industryHandle();
@@ -222,7 +244,7 @@ class BeautyBatchReadIT extends BeautyExecutionFixture {
             for (boolean rollback : List.of(true, false)) {
                 tx.executeWithoutResult(status -> {
                     jdbc.update("UPDATE bty_work_order SET deleted=1 WHERE work_order_no='W'");
-                    assertThat(jdbc.queryForObject("SELECT COUNT(order_store_no) FROM bty_service_submission",
+                    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM bty_work_order WHERE deleted=0",
                             Integer.class)).isZero();
                     assertThat(bindings.selectCurrentForWorkOrder("E", "S", "W")).hasSize(100);
                     assertThat(submissions.selectPaidRecheckDue(T0, T0, T0, 30)).hasSize(30);
@@ -240,52 +262,47 @@ class BeautyBatchReadIT extends BeautyExecutionFixture {
         seed("bty_service_submission", "submission_no", "SUB", "appointment_no", "AP", "store_no", "S",
                 "action", "APPOINTMENT_PREPAY", "status", "BOUND", "request_key_hash", "a".repeat(64),
                 "payload_hash", "b".repeat(64), "frozen_command", "{}", "trade_state", "PAID", "trade_observed_at", T0);
-        assertScope(null, false, false);
-        appointment("AP", "S");
-        assertScope(null, false, true);
-        sql.update("UPDATE bty_appointment SET deleted=1");
-        assertScope(null, false, false);
-        sql.update("UPDATE bty_appointment SET deleted=0");
-        assertScope(null, false, true);
-        workOrder("W", "S");
-        sql.update("UPDATE bty_work_order SET appointment_no='AP'");
-        assertScope("S", true, true);
-        sql.update("UPDATE bty_work_order SET store_no='S2',scope_frozen=1");
-        assertScope(null, false, true);
-        sql.update("UPDATE bty_service_submission SET work_order_no='W',updated_at=?", T0);
-        assertScope("S2", false, false);
-        sql.update("UPDATE bty_work_order SET store_no='S',scope_frozen=0");
-        assertScope("S", true, false);
-        sql.update("UPDATE bty_work_order SET deleted=1");
-        assertScope(null, false, false);
-        sql.update("UPDATE bty_work_order SET deleted=0");
-        assertScope("S", true, false);
-        sql.update("UPDATE bty_service_submission SET entity_no='OTHER',updated_at=?", T0);
-        assertScope(null, false, false);
-        sql.update("UPDATE bty_service_submission SET entity_no='E',tenant_no='OTHER',updated_at=?", T0);
-        assertScope(null, false, false);
-        sql.update("UPDATE bty_service_submission SET tenant_no='MAIN',updated_at=?", T0);
-        assertScope("S", true, false);
-        sql.update("UPDATE bty_work_order SET status='VOIDED',scope_frozen=1");
-        assertScope("S", false, false);
-        sql.update("DELETE FROM bty_work_order");
-        assertScope(null, false, false);
-        sql.update("UPDATE bty_service_submission SET work_order_no=NULL,updated_at=?", T0);
-        assertScope(null, false, true);
-        sql.update("DELETE FROM bty_appointment");
-        assertScope(null, false, false);
-    }
-
-    private void assertScope(String store, boolean open, boolean confirmed) {
-        var row = sql.queryForMap("""
-                SELECT order_store_no,paid_opened_at,prepay_confirmed+0 AS confirmed,updated_at,version
-                FROM bty_service_submission
-                """);
-        assertThat(row.get("order_store_no")).isEqualTo(store);
-        assertThat(row.get("paid_opened_at")).isEqualTo(open ? T0 : null);
-        assertThat(((Number) row.get("confirmed")).intValue()).isEqualTo(confirmed ? 1 : 0);
-        assertThat(row.get("updated_at")).isEqualTo(T0);
-        assertThat(((Number) row.get("version")).longValue()).isZero();
+        runner().run(context -> {
+            var mapper = context.getBean(BeautyMappers.ServiceSubmissionMapper.class);
+            Runnable absent = () -> assertThat(mapper.selectPaidRecheckDue(T0, T0, T0, 30)).isEmpty();
+            Runnable present = () -> assertThat(mapper.selectPaidRecheckDue(T0, T0, T0, 30))
+                    .extracting(BtyServiceSubmission::getSubmissionNo).containsExactly("SUB");
+            absent.run();
+            appointment("AP", "S");
+            present.run();
+            assertThat(mapper.selectPaidRecheckDue(T0.minusNanos(1_000), T0, T0, 30)).isEmpty();
+            sql.update("UPDATE bty_appointment SET deleted=1");
+            absent.run();
+            sql.update("UPDATE bty_appointment SET deleted=0");
+            present.run();
+            assertThat(mapper.selectPaidRecheckDue(T0, T0, T0.minusSeconds(1), 30)).isEmpty();
+            workOrder("W", "S");
+            sql.update("UPDATE bty_work_order SET appointment_no='AP'");
+            assertThat(mapper.selectPaidRecheckDue(T0, T0, T0.minusSeconds(1), 30)).hasSize(1);
+            sql.update("UPDATE bty_work_order SET store_no='S2'");
+            assertThat(mapper.selectPaidRecheckDue(T0, T0, T0.minusSeconds(1), 30)).isEmpty();
+            sql.update("UPDATE bty_work_order SET store_no='S',scope_frozen=1");
+            assertThat(mapper.selectPaidRecheckDue(T0, T0, T0.minusSeconds(1), 30)).isEmpty();
+            sql.update("UPDATE bty_service_submission SET work_order_no='W',updated_at=?", T0);
+            absent.run();
+            sql.update("UPDATE bty_work_order SET scope_frozen=0");
+            absent.run(); // 已挂工单但没有待开工的当前绑定
+            sql.update("UPDATE bty_service_submission SET work_order_no=NULL,entity_no='OTHER',updated_at=?", T0);
+            absent.run();
+            sql.update("UPDATE bty_service_submission SET entity_no='E',tenant_no='OTHER',updated_at=?", T0);
+            absent.run();
+            sql.update("UPDATE bty_service_submission SET tenant_no='MAIN',updated_at=?", T0);
+            present.run();
+            sql.update("DELETE FROM bty_appointment");
+            present.run();
+            sql.update("UPDATE bty_work_order SET status='VOIDED',scope_frozen=1");
+            absent.run();
+            sql.update("DELETE FROM bty_work_order");
+            absent.run();
+            var audit = sql.queryForMap("SELECT updated_at,version FROM bty_service_submission");
+            assertThat(audit.get("updated_at")).isEqualTo(T0);
+            assertThat(((Number) audit.get("version")).longValue()).isZero();
+        });
     }
 
     /** 第一次 SELECT 完成后用独立连接提交，不能在同一批结果里拼接两个版本。 */

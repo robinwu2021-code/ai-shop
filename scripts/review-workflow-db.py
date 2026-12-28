@@ -55,7 +55,8 @@ def issues(name, typ, coll, nullable, unique):
 
 
 def without_beauty_triggers(sql):
-    """美业表由模块 Flyway 重建，依附它们的触发器也随迁移安装。"""
+    """美业表由模块 Flyway 重建，依附它们的触发器和复查过程也随迁移安装。"""
+    sql = re.sub(r'^CREATE PROCEDURE bty_\w+\(.*?^END\$\$$', '', sql, flags=re.M | re.S)
     return re.sub(r'^CREATE TRIGGER bty_\w+ [^\n]+ ON (?:bty_|rsv_)\w+ FOR EACH ROW\nBEGIN\n.*?^END\$\$$',
                   '', sql, flags=re.M | re.S)
 

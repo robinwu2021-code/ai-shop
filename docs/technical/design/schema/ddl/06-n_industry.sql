@@ -1048,9 +1048,6 @@ CREATE TABLE `bty_service_submission` (
   `fulfilled_qty` decimal(20,6) DEFAULT NULL COMMENT '已向零售记到的累计完成份数；小于已完工份数就要补记',
   `fulfilled_version` bigint DEFAULT NULL COMMENT '最近一次报履约后的零售子单版本；零售现在的版本与它不同（部分退款等）就要重报，让零售再判能否完成',
   `fulfilled_at` datetime(3) DEFAULT NULL COMMENT '零售订单已完成或已终结的时刻（UTC）；有值就不再记',
-  `order_store_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '有效工单的门店，未挂单预付仅关联本店工单',
-  `paid_opened_at` datetime(3) DEFAULT NULL COMMENT '已付复查用，有效工单未冻结且在办时为工单创建时刻',
-  `prepay_confirmed` tinyint NOT NULL DEFAULT '0' COMMENT '未挂工单的预约是否有效且已确认',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_bty_service_submission_1` (`tenant_no`,`entity_no`,`submission_no`),
   UNIQUE KEY `uk_bty_service_submission_2` (`tenant_no`,`entity_no`,`store_no`,`action`,`request_key_hash`),
@@ -1058,8 +1055,7 @@ CREATE TABLE `bty_service_submission` (
   KEY `idx_bty_service_submission_store_order` (`tenant_no`,`entity_no`,`store_order_no`),
   KEY `idx_bty_service_submission_appointment` (`tenant_no`,`entity_no`,`appointment_no`),
   KEY `idx_bty_service_submission_fulfillment` (`tenant_no`,`trade_state`,`fulfilled_at`,`trade_observed_at`),
-  KEY `idx_bty_submission_paid` (`tenant_no`,`paid_opened_at`,`prepay_confirmed`),
-  KEY `idx_bty_submission_work` (`tenant_no`,`entity_no`,`work_order_no`),
+  KEY `idx_bty_submission_prepay` (`tenant_no`,`work_order_no`,`action`,`trade_state`,`trade_observed_at`),
   CONSTRAINT `ck_bty_service_submission_1` CHECK ((`version` >= 0)),
   CONSTRAINT `ck_bty_service_submission_2` CHECK ((`deleted` in (0,1))),
   CONSTRAINT `ck_bty_service_submission_trade` CHECK (((`trade_state` is null) or (`trade_state` in (_latin1'PLACING',_latin1'UNKNOWN',_latin1'REJECTED',_latin1'AWAITING_PAYMENT',_latin1'CANCELLING',_latin1'PAID',_latin1'CANCELLED',_latin1'REFUNDED'))))
@@ -1437,7 +1433,6 @@ CREATE TABLE `rsv_booking_unit` (
   `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
-  `source_appointment_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '未释放未核销单元的预约来源单号，使用时仍校验预约当前占用号',
   PRIMARY KEY (`id`),
   KEY `idx_booking_hold_unit_1` (`tenant_no`, `entity_no`, `bucket_no`, `hold_no`),
   KEY `idx_booking_hold_unit_2` (`tenant_no`, `entity_no`, `hold_no`, `released_at`),
@@ -1475,7 +1470,7 @@ CREATE TABLE `rsv_booking_segment` (
   `source_appointment_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '未结束段所属有效预约占用的来源单号',
   `resource_personnel_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '未结束段当前有效资源的技师号，区别于开段快照',
   PRIMARY KEY (`id`),
-  KEY `idx_rcs_overdue` (`tenant_no`,`deleted`,`actual_end_at`,`expected_end_at` DESC,`id`,`entity_no`,`source_appointment_no`,`resource_personnel_no`,`source_group_ref`),
+  KEY `idx_rcs_overdue` (`tenant_no`,`deleted`,`actual_end_at`,`expected_end_at` DESC,`id`),
   KEY `idx_rcs_resource` (`tenant_no`, `entity_no`, `resource_no`, `actual_start_at`),
   UNIQUE KEY `uk_rcs_group` (`tenant_no`, `entity_no`, `occupation_no`, `segment_no`, `logical_demand_no`),
   UNIQUE KEY `uk_rcs_no` (`tenant_no`, `entity_no`, `segment_no`)
@@ -1665,166 +1660,8 @@ CREATE TABLE `fnb_notice_delivery` (
   KEY `ix_notice_delivery_claim` (`entity_no`,`store_no`,`status`,`expires_at`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='餐饮门店待播通知：设备领取、播完确认，过期不播';
 
--- 送审行创建和换父时按唯一键锁读，防止与父行变更交错写入旧值。
+-- 仅维护未结束的使用段。
 DELIMITER $$
-CREATE TRIGGER bty_submission_scope_bi BEFORE INSERT ON bty_service_submission FOR EACH ROW
-BEGIN
-  DECLARE shop VARCHAR(32) DEFAULT NULL;
-  DECLARE opened DATETIME(3) DEFAULT NULL;
-  DECLARE confirmed TINYINT DEFAULT 0;
-  DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
-  IF NEW.work_order_no IS NOT NULL THEN
-    SELECT store_no,IF(scope_frozen=0 AND status IN ('OPEN','IN_SERVICE'),created_at,NULL)
-      INTO shop,opened FROM bty_work_order
-      WHERE tenant_no=NEW.tenant_no AND entity_no=NEW.entity_no AND work_order_no=NEW.work_order_no
-        AND deleted=0 FOR SHARE;
-  ELSEIF NEW.appointment_no IS NOT NULL THEN
-    SELECT status='CONFIRMED' INTO confirmed FROM bty_appointment
-      WHERE tenant_no=NEW.tenant_no AND entity_no=NEW.entity_no AND appointment_no=NEW.appointment_no
-        AND deleted=0 FOR SHARE;
-    SELECT store_no,IF(scope_frozen=0 AND status IN ('OPEN','IN_SERVICE'),created_at,NULL)
-      INTO shop,opened FROM bty_work_order
-      WHERE tenant_no=NEW.tenant_no AND entity_no=NEW.entity_no AND appointment_no=NEW.appointment_no
-        AND store_no=NEW.store_no AND deleted=0 FOR SHARE;
-  END IF;
-  SET NEW.order_store_no=shop, NEW.paid_opened_at=opened, NEW.prepay_confirmed=confirmed;
-END$$
-
-CREATE TRIGGER bty_submission_scope_bu BEFORE UPDATE ON bty_service_submission FOR EACH ROW
-BEGIN
-  DECLARE shop VARCHAR(32) DEFAULT NULL;
-  DECLARE opened DATETIME(3) DEFAULT NULL;
-  DECLARE confirmed TINYINT DEFAULT 0;
-  DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
-  IF OLD.tenant_no<>NEW.tenant_no OR OLD.entity_no<>NEW.entity_no OR OLD.store_no<>NEW.store_no
-    OR NOT (OLD.appointment_no <=> NEW.appointment_no) OR NOT (OLD.work_order_no <=> NEW.work_order_no) THEN
-    IF NEW.work_order_no IS NOT NULL THEN
-      SELECT store_no,IF(scope_frozen=0 AND status IN ('OPEN','IN_SERVICE'),created_at,NULL)
-        INTO shop,opened FROM bty_work_order
-        WHERE tenant_no=NEW.tenant_no AND entity_no=NEW.entity_no AND work_order_no=NEW.work_order_no
-          AND deleted=0 FOR SHARE;
-    ELSEIF NEW.appointment_no IS NOT NULL THEN
-      SELECT status='CONFIRMED' INTO confirmed FROM bty_appointment
-        WHERE tenant_no=NEW.tenant_no AND entity_no=NEW.entity_no AND appointment_no=NEW.appointment_no
-          AND deleted=0 FOR SHARE;
-      SELECT store_no,IF(scope_frozen=0 AND status IN ('OPEN','IN_SERVICE'),created_at,NULL)
-        INTO shop,opened FROM bty_work_order
-        WHERE tenant_no=NEW.tenant_no AND entity_no=NEW.entity_no AND appointment_no=NEW.appointment_no
-          AND store_no=NEW.store_no AND deleted=0 FOR SHARE;
-    END IF;
-    SET NEW.order_store_no=shop, NEW.paid_opened_at=opened, NEW.prepay_confirmed=confirmed;
-  END IF;
-END$$
-
--- 工单与预约的变更只维护派生列，不触碰送审的业务版本、审计时间和交易状态。
-CREATE TRIGGER bty_order_submission_ai AFTER INSERT ON bty_work_order FOR EACH ROW
-BEGIN
-  UPDATE bty_service_submission SET order_store_no=IF(NEW.deleted=0,NEW.store_no,NULL),
-    paid_opened_at=IF(NEW.deleted=0 AND NEW.scope_frozen=0 AND NEW.status IN ('OPEN','IN_SERVICE'),NEW.created_at,NULL),
-    updated_at=updated_at
-  WHERE tenant_no=NEW.tenant_no AND entity_no=NEW.entity_no AND work_order_no=NEW.work_order_no;
-  IF NEW.appointment_no IS NOT NULL THEN
-    UPDATE bty_service_submission SET order_store_no=IF(NEW.deleted=0,NEW.store_no,NULL),
-      paid_opened_at=IF(NEW.deleted=0 AND NEW.scope_frozen=0 AND NEW.status IN ('OPEN','IN_SERVICE'),NEW.created_at,NULL),
-      updated_at=updated_at
-    WHERE tenant_no=NEW.tenant_no AND entity_no=NEW.entity_no AND appointment_no=NEW.appointment_no
-      AND store_no=NEW.store_no AND work_order_no IS NULL;
-  END IF;
-END$$
-
-CREATE TRIGGER bty_order_submission_au AFTER UPDATE ON bty_work_order FOR EACH ROW
-BEGIN
-  DECLARE moved BOOLEAN;
-  SET moved=OLD.tenant_no<>NEW.tenant_no OR OLD.entity_no<>NEW.entity_no OR NOT (OLD.appointment_no <=> NEW.appointment_no)
-    OR OLD.work_order_no<>NEW.work_order_no OR OLD.store_no<>NEW.store_no;
-  IF moved THEN
-    UPDATE bty_service_submission SET order_store_no=NULL, paid_opened_at=NULL, updated_at=updated_at
-    WHERE tenant_no=OLD.tenant_no AND entity_no=OLD.entity_no AND work_order_no=OLD.work_order_no;
-    IF OLD.appointment_no IS NOT NULL THEN
-      UPDATE bty_service_submission SET order_store_no=NULL, paid_opened_at=NULL, updated_at=updated_at
-      WHERE tenant_no=OLD.tenant_no AND entity_no=OLD.entity_no AND appointment_no=OLD.appointment_no
-        AND store_no=OLD.store_no AND work_order_no IS NULL;
-    END IF;
-  END IF;
-  IF moved OR OLD.deleted<>NEW.deleted OR OLD.scope_frozen<>NEW.scope_frozen OR OLD.created_at<>NEW.created_at
-    OR (OLD.status IN ('OPEN','IN_SERVICE'))<>(NEW.status IN ('OPEN','IN_SERVICE')) THEN
-    UPDATE bty_service_submission SET order_store_no=IF(NEW.deleted=0,NEW.store_no,NULL),
-      paid_opened_at=IF(NEW.deleted=0 AND NEW.scope_frozen=0 AND NEW.status IN ('OPEN','IN_SERVICE'),NEW.created_at,NULL),
-      updated_at=updated_at
-    WHERE tenant_no=NEW.tenant_no AND entity_no=NEW.entity_no AND work_order_no=NEW.work_order_no;
-    IF NEW.appointment_no IS NOT NULL THEN
-      UPDATE bty_service_submission SET order_store_no=IF(NEW.deleted=0,NEW.store_no,NULL),
-        paid_opened_at=IF(NEW.deleted=0 AND NEW.scope_frozen=0 AND NEW.status IN ('OPEN','IN_SERVICE'),NEW.created_at,NULL),
-        updated_at=updated_at
-      WHERE tenant_no=NEW.tenant_no AND entity_no=NEW.entity_no AND appointment_no=NEW.appointment_no
-        AND store_no=NEW.store_no AND work_order_no IS NULL;
-    END IF;
-  END IF;
-END$$
-
-CREATE TRIGGER bty_order_submission_ad AFTER DELETE ON bty_work_order FOR EACH ROW
-BEGIN
-  UPDATE bty_service_submission SET order_store_no=NULL, paid_opened_at=NULL, updated_at=updated_at
-  WHERE tenant_no=OLD.tenant_no AND entity_no=OLD.entity_no AND work_order_no=OLD.work_order_no;
-  IF OLD.appointment_no IS NOT NULL THEN
-    UPDATE bty_service_submission SET order_store_no=NULL, paid_opened_at=NULL, updated_at=updated_at
-    WHERE tenant_no=OLD.tenant_no AND entity_no=OLD.entity_no AND appointment_no=OLD.appointment_no
-      AND store_no=OLD.store_no AND work_order_no IS NULL;
-  END IF;
-END$$
-
-CREATE TRIGGER bty_appt_submission_ai AFTER INSERT ON bty_appointment FOR EACH ROW
-BEGIN
-  UPDATE bty_service_submission SET prepay_confirmed=(NEW.deleted=0 AND NEW.status='CONFIRMED'), updated_at=updated_at
-  WHERE tenant_no=NEW.tenant_no AND entity_no=NEW.entity_no AND appointment_no=NEW.appointment_no AND work_order_no IS NULL;
-END$$
-
-CREATE TRIGGER bty_appt_submission_au AFTER UPDATE ON bty_appointment FOR EACH ROW
-BEGIN
-  DECLARE moved BOOLEAN;
-  SET moved=OLD.tenant_no<>NEW.tenant_no OR OLD.entity_no<>NEW.entity_no OR NOT (OLD.appointment_no <=> NEW.appointment_no);
-  IF moved THEN
-    UPDATE bty_service_submission SET prepay_confirmed=0, updated_at=updated_at
-    WHERE tenant_no=OLD.tenant_no AND entity_no=OLD.entity_no AND appointment_no=OLD.appointment_no AND work_order_no IS NULL;
-  END IF;
-  IF moved OR OLD.deleted<>NEW.deleted OR (OLD.status='CONFIRMED')<>(NEW.status='CONFIRMED') THEN
-    UPDATE bty_service_submission SET prepay_confirmed=(NEW.deleted=0 AND NEW.status='CONFIRMED'), updated_at=updated_at
-    WHERE tenant_no=NEW.tenant_no AND entity_no=NEW.entity_no AND appointment_no=NEW.appointment_no AND work_order_no IS NULL;
-  END IF;
-END$$
-
-CREATE TRIGGER bty_appt_submission_ad AFTER DELETE ON bty_appointment FOR EACH ROW
-BEGIN
-  UPDATE bty_service_submission SET prepay_confirmed=0, updated_at=updated_at
-  WHERE tenant_no=OLD.tenant_no AND entity_no=OLD.entity_no AND appointment_no=OLD.appointment_no AND work_order_no IS NULL;
-END$$
-
-DELIMITER ;
-
--- 只有仍在进行的使用段需要维护提醒字段。段结束后清空，重新开放时按当前占用和资源重取。
-DELIMITER $$
--- 待开工单元按来源取号。与使用段不同，此处不以占用头的删除标志过滤。
-CREATE TRIGGER bty_unit_scope_bi BEFORE INSERT ON rsv_booking_unit FOR EACH ROW
-BEGIN
-  IF NEW.deleted=0 AND NEW.released_at IS NULL AND NEW.consumed_at IS NULL THEN
-    SET NEW.source_appointment_no=(SELECT source_no FROM rsv_booking WHERE tenant_no=NEW.tenant_no
-      AND entity_no=NEW.entity_no AND hold_no=NEW.hold_no AND source_type='APPOINTMENT' FOR SHARE);
-  ELSE
-    SET NEW.source_appointment_no=NULL;
-  END IF;
-END$$
-
-CREATE TRIGGER bty_unit_scope_bu BEFORE UPDATE ON rsv_booking_unit FOR EACH ROW
-BEGIN
-  IF NEW.deleted=1 OR NEW.released_at IS NOT NULL OR NEW.consumed_at IS NOT NULL THEN
-    SET NEW.source_appointment_no=NULL;
-  ELSEIF OLD.deleted=1 OR OLD.released_at IS NOT NULL OR OLD.consumed_at IS NOT NULL
-      OR OLD.tenant_no<>NEW.tenant_no OR NOT (OLD.entity_no <=> NEW.entity_no) OR NOT (OLD.hold_no <=> NEW.hold_no) THEN
-    SET NEW.source_appointment_no=(SELECT source_no FROM rsv_booking WHERE tenant_no=NEW.tenant_no
-      AND entity_no=NEW.entity_no AND hold_no=NEW.hold_no AND source_type='APPOINTMENT' FOR SHARE);
-  END IF;
-END$$
-
 CREATE TRIGGER bty_segment_scope_bi BEFORE INSERT ON rsv_booking_segment FOR EACH ROW
 BEGIN
   IF NEW.actual_end_at IS NOT NULL OR NEW.deleted=1 THEN
@@ -1855,10 +1692,6 @@ BEGIN
   UPDATE rsv_booking_segment SET source_appointment_no=IF(NEW.deleted=0 AND NEW.source_type='APPOINTMENT',NEW.source_no,NULL), updated_at=updated_at
   WHERE tenant_no=NEW.tenant_no AND entity_no=NEW.entity_no AND occupation_no=NEW.hold_no
     AND actual_end_at IS NULL AND deleted=0;
-  UPDATE rsv_booking_unit SET source_appointment_no=IF(NEW.source_type='APPOINTMENT',NEW.source_no,NULL),
-    updated_at=updated_at
-  WHERE tenant_no=NEW.tenant_no AND entity_no=NEW.entity_no AND hold_no=NEW.hold_no
-    AND released_at IS NULL AND consumed_at IS NULL AND deleted=0;
 END$$
 
 CREATE TRIGGER bty_booking_segment_au AFTER UPDATE ON rsv_booking FOR EACH ROW
@@ -1875,17 +1708,6 @@ BEGIN
     WHERE tenant_no=NEW.tenant_no AND entity_no=NEW.entity_no AND occupation_no=NEW.hold_no
       AND actual_end_at IS NULL AND deleted=0;
   END IF;
-  IF moved THEN
-    UPDATE rsv_booking_unit SET source_appointment_no=NULL, updated_at=updated_at
-    WHERE tenant_no=OLD.tenant_no AND entity_no=OLD.entity_no AND hold_no=OLD.hold_no
-      AND released_at IS NULL AND consumed_at IS NULL AND deleted=0;
-  END IF;
-  IF moved OR OLD.source_type<>NEW.source_type OR OLD.source_no<>NEW.source_no THEN
-    UPDATE rsv_booking_unit SET source_appointment_no=IF(NEW.source_type='APPOINTMENT',NEW.source_no,NULL),
-      updated_at=updated_at
-    WHERE tenant_no=NEW.tenant_no AND entity_no=NEW.entity_no AND hold_no=NEW.hold_no
-      AND released_at IS NULL AND consumed_at IS NULL AND deleted=0;
-  END IF;
 END$$
 
 CREATE TRIGGER bty_booking_segment_ad AFTER DELETE ON rsv_booking FOR EACH ROW
@@ -1893,9 +1715,6 @@ BEGIN
   UPDATE rsv_booking_segment SET source_appointment_no=NULL, updated_at=updated_at
   WHERE tenant_no=OLD.tenant_no AND entity_no=OLD.entity_no AND occupation_no=OLD.hold_no
     AND actual_end_at IS NULL AND deleted=0;
-  UPDATE rsv_booking_unit SET source_appointment_no=NULL, updated_at=updated_at
-  WHERE tenant_no=OLD.tenant_no AND entity_no=OLD.entity_no AND hold_no=OLD.hold_no
-    AND released_at IS NULL AND consumed_at IS NULL AND deleted=0;
 END$$
 
 CREATE TRIGGER bty_resource_segment_ai AFTER INSERT ON rsv_resource FOR EACH ROW
@@ -1928,4 +1747,128 @@ BEGIN
     AND actual_end_at IS NULL AND deleted=0;
 END$$
 
+DELIMITER ;
+
+DELIMITER $$
+-- 调用方已有事务时不提交、不回滚。自动提交时先设置下一笔隔离级别。
+-- 若外部使用了显式 START TRANSACTION 但未切换自动提交，SET TRANSACTION 返回 1568，此时沿用外部事务。
+CREATE PROCEDURE bty_current_binding(IN p_entity VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
+    IN p_store VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin, IN p_order VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin)
+READS SQL DATA SQL SECURITY INVOKER
+BEGIN
+  DECLARE validOrder BOOLEAN;
+  DECLARE started BOOLEAN DEFAULT FALSE;
+  DECLARE caller_active BOOLEAN DEFAULT FALSE;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    IF started THEN ROLLBACK; END IF;
+    RESIGNAL;
+  END;
+  IF @@autocommit THEN
+    BEGIN
+      DECLARE CONTINUE HANDLER FOR 1568 SET caller_active=TRUE;
+      SET TRANSACTION ISOLATION LEVEL REPEATABLE READ;
+    END;
+    IF NOT caller_active THEN
+      START TRANSACTION READ ONLY;
+      SET started=TRUE;
+    END IF;
+  END IF;
+  SELECT EXISTS (SELECT 1 FROM bty_work_order WHERE tenant_no='MAIN' AND entity_no=p_entity
+             AND store_no=p_store AND work_order_no=p_order AND deleted=0) INTO validOrder;
+  IF validOrder THEN
+    SELECT /*+ JOIN_FIXED_ORDER() JOIN_INDEX(t idx_bty_service_task_1) JOIN_INDEX(b uk_bty_trade_binding_2) */
+           b.* FROM bty_service_task t
+    JOIN bty_trade_binding b ON b.tenant_no=t.tenant_no AND b.entity_no=t.entity_no
+      AND b.task_no=t.task_no AND b.binding_revision=t.binding_revision AND b.deleted=0
+    JOIN bty_service_submission s ON s.tenant_no=b.tenant_no AND s.entity_no=b.entity_no
+      AND s.submission_no=b.submission_no AND s.deleted=0 AND s.store_no=p_store
+      AND s.work_order_no=t.work_order_no
+    WHERE t.tenant_no='MAIN' AND t.entity_no=p_entity AND t.deleted=0 AND t.work_order_no=p_order
+    ORDER BY b.source_no,b.source_line_ref,b.task_no,b.binding_no;
+  ELSE
+    SELECT * FROM bty_trade_binding WHERE FALSE;
+  END IF;
+  IF started THEN COMMIT; END IF;
+END$$
+DELIMITER ;
+
+DELIMITER $$
+-- 未挂单预付与已挂单候选互斥。每批最多 100 个键，按时间与主键续取。
+-- 先按父记录筛选，再从本批键检查任务版本，最后只读入选送审的完整行。
+CREATE PROCEDURE bty_due(IN p_before DATETIME(6), IN p_open DATETIME(6), IN p_up DATETIME(6), IN p_limit INT)
+READS SQL DATA SQL SECURITY INVOKER
+BEGIN
+  DECLARE started BOOLEAN DEFAULT FALSE;
+  DECLARE caller_active BOOLEAN DEFAULT FALSE;
+  DECLARE candidates JSON;
+  DECLARE valid_ids JSON DEFAULT JSON_ARRAY();
+  DECLARE page_ids JSON;
+  DECLARE stamp DATETIME(3);
+  DECLARE next_stamp DATETIME(3);
+  DECLARE last_id BIGINT UNSIGNED DEFAULT 0;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    IF started THEN ROLLBACK; END IF;
+    RESIGNAL;
+  END;
+  IF @@autocommit THEN
+    BEGIN
+      DECLARE CONTINUE HANDLER FOR 1568 SET caller_active=TRUE;
+      SET TRANSACTION ISOLATION LEVEL REPEATABLE READ;
+    END;
+    IF NOT caller_active THEN
+      START TRANSACTION READ ONLY;
+      SET started=TRUE;
+    END IF;
+  END IF;
+  IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN SET p_limit=0; END IF;
+  scan_page: WHILE JSON_LENGTH(valid_ids)<p_limit DO
+    SELECT JSON_ARRAYAGG(JSON_ARRAY(d.id,d.entity_no,d.submission_no,d.work_order_no)),MAX(d.trade_observed_at)
+      INTO candidates,next_stamp
+    FROM (
+      SELECT s.id,s.entity_no,s.submission_no,s.work_order_no,s.trade_observed_at
+      FROM bty_work_order w JOIN bty_service_submission s ON s.tenant_no=w.tenant_no
+        AND s.entity_no=w.entity_no AND s.work_order_no=w.work_order_no
+      WHERE w.tenant_no='MAIN' AND w.deleted=0 AND w.scope_frozen=0 AND w.status IN ('OPEN','IN_SERVICE')
+        AND w.created_at>=p_open AND s.deleted=0 AND s.trade_state='PAID' AND s.trade_observed_at<=p_before
+        AND s.action IN ('APPOINTMENT_PREPAY','STORE_SALE')
+        AND (stamp IS NULL OR (s.trade_observed_at,s.id)>(stamp,last_id))
+      UNION ALL
+      SELECT s.id,s.entity_no,s.submission_no,s.work_order_no,s.trade_observed_at
+      FROM bty_service_submission s
+      WHERE s.tenant_no='MAIN' AND s.deleted=0 AND s.work_order_no IS NULL
+        AND s.action='APPOINTMENT_PREPAY' AND s.trade_state='PAID' AND s.trade_observed_at<=p_before
+        AND (stamp IS NULL OR (s.trade_observed_at,s.id)>(stamp,last_id))
+        AND (EXISTS (SELECT 1 FROM bty_work_order w WHERE w.tenant_no=s.tenant_no AND w.entity_no=s.entity_no
+             AND w.appointment_no=s.appointment_no AND w.store_no=s.store_no AND w.deleted=0
+             AND w.scope_frozen=0 AND w.status IN ('OPEN','IN_SERVICE'))
+          OR (s.trade_observed_at<=p_up AND EXISTS (SELECT 1 FROM bty_appointment a WHERE a.tenant_no=s.tenant_no
+             AND a.entity_no=s.entity_no AND a.appointment_no=s.appointment_no AND a.deleted=0 AND a.status='CONFIRMED')))
+      ORDER BY trade_observed_at,id LIMIT 100
+    ) d;
+    IF candidates IS NULL THEN LEAVE scan_page; END IF;
+
+    SELECT JSON_ARRAYAGG(c.id) INTO page_ids
+    FROM JSON_TABLE(candidates,'$[*]' COLUMNS (
+      id BIGINT UNSIGNED PATH '$[0]', entity_no VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin PATH '$[1]',
+      submission_no VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin PATH '$[2]',
+      work_order_no VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin PATH '$[3]')) c
+    WHERE c.work_order_no IS NULL OR EXISTS (
+      SELECT 1 FROM bty_trade_binding b JOIN bty_service_task t ON t.tenant_no=b.tenant_no
+        AND t.entity_no=b.entity_no AND t.task_no=b.task_no AND t.binding_revision=b.binding_revision AND t.deleted=0
+      WHERE b.tenant_no='MAIN' AND b.entity_no=c.entity_no AND b.submission_no=c.submission_no
+        AND b.deleted=0 AND t.work_order_no=c.work_order_no AND t.status='PENDING');
+    IF page_ids IS NOT NULL THEN SET valid_ids=JSON_MERGE_PRESERVE(valid_ids,page_ids); END IF;
+    IF JSON_LENGTH(candidates)<100 OR JSON_LENGTH(valid_ids)>=p_limit THEN LEAVE scan_page; END IF;
+    SET stamp=next_stamp;
+    SELECT MAX(s.id) INTO last_id FROM bty_service_submission s
+      JOIN JSON_TABLE(candidates,'$[*]' COLUMNS (id BIGINT UNSIGNED PATH '$[0]')) c ON c.id=s.id
+      WHERE s.trade_observed_at=stamp;
+  END WHILE;
+  SELECT s.* FROM bty_service_submission s JOIN JSON_TABLE(valid_ids,'$[*]' COLUMNS (
+    id BIGINT UNSIGNED PATH '$')) v ON s.id=v.id
+  WHERE s.tenant_no='MAIN' ORDER BY s.trade_observed_at,s.id LIMIT p_limit;
+  IF started THEN COMMIT; END IF;
+END$$
 DELIMITER ;
