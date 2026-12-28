@@ -114,13 +114,14 @@ public final class BookingMappers {
     @InterceptorIgnore(dataPermission = "true")
     public interface ScheduleRuleMapper extends IndustryTableMapper<RsvScheduleRule> {
         /** 在用周规则连同在用资源（平台用读路由把 mch_schedule_rule 换成同样条件的子查询）。 */
+        // 小表时 ORDER BY 会诱使 MySQL 沿规则号扫描全店排班。先按资源和有效期筛选，再排序。
         @Lang(BookingWindowDriver.class)
         @Select("""
                 <script>
                 SELECT w.rule_no, r.resource_no, w.store_no AS rule_store_no, r.resource_type,
                 r.store_no AS resource_store_no, r.personnel_no, w.timezone, w.weekday_mask, w.start_minute,
                 w.end_minute, w.end_day_offset, w.valid_from, w.valid_to
-                FROM rsv_schedule_rule w
+                FROM rsv_schedule_rule w FORCE INDEX (idx_mch_schedule_resource)
                 JOIN rsv_resource r ON r.tenant_no=w.tenant_no AND r.entity_no=w.entity_no
                 AND r.resource_no=w.resource_no
                 WHERE w.tenant_no=#{tenant} AND w.entity_no=#{entity} AND w.deleted=0 AND w.status='""" + RsvScheduleRule.ACTIVE + "' " + """

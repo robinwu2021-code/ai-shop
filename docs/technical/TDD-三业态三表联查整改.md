@@ -46,6 +46,7 @@
 |AC38 固定 UTC 下预留写入、等待和一致性|BookingMappers、BeautyBookingIT、BookingWriteComparison、compare-writes.sh、WriteBaseline.java.in|
 |AC39 对比单资源和多资源容量读取|BookingMappers、BeautyBookingIT|
 |AC40 单资源周排班查询的参数解析与锁内开销|BookingMappers、BeautyBookingServiceImpl、BeautyBookingIT|
+|AC41 周排班按资源和有效期检索|BookingMappers、BeautyBookingIT|
 
 ## §1 设计
 
@@ -129,6 +130,8 @@ beauty81 的行业库连接只缓存 JDBC 会话状态和预编译解析结果�
 - [ ] AC39 预留、确认、开工共用的单资源窗口查询按固定参数解析，保持多资源展开、结果刷新与时间边界。单独复测原两版和混合读取，比较收益再决定是否保留。
 
 - [ ] AC40 复核确认、开工在同配置下的波动。仅为单个资源的周排班使用静态绑定。覆盖换资源、排班变更、门店停约和多资源展开，核对执行计划，复测两种连接数及原基线。
+
+- [ ] AC41 复现周排班小表下按规则号扫描，限制执行计划使用现有资源有效期索引。验证实际单资源 SQL 及多资源行为，复核语句平均检查行数和双基线。
 
 ## §3 兼容与回退
 
