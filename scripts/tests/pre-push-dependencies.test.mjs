@@ -28,10 +28,13 @@ test('clean HEAD resolves an OPS private package before running shared guards', 
     assert.equal(realpathSync(join(head, scope, 'node_modules')), realpathSync(join(source, scope, 'node_modules')));
   }
 });
-test('pre-push wires workspace dependencies before generated docs and shared guards', () => {
+test('pre-push wires workspace dependencies before orphan checks, generated docs and shared guards', () => {
   const hook = readFileSync(new URL('../../.githooks/pre-push', import.meta.url), 'utf8');
   const wiring = hook.indexOf('gate_run bash scripts/link-head-dependencies.sh');
   assert.ok(wiring >= 0);
+  for (const name of ['app', 'ops', 'i18n']) {
+    assert.ok(wiring < hook.indexOf('gate_run node scripts/check-' + name + '-orphan.mjs'), name);
+  }
   assert.ok(wiring < hook.indexOf('gate_run node scripts/check-generated-docs.mjs'));
   assert.ok(wiring < hook.indexOf('gate_run node scripts/check-shared-guards.mjs'));
 });
