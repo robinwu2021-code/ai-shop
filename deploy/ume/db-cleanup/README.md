@@ -36,3 +36,17 @@
 - 这次备份在 `.61:~/backup/db-cleanup-20261222T020212Z/`：59 个库的文件有完整结尾，表数还没核对；8 个不完整，要重备：`ai_shop_ume_bak`、`ai_shop_ume_rehearsal`、`ai_shop_ume_inv_rehearsal`、`ai_shop_ume_job_pilot`、`ai_shop_ume_report_pilot`、`pos_workflow_restore_f560154c37a23021`、`prodqa81_418866de_host`、`shopqa81_ca0639fd_platform`。
 - 2026-12-22 02:11:47Z–02:12:36Z：先核对 59 个备份（表数、结尾、校验码），`verify passed`、`check passed`，再逐个删除 59 个库，`EXIT=0`。日志在备份目录的 `drop.log`、`drop-run.log`。MySQL 没有重启。删后核对：10 个正式库的表数与删前一致；各服务都连着自己的库；ai-shop 健康检查 200；.166 的 near-pay、globalone、inventory-test 没有报错。.81 的容器日志没有权限看，没核对。
 - 遗留：19 个已删库名在 `mysql.db` 里还留着授权，不影响运行；重建同名库时旧账号会直接有权限，清理要另外批准。
+
+## 刷新七库结构
+
+在目标实例使用能查看七库完整元数据的只读账号。先核对实例和库名，用 MySQL 客户端的批处理、无表头模式执行 [read-structure.sql](read-structure.sql)，将结果保存到仓库外。只导出对象、字段名、类型、可空性和键标识。数据不完整时不要覆盖快照。
+
+在仓库根目录运行以下命令。第一条将导出与已提交结构比较。确认差异后再执行第二条刷新文档。
+
+```sh
+python3 scripts/table_inventory.py --structure "$META_TSV" --check
+python3 scripts/table_inventory.py --structure "$META_TSV"
+python3 scripts/table_inventory.py --check
+```
+
+其中 `META_TSV` 指向上一步的导出文件。按[数据库设计](../../../docs/technical/design/数据库设计/README.md)复核清单外表和预期库缺口。退役对象重新出现时停止生成，先查明实例、路由与迁移版本。

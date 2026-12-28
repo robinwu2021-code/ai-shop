@@ -325,10 +325,10 @@ CREATE TABLE IF NOT EXISTS `ind_guest_registration` (
 
 | 位置 | 现在写的 | 改成 |
 |---|---|---|
-| `design/完整清单-数据库与表.md:82、:627、:647` | 会员营销库会员模块 13 张，含访客登记 | 移到行业库 `ind_guest_registration`，会员模块减 1 张 |
-| `design/清理后的表清单-按业务模块.md:75` | 同上 | 同上 |
+| `已撤下的历史清单《完整清单-数据库与表》:82、:627、:647` | 会员营销库会员模块 13 张，含访客登记 | 移到行业库 `ind_guest_registration`，会员模块减 1 张 |
+| `已撤下的历史清单《清理后的表清单-按业务模块》:75` | 同上 | 同上 |
 | `design/方案-新数据库划分与迁移.md:130` | 同上 | 同上 |
-| `design/库表-按业务域整理与冗余分析.md:82` | 会员 | 行业 |
+| `已撤下的历史清单《库表-按业务域整理与冗余分析》:82` | 会员 | 行业 |
 | `design/schema/db-table-naming.csv:193`、`db-module-tables.csv:303` | 会员营销库 | 行业库、新表名。先看是否由脚本生成，是就改来源 |
 | `美业-依赖库表清单.md:209`、`deploy/ume/v2-166-release/美业依赖库表清单.tsv:89` | `n_member`，保留 | 迁到 `n_industry.ind_guest_registration` |
 | `TDD-美业域迁移新库.md:940` | 认领回执归会员营销库 | 登记与认领回执都在行业库 |

@@ -1,5 +1,8 @@
 # n_base 四域迁移（连锁拆分 · 门店状态三维 · 约束修复 · 加盟与分组）
 
+> 2026-12-28 更新。六张 `nf_bak_*` 回滚快照已归档并从 n_base 移除。09 的回退还依赖已经退役的 mch_store_setting。若需回退，先隔离恢复并复核现有结构和后续写入。04 另含业务字段与索引变更，本轮没有执行。11 的旧序列值不可直接回灌。见[退役记录](../db-cleanup/retired-tables.tsv)。
+
+
 方案：[TDD-n_base四域落地](../../../docs/technical/TDD-n_base四域落地.md) WP1 · 设计：[08 数据库设计](../../../docs/technical/design/数据库设计/n_base/08-数据库设计.md)
 前提：[n-base-merge](../n-base-merge/README.md) 已在同一窗口执行（`n_base` 有 97 张表）。
 执行交接：[HANDOFF-DB](HANDOFF-DB.md)（数据库侧逐步命令、期望输出、回退、执行记录）· 窗口总单：[RUNBOOK-166](RUNBOOK-166.md)。
