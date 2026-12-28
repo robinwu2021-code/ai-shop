@@ -30,22 +30,4 @@ n_service	lgs_carrier	承运商及配送能力配置	代码在用，落库待核
 n_service	notify_store_recipient	门店通知接收人和渠道地址	在用视图的底表	保留底表，迁移前需替换视图并验证通知读写。	information_schema 显示 mch_notify_recipient 视图依赖本表，宿主有对应实体。
 n_service	notify_store_setting	门店通知渠道与开关偏好	在用视图的底表	保留底表，迁移前需替换视图并验证通知读写。	information_schema 显示 mch_notify_pref 视图依赖本表，宿主有对应实体。
 n_service	svc_subject_evidence_file	主体证明文件元数据与加密材料引用	存量用途待核	先追踪主体档案、文件存储和留存要求。	38 条证明记录含 profile_id、file_no 和用途字段，未见直接宿主 SQL。
-n_trade_full	bty_appointment_operation	美业预约操作及经办人记录	未见现行读写	4 张工单未通过作废检查，暂缓整批清理	美业收尾 run.sh 的 OLD 明列此表。未发现生产类直接引用。
-n_trade_full	ord_appointment	旧预约主单、预约时间和顾客关联	旧链路无现行读写	4 张工单未通过作废检查，暂缓整批清理	4 张 OPEN 工单关联的预约仅见于旧主表，行业库缺失。
-n_trade_full	ord_appointment_command	预约指令和幂等结果	旧链路无现行读写	4 张工单未通过作废检查，暂缓整批清理	4 张 OPEN 工单关联的预约仅见于旧主表，行业库缺失。本表为配套历史数据。
-n_trade_full	ord_appointment_item	预约服务项目与资源明细	旧链路无现行读写	4 张工单未通过作废检查，暂缓整批清理	4 张 OPEN 工单关联的预约仅见于旧主表，行业库缺失。本表为配套历史数据。
-n_trade_full	ord_appointment_revision	预约变更版本与快照	旧链路无现行读写	4 张工单未通过作废检查，暂缓整批清理	4 张 OPEN 工单关联的预约仅见于旧主表，行业库缺失。本表为配套历史数据。
-n_trade_full	ord_checkout_confirmation	结账确认、请求摘要与金额	未见现行读写	4 张工单未通过作废检查，暂缓整批清理	美业收尾 run.sh 的 OLD 明列此表。未发现生产类直接引用。
-n_trade_full	ord_checkout_line	结账来源行与商品订单行关联	未见现行读写	4 张工单未通过作废检查，暂缓整批清理	美业收尾 run.sh 的 OLD 明列此表。未发现生产类直接引用。
-n_trade_full	ord_checkout_operation	结账操作主体和防重请求	未见现行读写	4 张工单未通过作废检查，暂缓整批清理	美业收尾 run.sh 的 OLD 明列此表。未发现生产类直接引用。
-n_trade_full	ord_checkout_payment_request	结账与支付操作的关联请求	未见现行读写	4 张工单未通过作废检查，暂缓整批清理	美业收尾 run.sh 的 OLD 明列此表。未发现生产类直接引用。
-n_trade_full	ord_checkout_quote	报价版本、计价结果与有效期	未见现行读写	4 张工单未通过作废检查，暂缓整批清理	美业收尾 run.sh 的 OLD 明列此表。未发现生产类直接引用。
 n_trade_full	ord_manual_service_admission	手工服务准入及订单原始凭证	历史订单仍读取	订单详情、退款与退库存需要查询，空表也必须保留。	HistoricalManualReceiptMapper:19 在源码和部署包均存在。
-n_trade_full	ord_manual_service_admission_action	手工准入变更动作、原因与结果	未见现行读写	4 张工单未通过作废检查，暂缓整批清理	美业收尾 run.sh 的 OLD 明列此表。与仍在读取的准入主表分开处理。
-n_trade_full	rsv_booking	预约资源占用主记录	现行同名表走行业库	4 张工单未通过作废检查，暂缓整批清理	BookingMappers 与 BeautyIndustryTables 指向 n_industry，同名表实测 8 行。
-n_trade_full	rsv_booking_segment	预约分段和资源切换	现行同名表走行业库	4 张工单未通过作废检查，暂缓整批清理	BookingMappers 与 BeautyIndustryTables 指向 n_industry，同名表实测 3 行。
-n_trade_full	rsv_booking_unit	预约所占资源及时段明细	现行同名表走行业库	4 张工单未通过作废检查，暂缓整批清理	BookingMappers 与 BeautyIndustryTables 指向 n_industry，同名表实测 71 行。
-n_trade_full	rsv_personnel_skill	人员能服务的商品及技能等级	现行同名表走行业库	4 张工单未通过作废检查，暂缓整批清理	BookingMappers 与 BeautyIndustryTables 指向 n_industry，同名表实测 2 行。
-n_trade_full	rsv_resource	技师、房间等可预约资源	现行同名表走行业库	4 张工单未通过作废检查，暂缓整批清理	BookingMappers 与 BeautyIndustryTables 指向 n_industry，同名表实测 3 行。
-n_trade_full	rsv_resource_bucket	时段容量及锁定、确认数量	现行同名表走行业库	4 张工单未通过作废检查，暂缓整批清理	BookingMappers 与 BeautyIndustryTables 指向 n_industry，同名表实测 64 行。
-n_trade_full	rsv_schedule_rule	资源排班及日期例外	现行同名表走行业库	4 张工单未通过作废检查，暂缓整批清理	BookingMappers 与 BeautyIndustryTables 指向 n_industry，同名表实测 2 行。

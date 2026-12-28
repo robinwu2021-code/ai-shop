@@ -66,3 +66,21 @@ batch	database	table	reason
 10	n_base	nf_bak_setting	四域回退快照已独立归档，不能直接运行 09-rollback.sql
 10	n_base	nf_bak_store	四域回退快照已独立归档，不能直接运行 09-rollback.sql
 10	n_base	nf_bak_sys_sequence_20261203	序列合并前快照已归档，不得用旧游标覆盖现库
+11	n_trade_full	bty_appointment_operation	旧预约、结账及手工操作空表，保留手工准入主表
+11	n_trade_full	ord_checkout_confirmation	旧预约、结账及手工操作空表，保留手工准入主表
+11	n_trade_full	ord_checkout_line	旧预约、结账及手工操作空表，保留手工准入主表
+11	n_trade_full	ord_checkout_operation	旧预约、结账及手工操作空表，保留手工准入主表
+11	n_trade_full	ord_checkout_payment_request	旧预约、结账及手工操作空表，保留手工准入主表
+11	n_trade_full	ord_checkout_quote	旧预约、结账及手工操作空表，保留手工准入主表
+11	n_trade_full	ord_manual_service_admission_action	旧预约、结账及手工操作空表，保留手工准入主表
+12	n_trade_full	ord_appointment	历史工单已作废，占用已释放，交易库旧表独立归档；现行预约走 n_industry
+12	n_trade_full	ord_appointment_command	历史工单已作废，占用已释放，交易库旧表独立归档；现行预约走 n_industry
+12	n_trade_full	ord_appointment_item	历史工单已作废，占用已释放，交易库旧表独立归档；现行预约走 n_industry
+12	n_trade_full	ord_appointment_revision	历史工单已作废，占用已释放，交易库旧表独立归档；现行预约走 n_industry
+12	n_trade_full	rsv_booking	历史工单已作废，占用已释放，交易库旧表独立归档；现行预约走 n_industry
+12	n_trade_full	rsv_booking_segment	历史工单已作废，占用已释放，交易库旧表独立归档；现行预约走 n_industry
+12	n_trade_full	rsv_booking_unit	历史工单已作废，占用已释放，交易库旧表独立归档；现行预约走 n_industry
+12	n_trade_full	rsv_personnel_skill	历史工单已作废，占用已释放，交易库旧表独立归档；现行预约走 n_industry
+12	n_trade_full	rsv_resource	历史工单已作废，占用已释放，交易库旧表独立归档；现行预约走 n_industry
+12	n_trade_full	rsv_resource_bucket	历史工单已作废，占用已释放，交易库旧表独立归档；现行预约走 n_industry
+12	n_trade_full	rsv_schedule_rule	历史工单已作废，占用已释放，交易库旧表独立归档；现行预约走 n_industry
