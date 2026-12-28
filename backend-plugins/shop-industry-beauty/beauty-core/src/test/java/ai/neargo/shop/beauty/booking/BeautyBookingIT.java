@@ -223,8 +223,17 @@ class BeautyBookingIT {
 
     @Test
     void cachedSessionResetsIsolationAndReadOnlyOnReuse() {
+        checkConnectionReuse(SESSION_OPTIONS, false);
+    }
+
+    @Test
+    void serverPreparedStatementsRebindAndRestoreSession() {
+        checkConnectionReuse(SESSION_OPTIONS + "&useServerPrepStmts=true", true);
+    }
+
+    private void checkConnectionReuse(String options, boolean server) {
         var connector = new MysqlDataSource();
-        connector.setUrl(admin.getUrl().replace("/mysql?", "/" + database + "?") + SESSION_OPTIONS);
+        connector.setUrl(admin.getUrl().replace("/mysql?", "/" + database + "?") + options);
         connector.setUser("root");
         connector.setPassword(admin.getPassword());
         try (var pool = new com.zaxxer.hikari.HikariDataSource()) {
@@ -238,6 +247,13 @@ class BeautyBookingIT {
             var writer = new TransactionTemplate(manager);
             writer.setIsolationLevel(Connection.TRANSACTION_READ_COMMITTED);
             var connection = db.queryForObject("SELECT CONNECTION_ID()", Long.class);
+            String prepares = "SHOW SESSION STATUS LIKE 'Com_stmt_prepare'";
+            int before = Integer.parseInt(db.queryForMap(prepares).get("Value").toString());
+            String lookup = "SELECT COUNT(*) FROM rsv_resource WHERE resource_no=?";
+            assertThat(db.queryForObject(lookup, Integer.class, "ROOM1")).isOne();
+            assertThat(db.queryForObject(lookup, Integer.class, "ABSENT")).isZero();
+            int after = Integer.parseInt(db.queryForMap(prepares).get("Value").toString());
+            assertThat(after - before).isEqualTo(server ? 1 : 0);
             String state = "SELECT CONCAT(@@session.transaction_isolation, '/', @@session.transaction_read_only)";
             String capacity = "SELECT capacity FROM rsv_resource WHERE resource_no='ROOM1'";
             for (int round = 0; round < 2; round++) {

@@ -8,8 +8,14 @@ case ${4:-19} in 19|20|hot|control|paired) ;; *) exit 2 ;; esac
 # 默认保持同池对照。第六参显式指定旧版与新版的最大连接数。
 pools=${6:-8:8}
 case "$pools" in 4:4|4:8|8:8) ;; *) exit 2 ;; esac
-# 第七参控制候选版。7c55b537eb 已启用 beauty81 选项，作为对照时也须启用。
-case ${7:-plain} in plain) cache=false ;; beauty81) cache=true ;; *) exit 2 ;; esac
+# 第七参控制候选版。beauty81 保留 7c55b537eb 的客户端缓存，beauty81-server 另启用服务端预编译。
+server=false
+case ${7:-plain} in
+    plain) cache=false ;;
+    beauty81) cache=true ;;
+    beauty81-server) cache=true; server=true ;;
+    *) exit 2 ;;
+esac
 bench=$(mktemp -d "$PWD/target/booking-write.XXXXXX")
 trap 'rm -rf "$bench"' EXIT
 cp=$(python3 - <<'PY'
@@ -54,5 +60,6 @@ sed 's/@OLD_FIXTURE@/PriorBeautyBookingIT/g' src/test/benchmark/WriteBaseline.ja
 "$JAVA_HOME/bin/javac" -J-Xmx256m -proc:none -parameters -cp "$cp" -d "$bench" \
     "$bench"/*.java
 "$JAVA_HOME/bin/java" -Xmx512m -cp "$bench:$cp" "-Dbeauty.pool.old=${pools%:*}" "-Dbeauty.pool.new=${pools#*:}" \
+    "-Dbeauty.jdbc.server=$server" \
     "-Dbeauty.jdbc.old-cache=$old_cache" "-Dbeauty.jdbc.cache=$cache" "-Dbeauty.test.admin-url=$url" \
     ai.neargo.shop.beauty.booking.WriteBaseline "${2:-8}" "${3:-35}" "${4:-19}"

@@ -19,10 +19,15 @@ case "${BEAUTY_INDUSTRY_MAX_POOL_SIZE:-4}" in
   *) echo 'BEAUTY_INDUSTRY_MAX_POOL_SIZE must be 4 or 8' >&2; exit 2 ;;
 esac
 ds() { echo "--shop.datasources.$1.url=$DB/$2$Q${4:-} --shop.datasources.$1.username=shop80_retail_45f2 --shop.datasources.$1.password=\${SPRING_DATASOURCE_PASSWORD} --shop.datasources.$1.driver-class-name=com.mysql.cj.jdbc.Driver --shop.datasources.$1.max-pool-size=${3:-4} --shop.datasources.$1.min-idle=0"; }
+# 只在行业库物理连接内复用预编译语句。数据库预编译配额不足时设为 false。
+case "${BEAUTY_INDUSTRY_SERVER_PREPARED:-true}" in
+  true|false) ;;
+  *) echo 'BEAUTY_INDUSTRY_SERVER_PREPARED must be true or false' >&2; exit 2 ;;
+esac
 ARGS="--shop.booking.rsv-canonical.enabled=true --shop.beauty.booking.canonical-marketing=true --shop.booking.rsv-create.enabled=true --shop.booking.rsv-read.platform-schema=n_base --shop.booking.rsv-read.trade-schema=n_trade_full --shop.datasources.trade61.url=$DB/n_trade_full$Q --server.address=192.168.3.81 --server.port=18190 \
  --shop.services.targets.pay=$PAY_TARGET --shop.nearpay.store-sync.enabled=true --shop.pay.acquiring.mode=v2 --shop.nacos.register.enabled=false --shop.outbox.pump.enabled=false --shop.invoice.delivery.local-worker=false --shop.invoice.stub.enabled=true \
  --shop.obs.controller-timing=true --shop.master-data.common-dictionary-enabled=true --shop.beauty.enabled=true --shop.beauty.deployment=embedded --shop.food.enabled=false \
- $(ds industry81 n_industry "${BEAUTY_INDUSTRY_MAX_POOL_SIZE:-4}" '&useLocalSessionState=true&cachePrepStmts=true&prepStmtCacheSqlLimit=2048') $(ds member81 n_member) \
+ $(ds industry81 n_industry "${BEAUTY_INDUSTRY_MAX_POOL_SIZE:-4}" "&useLocalSessionState=true&cachePrepStmts=true&prepStmtCacheSqlLimit=2048&useServerPrepStmts=${BEAUTY_INDUSTRY_SERVER_PREPARED:-true}") $(ds member81 n_member) \
  --shop.modules.industry.datasource=industry81 \
  --shop.modules.member-marketing.datasource=member81 --shop.modules.risk.datasource=service61 --shop.modules.logistics.datasource=service61 --shop.risk.banned-word-table=risk_banned_word --shop.inventory.enabled=false --inventory.enabled=false --shop.inventory.stock-authority=PLATFORM \
  --shop.capabilities.onboarding-v2=true --shop.capabilities.plan-confirmation=true --commerce.mall.enabled=true --commerce.mall.http.enabled=true --commerce.mall.http.buyer.enabled=true --commerce.mall.http.operator.enabled=true --commerce.mall.payment.enabled=true --commerce.mall.offline.enabled=true --commerce.mall.refund.enabled=true --commerce.catalog.enabled=true --commerce.mall.payment.mode=ZERO_ONLY --commerce.mall.payment.routes=INTERNAL:ZERO"
