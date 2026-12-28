@@ -304,6 +304,11 @@ public final class H2FixtureProjection {
             nativeTables.forEach((name, columns) -> require(columns.equals(completeSchema.get(name)),
                     "native columns before projection " + name));
             nativeTables.keySet().forEach(completeSchema::remove);
+            // 与 gen-test-schema.py 同步改名。沿用原列集合，继续逐列检查到货批次。
+            if (completeSchema.containsKey("ful_batch")) {
+                require(!completeSchema.containsKey("cmt_arrival_batch"), "duplicate arrival batch table");
+                completeSchema.put("cmt_arrival_batch", completeSchema.remove("ful_batch"));
+            }
         }
 
         /** Full post-ALTER column/default/nullability/check/unique contract must survive the generated fixture. */
@@ -336,6 +341,9 @@ public final class H2FixtureProjection {
             require(completeTables.containsAll(commonTables.keySet()), "common table membership");
             require(completeTables.containsAll(nativeTables.keySet()), "native table membership before projection");
             completeTables.removeAll(nativeTables.keySet());
+            if (completeTables.remove("ful_batch")) {
+                require(completeTables.add("cmt_arrival_batch"), "duplicate arrival batch table");
+            }
         }
     }
 }
