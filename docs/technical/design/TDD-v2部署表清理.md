@@ -22,7 +22,7 @@
 
 ## 3 保留边界
 
-第十四批仅退役 n_base.mall_recovery_cursor。旧宿主任务 ShopMallRecoveryJob 在 ad597dacaa 移除。订阅账户和周期各有 6 条 QA 记录仍关联端授权，暂不迁移。商城写入控制三表仅保留 n_mall 版本。不得清空商城库重拷。第十一、十二批已退役交易库 18 张美业旧表，原 4 张工单已作废。第十三批已关闭 2 张 QA 工单，单独退役行业库 3 张旧表及 5 个触发器。通知视图底表、迁移记录和外部服务表均保留。回滚快照已转为独立备份。会员档案曾有来源未明的跨库查询，另行查明调用方。
+第十四批仅退役 n_base.mall_recovery_cursor。旧宿主任务 ShopMallRecoveryJob 在 ad597dacaa 移除。6 家 QA 门店旧订阅及关联端授权、设备绑定已清理。第十五批核对账户与周期的全部字段并退役平台库副本，n_mall 保持不变。排期事件保留在 n_base。分库模式下 platstore 的 TradeConfiguration 组装 RemoteStoreEndActivation，经 grant/applyAll 下发授权。JdbcSubscriptionRepository 只在同库模式写入旧排期事件。商城写入控制三表仅保留 n_mall 版本。不得清空商城库重拷。第十一、十二批已退役交易库 18 张美业旧表，原 4 张工单已作废。第十三批已关闭 2 张 QA 工单，单独退役行业库 3 张旧表及 5 个触发器。通知视图底表、迁移记录和外部服务表均保留。回滚快照已转为独立备份。会员档案曾有来源未明的跨库查询，另行查明调用方。
 
 ## 4 回退
 
