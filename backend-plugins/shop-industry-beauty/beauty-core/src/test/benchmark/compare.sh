@@ -19,14 +19,14 @@ report = glob.glob("target/surefire-reports/TEST-*BeautyBatchReadIT.xml")[0]
 print(xml.parse(report).find(".//property[@name='java.class.path']").attrib["value"])
 PY
 )
-base=96cf380ac9:backend-plugins/shop-industry-beauty/beauty-core/src
+base=f155bd55ab:backend-plugins/shop-industry-beauty/beauty-core/src
 for mapper in mapper/BeautyMappers booking/mapper/BookingMappers; do
     name=${mapper##*/}
     git show "$base/main/java/ai/neargo/shop/beauty/$mapper.java" |
         sed "s/$name/Baseline$name/g" > "$bench/Baseline$name.java"
 done
 if [[ $baseline != all && $mode != paired && $mode != mixed ]]; then exit 2; fi
-git show "fdc5c103da:${base#*:}/main/java/ai/neargo/shop/beauty/booking/mapper/BookingMappers.java" |
+git show "6b6c1392fb:${base#*:}/main/java/ai/neargo/shop/beauty/booking/mapper/BookingMappers.java" |
     sed 's/BookingMappers/PreviousBookingMappers/g' > "$bench/PreviousBookingMappers.java"
 if [[ $mode == original ]]; then
     mkdir -p "$bench/db/n_industry"

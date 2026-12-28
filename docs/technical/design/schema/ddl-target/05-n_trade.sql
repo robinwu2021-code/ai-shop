@@ -191,7 +191,7 @@ CREATE TABLE `prd_sku` (
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
-  KEY `idx_goods` (`goods_no`),
+  KEY `idx_goods` (`goods_no`, `market`, `tenant_no`, `sku_no`, `deleted`, `status`, `price_amount`, `barcode`, `updated_at`),
   KEY `idx_sku_barcode` (`tenant_no`, `barcode`),
   UNIQUE KEY `uk_entity_sku_market` (`entity_no`, `sku_no`, `market`),
   UNIQUE KEY `uk_sku_merchant_code` (`tenant_no`, `entity_no`, `merchant_sku_code`)
@@ -900,8 +900,9 @@ CREATE TABLE `ord_store_order` (
   `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
+  `dine_idem_key` varchar(128) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '后付点菜单的建单幂等键',
   PRIMARY KEY (`id`),
-  KEY `idx_entity_status` (`entity_no`, `status`),
+  KEY `idx_order_store_paid` (`tenant_no`, `store_no`, `admission_kind`, `paid_at`),
   KEY `idx_pay_group` (`pay_group_no`),
   KEY `idx_sub_order_community` (`community_no`, `id`),
   KEY `idx_sub_order_entity_recv` (`entity_no`, `status`, `created_at`),
@@ -1063,6 +1064,7 @@ CREATE TABLE `ord_item` (
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
+  KEY `idx_item_batch_order` (`source_batch_no`, `store_order_no`),
   KEY `idx_pay_group` (`pay_group_no`),
   KEY `idx_store_order` (`store_order_no`),
   UNIQUE KEY `uk_ord_item_store_order_no_line_no` (`store_order_no`, `line_no`)
@@ -1972,7 +1974,10 @@ CREATE TABLE `ord_refund_obligation` (
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
   `input_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '义务输入摘要（防重放）',
+  `entity_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '原门店订单所属主体编号',
+  `store_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '原门店订单所属门店编号',
   PRIMARY KEY (`id`),
+  KEY `idx_refund_store_time` (`tenant_no`, `entity_no`, `store_no`, `created_at`),
   KEY `idx_refund_obligation_recover` (`state`, `next_attempt_at`),
   UNIQUE KEY `uk_refund_obligation_source` (`execution_no`, `kind`, `source_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='退款义务：一次售后要退的各项——现金、券、积分、库存，各自执行、各自重试';
@@ -2497,3 +2502,56 @@ CREATE TABLE `biz_print_fact` (
   KEY `idx_biz_print_fact_source` (`tenant_no`, `source_type`, `source_no`),
   KEY `idx_biz_print_fact_scan` (`tenant_no`, `entity_no`, `store_no`, `created_at`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='打印事实：业务到达终态时冻结的一份凭证内容（订单小票、退款单、发票证明联等），之后补打都用这一份，不按当前数据重算；打印服务只引用事实号';
+
+-- 门店无覆盖记录时省掉逐个 SKU 探测和类目补读。入口使用商品库只读可重复读事务。
+-- 对已使用覆盖价的门店仍按覆盖行决定可见、库存、价格及变更时间，类目由 Java 在同一快照内补齐。
+DELIMITER $$
+CREATE PROCEDURE prd_snapshot_by_key(
+    IN p_tenant VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
+    IN p_entity VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
+    IN p_store VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
+    IN p_market VARCHAR(8) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci,
+    IN p_goods JSON, IN p_include_gone BOOLEAN,
+    IN p_after VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
+    IN p_limit INT)
+SQL SECURITY INVOKER READS SQL DATA
+BEGIN
+    DECLARE has_rows BOOLEAN;
+    -- 只查门店索引的首行。其他市场或已删除的记录至多使查询选择通用分支。
+    SET has_rows = EXISTS(SELECT 1 FROM prd_store_sku WHERE store_no=p_store);
+    IF NOT has_rows AND @@session.transaction_isolation='REPEATABLE-READ' AND @@autocommit=0 THEN
+        -- 先限定本店商品并取一次类目，再按商品、市场、租户读取 SKU 覆盖索引。
+        SELECT /*+ JOIN_PREFIX(g,c,s) JOIN_INDEX(s idx_goods) NO_BNL(c) */
+               s.sku_no,g.goods_no,g.title,NULL AS store_price,s.price AS sku_price,s.barcode,NULL AS stock,
+               g.duration_min,g.category_no,
+               CASE WHEN g.deleted=0 AND s.deleted=0 AND g.on_sale=1 AND g.audit_status='APPROVED'
+                    AND s.status='ACTIVE' THEN 0 ELSE 1 END AS gone,
+               GREATEST(g.updated_at,s.updated_at) AS changed_at,c.name AS category_name
+          FROM prd_goods g
+          JOIN prd_sku s ON g.tenant_no=s.tenant_no AND g.goods_no=s.goods_no
+          LEFT JOIN prd_category c ON c.category_no=g.category_no AND c.deleted=0
+         WHERE s.tenant_no=p_tenant AND g.entity_no=p_entity AND s.market=p_market AND g.store_no=p_store
+           AND (p_after IS NULL OR s.sku_no>p_after)
+           AND (p_goods IS NULL OR RTRIM(g.goods_no) MEMBER OF (p_goods))
+        HAVING p_include_gone OR gone=0
+         ORDER BY s.sku_no LIMIT p_limit;
+    ELSE
+        SELECT s.sku_no,g.goods_no,g.title,ss.price AS store_price,s.price AS sku_price,s.barcode,
+               ss.sellable_qty AS stock,g.duration_min,g.category_no,
+               CASE WHEN g.deleted=0 AND s.deleted=0 AND g.on_sale=1 AND g.audit_status='APPROVED'
+                    AND s.status='ACTIVE' AND (ss.on_sale IS NULL OR ss.on_sale=1) THEN 0 ELSE 1 END AS gone,
+               GREATEST(g.updated_at,s.updated_at,COALESCE(ss.updated_at,s.updated_at)) AS changed_at,
+               NULL AS category_name
+          FROM prd_goods g
+          JOIN prd_sku s ON g.tenant_no=s.tenant_no AND g.goods_no=s.goods_no
+          LEFT JOIN prd_store_sku ss ON ss.tenant_no=s.tenant_no AND ss.store_no=p_store
+               AND ss.sku_no=s.sku_no AND ss.market=s.market AND ss.deleted=0
+         WHERE s.tenant_no=p_tenant AND g.entity_no=p_entity AND s.market=p_market
+           AND (g.store_no=p_store OR ss.sku_no IS NOT NULL)
+           AND (p_after IS NULL OR s.sku_no>p_after)
+           AND (p_goods IS NULL OR RTRIM(g.goods_no) MEMBER OF (p_goods))
+        HAVING p_include_gone OR gone=0
+         ORDER BY s.sku_no LIMIT p_limit;
+    END IF;
+END$$
+DELIMITER ;
