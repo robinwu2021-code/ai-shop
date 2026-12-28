@@ -39,6 +39,7 @@
 |AC33 隔离行业库连接选项，验证复用安全|beauty81/run.sh、BeautyBookingIT、test-beauty81-pool.py|
 |AC34 确认与开工在同一 SQL 内复用数据库毫秒时间|BookingMappers、BeautyBookingIT|
 |AC35 两项尾延迟分别按原对照和已推送代码验证|compare-writes.sh、WriteBaseline.java.in、BookingWriteComparison|
+|AC36 验证行业连接的预编译复用和隔离|beauty81/run.sh、test-beauty81-pool.py、BeautyBookingIT|
 
 ## §1 设计
 
@@ -112,6 +113,8 @@ beauty81 的行业库连接只缓存 JDBC 会话状态和预编译解析结果�
 
 - [ ] AC34 先复现批量写的时间转换成本。保持会话时区、数据库语句时间、锁序和影响行数校验。覆盖毫秒、跨时区、稀疏主键、窗口外多余单元及失败回滚。
 - [ ] AC35 保留历史对照，增加本次推送代码同连接配置的对照。分批采集 4 / 8 并发、两种池上限、锁和借连接等待、混合读写、最终状态及执行计划。
+
+- [ ] AC36 单独验证服务器端语句复用。仅在行业库可选，保持连接上限，检查其他库不受影响、同一语句换参、提交回滚和复用后的事务状态。比较固定 UTC 和系统时区、同资源争抢及混合读写后决定默认值。
 
 ## §3 兼容与回退
 
