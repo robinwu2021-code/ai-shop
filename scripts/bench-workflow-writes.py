@@ -59,15 +59,25 @@ def statements(case, key, worker, confirmed, inline_key=False, capacity=False):
     if case == 'goods':
         return [f"INSERT INTO prd_goods(goods_no,store_no,entity_no,category_no) VALUES ('{key}','S','E','C')",
                 f"UPDATE prd_goods SET category_no='D' WHERE goods_no='{key}'"]
-    if case == 'dine':
+    if case in ('dine', 'postpay'):
+        # 行业后付点菜单含支付组、行号，结账时才写来源批次。dine 保留原来源行压测口径。
+        if case == 'postpay':
+            item = (f"INSERT INTO ord_item(store_order_no,pay_group_no,line_no,goods_no,sku_no,qty) "
+                    f"VALUES ('{key}','{key}','L{key}','G','K',1)")
+        else:
+            item = f"INSERT INTO ord_item(store_order_no,source_batch_no) VALUES ('{key}','B{key}')"
+
         column = ',dine_idem_key' if inline_key else ''
         value = f",'B{key}'" if inline_key else ''
+        if case == 'postpay':
+            column += ',status'
+            value += ",'WAIT_PAY'"
         return [f"""INSERT INTO ord_create_intent(user_no,pay_no,endpoint,idem_key,request_hash,stock_authority,
                      stock_needs_json,status,next_attempt_at,created_at,updated_at)
                      VALUES ('U','{key}','TEST','B{key}','h','test','[]','OK',0,NOW(),NOW())""",
                 f"""INSERT INTO ord_store_order(store_order_no,pay_group_no,store_no,entity_no,order_kind,pay_state{column})
                      VALUES ('{key}','{key}','S','E','DINE_BATCH','UNPAID'{value})""",
-                f"INSERT INTO ord_item(store_order_no,source_batch_no) VALUES ('{key}','B{key}')"]
+                item]
     if case == 'refund':
         return [f"""INSERT INTO ord_store_order(store_order_no,entity_no,store_no,admission_kind,paid_at,currency)
                      VALUES ('{key}','E','S','STORE_SALE',1000,'TWD')""",
@@ -413,7 +423,7 @@ def dining_workload(server, args):
         n = 8 if run == 0 else args.loops
         for db in dbs:
             before = io_counters()
-            bench(server, db, 'dine', run, args.workers, n)
+            bench(server, db, args.domain, run, args.workers, n)
             after = io_counters()
             print("write-io", db, run, round((after['Innodb_os_log_written'] - before['Innodb_os_log_written'])
                                             / (args.workers * n), 1),
@@ -421,10 +431,16 @@ def dining_workload(server, args):
                   after['Innodb_log_waits'] - before['Innodb_log_waits'], flush=True)
             expected = (8 + args.loops * run) * args.workers
             condition = "" if db == 'trade27' else " AND BINARY s.dine_idem_key=BINARY c.idem_key"
+            if args.domain == 'postpay':
+                condition += (" AND i.source_batch_no IS NULL AND i.pay_group_no=c.pay_no"
+                              " AND i.line_no=CONCAT('L',c.pay_no) AND c.idem_key=CONCAT('B',c.pay_no)"
+                              " AND s.status='WAIT_PAY' AND s.pay_state='UNPAID'")
+            else:
+                condition += " AND i.source_batch_no=c.idem_key"
             count = server.run("""SELECT COUNT(*) FROM ord_store_order s
                     JOIN ord_create_intent c ON c.pay_no=s.pay_group_no
                     JOIN ord_item i ON i.store_order_no=s.store_order_no
-                    WHERE s.order_kind='DINE_BATCH' AND i.source_batch_no=c.idem_key""" + condition, db)[1]
+                    WHERE s.order_kind='DINE_BATCH'""" + condition, db)[1]
             if int(count) != expected:
                 raise AssertionError((db, count, expected))
             print('verified', db, expected, flush=True)
@@ -436,9 +452,9 @@ def main():
     parser.add_argument('--workers', type=int, default=4)
     parser.add_argument('--rounds', type=int, default=3)
     parser.add_argument('--loops', type=int, default=100)
-    parser.add_argument('--domain', choices=('trade','beauty','start','dine','all'), default='all')
+    parser.add_argument('--domain', choices=('trade','beauty','start','dine','postpay','all'), default='all')
     parser.add_argument('--dine-cache-mib', type=int, choices=(256, 512, 1024),
-                        help='仅供 dine 隔离实例，对所有版本使用相同大小的 InnoDB 缓冲池。')
+                        help='仅供 dine 或 postpay 隔离实例，对所有版本使用相同大小的 InnoDB 缓冲池。')
     parser.add_argument('--confirmed', action='store_true',
                         help='直接写已确认时段，核销使用实际来源行、状态和版本条件。默认用预留时段模拟批量写入。')
     parser.add_argument('--hot-runs', type=int, default=1, help='改派与换技师的交错轮数')
@@ -447,8 +463,8 @@ def main():
         parser.error('参数必须为正数')
     if args.workers > 100:
         parser.error("最多 100 个写入线程")
-    if args.dine_cache_mib and args.domain != 'dine':
-        parser.error('--dine-cache-mib 仅适用于 dine')
+    if args.dine_cache_mib and args.domain not in ('dine', 'postpay'):
+        parser.error('--dine-cache-mib 仅适用于 dine 或 postpay')
     if args.domain == 'start':
         args.confirmed = True
     server = ddl.Server(None, None)
@@ -458,7 +474,7 @@ def main():
         print(server.run('SELECT VERSION(),@@transaction_isolation,@@innodb_flush_log_at_trx_commit')[1])
         print('confirmed', args.confirmed, 'workers', args.workers, 'hot-runs', args.hot_runs)
         print('batch db case round commits tps p50_ms p95_ms waits wait_ms deadlocks timeouts retries')
-        if args.domain == 'dine':
+        if args.domain in ('dine', 'postpay'):
             if args.dine_cache_mib:
                 size = args.dine_cache_mib * 1024 ** 2
                 server.run(f"SET GLOBAL innodb_buffer_pool_size={size}")
