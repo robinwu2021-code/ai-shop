@@ -85,6 +85,7 @@ class BeautyBookingIT {
         int statementClocks;
         int reusedCreationTimes;
         int segmentReads;
+        int fixedWindows;
         boolean boundedUnits;
         boolean scopedExceptions;
 
@@ -97,6 +98,10 @@ class BeautyBookingIT {
                 scopedExceptions = statement.contains("resource_no IS NULL OR resource_no IN");
             }
             if (statement.contains("FROM rsv_booking_segment s")) segmentReads++;
+            if (statement.startsWith("SELECT") && handler.getBoundSql().getParameterMappings().stream()
+                    .anyMatch(mapping -> mapping.getProperty().equals("resources[0]"))) {
+                fixedWindows++;
+            }
             if (statement.contains("FROM rsv_booking_unit u LEFT JOIN rsv_booking h")) {
                 boundedUnits = statement.contains("u.start_at >");
             }
@@ -748,6 +753,19 @@ class BeautyBookingIT {
                 .isEqualTo("NO_SHOW");
         assertThat(used(S, "ROOM1", 600)).isZero();
         assertThat(write(() -> booking.reserve(S, src("A1"), "H2", room("ROOM1", 600, 660))).succeeded()).isTrue();
+    }
+
+    @Test
+    void singleResourcePlanPreservesMultipleResourcesAndFreshReads() {
+        assertThat(used(S, "ROOM1", 600)).isZero();
+        assertThat(trace.fixedWindows).as("单资源的桶、单元和使用段").isEqualTo(3);
+        assertThat(write(() -> booking.reserve(S, src("ONE"), "ONE", room("ROOM1", 600, 660))).succeeded()).isTrue();
+        assertThat(used(S, "ROOM1", 600)).isOne();
+        assertThat(used(S, "ROOM2", 600)).isZero();
+        trace.fixedWindows = 0;
+        var slots = booking.capacity(S, Set.of("ROOM1", "ROOM2"), at(600), at(605), null);
+        assertThat(slots).hasSize(2).allMatch(slot -> slot.used() == (slot.resourceNo().equals("ROOM1") ? 1 : 0));
+        assertThat(trace.fixedWindows).isZero();
     }
 
     @Test
