@@ -262,6 +262,13 @@ describe("对账血缘", () => {
     const expected = new Set(fixtureSchema.keys());
     for (const name of print.retired) expected.delete(name);
     for (const name of Object.keys(print.design)) expected.add(name);
+    // gen-test-schema.py 将到货批次和种子一起改名。两侧都必须只有对应阶段的表名。
+    expect(fixtureSchema.has("ful_batch")).toBe(true);
+    expect(fixtureSchema.has("cmt_arrival_batch")).toBe(false);
+    expect(inH2.has("ful_batch")).toBe(false);
+    expect(inH2.has("cmt_arrival_batch")).toBe(true);
+    expected.delete("ful_batch");
+    expected.add("cmt_arrival_batch");
     // Exact native-owner omissions belong to the shared H2 policy, never an ad hoc table exemption.
     const projectionPolicy = JSON.parse(readFileSync(join(ROOT, "backend/scripts/h2-fixture-policy.json"), "utf8"));
     const nativeAbsent = new Set<string>(projectionPolicy.entries
