@@ -1,7 +1,5 @@
 数据库	表名	用途	使用情况	处理建议	依据
-n_base	mch_end_schedule_event	门店端权益排期变更及前后快照	仍有端授权引用	保留。先解决历史排期追溯和同库兼容路径，再评估归档。	20 家门店有 27 条独有排期事件。按租户、门店和事件号关联 28 条端授权，其中 25 条状态为 NORMAL。n_mall 无同名表。
-n_base	mch_subscription_account	门店按业务类型管理订阅权益及版本	旧库副本，正式商城使用 n_mall	可列入删除候选。先备份整表，临删前重验两库全字段、任务与回退配置。	清理测试数据后，两库 23 行按业务键、ID 和全部字段比对一致。正式 platstore 362ae42 连接 n_mall。未发现现行业务读取旧副本。
-n_base	mch_subscription_period	订阅生效周期、时长及撤销记录	旧库副本，正式商城使用 n_mall	可列入删除候选。先备份整表，临删前重验两库全字段、任务与回退配置。	清理测试数据后，两库 32 行按业务键、ID 和全部字段比对一致。正式 platstore 362ae42 连接 n_mall。旧版续订报表使用同库关联，需确保指向商城库。
+n_base	mch_end_schedule_event	门店端权益排期变更及前后快照	历史端授权可按事件号追溯	保留在 n_base，无需迁入 n_mall。	20 家门店的 27 条排期事件关联 28 条端授权，其中 NORMAL 25 条、SUPERSEDED 3 条。现行分库模式通过平台接口下发授权，同库兼容分支才直接操作此表。
 n_base	sys_open_app	外部应用身份、权限范围及签名配置	支付分库源码有条件读取	保留，核对支付服务分库配置及部署版本。	near-pay-v2-payment-db 580267bc 的 OpenAppStore.runtimeApp 走 COMMON。runtimeGrants 仍查已退役的 sys_open_app_grant，切换版本前需验证。现场部署包未见同名类内 SQL。
 n_mall	mall_catalog_schema_history	商城商品目录的数据库迁移版本与校验记录	迁移管理依赖	保留版本基线，防止重复迁移或校验失败。	2 条均成功，最后安装于 2026-12-28。窗口内有 1 次 INSERT。
 n_mall	mall_event_schema_history	商城事件的数据库迁移版本与校验记录	迁移管理依赖	保留版本基线，防止重复迁移或校验失败。	2 条均成功，最后安装于 2026-12-17。
