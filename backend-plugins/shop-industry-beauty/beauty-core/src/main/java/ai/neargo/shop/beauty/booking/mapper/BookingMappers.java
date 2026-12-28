@@ -36,6 +36,10 @@ import org.springframework.transaction.annotation.Transactional;
 public final class BookingMappers {
     private static final int SPAN_BATCH = 256;
 
+    // MySQL 9 在 SYSTEM 时区逐行转换 ON UPDATE 时间。无表聚合让同一语句只转换一次，
+    // 时间来源、会话时区和毫秒精度与原 CURRENT_TIMESTAMP(3) 一致。批量插入先写创建时间，再复用本行值。
+    private static final String BATCH_UPDATED_AT = ",updated_at=(SELECT MAX(CURRENT_TIMESTAMP(3))) ";
+
     private BookingMappers() {
     }
 
@@ -210,11 +214,11 @@ public final class BookingMappers {
         @Insert("""
                 <script>
                 INSERT INTO rsv_resource_bucket (tenant_no,entity_no,store_no,resource_no,bucket_no,start_at,end_at,
-                    capacity,status,unit,held_qty,confirmed_qty,version) VALUES
+                    capacity,status,unit,held_qty,confirmed_qty,version,created_at,updated_at) VALUES
                 <foreach collection="buckets" item="b" separator=",">
                     (#{b.tenantNo},#{b.entityNo},#{b.storeNo},#{b.resourceNo},#{b.bucketNo},#{b.startAt},#{b.endAt},
                      #{b.capacity},'${@ai.neargo.shop.beauty.booking.entity.RsvResourceBucket@OPEN}','SLOT',
-                     #{b.heldQty},#{b.confirmedQty},1)
+                     #{b.heldQty},#{b.confirmedQty},1,CURRENT_TIMESTAMP(3),created_at)
                 </foreach>
                 </script>
                 """)
@@ -253,7 +257,7 @@ public final class BookingMappers {
                 <script>
                 UPDATE rsv_resource_bucket SET held_qty=held_qty-#{quantity},
                     confirmed_qty=confirmed_qty+#{quantity},version=version+1
-                """ + OPEN_SLOTS + " AND held_qty &gt;= #{quantity}</script>")
+                """ + BATCH_UPDATED_AT + OPEN_SLOTS + " AND held_qty &gt;= #{quantity}</script>")
         int heldToConfirmed(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("resource") String resource, @Param("ids") List<Long> ids,
                 @Param("quantity") int quantity);
@@ -261,14 +265,14 @@ public final class BookingMappers {
         @Update("""
                 <script>
                 UPDATE rsv_resource_bucket SET confirmed_qty=confirmed_qty-#{quantity},version=version+1
-                """ + OPEN_SLOTS + " AND confirmed_qty &gt;= #{quantity}</script>")
+                """ + BATCH_UPDATED_AT + OPEN_SLOTS + " AND confirmed_qty &gt;= #{quantity}</script>")
         int consumeConfirmed(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("resource") String resource, @Param("ids") List<Long> ids,
                 @Param("quantity") int quantity);
 
         @Update("""
                 UPDATE rsv_resource_bucket FORCE INDEX (PRIMARY) SET confirmed_qty=confirmed_qty-#{quantity},version=version+1
-                """ + OPEN_SCOPE + " AND id BETWEEN #{lo} AND #{hi} AND confirmed_qty >= #{quantity}")
+                """ + BATCH_UPDATED_AT + OPEN_SCOPE + " AND id BETWEEN #{lo} AND #{hi} AND confirmed_qty >= #{quantity}")
         int consumeRange(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("resource") String resource, @Param("lo") long lo, @Param("hi") long hi,
                 @Param("quantity") int quantity);
@@ -678,10 +682,10 @@ public final class BookingMappers {
         @Insert("""
                 <script>
                 INSERT INTO rsv_booking_unit (tenant_no,entity_no,store_no,resource_no,bucket_no,hold_no,
-                     unit_no,start_at,end_at,qty,status,source_line_ref) VALUES
+                     unit_no,start_at,end_at,qty,status,source_line_ref,created_at,updated_at) VALUES
                 <foreach collection="units" item="u" separator=",">
                     (#{u.tenantNo},#{u.entityNo},#{u.storeNo},#{u.resourceNo},#{u.bucketNo},#{u.holdNo},
-                     #{u.unitNo},#{u.startAt},#{u.endAt},#{u.qty},#{u.status},#{u.sourceLineRef})
+                     #{u.unitNo},#{u.startAt},#{u.endAt},#{u.qty},#{u.status},#{u.sourceLineRef},CURRENT_TIMESTAMP(3),created_at)
                 </foreach>
                 </script>
                 """)
@@ -708,6 +712,7 @@ public final class BookingMappers {
 
         @Update("""
                 UPDATE rsv_booking_unit SET status='${@ai.neargo.shop.beauty.booking.entity.RsvBookingUnit@CONFIRMED}',version=version+1
+                """ + BATCH_UPDATED_AT + """
                 WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND hold_no=#{hold}
                    AND status='${@ai.neargo.shop.beauty.booking.entity.RsvBookingUnit@HELD}' AND released_at IS NULL AND consumed_at IS NULL AND deleted=0
                 """)
@@ -716,6 +721,7 @@ public final class BookingMappers {
 
         String CONSUME_UNITS = """
                  SET status='${@ai.neargo.shop.beauty.booking.entity.RsvBookingUnit@CONSUMED}',consumed_at=#{at},version=version+1
+                """ + BATCH_UPDATED_AT + """
                 WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND hold_no=#{hold}
                   AND status='${@ai.neargo.shop.beauty.booking.entity.RsvBookingUnit@CONFIRMED}' AND released_at IS NULL AND consumed_at IS NULL AND deleted=0
                 """;
