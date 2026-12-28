@@ -94,3 +94,9 @@
 1. 暂停写入和扫描任务、备份结构，按版本升级至 [V20](../../../backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V20__overdue_access.sql)。在大表上预留重建索引所需空间和元数据锁窗口。
 2. 用应用连接执行 [08 核对](08-verify-v20.sql)。三个计数应依次为 9、0、0。V19 的 07 脚本只适用于 V19。不得在全局或连接池开启 use_invisible_indexes。应用端仅在逾期 SELECT 中使用 SET_VAR。按门店试读并复核提醒数量、换人和关段后再恢复写入。
 3. 回退须停写并配套恢复 V19 五列可见索引和旧应用。通过后续纠正迁移保存历史，不得将 V20 九列索引直接改为可见。
+
+## 美业 V21 实际占用查询
+
+1. 核对 V20 已生效。在维护窗口暂停写入，备份结构，预留建索引空间并检查元数据锁。运行 [V21](../../../backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V21__segment_usage.sql)。
+2. 用应用账户运行 [09-verify-v21.sql](09-verify-v21.sql)，结果依次为 4、0。原 idx_rcs_resource 仍服务看板。仅容量查询通过语句提示启用 idx_rcs_busy。抽查未结束服务、未完成清洁和刚结束清洁的容量。
+3. 回退时停写并切回配套应用和库版本。按迁移管理流程移除 idx_rcs_busy，保留旧索引及历史迁移记录。旧应用会校验版本，单独删除索引不能完成版本回退。

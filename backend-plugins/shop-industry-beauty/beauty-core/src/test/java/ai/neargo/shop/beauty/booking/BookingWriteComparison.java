@@ -22,7 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** compare-writes.sh 用两份独立夹具轮换同一条流程，不把建资源和对账算进延迟。 */
 class BookingWriteComparison {
-    private static final ThreadLocal<Long> BORROW = new ThreadLocal<>();
+    static final ThreadLocal<Long> BORROW = new ThreadLocal<>();
 
     static HikariDataSource pool(DataSource raw, boolean baseline) {
         var pool = new HikariDataSource() {
@@ -75,7 +75,7 @@ class BookingWriteComparison {
         void measure(String op, String prefix, int workers, int round, int loops, ExecutorService pool)
                 throws Exception {
             int size = workers * loops;
-            clock.accept(op.equals("start") ? at(610) : NOW);
+            clock.accept(op.equals("end") ? at(650) : op.equals("start") ? at(610) : NOW);
             long waits = metric("Innodb_row_lock_waits");
             long locks = metric("Innodb_row_lock_time");
             long dead = metric("lock_deadlocks");
@@ -99,12 +99,13 @@ class BookingWriteComparison {
                         var outcome = tx.execute(status -> switch (op) {
                             case "reserve" -> engine.reserve(S, source, key, plan);
                             case "confirm" -> engine.confirm(S, source, new BeautyBooking.Target(key, 1), plan);
+                            case "end" -> engine.end(S, source, new BeautyBooking.Target(key, 3), plan, "L1");
                             default -> engine.start(S, source, new BeautyBooking.Target(key, 2), plan, "L1");
                         });
                         times[k] = System.nanoTime() - t;
                         borrows[k] = BORROW.get();
                         if (!outcome.succeeded() || outcome.hold().version() !=
-                                (op.equals("start") ? 3 : op.equals("reserve") ? 1 : 2)) {
+                                (op.equals("reserve") ? 1 : op.equals("confirm") ? 2 : 3)) {
                             throw new AssertionError(outcome);
                         }
                     }
@@ -147,19 +148,29 @@ class BookingWriteComparison {
     }
 
     // paired 每个动作都紧邻对照，两边共用线程池。其他模式保留逐版本跑完三步的顺序。
-    private static void run(List<Fixture> batch, int workers, int round, int loops) throws Exception {
+    private static void run(List<Fixture> batch, int workers, int round, int loops, boolean close) throws Exception {
         String prefix = "A" + workers + "X" + round + "X";
         for (var subject : batch) subject.seed(prefix, workers * loops);
         try (var pool = Executors.newFixedThreadPool(workers)) {
             for (String op : List.of("reserve", "confirm", "start")) {
                 for (var subject : batch) subject.measure(op, prefix, workers, round, loops, pool);
             }
+            for (var subject : batch) subject.verify(prefix, workers * loops);
+            if (close) {
+                for (var subject : batch) subject.measure("end", prefix, workers, round, loops, pool);
+                for (var subject : batch) {
+                    if (subject.count("rsv_booking_segment WHERE actual_end_at IS NOT NULL"
+                            + " AND source_appointment_no IS NULL AND resource_personnel_no IS NULL"
+                            + " AND occupation_no LIKE '" + prefix + "%'") != workers * loops) {
+                        throw new AssertionError(prefix);
+                    }
+                }
+            }
         }
-        for (var subject : batch) subject.verify(prefix, workers * loops);
     }
 
     static void compare(String[] args, List<Fixture> subjects) throws Exception {
-        if (List.of("hot", "control", "paired").contains(args[2])) {
+        if (List.of("hot", "control", "paired", "paired-end").contains(args[2])) {
             // 与 AppointmentPersistence.writes 相同。独立容量读由引擎开可重复读事务。
             subjects.forEach(f -> f.tx().setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED));
         }
@@ -171,10 +182,10 @@ class BookingWriteComparison {
             for (int round = 0; round <= Integer.parseInt(args[0]); round++) {
                 int loops = round == 0 ? 6 : Integer.parseInt(args[1]);
                 var order = round % 2 == 0 ? subjects : subjects.reversed();
-                if (args[2].equals("paired")) {
-                    run(order, workers, round, loops);
+                if (args[2].equals("paired") || args[2].equals("paired-end")) {
+                    run(order, workers, round, loops, args[2].equals("paired-end"));
                 } else {
-                    for (var subject : order) run(List.of(subject), workers, round, loops);
+                    for (var subject : order) run(List.of(subject), workers, round, loops, false);
                 }
             }
         }

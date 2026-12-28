@@ -84,6 +84,16 @@ public final class BeautyIndustrySchemaCheck {
                     failures.add("idx_rcs_overdue (V20): expected invisible covering index");
                 }
             }
+            try (var rows = statement.executeQuery("""
+                    SELECT GROUP_CONCAT(COALESCE(column_name, 'boundary') ORDER BY seq_in_index)
+                    FROM information_schema.statistics
+                    WHERE table_schema=DATABASE() AND table_name='rsv_booking_segment'
+                      AND index_name='idx_rcs_busy' AND is_visible='NO'
+                    """)) {
+                if (!rows.next() || !"tenant_no,entity_no,resource_no,boundary".equals(rows.getString(1))) {
+                    failures.add("idx_rcs_busy (V21): expected invisible usage index");
+                }
+            }
             for (var entry : entities.entrySet()) {
                 try {
                     var required = columns(entry.getValue());

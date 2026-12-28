@@ -8,6 +8,7 @@ import static ai.neargo.shop.beauty.booking.BeautyBookingIT.src;
 import static ai.neargo.shop.beauty.booking.BeautyBookingIT.staff;
 
 import ai.neargo.shop.beauty.booking.BookingWriteComparison.Fixture;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -16,13 +17,43 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import org.apache.ibatis.executor.statement.StatementHandler;
+import org.apache.ibatis.plugin.Interceptor;
+import org.apache.ibatis.plugin.Intercepts;
+import org.apache.ibatis.plugin.Invocation;
+import org.apache.ibatis.plugin.Signature;
+import org.apache.ibatis.session.ResultHandler;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** 与 compare-writes.sh 共用两个独立测试库。每波固定同一资源、同一营业日，按提交结果对账。 */
 final class BookingContention {
     private enum Load { ROOM, STAFF, MIX, QUEUE }
 
-    private record Sample(String action, long begin, long end, boolean ok) {}
+    private static final ThreadLocal<Long> ROOT_RETURN = new ThreadLocal<>();
+    private static final ThreadLocal<Long> ROOT_QUERY = new ThreadLocal<>();
+
+    /** 仅 hot 夹具启用。根锁查询包括往返、等待和结果映射，返回至事务结束近似剩余持锁时间。 */
+    @Intercepts(@Signature(type = StatementHandler.class, method = "query", args = {Statement.class, ResultHandler.class}))
+    static final class RootTimer implements Interceptor {
+        @Override
+        public Object intercept(Invocation invocation) throws Throwable {
+            var sql = ((StatementHandler) invocation.getTarget()).getBoundSql().getSql();
+            if (!sql.contains("FOR UPDATE") || !sql.stripLeading().startsWith("SELECT * FROM rsv_resource")) return invocation.proceed();
+            long t = System.nanoTime();
+            var result = invocation.proceed();
+            long end = System.nanoTime();
+            ROOT_QUERY.set(end - t);
+            ROOT_RETURN.set(end);
+            return result;
+        }
+    }
+
+    private record Sample(String action, long begin, long end, boolean ok, long borrow, long query, long after) {
+        static Sample write(String action, long begin, long end, boolean ok) {
+            return new Sample(action, begin, end, ok, BookingWriteComparison.BORROW.get(),
+                    ROOT_QUERY.get(), end - ROOT_RETURN.get());
+        }
+    }
 
     static void compare(List<Fixture> versions, int rounds, int waves) throws Exception {
         if (rounds < 1 || waves < 1) {
@@ -111,6 +142,9 @@ final class BookingContention {
     }
 
     private static Sample execute(Fixture f, Load load, int worker, String key, String plan, int minute) {
+        BookingWriteComparison.BORROW.remove();
+        ROOT_RETURN.remove();
+        ROOT_QUERY.remove();
         if (load == Load.MIX && worker >= 4) {
             long t = System.nanoTime();
             var slots = f.engine().capacity(S, Set.of("STAFF1"), at(minute), at(minute + 240), null);
@@ -120,7 +154,7 @@ final class BookingContention {
                 int expected = i < 12 ? 1 : slots.get(i / 12 * 12).used();
                 check(expected >= 0 && expected <= 1 && slots.get(i).used() == expected, key);
             }
-            return new Sample("read", t, end, true);
+            return new Sample("read", t, end, true, BookingWriteComparison.BORROW.get(), 0, 0);
         }
         boolean reserve = load == Load.QUEUE || load == Load.MIX && worker > 0;
         var source = src(key);
@@ -130,10 +164,10 @@ final class BookingContention {
         long end = System.nanoTime();
         if (!result.succeeded()) {
             check("CAPACITY_UNAVAILABLE".equals(result.rejection()), key + result);
-            return new Sample("denied", t, end, false);
+            return Sample.write("denied", t, end, false);
         }
         check(result.hold().version() == (reserve ? 1 : 3), key);
-        return new Sample(reserve ? "reserve" : "start", t, end, true);
+        return Sample.write(reserve ? "reserve" : "start", t, end, true);
     }
 
     // 只预置已确认单，开工走完整服务事务。房间同一小时八份，技师八个不同小时的客人同时迟到。
@@ -181,10 +215,11 @@ final class BookingContention {
                 + like) == started * 12, prefix);
         check(f.count("rsv_booking_segment WHERE source_appointment_no=occupation_no AND actual_end_at IS NULL "
                 + "AND occupation_no" + like) == started, prefix);
+        // 对账不计时，固定按桶查单元，避免不同夹具的统计信息让下一波间隔相差数百毫秒。
         int errors = f.jdbc().queryForObject("""
                 SELECT COUNT(*) FROM (
-                  SELECT b.id,b.held_qty,b.confirmed_qty,b.capacity
-                  FROM rsv_resource_bucket b LEFT JOIN rsv_booking_unit u
+                  SELECT /*+ NO_BNL(u) */ b.id,b.held_qty,b.confirmed_qty,b.capacity
+                  FROM rsv_resource_bucket b LEFT JOIN rsv_booking_unit u FORCE INDEX (idx_booking_hold_unit_1)
                     ON u.tenant_no=b.tenant_no AND u.entity_no=b.entity_no AND u.bucket_no=b.bucket_no
                   WHERE b.start_at>=? AND b.start_at<? GROUP BY b.id
                   HAVING b.held_qty<>SUM(IF(u.status='HELD',u.qty,0))
@@ -199,10 +234,23 @@ final class BookingContention {
     }
 
     private static void report(Fixture f, String name, int round, List<Sample> samples, long span) {
+        timing("borrow", name, round, f.label(), samples.stream().mapToLong(Sample::borrow).sorted().toArray());
+        timing("work", name, round, f.label(),
+                samples.stream().mapToLong(s -> s.end() - s.begin() - s.borrow()).sorted().toArray());
+        timing("root", name, round, f.label(),
+                samples.stream().mapToLong(Sample::query).filter(t -> t > 0).sorted().toArray());
+        timing("after", name, round, f.label(),
+                samples.stream().mapToLong(Sample::after).filter(t -> t > 0).sorted().toArray());
         var times = samples.stream().mapToLong(s -> s.end() - s.begin()).sorted().toArray();
         int size = times.length;
         System.out.printf("parallel %s 8 %d %s %d %.1f %.3f %.3f%n", name, round, f.label(), size, size * 1e9 / span,
                 times[size / 2] / 1e6, times[(int) Math.ceil(size * .95) - 1] / 1e6);
+    }
+
+    private static void timing(String metric, String name, int round, String label, long[] values) {
+        if (values.length == 0) return;
+        System.out.printf("%s %s 8 %d %s %.4f %.4f%n", metric, name, round, label, values[values.length / 2] / 1e6,
+                values[(int) Math.ceil(values.length * .95) - 1] / 1e6);
     }
 
     private static void check(boolean ok, String key) {

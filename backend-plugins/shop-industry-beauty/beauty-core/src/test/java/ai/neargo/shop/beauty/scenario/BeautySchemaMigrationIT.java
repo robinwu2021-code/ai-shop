@@ -270,7 +270,7 @@ class BeautySchemaMigrationIT {
         shape.put("columns", sql.queryForList("SELECT CONCAT_WS('|',table_name,ordinal_position,column_name,column_type,"
                 + "is_nullable,IFNULL(column_default,'~'),IFNULL(collation_name,'~'),column_comment) FROM information_schema.columns "
                 + "WHERE table_schema=DATABASE()" + beauty + " ORDER BY table_name,ordinal_position", String.class));
-        shape.put("indexes", sql.queryForList("SELECT CONCAT_WS('|',table_name,index_name,non_unique,seq_in_index,column_name,collation,is_visible) "
+        shape.put("indexes", sql.queryForList("SELECT CONCAT_WS('|',table_name,index_name,non_unique,seq_in_index,column_name,expression,collation,is_visible) "
                 + "FROM information_schema.statistics WHERE table_schema=DATABASE()" + beauty
                 + " ORDER BY table_name,index_name,seq_in_index", String.class));
         // MySQL 重建 ASCII 状态列时会给 CHECK 内的字符串字面量补 _ascii 前缀。
@@ -297,11 +297,11 @@ class BeautySchemaMigrationIT {
         assertEquals(java.util.List.of("0:BASELINE:1", "1:SQL:1", "2:SQL:1", "3:SQL:1", "4:SQL:1", "5:SQL:1", "6:SQL:1",
                 "7:SQL:1", "8:SQL:1", "9:SQL:1", "10:SQL:1", "11:SQL:1",
                 "12:SQL:1", "13:SQL:1", "14:SQL:1", "15:SQL:1", "16:SQL:1", "17:SQL:1", "18:SQL:1", "19:SQL:1",
-                "20:SQL:1"), history());
+                "20:SQL:1", "21:SQL:1"), history());
         // 再跑一次是空操作；只核对也通过
         BeautySchemaCheck.initialize(industrySource, BeautyProperties.MigrationMode.MIGRATE);
         assertEquals(BeautySchemaCheck.LATEST, BeautySchemaCheck.verify(industrySource).version());
-        assertEquals(21, history().size());
+        assertEquals(22, history().size());
         // 与按设计 DDL（测试夹具）建的库同一形态：设计 DDL 只是目标文档，形态以迁移为准、两者不许漂移
         var flywayShape = beautyShape(industrySource);
         isolatedDatabase();
@@ -377,7 +377,7 @@ class BeautySchemaMigrationIT {
         assertEquals(java.util.List.of("1:BASELINE:1", "2:SQL:1", "3:SQL:1", "4:SQL:1", "5:SQL:1", "6:SQL:1",
                 "7:SQL:1", "8:SQL:1", "9:SQL:1", "10:SQL:1", "11:SQL:1",
                 "12:SQL:1", "13:SQL:1", "14:SQL:1", "15:SQL:1", "16:SQL:1", "17:SQL:1", "18:SQL:1", "19:SQL:1",
-                "20:SQL:1"), history());
+                "20:SQL:1", "21:SQL:1"), history());
         assertEquals(1, count(industrySource, "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE()"
                 + " AND table_name='bty_service_submission' AND column_name='trade_state'"));
     }
@@ -473,6 +473,9 @@ class BeautySchemaMigrationIT {
         refused = assertThrows(IllegalStateException.class, () -> BeautySchemaCheck.verify(industrySource));
         assertTrue(refused.getMessage().contains("idx_rcs_overdue"), refused.getMessage());
         byHand(sql, "V20__overdue_access.sql");
+        refused = assertThrows(IllegalStateException.class, () -> BeautySchemaCheck.verify(industrySource));
+        assertTrue(refused.getMessage().contains("idx_rcs_busy"), refused.getMessage());
+        byHand(sql, "V21__segment_usage.sql");
         sql.execute("RENAME TABLE kept_history TO " + BeautySchemaCheck.HISTORY);
         for (String version : java.util.List.of("7", "8", "9", "10")) {
             beautyFlyway(version).migrate();

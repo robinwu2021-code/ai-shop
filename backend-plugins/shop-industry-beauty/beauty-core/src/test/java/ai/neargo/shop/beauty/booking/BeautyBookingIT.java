@@ -76,6 +76,7 @@ class BeautyBookingIT {
         int unitWrites;
         ParameterMapping bucketBinding;
         ParameterMapping unitBinding;
+        final java.util.Map<String, ParameterMapping> writes = new java.util.HashMap<>();
         int rereads;
         int skillReads;
         int startWrites;
@@ -85,7 +86,9 @@ class BeautyBookingIT {
         int statementClocks;
         int reusedCreationTimes;
         int segmentReads;
+        String usageSql;
         int fixedWindows;
+        int fixedExceptions;
         String rosterSql;
         boolean boundedUnits;
         boolean scopedExceptions;
@@ -99,16 +102,23 @@ class BeautyBookingIT {
             if (statement.contains("FROM rsv_schedule_rule") && statement.contains("rule_type IN")) {
                 scopedExceptions = statement.contains("resource_no IS NULL OR resource_no IN");
             }
-            if (statement.contains("FROM rsv_booking_segment s")) segmentReads++;
+            if (statement.contains("FROM rsv_booking_segment s")) {
+                segmentReads++;
+                usageSql = statement;
+            }
             if (statement.startsWith("SELECT") && handler.getBoundSql().getParameterMappings().stream()
                     .anyMatch(mapping -> mapping.getProperty().equals("resources[0]"))) {
-                fixedWindows++;
+                if (statement.contains("rule_type IN")) fixedExceptions++;
+                else fixedWindows++;
             }
             if (statement.contains("FROM rsv_booking_unit u LEFT JOIN rsv_booking h")) {
                 boundedUnits = statement.contains("u.start_at >");
             }
             if (statement.contains("FROM rsv_personnel_skill")) skillReads++;
             if (statement.startsWith("INSERT") || statement.startsWith("UPDATE")) startWrites++;
+            if (statement.startsWith("UPDATE") || statement.startsWith("INSERT INTO rsv_booking (")) {
+                writes.put(statement, handler.getBoundSql().getParameterMappings().getFirst());
+            }
             if (statement.startsWith("UPDATE") && statement.contains(" JOIN ")) joinedWrites++;
             boolean range = statement.startsWith("UPDATE") && statement.contains("id BETWEEN");
             if (range) rangeWrites++;
@@ -394,8 +404,10 @@ class BeautyBookingIT {
         assertThat(used(S, "ROOM1", 640)).isEqualTo(1);
 
         clock.set(at(650));
-        assertThat(write(() -> booking.end(S, src("A1"), new Target("H1", 3), room("ROOM1", 600, 660), "L1"))
-                .hold().status()).isEqualTo("IN_USE");
+        trace.rereads = 0;
+        var closed = write(() -> booking.end(S, src("A1"), new Target("H1", 3), room("ROOM1", 600, 660), "L1"));
+        assertThat(trace.rereads).as("关段不改变占用头").isZero();
+        assertThat(closed.hold()).isEqualTo(started.hold()).isEqualTo(booking.hold(S, "H1").orElseThrow());
         var ended = write(() -> booking.finish(S, src("A1"), new Target("H1", 3)));
         assertThat(ended.hold().status()).isEqualTo("FINISHED");
         assertThat(ended.hold().current()).isFalse();
@@ -974,6 +986,11 @@ class BeautyBookingIT {
                     assertThat(window.endAt()).isEqualTo(at(660));
                 });
         assertThat(trace.scopedExceptions).as("按资源和全店范围读例外").isTrue();
+        assertThat(trace.fixedExceptions).isZero();
+        assertThat(booking.windows(S, Set.of("ROOM2"), at(600), at(720))).isEmpty();
+        assertThat(booking.windows(S, Set.of("ROOM1"), at(600), at(720)))
+                .singleElement().satisfies(w -> assertThat(w.endAt()).isEqualTo(at(660)));
+        assertThat(trace.fixedExceptions).isEqualTo(2);
     }
 
     @Test
@@ -999,6 +1016,25 @@ class BeautyBookingIT {
     }
 
     @Test
+    void bookingWritesRebindWithoutParsingStatusConstantsAgain() {
+        var first = room("ROOM1", 600, 660);
+        var second = room("ROOM2", 600, 660);
+        var one = confirmed("P1", first);
+        var two = confirmed("P2", second);
+        clock.set(at(610));
+        assertThat(write(() -> booking.start(S, src("P1"), one, first, "L1")).succeeded()).isTrue();
+        var shapes = java.util.Map.copyOf(trace.writes);
+        assertThat(shapes).hasSize(7);
+        trace.writes.clear();
+        clock.set(NOW);
+        confirmed("P3", room("ROOM1", 720, 780));
+        clock.set(at(620));
+        assertThat(write(() -> booking.start(S, src("P2"), two, second, "L1")).succeeded()).isTrue();
+        assertThat(trace.writes).hasSameSizeAs(shapes);
+        shapes.forEach((sqlText, binding) -> assertThat(trace.writes.get(sqlText)).as(sqlText).isSameAs(binding));
+    }
+
+    @Test
     void openCleaningOccupiesCapacity() {
         sql.update("INSERT INTO rsv_booking (tenant_no,entity_no,hold_no,store_no,source_type,source_no,is_current,"
                 + "status,version,ended_at) VALUES ('MAIN','E','HF','S','APPOINTMENT','OLD',0,'FINISHED',4,?)", local(600));
@@ -1010,7 +1046,17 @@ class BeautyBookingIT {
                 .isEqualTo("CAPACITY_UNAVAILABLE");
         assertThat(booking.facts(S, Set.of("ROOM2"), at(605))).extracting(BeautyBooking.Fact::actualUsed)
                 .containsExactly(1L);
+        var plan = sql.queryForList("EXPLAIN FORMAT=TRADITIONAL " + trace.usageSql,
+                "MAIN", "E", "ROOM2", local(605), local(610), local(605), local(610), local(605));
+        assertThat(plan).filteredOn(row -> "s".equals(row.get("table"))).singleElement().satisfies(row -> {
+            assertThat(row.get("key")).isEqualTo("idx_rcs_busy");
+            assertThat(row.get("type")).isEqualTo("range");
+        });
+        sql.update("UPDATE rsv_booking_segment SET cleaning_completed_at=? WHERE segment_no='SG1'",
+                local(615).plusNanos(1_000_000));
+        assertThat(used(S, "ROOM2", 615)).isOne();
         sql.update("UPDATE rsv_booking_segment SET cleaning_completed_at=? WHERE segment_no='SG1'", local(615));
+        assertThat(used(S, "ROOM2", 615)).isZero();
         assertThat(write(() -> booking.reserve(S, src("A1"), "H1", room("ROOM2", 615, 645))).succeeded()).isTrue();
     }
 

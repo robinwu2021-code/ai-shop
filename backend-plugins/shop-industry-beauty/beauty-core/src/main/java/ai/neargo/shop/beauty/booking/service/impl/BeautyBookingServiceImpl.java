@@ -413,7 +413,8 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
                     != numbers.size()) {
                 throw unavailable();
             }
-            return success(scope, hold.getHoldNo());
+            // 关段只更新实际段，仍持有占用头行锁。整单结束由 finish 另行更新占用头。
+            return new Outcome(toHold(hold), null);
         });
     }
 
@@ -1260,8 +1261,13 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
 
     private List<RsvScheduleRule> exceptions(Scope scope, Collection<String> resourceNos, Instant from,
             Instant to) {
+        var first = UtcTime.of(from).toLocalDate().minusDays(2);
+        var last = UtcTime.of(to).toLocalDate().plusDays(2);
+        if (resourceNos == null || resourceNos.isEmpty()) {
+            return tables.rules().selectExceptions(scope.tenantNo(), scope.entityNo(), scope.storeNo(), first, last);
+        }
         return tables.rules().selectScopedExceptions(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
-                UtcTime.of(from).toLocalDate().minusDays(2), UtcTime.of(to).toLocalDate().plusDays(2), resourceNos);
+                first, last, List.copyOf(resourceNos));
     }
 
     private List<Window> loadRoster(Scope scope, Collection<String> resourceNos, Instant from, Instant to) {
