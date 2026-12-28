@@ -43,6 +43,7 @@
 |AC35 两项尾延迟分别按原对照和已推送代码验证|compare-writes.sh、WriteBaseline.java.in、BookingWriteComparison|
 |AC36 验证行业连接的预编译复用和隔离|beauty81/run.sh、test-beauty81-pool.py、BeautyBookingIT|
 |AC37 确认只合并无空洞的时段主键|BookingMappers、BeautyBookingServiceImpl、BeautyBookingIT|
+|AC38 固定 UTC 下预留写入、等待和一致性|BookingMappers、BeautyBookingIT、BookingWriteComparison、compare-writes.sh、WriteBaseline.java.in|
 
 ## §1 设计
 
@@ -120,6 +121,8 @@ beauty81 的行业库连接只缓存 JDBC 会话状态和预编译解析结果�
 - [x] AC36 单独验证服务器端语句复用。仅在行业库可选，保持连接上限，检查其他库不受影响、同一语句换参、提交回滚和复用后的事务状态。比较固定 UTC 和系统时区、同资源争抢及混合读写后决定默认值。
 
 - [x] AC37 固定 UTC 下确认 P95 仍有波动。确认沿用开工已验证的连续主键判定，比较区间和原列表，验证混排不误写与窗口外多余单元导致整单回滚。
+
+- [ ] AC38 在本机隔离库固定 UTC 和 4 连接，比较 7c55b537eb 及 b6b280afbe。分别测请求、借连接、逐请求扣除借连接后的耗时和行锁。依据执行计划验证批量 INSERT 的准备成本，缓存仅限 SQL 结构，验证换参、批次边界、并发串值和失败回滚。复测 4 / 8 并发、8 连接和热点混合流量。
 
 ## §3 兼容与回退
 

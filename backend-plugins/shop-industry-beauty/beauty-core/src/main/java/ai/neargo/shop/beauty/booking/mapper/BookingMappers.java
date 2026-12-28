@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Lang;
 import org.apache.ibatis.annotations.MapKey;
 import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
@@ -34,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>范围由引擎显式带上（租户、主体、门店），不走数据权限拦截器。读一律刷一级缓存：同一事务里锁后重读必须看到最新行。
  */
 public final class BookingMappers {
+    public static final int INSERT_BATCH_SIZE = 128;
     private static final int SPAN_BATCH = 256;
 
     // MySQL 9 在 SYSTEM 时区逐行转换 ON UPDATE 时间。无表聚合让同一语句只转换一次，
@@ -211,18 +213,16 @@ public final class BookingMappers {
                 @Param("end") LocalDateTime end);
 
         // 首次占用直接写入数量和版本，唯一键冲突使整个预约回滚。
+        @Lang(BookingBatchInsertDriver.class)
         @Insert("""
-                <script>
                 INSERT INTO rsv_resource_bucket (tenant_no,entity_no,store_no,resource_no,bucket_no,start_at,end_at,
                     capacity,status,unit,held_qty,confirmed_qty,version,created_at,updated_at) VALUES
-                <foreach collection="buckets" item="b" separator=",">
-                    (#{b.tenantNo},#{b.entityNo},#{b.storeNo},#{b.resourceNo},#{b.bucketNo},#{b.startAt},#{b.endAt},
-                     #{b.capacity},'${@ai.neargo.shop.beauty.booking.entity.RsvResourceBucket@OPEN}','SLOT',
-                     #{b.heldQty},#{b.confirmedQty},1,CURRENT_TIMESTAMP(3),created_at)
-                </foreach>
-                </script>
+                    (#{rows[0].tenantNo},#{rows[0].entityNo},#{rows[0].storeNo},#{rows[0].resourceNo},
+                     #{rows[0].bucketNo},#{rows[0].startAt},#{rows[0].endAt},#{rows[0].capacity},
+                """ + "'" + RsvResourceBucket.OPEN + "','SLOT'," + """
+                     #{rows[0].heldQty},#{rows[0].confirmedQty},1,CURRENT_TIMESTAMP(3),created_at)
                 """)
-        int insertBuckets(@Param("buckets") List<RsvResourceBucket> buckets);
+        int insertBuckets(@Param("rows") List<RsvResourceBucket> buckets);
 
         /**
          * 新占用计入桶。容量已在资源根锁后核过；这里再以「计数 + 本次 ≤ 容量」做条件更新，
@@ -686,17 +686,16 @@ public final class BookingMappers {
                 @Param("store") String store, @Param("resource") String resource,
                 @Param("since") LocalDateTime since);
 
+        @Lang(BookingBatchInsertDriver.class)
         @Insert("""
-                <script>
                 INSERT INTO rsv_booking_unit (tenant_no,entity_no,store_no,resource_no,bucket_no,hold_no,
                      unit_no,start_at,end_at,qty,status,source_line_ref,created_at,updated_at) VALUES
-                <foreach collection="units" item="u" separator=",">
-                    (#{u.tenantNo},#{u.entityNo},#{u.storeNo},#{u.resourceNo},#{u.bucketNo},#{u.holdNo},
-                     #{u.unitNo},#{u.startAt},#{u.endAt},#{u.qty},#{u.status},#{u.sourceLineRef},CURRENT_TIMESTAMP(3),created_at)
-                </foreach>
-                </script>
+                    (#{rows[0].tenantNo},#{rows[0].entityNo},#{rows[0].storeNo},#{rows[0].resourceNo},
+                     #{rows[0].bucketNo},#{rows[0].holdNo},
+                     #{rows[0].unitNo},#{rows[0].startAt},#{rows[0].endAt},#{rows[0].qty},
+                     #{rows[0].status},#{rows[0].sourceLineRef},CURRENT_TIMESTAMP(3),created_at)
                 """)
-        int insertUnits(@Param("units") List<RsvBookingUnit> units);
+        int insertUnits(@Param("rows") List<RsvBookingUnit> units);
 
         record PlannedUnit(String resourceNo, String sourceLineRef, LocalDateTime startAt, LocalDateTime endAt,
                            int qty, String status, Long bucketId, boolean wrongBucket, long unitId) {}

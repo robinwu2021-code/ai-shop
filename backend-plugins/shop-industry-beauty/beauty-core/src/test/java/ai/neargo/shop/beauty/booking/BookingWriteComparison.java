@@ -116,6 +116,12 @@ class BookingWriteComparison {
             System.out.printf("locks %s %d %d %s %d %d %d %d%n", op, workers, round, label,
                     metric("Innodb_row_lock_waits") - waits, metric("Innodb_row_lock_time") - locks,
                     metric("lock_deadlocks") - dead, metric("lock_timeouts") - timeouts);
+            // 按请求扣除借连接耗时后再求分位数，不能直接相减两个 P95。
+            long[] work = new long[size];
+            for (int k = 0; k < size; k++) work[k] = times[k] - borrows[k];
+            Arrays.sort(work);
+            System.out.printf("work %s %d %d %s %.4f %.4f%n", op, workers, round, label,
+                    work[size / 2] / 1e6, work[(int) Math.ceil(size * .95) - 1] / 1e6);
             Arrays.sort(borrows);
             System.out.printf("borrow %s %d %d %s %.4f %.4f%n", op, workers, round, label,
                     borrows[size / 2] / 1e6, borrows[(int) Math.ceil(size * .95) - 1] / 1e6);
@@ -126,7 +132,8 @@ class BookingWriteComparison {
 
         void verify(String prefix, int size) {
             String like = " LIKE '" + prefix + "%'";
-            if (count("rsv_booking_unit WHERE status='CONSUMED' AND consumed_at IS NOT NULL AND version=2 AND hold_no"
+            if (count("rsv_booking_unit WHERE status='CONSUMED' AND consumed_at IS NOT NULL AND version=2"
+                    + " AND resource_no=hold_no AND qty=1 AND hold_no"
                     + like) != size * 12
                     || count("rsv_resource_bucket WHERE held_qty=0 AND confirmed_qty=0 AND version=3 AND resource_no"
                     + like) != size * 12
