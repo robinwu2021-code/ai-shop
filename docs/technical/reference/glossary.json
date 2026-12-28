@@ -6419,13 +6419,6 @@
       "package": "ai.neargo.shop.media"
     },
     {
-      "table": "ful_batch",
-      "class": "FulBatch",
-      "zh": "到货批次：自提点按「哪一天到的货」把子单归堆，站长按堆签收。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.fulfillment.entity"
-    },
-    {
       "table": "ful_freight_template",
       "class": "FulFreightTemplate",
       "zh": "平台运费模板与超区规则（P-5.2.3）。",
@@ -7383,13 +7376,6 @@
       "zh": "Immutable quote binding; lifecycle changes never revise the economic source identity.",
       "module": "shop-core",
       "package": "ai.neargo.shop.trade.entity"
-    },
-    {
-      "table": "ord_refund_execution",
-      "class": "OrdRefundExecution",
-      "zh": "The immutable refund plan survives gateway ambiguity and independent resource recovery.",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.order.entity"
     },
     {
       "table": "ord_refund_obligation",
@@ -11298,34 +11284,6 @@
         "name": "NOT_ARRIVED",
         "value": "NOT_ARRIVED",
         "zh": "货还没送到这个点上（子单仍在 WAIT_FULFILL）。",
-        "module": "shop-core"
-      },
-      {
-        "host": "FulBatch",
-        "name": "STATUS_PLANNED",
-        "value": "PLANNED",
-        "zh": "四态有序推进（V130 起）：计划 → 已发车 → 已到货 → 已签收。",
-        "module": "shop-core"
-      },
-      {
-        "host": "FulBatch",
-        "name": "STATUS_DISPATCHED",
-        "value": "DISPATCHED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "FulBatch",
-        "name": "STATUS_ARRIVED",
-        "value": "ARRIVED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "FulBatch",
-        "name": "STATUS_SIGNED",
-        "value": "SIGNED",
-        "zh": "",
         "module": "shop-core"
       },
       {
@@ -29309,14 +29267,6 @@
       "module": "shop-channel"
     },
     {
-      "host": "FulBatch",
-      "name": "NEXT",
-      "type": "java.util.Map<String, String>",
-      "value": "java.util.Map.of( STATUS_PLANNED, STATUS_DISPATCHED, STATUS_DISPATCHED, STATUS_ARRIVED, STATUS_ARRIVED, STATUS_SIGNED)",
-      "zh": "状态机：每个状态只有一条出路。",
-      "module": "shop-core"
-    },
-    {
       "host": "MemberVOs",
       "name": "BIRTHDAY",
       "type": "String",
@@ -30554,6 +30504,22 @@
       "type": "Set<String>",
       "value": "Set.of(\"TO_POINTS\", OrdOrder.POINTS_PENDING)",
       "zh": "支付单积分待确认：短值 TO_POINTS，旧值 POINTS_PENDING",
+      "module": "shop-core"
+    },
+    {
+      "host": "BatchNumberDriver",
+      "name": "NUMBERS",
+      "type": "String",
+      "value": "\"<foreach collection='nos' item='no' open='(' separator=',' close=')'>#{no}</foreach>\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "BatchNumberDriver",
+      "name": "FULL",
+      "type": "String",
+      "value": "\"<foreach collection='full' item='no' open='(' separator=',' close=')'>#{no}</foreach>\"",
+      "zh": "",
       "module": "shop-core"
     },
     {

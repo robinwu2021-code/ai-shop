@@ -201,7 +201,7 @@ def collect():
             continue
         for name, src in create_tables(path):
             if key == 'commerce-integration':
-                # CommerceCoreAutoConfiguration scans TradeTableMapper separately from BaseMapper.
+                # CommerceCoreAutoConfiguration uses the primary template for all plugin mappers.
                 db = routes.get(name)
                 if not db:
                     excluded[name] = ('渠道迁移中有定义，未找到对应 Mapper', src)

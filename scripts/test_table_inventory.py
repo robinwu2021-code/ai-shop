@@ -10,8 +10,8 @@ class InventoryTest(unittest.TestCase):
 
     def test_routes(self):
         for db, names in {
-            'n_base': 'mch_store sys_grant usr_address usr_session sys_document_number',
-            'n_trade_full': 'ord_store_order prd_topic prd_topic_goods fnb_settlement cim_order_link',
+            'n_base': 'mch_store sys_grant usr_address usr_session sys_document_number cim_order_link',
+            'n_trade_full': 'ord_store_order prd_topic prd_topic_goods fnb_settlement',
             'n_industry': 'fnb_table fnb_kitchen_event bty_appointment rsv_booking',
             'n_service': 'risk_banned_word lgs_waybill rt_inbox prn_job',
             'n_member': 'mbr_member',
@@ -20,6 +20,12 @@ class InventoryTest(unittest.TestCase):
         }.items():
             for name in names.split():
                 self.assertIn(name, self.rows[db], name)
+
+    def test_commerce_plugin_uses_primary_session(self):
+        plugin = {name for name in self.rows['n_base'] if name.startswith('cim_')}
+        self.assertTrue({'cim_account', 'cim_order_link', 'cim_catalog_snapshot'} <= plugin)
+        self.assertFalse([name for db, tables in self.rows.items() if db != 'n_base'
+                          for name in tables if name.startswith('cim_')])
 
     def test_retired_and_optional(self):
         current = set().union(*self.rows.values())
