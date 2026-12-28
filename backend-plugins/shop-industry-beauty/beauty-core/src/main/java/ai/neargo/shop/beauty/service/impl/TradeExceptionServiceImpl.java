@@ -51,9 +51,12 @@ public final class TradeExceptionServiceImpl implements TradeExceptionService {
         var unused = db.read(() -> submissions.selectPaidUnused(entity, store, null, LIMIT));
         var unsettled = db.read(() -> submissions.selectRefundUnsettled(entity, store, null, now, LIMIT));
         var unusedNos = unused.stream().map(BtyServiceSubmission::getSubmissionNo).collect(Collectors.toSet());
+        var slots = db.read(() -> submissions.selectHeldSlots(entity,
+                unsettled.stream().map(BtyServiceSubmission::getId).toList(), now));
         return Stream.concat(unused.stream(), unsettled.stream())
                 .sorted(Comparator.comparing(BtyServiceSubmission::getId).reversed()).limit(LIMIT)
-                .map(row -> unusedNos.contains(row.getSubmissionNo()) ? unused(row) : unsettled(row, now))
+                .map(row -> unusedNos.contains(row.getSubmissionNo()) ? unused(row)
+                        : view(TradeExceptionVO.REFUND_UNSETTLED, row, order(row), slots.get(row.getId())))
                 .filter(Objects::nonNull).toList();
     }
 
@@ -100,11 +103,6 @@ public final class TradeExceptionServiceImpl implements TradeExceptionService {
     private TradeExceptionVO unused(BtyServiceSubmission row) {
         var order = order(row);
         return handled(row, order) ? null : view(TradeExceptionVO.PAID_UNUSED, row, order, null);
-    }
-
-    private TradeExceptionVO unsettled(BtyServiceSubmission row, LocalDateTime now) {
-        return view(TradeExceptionVO.REFUND_UNSETTLED, row, order(row),
-                db.read(() -> submissions.selectHeldSlot(row.getEntityNo(), row.getSubmissionNo(), now)));
     }
 
     /** 零售暂时查不到时照样列出，只是没有金额。 */

@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FullyQualifiedAnnotationBeanNameGenerator;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
 
 import javax.sql.DataSource;
 
@@ -24,6 +25,7 @@ import javax.sql.DataSource;
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnBeautyEnabled
+@EnableTransactionManagement
 // 全限定名作 bean 名：平台 shop-merchant 的 BookingMappers 在 B5 删除前与美业同名，简单名会撞
 @MapperScan(basePackages = {"ai.neargo.shop.beauty.mapper", "ai.neargo.shop.beauty.booking.mapper"},
         markerInterface = IndustryTableMapper.class,
