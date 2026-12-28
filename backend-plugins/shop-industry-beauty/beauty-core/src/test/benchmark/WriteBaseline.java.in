@@ -16,7 +16,7 @@ class WriteBaseline {
                           ADD INDEX idx_rcs_overdue (tenant_no,deleted,actual_end_at,expected_end_at DESC,id)
                         """);
             }
-            now.industryDatabase();
+            now.industryDatabase(Boolean.getBoolean("beauty.jdbc.cache") ? BeautyBookingIT.SESSION_OPTIONS : "");
             try (var newPool = (HikariDataSource) now.sql.getDataSource()) {
                 var subjects = List.of(new Fixture("old", old.booking, old.sql, old.tx, old.clock::set),
                         new Fixture("new", now.booking, now.sql, now.tx, now.clock::set));

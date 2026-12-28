@@ -240,9 +240,11 @@ public final class BookingMappers {
         int addConfirmed(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("resource") String resource, @Param("bucket") String bucket, @Param("quantity") int quantity);
 
-        String OPEN_SLOTS = """
+        String OPEN_SCOPE = """
                 WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND resource_no=#{resource}
                   AND status='${@ai.neargo.shop.beauty.booking.entity.RsvResourceBucket@OPEN}' AND deleted=0
+                """;
+        String OPEN_SLOTS = OPEN_SCOPE + """
                   AND id IN
                   <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
                 """;
@@ -262,6 +264,13 @@ public final class BookingMappers {
                 """ + OPEN_SLOTS + " AND confirmed_qty &gt;= #{quantity}</script>")
         int consumeConfirmed(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("resource") String resource, @Param("ids") List<Long> ids,
+                @Param("quantity") int quantity);
+
+        @Update("""
+                UPDATE rsv_resource_bucket FORCE INDEX (PRIMARY) SET confirmed_qty=confirmed_qty-#{quantity},version=version+1
+                """ + OPEN_SCOPE + " AND id BETWEEN #{lo} AND #{hi} AND confirmed_qty >= #{quantity}")
+        int consumeRange(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("resource") String resource, @Param("lo") long lo, @Param("hi") long hi,
                 @Param("quantity") int quantity);
 
         /** {@code since} 之后各格已约份数（预留与确认）的最大值；没有为 0。 */
@@ -679,12 +688,12 @@ public final class BookingMappers {
         int insertUnits(@Param("units") List<RsvBookingUnit> units);
 
         record PlannedUnit(String resourceNo, String sourceLineRef, LocalDateTime startAt, LocalDateTime endAt,
-                           int qty, String status, Long bucketId, boolean wrongBucket) {}
+                           int qty, String status, Long bucketId, boolean wrongBucket, long unitId) {}
 
         // 即使缺格也保留占用行，区分计划不符与容量不可用。按时段唯一键联查。
         @Select("""
                 SELECT u.resource_no,u.source_line_ref,u.start_at,u.end_at,u.qty,u.status,
-                       b.id AS bucket_id,IF(b.bucket_no<>u.bucket_no,1,0) AS wrong_bucket
+                       b.id AS bucket_id,IF(b.bucket_no<>u.bucket_no,1,0) AS wrong_bucket,u.id AS unit_id
                 FROM rsv_booking_unit u LEFT JOIN rsv_resource_bucket b
                   ON b.tenant_no=u.tenant_no AND b.entity_no=u.entity_no AND b.resource_no=u.resource_no
                   AND b.start_at=u.start_at AND b.deleted=0
@@ -705,13 +714,22 @@ public final class BookingMappers {
         int confirm(@Param("tenant") String tenant, @Param("entity") String entity, @Param("store") String store,
                 @Param("hold") String hold);
 
-        @Update("""
-                <script>
-                UPDATE rsv_booking_unit SET status='${@ai.neargo.shop.beauty.booking.entity.RsvBookingUnit@CONSUMED}',consumed_at=#{at},version=version+1
+        String CONSUME_UNITS = """
+                 SET status='${@ai.neargo.shop.beauty.booking.entity.RsvBookingUnit@CONSUMED}',consumed_at=#{at},version=version+1
                 WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} AND hold_no=#{hold}
+                  AND status='${@ai.neargo.shop.beauty.booking.entity.RsvBookingUnit@CONFIRMED}' AND released_at IS NULL AND consumed_at IS NULL AND deleted=0
+                """;
+
+        // 连续主键已逐行核验，避免 MySQL 对占用索引和主键做 index_merge。
+        @Update("UPDATE rsv_booking_unit FORCE INDEX (PRIMARY) " + CONSUME_UNITS
+                + " AND source_line_ref=#{line} AND id BETWEEN #{lo} AND #{hi}")
+        int consumeRange(@Param("tenant") String tenant, @Param("entity") String entity, @Param("store") String store,
+                @Param("hold") String hold, @Param("line") String line, @Param("lo") long lo,
+                @Param("hi") long hi, @Param("at") LocalDateTime at);
+
+        @Update("<script>UPDATE rsv_booking_unit " + CONSUME_UNITS + """
                   AND source_line_ref IN
                   <foreach collection="lines" item="line" open="(" separator="," close=")">#{line}</foreach>
-                  AND status='${@ai.neargo.shop.beauty.booking.entity.RsvBookingUnit@CONFIRMED}' AND released_at IS NULL AND consumed_at IS NULL AND deleted=0
                 </script>
                 """)
         int consume(@Param("tenant") String tenant, @Param("entity") String entity, @Param("store") String store,

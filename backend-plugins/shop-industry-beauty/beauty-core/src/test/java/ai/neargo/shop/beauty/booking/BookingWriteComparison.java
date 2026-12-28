@@ -3,6 +3,8 @@ package ai.neargo.shop.beauty.booking;
 import static ai.neargo.shop.beauty.booking.BeautyBookingIT.*;
 
 import com.zaxxer.hikari.HikariDataSource;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -20,10 +22,22 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** compare-writes.sh 用两份独立夹具轮换同一条流程，不把建资源和对账算进延迟。 */
 class BookingWriteComparison {
-    static HikariDataSource pool(DataSource raw) {
-        var pool = new HikariDataSource();
+    private static final ThreadLocal<Long> BORROW = new ThreadLocal<>();
+
+    static HikariDataSource pool(DataSource raw, boolean baseline) {
+        var pool = new HikariDataSource() {
+            @Override
+            public Connection getConnection() throws SQLException {
+                long begin = System.nanoTime();
+                var connection = super.getConnection();
+                BORROW.set(System.nanoTime() - begin);
+                return connection;
+            }
+        };
         pool.setDataSource(raw);
-        pool.setMaximumPoolSize(8);
+        pool.setMaximumPoolSize(Integer.getInteger(baseline ? "beauty.pool.old" : "beauty.pool.new", 8));
+        pool.setMinimumIdle(0);
+        System.out.printf("connections %s %d%n", baseline ? "old" : "new", pool.getMaximumPoolSize());
         return pool;
     }
 
@@ -67,6 +81,7 @@ class BookingWriteComparison {
             long dead = metric("lock_deadlocks");
             long timeouts = metric("lock_timeouts");
             var times = new long[size];
+            var borrows = new long[size];
             var jobs = new ArrayList<Future<?>>();
             var barrier = new CyclicBarrier(workers);
             long[] begin = new long[workers];
@@ -79,6 +94,7 @@ class BookingWriteComparison {
                         String key = prefix + k;
                         var plan = room(key, 600, 660);
                         var source = src(key);
+                        BORROW.remove();
                         long t = System.nanoTime();
                         var outcome = tx.execute(status -> switch (op) {
                             case "reserve" -> engine.reserve(S, source, key, plan);
@@ -86,6 +102,7 @@ class BookingWriteComparison {
                             default -> engine.start(S, source, new BeautyBooking.Target(key, 2), plan, "L1");
                         });
                         times[k] = System.nanoTime() - t;
+                        borrows[k] = BORROW.get();
                         if (!outcome.succeeded() || outcome.hold().version() !=
                                 (op.equals("start") ? 3 : op.equals("reserve") ? 1 : 2)) {
                             throw new AssertionError(outcome);
@@ -99,6 +116,9 @@ class BookingWriteComparison {
             System.out.printf("locks %s %d %d %s %d %d %d %d%n", op, workers, round, label,
                     metric("Innodb_row_lock_waits") - waits, metric("Innodb_row_lock_time") - locks,
                     metric("lock_deadlocks") - dead, metric("lock_timeouts") - timeouts);
+            Arrays.sort(borrows);
+            System.out.printf("borrow %s %d %d %s %.4f %.4f%n", op, workers, round, label,
+                    borrows[size / 2] / 1e6, borrows[(int) Math.ceil(size * .95) - 1] / 1e6);
             Arrays.sort(times);
             System.out.printf("parallel %s %d %d %s %d %.1f %.3f %.3f%n", op, workers, round, label,
                     size, size * 1e9 / span, times[size / 2] / 1e6, times[(int) Math.ceil(size * .95) - 1] / 1e6);
