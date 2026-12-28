@@ -38,7 +38,7 @@ class BaseSchemaTest(unittest.TestCase):
             for migration in d.glob('V*__*.sql'):
                 sql = re.sub(r'--[^\n]*', '', migration.read_text())
                 self.assertNotIn('n_' + 'platform', sql)
-        self.assertCountEqual(versions, ['V' + str(i) for i in range(1, 7)])
+        self.assertCountEqual(versions, ['V' + str(i) for i in range(1, 14)])
 
 
 if __name__ == '__main__':
