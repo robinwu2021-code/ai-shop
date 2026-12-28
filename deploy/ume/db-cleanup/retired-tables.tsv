@@ -87,3 +87,4 @@ batch	database	table	reason
 13	n_industry	bty_service_execution_fence	QA 工单已关单，三表及五个触发器独立备份后退役，保留原绑定及业务字段
 13	n_industry	bty_service_execution_stock_intent	QA 工单已关单，三表及五个触发器独立备份后退役，保留原绑定及业务字段
 13	n_industry	bty_source_observation	QA 工单已关单，三表及五个触发器独立备份后退役，保留原绑定及业务字段
+14	n_base	mall_recovery_cursor	旧宿主恢复任务已随内嵌商城移除，现场空表，已独立备份并验证恢复

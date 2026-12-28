@@ -1,8 +1,7 @@
 数据库	表名	用途	使用情况	处理建议	依据
-n_base	mall_recovery_cursor	按订单 ID 保存商城恢复任务进度	空表，未见现行任务	排查独立补偿任务及旧版回滚配置，确认不再依赖游标。	切库 tables.tsv 曾指定主库，现行宿主未找到 ShopMallRecoveryJob。
 n_base	mch_end_schedule_event	门店端权益排期变更及前后快照	兼容分支仍有 SQL	核实同库模式是否彻底停用，归档排期快照，账户匹配不能替代事件。	JdbcSubscriptionRepository:232/250/423 存在同库逻辑。27 条涉及的门店均能匹配商城账户。
-n_base	mch_subscription_account	门店按业务类型管理订阅权益及版本	现行走商城库，旧库有独有数据	逐店核实归属、补迁或确认作废，重新比对后再处理。	按 ID 缺 6 条，再按租户、门店、主体、业务类型核对仍缺失。两表涉及同一批 6 家门店，均未逻辑删除。
-n_base	mch_subscription_period	订阅生效周期、时长及撤销记录	现行走商城库，旧库有独有数据	逐店核实归属、补迁或确认作废，重新比对后再处理。	按 ID 缺 6 条，再按租户和周期号核对仍缺失。两表涉及同一批 6 家门店，均未逻辑删除。
+n_base	mch_subscription_account	门店按业务类型管理订阅权益及版本	旧库独有 6 家 QA 门店的免费订阅	暂不补迁，保留原记录。若恢复使用，核对端授权、周期号和设备绑定。	3 个 QA-P1 主体的商户账号均已停用，无交易和商城订单。6 个免费周期仍被有效端授权引用，3 家仍绑定设备。
+n_base	mch_subscription_period	订阅生效周期、时长及撤销记录	旧库独有 6 家 QA 门店的免费订阅	暂不补迁，保留原记录。若恢复使用，核对端授权、周期号和设备绑定。	3 个 QA-P1 主体的商户账号均已停用，无交易和商城订单。6 个免费周期仍被有效端授权引用，3 家仍绑定设备。
 n_base	sys_open_app	外部应用身份、权限范围及签名配置	支付分库源码有条件读取	保留，核对支付服务分库配置及部署版本。	near-pay-v2-payment-db 580267bc 的 OpenAppStore.runtimeApp 走 COMMON。runtimeGrants 仍查已退役的 sys_open_app_grant，切换版本前需验证。现场部署包未见同名类内 SQL。
 n_mall	mall_catalog_schema_history	商城商品目录的数据库迁移版本与校验记录	迁移管理依赖	保留版本基线，防止重复迁移或校验失败。	2 条均成功，最后安装于 2026-12-28。窗口内有 1 次 INSERT。
 n_mall	mall_event_schema_history	商城事件的数据库迁移版本与校验记录	迁移管理依赖	保留版本基线，防止重复迁移或校验失败。	2 条均成功，最后安装于 2026-12-17。
@@ -16,7 +15,7 @@ n_mall	mall_store_writer_ticket	切换期间追踪未完成写入	商城代码�
 n_mall	mall_subscription_schema_history	商城订阅的数据库迁移版本与校验记录	迁移管理依赖	保留版本基线，防止重复迁移或校验失败。	2 条均成功，最后安装于 2026-12-17。
 n_member	ent_code_token	一次性核销令牌、过期时间和消费记录	仅见权限注册	核对发码、核销与缓存回退路径，再移除注册。	DataScopeRegistration:41 和部署包仍注册此表，未见直接读写。
 n_member	mbr_customer_profile	会员档案条目、可见范围与服务记录	有查询，来源未明	追踪报表或排查脚本来源，确认调用退出。	12 月 24 日有一次成功的跨库会员查询，子查询引用本表。
-n_member	mbr_guest_registration	散客登记、联系信息和账号认领	现行已转行业库	复核认领令牌和旧库专有字段、回退需求及个人信息留存期限。	GuestRegistrationStore 使用 ind_guest_registration。18 条按租户、主体、散客号全部匹配，门店、认领人及时间、联系密文、显示名、状态均相同。旧版 abafef7473 仍有 MemberGuestRegistrationMapper，需排除旧版回退。本轮复核旧表缺失或差异为 0，行业库共 25 条。
+n_member	mbr_guest_registration	散客登记、联系信息和账号认领	行业库在用，旧表仍供回退	保留，按散客迁移手册完成观察、改名及二次观察。	旧表 18 条按 03-verify.sql 校验无缺失或差异，行业库新增 7 条。04-rollback-copy-back.sql 仍需写回旧表。
 n_secret	flyway_schema_history	密钥库的数据库迁移版本与校验记录	迁移管理依赖	保留版本基线，防止重复迁移或校验失败。	5 条均成功，最后安装于 2026-11-27。
 n_secret	pay_channel_env_credential	支付渠道按环境绑定凭据	支付分库源码有读写	保留，凭据及版本必须一起核查。	near-pay-v2-payment-db 580267bc 的 EnvironmentCredentialMetadataStore 走 PayTx.SECRET。支付包 V52、V111、V122 引用，现场运行版本待核。
 n_secret	pay_channel_env_credential_version	记录凭据版本、状态与材料引用	支付分库源码有读写	保留，凭据及版本必须一起核查。	near-pay-v2-payment-db 580267bc 的 EnvironmentCredentialMetadataStore 走 PayTx.SECRET。支付包 V52、V111、V122 引用，现场运行版本待核。

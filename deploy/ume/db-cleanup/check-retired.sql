@@ -15,6 +15,7 @@ WHERE (table_schema, table_name) IN (
   ('n_base', 'mall_order_item'),
   ('n_base', 'mall_payment_ref'),
   ('n_base', 'mall_product'),
+  ('n_base', 'mall_recovery_cursor'),
   ('n_base', 'mall_refund'),
   ('n_base', 'mall_refund_item'),
   ('n_base', 'mall_shipment'),
