@@ -18,6 +18,24 @@ FOOD = ddl.ROOT / 'backend-plugins/shop-industry-food/food-core/src'
 
 
 class WorkflowTest(unittest.TestCase):
+    def test_beauty_triggers_are_installed_once_from_migrations(self):
+        review = module('review-workflow-db.py')
+        design = """DELIMITER $$
+CREATE TRIGGER bty_scope BEFORE INSERT ON rsv_booking FOR EACH ROW
+BEGIN
+  SET NEW.deleted=0;
+END$$
+CREATE TRIGGER fnb_scope BEFORE INSERT ON fnb_example FOR EACH ROW
+BEGIN
+  SET NEW.deleted=0;
+END$$
+DELIMITER ;
+"""
+        common = review.without_beauty_triggers(design)
+        self.assertNotIn('bty_scope', common)
+        self.assertIn('CREATE TRIGGER fnb_scope', common)
+        self.assertEqual(1, common.count('END$$'))
+
     def test_no_retired_banquet_in_design(self):
         fixtures = ddl.ROOT.glob('backend-plugins/shop-industry-*/*-core/src/test/resources/db/n_industry/V1__industry_design.sql')
         self.assertNotIn('ALTER TABLE `fnb_banquet_plan`', (FOOD / 'test/resources/db/n_industry/V2__industry_supplement.sql').read_text())

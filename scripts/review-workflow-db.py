@@ -54,6 +54,12 @@ def issues(name, typ, coll, nullable, unique):
     return flags
 
 
+def without_beauty_triggers(sql):
+    """美业表由模块 Flyway 重建，依附它们的触发器也随迁移安装。"""
+    return re.sub(r'^CREATE TRIGGER bty_\w+ [^\n]+ ON (?:bty_|rsv_)\w+ FOR EACH ROW\nBEGIN\n.*?^END\$\$$',
+                  '', sql, flags=re.M | re.S)
+
+
 def build(server):
     libs = json.loads(ddl.MAP_FILE.read_text())['libs']
     sources = {}
@@ -68,7 +74,7 @@ def build(server):
             if db == IND:
                 sql = re.sub(r'CREATE TABLE `(?:bty_|rsv_|ind_guest_registration)[^\n]+.*?\n\) ENGINE=[^\n]+',
                              '', sql, flags=re.S)
-                server.run(sql, db)
+                server.run(without_beauty_triggers(sql), db)
                 for n in ('01', '02', '07', '08', '09', '10', '11', '13', '15', '17', '20', '21'):
                     script, = [p for p in FOOD.glob(n + '-n_industry-*.sql') if not p.stem.endswith('-rollback')]
                     server.run(script.read_text(), db)
