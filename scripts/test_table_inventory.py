@@ -47,6 +47,18 @@ class InventoryTest(unittest.TestCase):
             self.assertIn(name, self.excluded)
         self.assertIn('检查表是否存在', self.excluded['lgs_push_event'][0])
 
+    def test_usage(self):
+        from table_inventory import usage, history
+        calls = usage()
+        self.assertIn('ord_store_order', calls)
+        self.assertIn('ops_session', calls)
+        self.assertNotIn('mall_order', calls)
+        extra = history(self.rows, self.excluded)
+        self.assertIn('ind_commission_rule', extra)
+        self.assertIn('mch_trusted_device', extra)
+        self.assertFalse(set(extra) & set().union(*self.rows.values()))
+        self.assertFalse(set(extra) - labels().keys())
+
     def test_sql(self):
         source = '// FROM gone_table\nString q = "INSERT INTO real_table VALUES(1) ON DUPLICATE KEY UPDATE some_col = 2";'
         self.assertEqual(set(java_references(source)), {'real_table'})

@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import re
 import subprocess
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from mapper_routes import HANDLE_DB, handle
@@ -249,59 +250,198 @@ def link(src):
     return f'[{Path(file).name}{" " + line if line else ""}](../../../{src})'
 
 
-def inventory_doc(rows):
+# Dynamic table names require a second source besides the literal (session profile,
+# JDBC adapter or framework configuration). A table-name constant alone is insufficient.
+DYNAMIC = {
+    'SessionDao': ('profile.sessionTable()', 'ops_session usr_session mch_session'),
+    'LoginLogDao': ('profile.loginLogTable()', 'ops_login_log usr_login_log mch_login_log'),
+    'JdbcOutboxStore': ('source.prefix', 'sys_outbox sys_outbox_delivery sys_outbox_stream sys_outbox_operation'),
+    'JdbcDocumentNumberRepository': ('+numbers+', 'sys_document_number'),
+    'CosIdSequences': ('"sys_number_range"', 'sys_number_range'),
+    'JobLockConfiguration': ('new JdbcTemplateLockProvider(', 'shedlock'),
+    'BannedWordTable': ('"risk_banned_word"', 'risk_banned_word'),
+}
+DECLARATION = re.compile(r'\binterface\s+(\w+)\s+extends\s+(?:[\w.]+\.)?\w+Mapper\s*<\s*([\w.]+)')
+VARIABLE = re.compile(r'\b(\w+Mapper)\s+(\w+)\b(?=\s*[,;)=])')
+CALL = re.compile(r'\b(\w+)\s*\.\s*(\w+)\s*\(')
+
+
+def usage():
+    """Locate production SQL or a call through a typed mapper, not just its declaration."""
+    evidence, dynamic, literals = {}, {}, set()
+    secrets = {var: mapper for mapper, var in VARIABLE.findall(read(
+        next(p for p in source_files() if p.name == 'SecretStoreMappers.java')))}
+    entities, bindings, callers = defaultdict(set), defaultdict(set), defaultdict(list)
+    custom = []
+    methods = defaultdict(set)
+    for path in source_files():
+        if path.suffix != '.java' or '/db/migration/' in str(path):
+            continue
+        raw = read(path)
+        if '_' not in raw and 'Mapper' not in raw and path.stem not in DYNAMIC:
+            continue
+        source = code_only(raw)
+        literals.update(LITERAL.findall(source))
+        if path.stem in DYNAMIC:
+            marker, names = DYNAMIC[path.stem]
+            if marker in source:
+                for name in names.split():
+                    dynamic[name] = ('动态表名' if name != 'shedlock' else '框架锁表',
+                                     location(path, source, source.index(marker)))
+        if path.stem == 'JdbcDocumentNumberRepository' and '+SEQUENCES+' in source:
+            dynamic['sys_sequence'] = ('动态表名', location(path, source, source.index('+SEQUENCES+')))
+        for name, cls in ENTITY.findall(source):
+            entities[cls].add(name)
+        for decl in DECLARATION.finditer(source):
+            mapper, cls = decl.groups()
+            bindings[mapper].add((path.stem, cls.split('.')[-1]))
+            methods[mapper].update(re.findall(r'\b(\w+)\s*\(', source[decl.end():].split('}', 1)[0]))
+        for token in TOKEN.finditer(source):
+            if re.search(r'(?i)\b(?:where\s+1\s*=\s*0|limit\s+0)\b', token[0]):
+                continue
+            for name in java_references(token[0]):
+                evidence.setdefault(name, ('SQL', location(path, source, token.start())))
+        body = TOKEN.sub(lambda m: ' ' * len(m[0]), source)
+        if 'Mapper' in body:
+            owners = {m: owner for owner, m in re.findall(r'\b(\w+)\.(\w+Mapper)\b', body) if owner[0].isupper()}
+            variables = {var: mapper for mapper, var in VARIABLE.findall(body)}
+            for call in CALL.finditer(body):
+                if call[1] in variables:
+                    mapper = variables[call[1]]
+                    if re.match(r'(?:select|insert|delete|update)\w*$', call[2]):
+                        callers[(owners.get(mapper), mapper)].append(location(path, source, call.start()))
+                    else:
+                        custom.append((owners.get(mapper), mapper, call[2], location(path, source, call.start())))
+        if 'CatalogPersistence db' in body:
+            match = re.search(r'\bdb\.items\.(select\w*|insert|update\w*)\(', body)
+            if match:
+                callers[('CommerceMappers', 'SyncRunItemMapper')].append(location(path, source, match.start()))
+        if 'SecretStoreMappers' in body:
+            for call in re.finditer(r'\bdb\.(\w+)\(\)\.(?:insert|select\w*|update\w*|delete\w*)\(', body):
+                callers[('SecretMappers', secrets[call[1]])].append(location(path, source, call.start()))
+    for owner, mapper, method, src in custom:
+        if method in methods[mapper]:
+            callers[(owner, mapper)].append(src)
+    for (owner, mapper), sources in callers.items():
+        names = {name for container, cls in bindings[mapper] if not owner or owner == container
+                 for name in entities[cls]}
+        if len(names) == 1:
+            evidence[next(iter(names))] = ('Mapper 调用', sources[0])
+    for name, record in dynamic.items():
+        if name in literals or name == 'shedlock':
+            evidence.setdefault(name, record)
+    return evidence
+
+
+def history(rows, excluded):
+    """Retain the migration namespace separately from actual runtime ownership."""
+    ddl = Path('docs/technical/design/schema/ddl')
+    libs = json.loads(read(ddl / 'flyway-map.json'))['libs']
+    current = set().union(*rows.values())
+    extra = {t: ('待核对', why, src) for t, (why, src) in excluded.items()}
+    for db, cfg in libs.items():
+        if cfg.get('external'):
+            continue
+        for field in ('ddl', 'supplement'):
+            if not cfg.get(field):
+                continue
+            for name, src in create_tables(ddl / cfg[field]):
+                if name in current:
+                    continue
+                _, why, evidence = extra.get(name, ('', '仅在回放设计中找到，未确认当前路由', src))
+                extra[name] = ('n_base' if db == 'n_common' else db, why, evidence)
+    if 'mch_store_device' in extra:
+        extra['mch_store_device'] = ('n_base', '改名为 ind_store_device，归行业库', 'scripts/gen-retail-ddl.py')
+    return extra
+
+
+def purposes():
     titles = labels()
+    directory = ROOT / 'docs/technical/design/schema/ddl'
+    for path in sorted(directory.glob('*.sql')) + sorted((directory / 'modules').glob('*.sql')):
+        if '待迁出' in path.name:
+            continue
+        for block in re.split(r'(?im)^CREATE TABLE ', read(path))[1:]:
+            table = re.match(r'(?:IF NOT EXISTS )?`?(\w+)', block)
+            comment = re.search(r"(?m)^\) ENGINE=.*?COMMENT='([^'\n]+)'", block)
+            if table and comment:
+                text = re.split('[。；]', comment[1])[0]
+                if 6 <= len(text) <= 50 and '|' not in text and not re.search('旧库|弃用|草案|待定|已删', text):
+                    titles[table[1]] = text
+    return titles
+
+
+STATES = ('有调用', '配置使用', '仅映射', '未见调用', '外仓待核')
+
+
+def status(db, name, ref, calls):
+    if name in calls:
+        kind, src = calls[name]
+        return ('有调用' if kind in ('SQL', 'Mapper 调用') else '配置使用', kind, src)
+    if db == 'n_mall':
+        return '外仓待核', '商城迁移', ref
+    if ref:
+        return '仅映射', '映射或常量', ref
+    return '未见调用', '仅建表定义', ''
+
+
+def inventory_doc(rows, calls, titles):
     lines = ['# v2 数据库表清单', '',
-             '按部署库名汇总生产代码、模块迁移和分库脚本。同一库内按表名去重。'
-             '本清单不连接线上数据库，无法证明迁移已执行或业务仍有流量。', '',
-             '| 数据库 | 范围 | 表数 | 有代码引用或常量 | 仅脚本定义 |',
-             '|---|---|---:|---:|---:|']
-    total = referenced = 0
+             '按部署库归集，同库同名表只计一次。使用状态依据本仓生产代码，不代表线上读写频率。', '',
+             '| 数据库 | 业务范围 | 表数 | ' + ' | '.join(STATES) + ' |',
+             '|---|---|---:|---:|---:|---:|---:|---:|']
+    total = Counter()
     for db, tables in rows.items():
-        count = sum(bool(src) for _, src, _ in tables.values())
-        total += len(tables)
-        referenced += count
-        lines.append(f'| [{db}](#{db}) | {SCHEMAS[db]} | {len(tables)} | {count} | {len(tables)-count} |')
-    lines += [f'| 合计 | 本仓覆盖 | {total} | {referenced} | {total-referenced} |', '',
-              '## 查阅范围', '',
-              '- [部署库清单](../../../deploy/ume/db-cleanup/databases.tsv)中另有'
-              + '、'.join(f'`{k}`（{v}）' for k, v in EXTERNAL.items())
-              + '。这些服务的完整迁移在独立仓库，未计入本仓表数。',
-              '- 主库、platform、common 按 `n_base` 归集。交易与商品使用 `n_trade_full`。'
-              '专题已[从会员库迁出](../../../backend/scripts/migrate-topic-slot-to-n-trade.sql)，只在交易库计数。'
-              '渠道插件按 Mapper 标记区分主库和交易库。商城按[搬表清单](../../../deploy/ume/n-mall-split/tables.tsv)列出。',
-              '- 行业表以插件路由为准。服务库依据模块迁移、部署脚本、Mapper 和 JDBC 数据源归集。'
-              '运单与轨迹按物流模块归集，履约模块仍保留同名 Mapper。'
-              '“代码”含 Mapper 映射和 SQL，“常量”含路由集合、会话配置等字面量。'
-              '仅脚本定义的表不能据此认定闲置。旧主库 db/migration、测试库和备份表不作为建表依据。',
-              '- [兼容表、已退役表与待核对引用](../design/旧库调用清单.md)单列。'
-              '代码用动态拼接或外部配置选择的表可能无法静态识别。',
-              '- 运行 `python3 scripts/table_inventory.py` 同步两份文档，追加 `--check` 只校验。']
+        counts = Counter(status(db, t, ref, calls)[0] for t, (_, ref, _) in tables.items())
+        total.update(counts)
+        lines.append(f'| [{db}](#{db}) | {SCHEMAS[db]} | {len(tables)} | '
+                     + ' | '.join(str(counts[s]) for s in STATES) + ' |')
+    lines += [f'| 合计 | 本仓覆盖 | {sum(total.values())} | ' + ' | '.join(str(total[s]) for s in STATES) + ' |',
+              '', '## 如何判断是否还在使用', '',
+              '- **有调用**表示找到生产 Java 中的 SQL 或 Mapper 方法调用。**配置使用**表示通过会话配置、动态表名、拦截器或锁服务访问。功能开关和部署配置会影响实际执行。',
+              '- **仅映射**表示只定位到 Mapper 或表名声明。**未见调用**表示只找到建表或迁移依据。**外仓待核**表示商城服务由独立仓库维护。后三类均不能据此判定可删。',
+              '- [历史表与待核对项](../design/旧库调用清单.md)另列旧名、退役、可选和归属不明的表，不计入上表。'
+              '已合并的公共表按 n_base 统计，商品专题[从会员库迁出](../../../backend/scripts/migrate-topic-slot-to-n-trade.sql)后只计入 n_trade_full。'
+              '渠道插件按 Mapper 分库，行业表按插件路由归集，物流运单和轨迹按物流模块归集。',
+              '- [部署清单](../../../deploy/ume/db-cleanup/databases.tsv)还列出'
+              + '、'.join(f'`{k}`（{v}）' for k, v in EXTERNAL.items()) + '，本仓无完整表定义。'
+              '商城依据[搬表清单](../../../deploy/ume/n-mall-split/tables.tsv)列出。',
+              '- 使用 `python3 scripts/table_inventory.py` 更新两份清单，追加 `--check` 校验。']
     for db, tables in rows.items():
-        lines += ['', '## ' + db, '', '| 表名 | 中文用途 | 依据 | 代码 | 迁移或路由 |', '|---|---|---|---|---|']
-        for name, (kind, ref, src) in sorted(tables.items()):
-            lines.append(f'| `{name}` | {titles.get(name, "待补充")} | {kind} | {link(ref)} | '
-                         f'{link(src) if src != ref else "同左"} |')
+        lines += ['', '## ' + db, '', '| 表名 | 用途 | 使用状态 | 判断依据 | 代码位置 | 迁移或路由 |',
+                  '|---|---|---|---|---|---|']
+        for name, (_, ref, src) in sorted(tables.items()):
+            state, kind, proof = status(db, name, ref, calls)
+            lines.append(f'| `{name}` | {titles[name]} | {state} | {kind} | {link(proof)} | {link(src)} |')
     return '\n'.join(lines) + '\n'
 
 
-def review_doc(excluded):
+def review_status(name, reason, calls):
+    if reason.startswith(('改名', '部署配置')):
+        return '旧名或别名'
+    if reason.startswith('餐饮已'):
+        return '已退役或迁出'
+    if name in calls:
+        return '有引用待核' if reason.startswith('代码有引用') else '可选或兼容'
+    if reason.startswith('仅在回放'):
+        return '未见调用'
+    return '待核对'
+
+
+def review_doc(extra, calls, titles):
     lines = ['# v2 旧库调用清单与待核对表', '', '状态：按代码生成，待核对项不作为删表依据。', '',
-             '这里列出未计入[分库清单](../reference/数据库表清单.md)的引用。'
-             '已退役、配置别名、功能开关和无法确认库归属的情况分别列出。'
-             '此表不能用作删表或删除兼容代码的依据。', '',
+             '本页收录未纳入[分库主清单](../reference/数据库表清单.md)的记录。按迁移来源分组，'
+             '不表示表仍部署在该库。n_job、n_report 在部署清理清单中已停用，仍有模块代码。'
+             '未定位来源的记录单独列出。', '',
              '运行 `python3 scripts/table_inventory.py` 更新，追加 `--check` 校验。']
     groups = defaultdict(list)
-    for name, (reason, src) in sorted(excluded.items()):
-        if reason.startswith('代码有引用'):
-            title = '代码有引用，库归属或启用条件待核对'
-        elif reason.startswith(('餐饮已', '改名', '部署配置')):
-            title = '改名、合并、配置别名与退役表'
-        else:
-            title = '可选表与迁移例外'
-        groups[title].append(f'| `{name}` | {reason} | {link(src)} |')
-    for title, entries in groups.items():
-        lines += ['', f'## {title}（{len(entries)}）', '', '| 表名 | 说明 | 依据 |', '|---|---|---|', *entries]
+    for name, (db, reason, src) in sorted(extra.items()):
+        state = review_status(name, reason, calls)
+        proof = calls.get(name, ('', ''))[1]
+        groups[db].append(f'| `{name}` | {titles[name]} | {state} | {reason} | {link(src)} | {link(proof)} |')
+    for title, entries in sorted(groups.items()):
+        lines += ['', f'## {title}（{len(entries)}）', '', '| 表名 | 用途 | 使用状态 | 说明 | 依据 | 引用 |',
+                  '|---|---|---|---|---|---|', *entries]
     return '\n'.join(lines) + '\n'
 
 
@@ -311,7 +451,9 @@ def main():
     parser.add_argument('--only', choices=['inventory', 'review'])
     args = parser.parse_args()
     rows, excluded = collect()
-    files = {'inventory': (DOC, inventory_doc(rows)), 'review': (REVIEW, review_doc(excluded))}
+    calls, titles = usage(), purposes()
+    files = {'inventory': (DOC, inventory_doc(rows, calls, titles)),
+             'review': (REVIEW, review_doc(history(rows, excluded), calls, titles))}
     stale = []
     for key, (target, content) in files.items():
         if args.only and args.only != key:
