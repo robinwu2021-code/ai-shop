@@ -8,7 +8,9 @@ class WriteBaseline {
     public static void main(String[] args) throws Exception {
         var old = new @OLD_FIXTURE@();
         var now = new BeautyBookingIT();
-        old.industryDatabase(Boolean.getBoolean("beauty.jdbc.old-cache") ? BeautyBookingIT.SESSION_OPTIONS : "");
+        String previous = Boolean.getBoolean("beauty.jdbc.old-cache") ? BeautyBookingIT.SESSION_OPTIONS : "";
+        if (Boolean.getBoolean("beauty.jdbc.old-server")) previous += "&useServerPrepStmts=true";
+        old.industryDatabase(previous);
         try (var oldPool = (HikariDataSource) old.sql.getDataSource()) {
             if (args[2].equals("19")) {
                 old.sql.execute("""

@@ -37,6 +37,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.apache.ibatis.executor.statement.StatementHandler;
+import org.apache.ibatis.mapping.ParameterMapping;
 import org.apache.ibatis.plugin.Interceptor;
 import org.apache.ibatis.plugin.Intercepts;
 import org.apache.ibatis.plugin.Invocation;
@@ -45,6 +46,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.SqlSessionTemplate;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -72,6 +74,8 @@ class BeautyBookingIT {
     static final class BucketTrace implements Interceptor {
         int calls;
         int unitWrites;
+        ParameterMapping bucketBinding;
+        ParameterMapping unitBinding;
         int rereads;
         int skillReads;
         int startWrites;
@@ -110,7 +114,13 @@ class BeautyBookingIT {
             if (statement.startsWith("UPDATE rsv_resource_bucket") && (statement.contains("id IN") || range)) {
                 bucketUpdatesById++;
             }
-            if (statement.startsWith("INSERT INTO rsv_booking_unit")) unitWrites++;
+            if (statement.startsWith("INSERT INTO rsv_resource_bucket")) {
+                bucketBinding = handler.getBoundSql().getParameterMappings().getFirst();
+            }
+            if (statement.startsWith("INSERT INTO rsv_booking_unit")) {
+                unitWrites++;
+                unitBinding = handler.getBoundSql().getParameterMappings().getFirst();
+            }
             if (statement.startsWith("SELECT * FROM rsv_booking") && !statement.contains("FOR UPDATE")
                     && statement.matches("(?s)SELECT \\* FROM rsv_booking\\s.*")) rereads++;
             return invocation.proceed();
@@ -183,6 +193,33 @@ class BeautyBookingIT {
         rule("W4", "STAFF1", "T", 720, 0, 1);
         sql.update("INSERT INTO rsv_personnel_skill (tenant_no,entity_no,skill_no,personnel_no,goods_no,valid_from,status)"
                 + " VALUES ('MAIN','E','SK1','P1','G1','2026-01-01 00:00:00','VERIFIED')");
+    }
+
+    @Test
+    void equalBatchesReuseMappingsButBindCurrentReservation() {
+        assertThat(write(() -> booking.reserve(S, src("A"), "A", room("ROOM1", 600, 660))).succeeded()).isTrue();
+        var bucket = trace.bucketBinding;
+        var unit = trace.unitBinding;
+        assertThat(write(() -> booking.reserve(S, src("B"), "B", room("ROOM2", 720, 780))).succeeded()).isTrue();
+        assertThat(sql.queryForObject("""
+                SELECT COUNT(*) FROM rsv_booking_unit u JOIN rsv_resource_bucket b
+                  ON b.tenant_no=u.tenant_no AND b.entity_no=u.entity_no AND b.bucket_no=u.bucket_no
+                WHERE u.hold_no='B' AND u.resource_no='ROOM2' AND b.resource_no='ROOM2'
+                  AND b.held_qty=1 AND u.start_at=b.start_at AND b.start_at>=? AND b.end_at<=?
+                """, Integer.class, local(720), local(780))).isEqualTo(12);
+        assertThat(trace.bucketBinding).isNotNull().isSameAs(bucket);
+        assertThat(trace.unitBinding).isNotNull().isSameAs(unit).isNotSameAs(bucket);
+    }
+
+    @Test
+    void failureAfter128UnitsRollsBackAllReservationWrites() {
+        sql.execute("ALTER TABLE rsv_booking_unit ADD CHECK (start_at < '2026-12-08 20:40:00')");
+        var plan = room("ROOM1", 600, 1260);
+        assertThrows(DataAccessException.class, () -> write(() -> booking.reserve(S, src("ROLL"), "ROLL", plan)));
+        assertThat(trace.unitWrites).isEqualTo(2);
+        for (String table : List.of("rsv_booking", "rsv_resource_bucket", "rsv_booking_unit")) {
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isZero();
+        }
     }
 
     @Test

@@ -951,8 +951,9 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
     }
 
     private static <T> void insertBatches(List<T> rows, java.util.function.ToIntFunction<List<T>> insert) {
-        for (int i = 0; i < rows.size(); i += 128) {
-            var batch = rows.subList(i, Math.min(i + 128, rows.size()));
+        int size = BookingMappers.INSERT_BATCH_SIZE;
+        for (int i = 0; i < rows.size(); i += size) {
+            var batch = rows.subList(i, Math.min(i + size, rows.size()));
             if (insert.applyAsInt(batch) != batch.size()) throw unavailable();
         }
     }

@@ -29,8 +29,10 @@ revision=6b6c1392fb
 if [[ ${4:-19} == hot || ${4:-19} == control || ${4:-19} == paired ]]; then revision=77f1b2b250; fi
 # 第五参数只接受已核对的历史版本，默认仍使用原对照组。
 old_cache=false
+old_server=false
 case ${5:-} in
     "") ;;
+    b6b280afbe) revision=$5; old_cache=true; old_server=true ;;
     7c55b537eb) revision=$5; old_cache=true ;;
     56b71eda41|7443f3a15c) revision=$5 ;;
     *) exit 2 ;;
@@ -60,6 +62,6 @@ sed 's/@OLD_FIXTURE@/PriorBeautyBookingIT/g' src/test/benchmark/WriteBaseline.ja
 "$JAVA_HOME/bin/javac" -J-Xmx256m -proc:none -parameters -cp "$cp" -d "$bench" \
     "$bench"/*.java
 "$JAVA_HOME/bin/java" -Xmx512m -cp "$bench:$cp" "-Dbeauty.pool.old=${pools%:*}" "-Dbeauty.pool.new=${pools#*:}" \
-    "-Dbeauty.jdbc.server=$server" \
+    "-Dbeauty.jdbc.old-server=$old_server" "-Dbeauty.jdbc.server=$server" \
     "-Dbeauty.jdbc.old-cache=$old_cache" "-Dbeauty.jdbc.cache=$cache" "-Dbeauty.test.admin-url=$url" \
     ai.neargo.shop.beauty.booking.WriteBaseline "${2:-8}" "${3:-35}" "${4:-19}"
