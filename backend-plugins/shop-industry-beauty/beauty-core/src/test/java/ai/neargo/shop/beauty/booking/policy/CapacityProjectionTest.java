@@ -161,7 +161,7 @@ class CapacityProjectionTest {
 
     private List<UnitUsageRow> unitRows() {
         return units.stream().map(u -> new UnitUsageRow("R", "B", START, START.plusMinutes(5), u.status(), 1,
-                u.hold(), "RELEASED".equals(u.status()) ? u.releasedAt() : null, null, bookings.get(u.hold())))
+                u.hold(), "RELEASED".equals(u.status()) ? u.releasedAt() : null, null, bookings.get(u.hold()), "S", "L"))
                 .toList();
     }
 

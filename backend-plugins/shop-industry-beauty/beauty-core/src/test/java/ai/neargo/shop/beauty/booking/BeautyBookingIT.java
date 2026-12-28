@@ -75,6 +75,8 @@ class BeautyBookingIT {
         int rereads;
         int skillReads;
         int startWrites;
+        int joinedWrites;
+        int bucketUpdatesById;
         int segmentReads;
         boolean boundedUnits;
         boolean scopedExceptions;
@@ -93,6 +95,10 @@ class BeautyBookingIT {
             }
             if (statement.contains("FROM rsv_personnel_skill")) skillReads++;
             if (statement.startsWith("INSERT") || statement.startsWith("UPDATE")) startWrites++;
+            if (statement.startsWith("UPDATE") && statement.contains(" JOIN ")) joinedWrites++;
+            if (statement.startsWith("UPDATE rsv_resource_bucket") && statement.contains("id IN")) {
+                bucketUpdatesById++;
+            }
             if (statement.startsWith("INSERT INTO rsv_booking_unit")) unitWrites++;
             if (statement.startsWith("SELECT * FROM rsv_booking") && !statement.contains("FOR UPDATE")
                     && statement.matches("(?s)SELECT \\* FROM rsv_booking\\s.*")) rereads++;
@@ -199,19 +205,23 @@ class BeautyBookingIT {
 
     @Test
     void reserveConfirmStartEnd() {
+        clock.set(NOW.plusNanos(123_999_999));
         var held = write(() -> booking.reserve(S, src("A1"), "H1", room("ROOM1", 600, 660)));
+        assertThat(trace.rereads).as("预留复用已插入的占用").isZero();
+        assertThat(held.hold()).isEqualTo(booking.hold(S, "H1").orElseThrow());
         assertThat(trace.calls).as("预留复用容量核验读到的桶，只读一次并批量写入").isEqualTo(2);
         assertThat(trace.unitWrites).as("十二格预约一次写入").isOne();
         assertThat(held.rejection()).isNull();
         assertThat(held.hold().status()).isEqualTo("HELD");
         assertThat(held.hold().version()).isEqualTo(1);
-        assertThat(held.hold().expiresAt()).isEqualTo(NOW.plusSeconds(900));
+        assertThat(held.hold().expiresAt()).isEqualTo(NOW.plusSeconds(900).plusMillis(123));
         assertThat(used(S, "ROOM1", 600)).isEqualTo(1);
 
         trace.calls = 0;
         trace.rereads = 0;
         var confirmed = write(() -> booking.confirm(S, src("A1"), new Target("H1", 1), room("ROOM1", 600, 660)));
-        assertThat(trace.calls).as("确认按资源批量核对并转移").isLessThanOrEqualTo(4);
+        assertThat(trace.bucketUpdatesById).as("确认按已核验的桶主键写入").isOne();
+        assertThat(trace.calls).as("确认复用准入的桶和单元，只读一次、更新一次").isEqualTo(2);
         assertThat(trace.rereads).as("确认复用占用锁的状态").isZero();
         assertThat(confirmed.hold()).isEqualTo(booking.hold(S, "H1").orElseThrow());
         assertThat(confirmed.hold().status()).isEqualTo("CONFIRMED");
@@ -225,7 +235,9 @@ class BeautyBookingIT {
         trace.startWrites = 0;
         var started = write(() -> booking.start(S, src("A1"), new Target("H1", 2), room("ROOM1", 600, 660), "L1"));
         assertThat(trace.calls).as("一个资源的十二个时段应批量检查和扣减").isEqualTo(2);
-        assertThat(trace.startWrites).as("首项单一来源时占用、桶和单元合并核销").isEqualTo(2);
+        assertThat(trace.joinedWrites).as("确认和开工都不做多表更新").isZero();
+        assertThat(trace.bucketUpdatesById).as("开工沿用桶主键").isEqualTo(2);
+        assertThat(trace.startWrites).as("容量、单元、占用、使用段各写一次").isEqualTo(4);
         assertThat(trace.rereads).as("开工后复用已上锁的占用").isZero();
         assertThat(started.hold().version()).isEqualTo(3);
         assertThat(started.hold().status()).isEqualTo("IN_USE");
@@ -533,6 +545,7 @@ class BeautyBookingIT {
         assertThat(replaced.rejection()).isNull();
         assertThat(replaced.hold().status()).isEqualTo("CONFIRMED");
         assertThat(replaced.hold().expiresAt()).isNull();
+        assertThat(replaced.hold()).isEqualTo(booking.hold(S, "H2").orElseThrow());
         var old = sql.queryForMap("SELECT status,is_current,termination_reason,replaced_by_hold_no,version"
                 + " FROM rsv_booking WHERE hold_no='H1'");
         assertThat(old).containsEntry("status", "RELEASED").containsEntry("termination_reason", "RESCHEDULED")
@@ -612,6 +625,50 @@ class BeautyBookingIT {
         assertThat(trace.segmentReads).isOne();
         assertThat(trace.boundedUnits).isTrue();
         assertThat(booking.facts(S, Set.of("ROOM1"), at(611)).getFirst().actualUsed()).isOne();
+    }
+
+    @Test
+    void confirmChecksSourceAndRollsBackExtraUnitsOutsideWindow() {
+        var plan = room("ROOM1", 600, 660);
+        var target = new Target("EXTRA", 1);
+        write(() -> booking.reserve(S, src("EXTRA"), "EXTRA", plan));
+        String change = "UPDATE rsv_booking_unit SET source_line_ref=? WHERE hold_no='EXTRA' AND start_at=?";
+        String original = sql.queryForObject("SELECT source_line_ref FROM rsv_booking_unit WHERE hold_no='EXTRA'"
+                + " AND start_at=?", String.class, local(655));
+        sql.update(change, "WRONG", local(655));
+        trace.startWrites = 0;
+        assertThrows(BizException.class, () -> write(() -> booking.confirm(S, src("EXTRA"), target, plan)));
+        assertThat(trace.startWrites).isZero();
+        sql.update(change, original, local(655));
+        sql.update("""
+                INSERT INTO rsv_booking_unit (tenant_no,entity_no,store_no,hold_no,unit_no,resource_no,
+                  bucket_no,start_at,end_at,qty,status,source_line_ref)
+                VALUES ('MAIN','E','S','EXTRA','STRAY','ROOM1','STRAY',?,?,1,'HELD','L1')
+                """, local(660), local(665));
+        assertThrows(BizException.class, () -> write(() -> booking.confirm(S, src("EXTRA"), target, plan)));
+        assertThat(counter("ROOM1", 600, "held_qty")).isOne();
+        assertThat(counter("ROOM1", 655, "confirmed_qty")).isZero();
+        assertThat(booking.hold(S, "EXTRA").orElseThrow().version()).isOne();
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM rsv_booking_unit WHERE status='HELD'", Integer.class))
+                .isEqualTo(13);
+    }
+
+    @Test
+    void switchedBucketReferenceCannotConsumeAnotherSlot() {
+        var plan = room("ROOM1", 600, 660);
+        var target = confirmed("SWAP", plan);
+        clock.set(at(610));
+        sql.update("""
+                UPDATE rsv_booking_unit SET bucket_no=(
+                  SELECT bucket_no FROM rsv_resource_bucket WHERE resource_no='ROOM1' AND start_at=?
+                ) WHERE hold_no='SWAP' AND start_at=?
+                """, local(600), local(655));
+        trace.startWrites = 0;
+        assertThrows(BizException.class, () -> write(() -> booking.start(S, src("SWAP"), target, plan, "L1")));
+        assertThat(trace.startWrites).as("桶号错配时写前失败").isZero();
+        assertThat(counter("ROOM1", 600, "confirmed_qty")).isOne();
+        assertThat(counter("ROOM1", 655, "confirmed_qty")).isOne();
+        assertThat(booking.hold(S, "SWAP").orElseThrow().version()).isEqualTo(2);
     }
 
     @Test
