@@ -94,10 +94,12 @@ public final class ScheduleBoardServiceImpl implements ScheduleBoardService {
 
     private List<ScheduleBoardVO.Resource> batch(BeautyBooking.Scope scope, List<RsvResource> rows,
             List<RsvScheduleRule> offs, StoreDay day) {
-        var numbers = rows.stream().map(RsvResource::getResourceNo).collect(Collectors.toSet());
+        var staff = new HashMap<String, String>();
+        for (var row : rows) staff.put(row.getResourceNo(), row.getPersonnelNo());
+        var numbers = staff.keySet();
         var shifts = db.booking.rosterWindows(scope, numbers, day.from(), day.to()).stream()
                 .collect(Collectors.groupingBy(BeautyBooking.Window::resourceNo));
-        var occupancies = occupancies(scope, numbers, day);
+        var occupancies = occupancies(scope, staff, day);
         var working = shifts.keySet();
         var active = working.isEmpty() ? Map.<String, BeautyBooking.Fact>of() : db.booking.facts(scope, working,
                 day.clipStart(day.now())).stream().collect(Collectors.toMap(BeautyBooking.Fact::resourceNo,
@@ -122,10 +124,10 @@ public final class ScheduleBoardServiceImpl implements ScheduleBoardService {
                 .sorted(Comparator.comparing(Off::startAt)).toList();
     }
 
-    private Map<String, List<Occupancy>> occupancies(BeautyBooking.Scope scope, Set<String> numbers, StoreDay day) {
+    private Map<String, List<Occupancy>> occupancies(BeautyBooking.Scope scope, Map<String, String> staff, StoreDay day) {
         Map<String, List<Occupancy>> result = new HashMap<>();
         var spans = db.read(() -> units.selectBoardSpans(scope.tenantNo(), scope.entityNo(),
-                scope.storeNo(), numbers, UtcTime.of(day.from()), UtcTime.of(day.to())));
+                scope.storeNo(), staff, UtcTime.of(day.from()), UtcTime.of(day.to())));
         for (HeldSpanRow held : spans.held()) {
             add(result, held.resourceNo(), new Occupancy(held.appointmentNo(), held.workOrderNo(), held.skuNo(),
                     ScheduleBoardVO.BOOKED, UtcTime.instant(held.startAt()), UtcTime.instant(held.endAt()), false),

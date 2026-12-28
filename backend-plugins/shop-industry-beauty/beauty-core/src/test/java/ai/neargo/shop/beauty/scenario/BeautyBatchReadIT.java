@@ -64,7 +64,7 @@ class BeautyBatchReadIT extends BeautyExecutionFixture {
             var units = context.getBean(BookingMappers.UnitMapper.class);
             var segments = context.getBean(BookingMappers.SegmentMapper.class);
             Runnable read = () -> {
-                var board = units.selectBoardSpans("MAIN", "E", "S", List.of("R1"), T0, T0.plusHours(1));
+                var board = units.selectBoardSpans("MAIN", "E", "S", Map.of("R1", "P1"), T0, T0.plusHours(1));
                 var held = board.held();
                 var used = board.used();
                 var overdue = segments.selectOverdueSpans("MAIN", T0, T0.plusHours(1), 40);
@@ -76,7 +76,7 @@ class BeautyBatchReadIT extends BeautyExecutionFixture {
             int queries = StoreSaleFixture.queries(context, read);
             timing("400 held + 400 used + 40 overdue", queries, read);
             assertThat(queries).isLessThanOrEqualTo(3);
-            var board = units.selectBoardSpans("MAIN", "E", "S", List.of("R1"), T0, T0.plusHours(1));
+            var board = units.selectBoardSpans("MAIN", "E", "S", Map.of("R1", "P1"), T0, T0.plusHours(1));
             assertThat(StoreSaleFixture.queries(context, () -> {
                 units.selectHeldForExceptions("MAIN", "E", "S", List.of("R1"), T0, T0.plusHours(1));
                 segments.selectRunning("MAIN", "E", "S", List.of("R1"), T0.plusMinutes(1));
@@ -102,16 +102,16 @@ class BeautyBatchReadIT extends BeautyExecutionFixture {
             assertThat(segments.selectOverdueSpans("MAIN", T0.plusMinutes(20), T0.plusHours(1), 40)).isEmpty();
             assertThat(segments.selectOverdueSpans("MAIN", T0, T0.plusMinutes(20), 40)).hasSize(40);
             afterFirstQuery(context, () -> sql.update("UPDATE bty_appointment SET deleted=1"));
-            var snapshot = units.selectBoardSpans("MAIN", "E", "S", List.of("R1"), T0, T0.plusHours(1));
+            var snapshot = units.selectBoardSpans("MAIN", "E", "S", Map.of("R1", "P1"), T0, T0.plusHours(1));
             assertThat(snapshot.held()).hasSize(400);
             assertThat(snapshot.used()).hasSize(400);
-            var removed = units.selectBoardSpans("MAIN", "E", "S", List.of("R1"), T0, T0.plusHours(1));
+            var removed = units.selectBoardSpans("MAIN", "E", "S", Map.of("R1", "P1"), T0, T0.plusHours(1));
             assertThat(removed.held()).isEmpty();
             assertThat(removed.used()).isEmpty();
             sql.update("UPDATE bty_appointment SET deleted=0");
-            assertThat(units.selectBoardSpans("OTHER", "E", "S", List.of("R1"), T0, T0.plusHours(1)).held())
+            assertThat(units.selectBoardSpans("OTHER", "E", "S", Map.of("R1", "P1"), T0, T0.plusHours(1)).held())
                     .isEmpty();
-            assertThat(units.selectBoardSpans("MAIN", "OTHER", "S", List.of("R1"), T0, T0.plusHours(1)).used())
+            assertThat(units.selectBoardSpans("MAIN", "OTHER", "S", Map.of("R1", "P1"), T0, T0.plusHours(1)).used())
                     .isEmpty();
             sql.update("UPDATE rsv_resource SET personnel_no='P2'");
             assertThat(segments.selectOverdueSpans("MAIN", T0, T0.plusHours(1), 60))
@@ -152,10 +152,23 @@ class BeautyBatchReadIT extends BeautyExecutionFixture {
     void boardKeepsBothResourcesForTheSameItemAndTime() throws Exception {
         seedBoard();
         BookingSeed.technician(sql, 2);
+        sql.update("UPDATE rsv_booking_segment SET resource_no='R2' WHERE segment_no IN ('351','352')");
         sql.update("UPDATE rsv_booking_unit SET resource_no='R2' WHERE bucket_no IN ('351','352')");
         runner().run(context -> {
             var units = context.getBean(BookingMappers.UnitMapper.class);
-            var held = units.selectBoardSpans("MAIN", "E", "S", List.of("R1", "R2"), T0, T0.plusHours(1)).held();
+            var held = units.selectBoardSpans("MAIN", "E", "S", Map.of("R1", "P1", "R2", "P2"), T0, T0.plusHours(1)).held();
+            var roster = new java.util.HashMap<String, String>();
+            roster.put("R1", null);
+            roster.put("R2", "CHANGED");
+            var next = units.selectBoardSpans("MAIN", "E", "S", roster, T0, T0.plusHours(1));
+            assertThat(next.used()).filteredOn(row -> "R2".equals(row.resourceNo())).hasSize(2);
+            var alone = units.selectBoardSpans("MAIN", "E", "S", Map.of("R2", "CHANGED"), T0, T0.plusHours(1));
+            assertThat(alone.used()).hasSize(2).allMatch(row -> "R2".equals(row.resourceNo()));
+            assertThat(alone.held()).hasSize(2).allMatch(row -> "R2".equals(row.resourceNo()));
+            assertThat(next.held()).filteredOn(row -> "R1".equals(row.resourceNo())).hasSize(398)
+                    .allMatch(row -> row.personnelNo() == null);
+            assertThat(next.held()).filteredOn(row -> "R2".equals(row.resourceNo())).hasSize(2)
+                    .allMatch(row -> "CHANGED".equals(row.personnelNo()));
             assertThat(held).hasSize(400);
             assertThat(held).filteredOn(row -> "R2".equals(row.resourceNo())).hasSize(2)
                     .allMatch(row -> "P2".equals(row.personnelNo()) && "SKU".equals(row.skuNo()));

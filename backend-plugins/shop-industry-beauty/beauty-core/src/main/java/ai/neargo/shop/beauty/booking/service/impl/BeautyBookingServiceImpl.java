@@ -130,12 +130,14 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
             requireVersion(held, target);
             var facts = lockRoots(scope, Set.of(), resourcesOf(frozen), true);
             var plan = admit(scope, frozen, facts, null, false);
-            verifyUnits(scope, held.getHoldNo(), plan, RsvBookingUnit.HELD);
-            for (var demand : plan.buckets()) {
-                var bucket = one(tables.buckets().selectSlot(scope.tenantNo(), scope.entityNo(), demand.resourceNo(),
-                        UtcTime.of(demand.startAt())));
-                one(tables.buckets().heldToConfirmed(scope.tenantNo(), scope.entityNo(), demand.resourceNo(),
-                        bucket.getBucketNo(), demand.quantity()));
+            if (!verifyUnits(scope, held.getHoldNo(), plan, RsvBookingUnit.HELD)) {
+                throw new Rejected(BeautyReasons.CAPACITY_UNAVAILABLE);
+            }
+            for (var batch : bucketBatches(plan)) {
+                if (tables.buckets().heldToConfirmed(scope.tenantNo(), scope.entityNo(), batch.resource(),
+                        batch.starts(), batch.quantity()) != batch.starts().size()) {
+                    throw unavailable();
+                }
             }
             if (tables.units().confirm(scope.tenantNo(), scope.entityNo(), scope.storeNo(), held.getHoldNo())
                     != plan.units().size()) {
@@ -250,8 +252,9 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
                     plan.buckets().stream().map(ResourceDemandNormalizer.BucketDemand::endAt)
                             .max(Instant::compareTo).orElseThrow());
             qualify(scope, item, plan, facts, new Shifts(roster, roster));
-            verifyUnits(scope, hold.getHoldNo(), plan, RsvBookingUnit.CONFIRMED);
+            boolean open = verifyUnits(scope, hold.getHoldNo(), plan, RsvBookingUnit.CONFIRMED);
             requireFree(scope, hold.getHoldNo(), item, plan, facts, now);
+            if (!open) throw new Rejected(BeautyReasons.CAPACITY_UNAVAILABLE);
             consumeBuckets(scope, plan);
             var at = UtcTime.of(now);
             if (tables.units().consume(scope.tenantNo(), scope.entityNo(), scope.storeNo(), hold.getHoldNo(),
@@ -272,8 +275,12 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
             if (first) {
                 one(tables.bookings().start(scope.tenantNo(), scope.entityNo(), scope.storeNo(), hold.getHoldNo(),
                         hold.getVersion(), at));
+                // 持有占用行锁，条件更新命中一行。沿用同一次写入的毫秒时间和版本。
+                hold.setStatus(RsvBooking.IN_USE);
+                hold.setExecutionStartedAt(at);
+                hold.setVersion(hold.getVersion() + 1);
             }
-            return success(scope, hold.getHoldNo());
+            return new Outcome(toHold(hold), null);
         });
     }
 
@@ -595,10 +602,6 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
             if ((long) proof.used() + (newHold ? demand.quantity() : 0) > proof.capacity()) {
                 throw new Rejected(BeautyReasons.CAPACITY_UNAVAILABLE);
             }
-            if (!newHold && proof.used() == proof.capacity() && !isOpen(scope, demand.resourceNo(),
-                    demand.startAt())) {
-                throw new Rejected(BeautyReasons.CAPACITY_UNAVAILABLE);
-            }
         }
         return plan;
     }
@@ -868,36 +871,44 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
         insertUnits(scope, facts, plan, holdNo, status);
     }
 
-    /** 计划计入时段桶并逐条写占用单元；{@code status} 是 HELD 或 CONFIRMED。 */
+    /** 在资源根锁内批取桶号、写占用单元；{@code status} 是 HELD 或 CONFIRMED。 */
     private void insertUnits(Scope scope, Map<String, Fact> facts, Plan plan, String holdNo, String status) {
         Map<Slot, String> bucketNos = new HashMap<>();
         boolean held = RsvBookingUnit.HELD.equals(status);
+        for (var batch : bucketBatches(plan)) {
+            for (var row : tables.buckets().selectSlots(scope.tenantNo(), scope.entityNo(),
+                    batch.resource(), batch.starts())) {
+                bucketNos.put(new Slot(batch.resource(), UtcTime.instant(row.getStartAt())), row.getBucketNo());
+            }
+        }
+        var created = new ArrayList<RsvResourceBucket>();
         for (var demand : plan.buckets()) {
             var slot = new Slot(demand.resourceNo(), demand.startAt());
-            var fact = facts.get(slot.resource());
-            var existing = tables.buckets().selectSlot(scope.tenantNo(), scope.entityNo(), slot.resource(),
-                    UtcTime.of(slot.start()));
-            String bucketNo;
-            if (existing.isEmpty()) {
-                var bucket = new RsvResourceBucket();
-                bucket.setTenantNo(scope.tenantNo());
-                bucket.setEntityNo(scope.entityNo());
-                bucket.setStoreNo(fact.storeNo());
-                bucket.setResourceNo(slot.resource());
-                bucket.setBucketNo(BizKey.next("RBB"));
-                bucket.setStartAt(UtcTime.of(slot.start()));
-                bucket.setEndAt(UtcTime.of(demand.endAt()));
-                bucket.setCapacity(fact.capacity());
-                one(tables.buckets().insertBucket(bucket));
-                bucketNo = bucket.getBucketNo();
-            } else {
-                bucketNo = one(existing).getBucketNo();
+            String bucketNo = bucketNos.get(slot);
+            if (bucketNo != null) {
+                one(held ? tables.buckets().addHeld(scope.tenantNo(), scope.entityNo(), slot.resource(), bucketNo,
+                        demand.quantity()) : tables.buckets().addConfirmed(scope.tenantNo(), scope.entityNo(),
+                        slot.resource(), bucketNo, demand.quantity()));
+                continue;
             }
-            bucketNos.put(slot, bucketNo);
-            one(held ? tables.buckets().addHeld(scope.tenantNo(), scope.entityNo(), slot.resource(), bucketNo,
-                    demand.quantity()) : tables.buckets().addConfirmed(scope.tenantNo(), scope.entityNo(),
-                    slot.resource(), bucketNo, demand.quantity()));
+            var fact = facts.get(slot.resource());
+            if (demand.quantity() > fact.capacity()) throw unavailable();
+            var bucket = new RsvResourceBucket();
+            bucket.setTenantNo(scope.tenantNo());
+            bucket.setEntityNo(scope.entityNo());
+            bucket.setStoreNo(fact.storeNo());
+            bucket.setResourceNo(slot.resource());
+            bucket.setBucketNo(BizKey.next("RBB"));
+            bucket.setStartAt(UtcTime.of(slot.start()));
+            bucket.setEndAt(UtcTime.of(demand.endAt()));
+            bucket.setCapacity(fact.capacity());
+            bucket.setHeldQty(held ? demand.quantity() : 0);
+            bucket.setConfirmedQty(held ? 0 : demand.quantity());
+            created.add(bucket);
+            bucketNos.put(slot, bucket.getBucketNo());
         }
+        insertBatches(created, tables.buckets()::insertBuckets);
+        var units = new ArrayList<RsvBookingUnit>();
         for (var unit : plan.units()) {
             var row = new RsvBookingUnit();
             row.setTenantNo(scope.tenantNo());
@@ -912,7 +923,15 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
             row.setQty(unit.quantity());
             row.setStatus(status);
             row.setSourceLineRef(unit.sourceLineRef());
-            one(tables.units().insertUnit(row));
+            units.add(row);
+        }
+        insertBatches(units, tables.units()::insertUnits);
+    }
+
+    private static <T> void insertBatches(List<T> rows, java.util.function.ToIntFunction<List<T>> insert) {
+        for (int i = 0; i < rows.size(); i += 128) {
+            var batch = rows.subList(i, Math.min(i + 128, rows.size()));
+            if (insert.applyAsInt(batch) != batch.size()) throw unavailable();
         }
     }
 
@@ -979,18 +998,21 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
     }
 
     /** 冻结计划（或其中一个项目）必须与占用时写下的单元逐条相同。 */
-    private void verifyUnits(Scope scope, String holdNo, Plan plan, String unitStatus) {
+    private boolean verifyUnits(Scope scope, String holdNo, Plan plan, String unitStatus) {
         var lines = linesOf(plan);
-        var original = tables.units().selectByHold(scope.tenantNo(), scope.entityNo(), scope.storeNo(), holdNo)
-                .stream().filter(row -> lines.contains(row.getSourceLineRef())
-                        && unitStatus.equals(row.getStatus()) && row.getReleasedAt() == null
-                        && row.getConsumedAt() == null)
-                .map(row -> new Unit(row.getResourceNo(), row.getSourceLineRef(), UtcTime.instant(row.getStartAt()),
-                        UtcTime.instant(row.getEndAt()), row.getQty()))
-                .toList();
-        if (original.size() != plan.units().size() || !new HashSet<>(original).equals(new HashSet<>(plan.units()))) {
-            throw unavailable();
+        var original = new HashSet<Unit>();
+        int count = 0;
+        boolean open = true;
+        var rows = tables.units().plannedUnits(scope.tenantNo(), scope.entityNo(), scope.storeNo(), holdNo);
+        for (var row : CapacityProjection.bounded(rows)) {
+            if (!lines.contains(row.sourceLineRef()) || !unitStatus.equals(row.status())) continue;
+            original.add(new Unit(row.resourceNo(), row.sourceLineRef(), UtcTime.instant(row.startAt()),
+                    UtcTime.instant(row.endAt()), row.qty()));
+            count++;
+            open &= row.openSlot();
         }
+        if (count != plan.units().size() || !original.equals(new HashSet<>(plan.units()))) throw unavailable();
+        return open;
     }
 
     /** 一个项目现在开着的段；别的项目的段不看。 */
@@ -1071,35 +1093,28 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
         return segment;
     }
 
+    private record BucketBatch(String resource, int quantity, List<LocalDateTime> starts) {}
+
     // 计划已按资源和时间去重、排序。按相邻的资源及数量分批，沿用原锁序。
-    // Rejected 会被转换成业务返回，必须先检查完所有批次；扣减行数异常则抛出异常回滚。
-    private void consumeBuckets(Scope scope, Plan plan) {
-        record Batch(String resource, int quantity, List<LocalDateTime> starts) {}
-        var groups = new ArrayList<Batch>();
+    private static List<BucketBatch> bucketBatches(Plan plan) {
+        var groups = new ArrayList<BucketBatch>();
         for (var slot : plan.buckets()) {
             if (groups.isEmpty() || !groups.getLast().resource().equals(slot.resourceNo())
                     || groups.getLast().quantity() != slot.quantity() || groups.getLast().starts().size() == 128) {
-                groups.add(new Batch(slot.resourceNo(), slot.quantity(), new ArrayList<>()));
+                groups.add(new BucketBatch(slot.resourceNo(), slot.quantity(), new ArrayList<>()));
             }
             groups.getLast().starts().add(UtcTime.of(slot.startAt()));
         }
-        for (var batch : groups) {
-            if (tables.buckets().countOpen(scope.tenantNo(), scope.entityNo(), batch.resource(), batch.starts())
-                    != batch.starts().size()) {
-                throw new Rejected(BeautyReasons.CAPACITY_UNAVAILABLE);
-            }
-        }
-        for (var batch : groups) {
+        return groups;
+    }
+
+    private void consumeBuckets(Scope scope, Plan plan) {
+        for (var batch : bucketBatches(plan)) {
             if (tables.buckets().consumeConfirmed(scope.tenantNo(), scope.entityNo(), batch.resource(),
                     batch.starts(), batch.quantity()) != batch.starts().size()) {
                 throw unavailable();
             }
         }
-    }
-
-    private boolean isOpen(Scope scope, String resource, Instant start) {
-        return tables.buckets().selectSlot(scope.tenantNo(), scope.entityNo(), resource, UtcTime.of(start)).stream()
-                .map(RsvResourceBucket::getStatus).toList().equals(List.of(RsvResourceBucket.OPEN));
     }
 
     // ---------------------------------------------------------------- 读表

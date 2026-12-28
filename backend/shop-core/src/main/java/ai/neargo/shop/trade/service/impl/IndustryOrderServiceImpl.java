@@ -988,7 +988,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         if (command.mode() == Mode.POSTPAY) sub.setDineIdemKey(intent.getIdemKey());
         sub.setRequireBuyerConfirm(guard.buyerConfirm() ? 1 : 0);
         sub.setBuyerNickname(guard.buyerNickname());
-        ai.neargo.shop.trade.order.StoreOrderWriter.insert(subOrders, projection, sub, staff);
+        ai.neargo.shop.trade.order.StoreOrderWriter.insert(subOrders, projection, sub, staff,
+                command.mode() == Mode.POSTPAY ? order : null);
         var allocations = new ArrayList<Allocation>();
         var evidence = new ArrayList<Object>();
         // 占用建单锁期间只解析一次冻结方案。同一套餐行可含多个独立计价的组件。

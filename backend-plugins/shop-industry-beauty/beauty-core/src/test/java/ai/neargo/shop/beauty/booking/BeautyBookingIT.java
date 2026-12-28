@@ -71,11 +71,17 @@ class BeautyBookingIT {
     @Intercepts(@Signature(type = StatementHandler.class, method = "prepare", args = {Connection.class, Integer.class}))
     static final class BucketTrace implements Interceptor {
         int calls;
+        int unitWrites;
+        int rereads;
 
         @Override
         public Object intercept(Invocation invocation) throws Throwable {
             var handler = (StatementHandler) invocation.getTarget();
             if (handler.getBoundSql().getSql().contains("rsv_resource_bucket")) calls++;
+            var statement = handler.getBoundSql().getSql().strip();
+            if (statement.startsWith("INSERT INTO rsv_booking_unit")) unitWrites++;
+            if (statement.startsWith("SELECT * FROM rsv_booking") && !statement.contains("FOR UPDATE")
+                    && statement.matches("(?s)SELECT \\* FROM rsv_booking\\s.*")) rereads++;
             return invocation.proceed();
         }
     }
@@ -142,6 +148,24 @@ class BeautyBookingIT {
     }
 
     @Test
+    void missingLastSlotOrInsufficientHoldCannotPartiallyConfirm() {
+        var plan = room("ROOM1", 600, 1260);
+        var target = new Target("PART", 1);
+        assertThat(write(() -> booking.reserve(S, src("PART"), "PART", plan)).rejection()).isNull();
+        String slot = " WHERE resource_no='ROOM1' AND start_at=?";
+        sql.update("UPDATE rsv_resource_bucket SET held_qty=0" + slot, local(1255));
+        assertThrows(BizException.class, () -> write(() -> booking.confirm(S, src("PART"), target, plan)));
+        assertThat(counter("ROOM1", 600, "held_qty")).isOne();
+        assertThat(counter("ROOM1", 600, "confirmed_qty")).isZero();
+        sql.update("DELETE FROM rsv_resource_bucket" + slot, local(1255));
+        // 有占用却缺容量桶属于数据损坏，容量投影应在写入前拒绝。
+        var missing = assertThrows(BizException.class, () -> write(() -> booking.confirm(S, src("PART"), target, plan)));
+        assertEquals(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE, missing.errorCode());
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM rsv_booking_unit WHERE status='HELD'",
+                Integer.class)).isEqualTo(132);
+    }
+
+    @Test
     void closedLastSlotOrInsufficientCapacityCannotPartiallyConsume() {
         // 刻意跨过 128 个时段的批次边界，失败点落在第二批。
         var plan = room("ROOM1", 600, 1260);
@@ -162,13 +186,17 @@ class BeautyBookingIT {
     @Test
     void reserveConfirmStartEnd() {
         var held = write(() -> booking.reserve(S, src("A1"), "H1", room("ROOM1", 600, 660)));
+        assertThat(trace.calls).as("新时段批量读取并写入").isLessThanOrEqualTo(4);
+        assertThat(trace.unitWrites).as("十二格预约一次写入").isOne();
         assertThat(held.rejection()).isNull();
         assertThat(held.hold().status()).isEqualTo("HELD");
         assertThat(held.hold().version()).isEqualTo(1);
         assertThat(held.hold().expiresAt()).isEqualTo(NOW.plusSeconds(900));
         assertThat(used(S, "ROOM1", 600)).isEqualTo(1);
 
+        trace.calls = 0;
         var confirmed = write(() -> booking.confirm(S, src("A1"), new Target("H1", 1), room("ROOM1", 600, 660)));
+        assertThat(trace.calls).as("确认按资源批量核对并转移").isLessThanOrEqualTo(4);
         assertThat(confirmed.hold().status()).isEqualTo("CONFIRMED");
         assertThat(confirmed.hold().version()).isEqualTo(2);
         assertThat(counter("ROOM1", 600, "confirmed_qty")).isEqualTo(1);
@@ -176,8 +204,11 @@ class BeautyBookingIT {
 
         clock.set(at(610));
         trace.calls = 0;
+        trace.rereads = 0;
         var started = write(() -> booking.start(S, src("A1"), new Target("H1", 2), room("ROOM1", 600, 660), "L1"));
         assertThat(trace.calls).as("一个资源的十二个时段应批量检查和扣减").isEqualTo(2);
+        assertThat(trace.rereads).as("开工后复用已上锁的占用").isZero();
+        assertThat(started.hold().version()).isEqualTo(3);
         assertThat(started.hold().status()).isEqualTo("IN_USE");
         assertThat(started.hold().startedAt()).isEqualTo(at(610));
         assertThat(counter("ROOM1", 600, "confirmed_qty")).isZero();

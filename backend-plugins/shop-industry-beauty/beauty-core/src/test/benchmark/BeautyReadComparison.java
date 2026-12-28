@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.beauty.booking.mapper.BaselineBookingMappers;
 import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
+import ai.neargo.shop.beauty.booking.mapper.PreviousBookingMappers;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission;
 import ai.neargo.shop.beauty.entity.BtyTradeBinding;
 import ai.neargo.shop.beauty.mapper.BaselineBeautyMappers;
@@ -26,6 +27,8 @@ import org.springframework.context.ApplicationContext;
 
 /** compare.sh 临时编译拆分前的 Mapper，与当前 Mapper 共用连接池、事务管理器和拦截器。 */
 public class BeautyReadComparison {
+    private static final String BASELINE = System.getProperty("beauty.read.baseline", "all");
+    private static final boolean BOARD_ONLY = !BASELINE.equals("all");
     private static final List<String> RESOURCES = List.of("R1");
 
     private static void board(List<?> held, List<?> used, List<?> overdue) {
@@ -56,10 +59,20 @@ public class BeautyReadComparison {
                     if (booking) {
                         var oldUnits = context.getBean(BaselineBookingMappers.UnitMapper.class);
                         var oldSegments = context.getBean(BaselineBookingMappers.SegmentMapper.class);
+                        var priorUnits = context.getBean(PreviousBookingMappers.UnitMapper.class);
+                        var priorSegments = context.getBean(PreviousBookingMappers.SegmentMapper.class);
                         var units = context.getBean(BookingMappers.UnitMapper.class);
                         var segments = context.getBean(BookingMappers.SegmentMapper.class);
                         var now = T0.plusMinutes(1);
                         compare(context, "booking", mode, n, sku -> {
+                            if (BASELINE.equals("prior")) {
+                                var spans = priorUnits.selectBoardSpans("MAIN", "E", "S", RESOURCES, T0, T0.plusHours(1));
+                                board(spans.held(), spans.used(), priorSegments.selectOverdueSpans(
+                                        "MAIN", T0, T0.plusHours(1), 40));
+                                assertThat(spans.held()).filteredOn(row -> row.skuNo() == null).hasSize(350);
+                                assertThat(spans.used()).filteredOn(row -> sku.equals(row.skuNo())).hasSize(50);
+                                return;
+                            }
                             var held = oldUnits.selectHeldSpans("MAIN", "E", "S", RESOURCES, T0, T0.plusHours(1));
                             var used = oldSegments.selectUsedSpans("MAIN", "E", "S", RESOURCES,
                                     direct ? now : T0, direct ? now : T0.plusHours(1));
@@ -74,7 +87,7 @@ public class BeautyReadComparison {
                                         segments.selectRunning("MAIN", "E", "S", RESOURCES, now),
                                         segments.selectOverdueSpans("MAIN", T0, T0.plusHours(1), 40));
                             } else {
-                                var spans = units.selectBoardSpans("MAIN", "E", "S", RESOURCES, T0, T0.plusHours(1));
+                                var spans = units.selectBoardSpans("MAIN", "E", "S", Map.of("R1", "P1"), T0, T0.plusHours(1));
                                 board(spans.held(), spans.used(), segments.selectOverdueSpans("MAIN", T0, T0.plusHours(1), 40));
                                 assertThat(spans.held()).filteredOn(row -> row.skuNo() == null).hasSize(350);
                                 assertThat(spans.used()).filteredOn(row -> sku.equals(row.skuNo())).hasSize(50);
@@ -96,13 +109,13 @@ public class BeautyReadComparison {
             } finally {
                 fixture.clear();
             }
-            if (direct) break;
+            if (direct || BOARD_ONLY) break;
         }
     }
 
     private static void concurrent(String name, int workers, int n, List<Consumer<String>> runs, String value) {
         try (var pool = java.util.concurrent.Executors.newFixedThreadPool(workers)) {
-            for (int round = 0; round < 4; round++) {
+            for (int round = 0; round < (BOARD_ONLY ? 6 : 4); round++) {
                 for (int j = 0; j < 2; j++) {
                     int k = (round + j) % 2;
                     long[] samples = new long[workers * n];
@@ -112,7 +125,7 @@ public class BeautyReadComparison {
                         int offset = worker * n;
                         jobs.add(pool.submit(() -> {
                             var run = runs.get(k);
-                            for (int i = 0; i < 10; i++) run.accept(value);
+                            for (int i = 0; i < (BOARD_ONLY ? 61 : 10); i++) run.accept(value);
                             start.await(30, java.util.concurrent.TimeUnit.SECONDS);
                             long begin = System.nanoTime();
                             for (int i = 0; i < n; i++) {
@@ -154,7 +167,7 @@ public class BeautyReadComparison {
         long[][] times = new long[runs.size()][n];
         int[] sql = new int[runs.size()];
         String value = initial;
-        for (int i = -5; i < n; i++) {
+        for (int i = BOARD_ONLY ? -101 : -5; i < n; i++) {
             if (mode.equals("mixed") && i >= 0 && i % 4 == 0) {
                 value = initial + i;
                 change.accept(value);

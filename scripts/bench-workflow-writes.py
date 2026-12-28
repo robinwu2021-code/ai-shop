@@ -4,6 +4,7 @@ import argparse
 import importlib.util
 import math
 import statistics
+import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -131,7 +132,54 @@ def counters(server):
     return {k: int(v) for k, v in (line.split() for line in rows.splitlines())}
 
 
+def projection_sql():
+    # 用构建后的 Java 常量，避免手写一个更便宜的刷新表达式。
+    source = ddl.ROOT / 'backend/shop-core/target/classes/ai/neargo/shop/trade/order/projection/StoreOrderProjectionSql.class'
+    if not source.exists():
+        raise SystemExit('请先编译 shop-core')
+    fields = subprocess.check_output(['javap', '-constants', str(source)], text=True)
+    line = next(row for row in fields.splitlines() if 'java.lang.String SET = ' in row)
+    return line.split(' = "', 1)[1].removesuffix('";')
+
+
+def placement(key, worker, db, refresh):
+    intent = statements('postpay', key, worker, False)[0]
+    sub = f'S{key}'
+    group = (f"INSERT INTO ord_pay_group(pay_group_no,user_no,status,currency,pay_scene,points_integrated) "
+             f"VALUES ('{key}','U','WAIT_PAY','TWD','POS',0)")
+    fields = "store_order_no,pay_group_no,store_no,entity_no,fulfillment,order_kind,pay_state,status"
+    values = f"'{sub}','{key}','S','E','DINE_IN','DINE_BATCH','UNPAID','WAIT_PAY'"
+    if db != 'trade27':
+        fields += ',dine_idem_key'
+        values += f",'B{key}'"
+    if db.endswith('_init'):
+        fields += ',pay_scene,pay_stage,progress,points_integrated'
+        values += ",'POS','NONE','NONE',0"
+    order = f"INSERT INTO ord_store_order({fields}) VALUES ({values})"
+    item = (f"INSERT INTO ord_item(store_order_no,pay_group_no,line_no,goods_no,sku_no,qty) "
+            f"VALUES ('{sub}','{key}','L{key}','G','K',1)")
+    if db.endswith('_init'):
+        return [intent, group, order, item]
+    bill = (f"SELECT COUNT(*) > 0 FROM ord_store_order WHERE store_order_no='{sub}' AND order_kind='NORMAL' "
+            "AND order_channel='STORE' AND fulfillment IN ('DINE_IN','STORE_PICKUP') "
+            "AND pay_state IN ('PAID','PARTIAL_REFUNDED','REFUNDED')")
+    return [intent, group, order, refresh + f" WHERE s.store_order_no='{sub}'", bill, item]
+
+
+def verify_projection(server, db, expected):
+    matched = server.run("""SELECT COUNT(*) FROM ord_store_order s
+        JOIN ord_pay_group g ON g.pay_group_no=s.pay_group_no
+        WHERE s.store_order_no=CONCAT('S',g.pay_group_no) AND s.pay_scene=g.pay_scene AND s.currency=g.currency AND s.progress='NONE'
+        AND s.pay_stage='NONE' AND s.points_integrated=g.points_integrated
+        AND s.paid_at IS NULL AND s.pay_deadline_at IS NULL AND s.payable_sealed_at IS NULL
+        AND s.offline_confirmed_by IS NULL AND s.offline_confirmed_at IS NULL
+        AND s.receipt_provenance IS NULL AND s.invoice_timing IS NULL AND s.client_order_no IS NULL""", db)[1]
+    if int(matched) != expected:
+        raise AssertionError((db, matched, expected))
+
+
 def bench(server, db, case, run, workers, n, confirmed=False, capacity=False):
+    refresh = projection_sql() if case == 'placement' else None
     start = threading.Barrier(workers + 1, timeout=20, action=lambda: clock.append(time.perf_counter()))
     clock = []
     def worker(k):
@@ -140,8 +188,11 @@ def bench(server, db, case, run, workers, n, confirmed=False, capacity=False):
             start.wait()
             for i in range(n):
                 key = f'{case if case not in ("book","serve","settle","start") else "appt"}-{run}-{k}-{i}'
-                batch = statements('serve' if case == 'start' else case, key, k, confirmed,
-                                   inline_key=db in ('trade30', 'trade31', 'trade32'), capacity=capacity)
+                if case == 'placement':
+                    batch = placement(key, k, db, refresh)
+                else:
+                    batch = statements('serve' if case == 'start' else case, key, k, confirmed,
+                                       inline_key=db in ('trade30', 'trade31', 'trade32'), capacity=capacity)
                 if case == 'start':
                     batch = bucket_changes(db, k) + batch
                 before = time.perf_counter_ns()
@@ -150,6 +201,8 @@ def bench(server, db, case, run, workers, n, confirmed=False, capacity=False):
                         conn.begin()
                         for sql in batch:
                             affected = cur.execute(sql)
+                            if case == 'placement' and sql.startswith('SELECT') and cur.fetchone()[0]:
+                                raise AssertionError('新点菜单不能触发账单收款')
                             if case == 'start':
                                 if sql.startswith('SELECT COUNT'):
                                     affected = cur.fetchone()[0]
@@ -410,8 +463,12 @@ def start_workload(server, args):
 
 
 def dining_workload(server, args):
-    # V32 仅新增只读过程。固定三份库轮转，避免五套索引挤占小实例的缓冲池。
-    dbs = [prepare(server, 'trade', v) for v in (27, 30, 32)]
+    # V32 仅新增只读过程。各版本轮转先后次序。
+    if args.domain == 'placement':
+        dbs = [prepare(server, 'trade', v) for v in (27, 30, 32)]
+        dbs.append(prepare(server, 'trade', 32, '_init'))
+    else:
+        dbs = [prepare(server, 'trade', v) for v in (27, 30, 32)]
 
     def io_counters():
         result = server.run("SHOW GLOBAL STATUS WHERE Variable_name IN "
@@ -431,7 +488,12 @@ def dining_workload(server, args):
                   after['Innodb_log_waits'] - before['Innodb_log_waits'], flush=True)
             expected = (8 + args.loops * run) * args.workers
             condition = "" if db == 'trade27' else " AND BINARY s.dine_idem_key=BINARY c.idem_key"
-            if args.domain == 'postpay':
+            if args.domain == 'placement':
+                if run == 0 and db == 'trade32':
+                    query = projection_sql() + " WHERE s.store_order_no='Splacement-0-0-0'"
+                    print('plan', db, server.run('EXPLAIN FORMAT=TRADITIONAL ' + query, db)[1])
+                verify_projection(server, db, expected)
+            if args.domain in ('postpay', 'placement'):
                 condition += (" AND i.source_batch_no IS NULL AND i.pay_group_no=c.pay_no"
                               " AND i.line_no=CONCAT('L',c.pay_no) AND c.idem_key=CONCAT('B',c.pay_no)"
                               " AND s.status='WAIT_PAY' AND s.pay_state='UNPAID'")
@@ -452,9 +514,9 @@ def main():
     parser.add_argument('--workers', type=int, default=4)
     parser.add_argument('--rounds', type=int, default=3)
     parser.add_argument('--loops', type=int, default=100)
-    parser.add_argument('--domain', choices=('trade','beauty','start','dine','postpay','all'), default='all')
+    parser.add_argument('--domain', choices=('trade','beauty','start','dine','postpay','placement','all'), default='all')
     parser.add_argument('--dine-cache-mib', type=int, choices=(256, 512, 1024),
-                        help='仅供 dine 或 postpay 隔离实例，对所有版本使用相同大小的 InnoDB 缓冲池。')
+                        help='仅供 dine、postpay 或 placement 隔离实例，对所有版本使用相同大小的 InnoDB 缓冲池。')
     parser.add_argument('--confirmed', action='store_true',
                         help='直接写已确认时段，核销使用实际来源行、状态和版本条件。默认用预留时段模拟批量写入。')
     parser.add_argument('--hot-runs', type=int, default=1, help='改派与换技师的交错轮数')
@@ -463,8 +525,8 @@ def main():
         parser.error('参数必须为正数')
     if args.workers > 100:
         parser.error("最多 100 个写入线程")
-    if args.dine_cache_mib and args.domain not in ('dine', 'postpay'):
-        parser.error('--dine-cache-mib 仅适用于 dine 或 postpay')
+    if args.dine_cache_mib and args.domain not in ('dine', 'postpay', 'placement'):
+        parser.error('--dine-cache-mib 仅适用于 dine、postpay 或 placement')
     if args.domain == 'start':
         args.confirmed = True
     server = ddl.Server(None, None)
@@ -474,7 +536,7 @@ def main():
         print(server.run('SELECT VERSION(),@@transaction_isolation,@@innodb_flush_log_at_trx_commit')[1])
         print('confirmed', args.confirmed, 'workers', args.workers, 'hot-runs', args.hot_runs)
         print('batch db case round commits tps p50_ms p95_ms waits wait_ms deadlocks timeouts retries')
-        if args.domain in ('dine', 'postpay'):
+        if args.domain in ('dine', 'postpay', 'placement'):
             if args.dine_cache_mib:
                 size = args.dine_cache_mib * 1024 ** 2
                 server.run(f"SET GLOBAL innodb_buffer_pool_size={size}")
