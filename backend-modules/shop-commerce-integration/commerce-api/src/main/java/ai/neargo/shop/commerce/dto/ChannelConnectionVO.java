@@ -13,4 +13,5 @@ public record ChannelConnectionVO(
         Owner sourceOwner,
         String fulfillmentProfile,
         String revisionNo,
-        long version) {}
+        long version,
+        String channelStoreKey) {}

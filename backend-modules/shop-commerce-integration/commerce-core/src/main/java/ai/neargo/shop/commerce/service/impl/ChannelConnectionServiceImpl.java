@@ -763,6 +763,7 @@ public class ChannelConnectionServiceImpl implements ChannelConnectionService, C
                 Owner.valueOf(revision.getSourceOwner()),
                 revision.getFulfillmentProfile(),
                 revision.getRevisionNo(),
-                row.getVersion());
+                row.getVersion(),
+                row.getChannelStoreKey());
     }
 }

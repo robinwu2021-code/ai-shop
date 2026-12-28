@@ -116,6 +116,9 @@ class ChannelFoundationPersistenceTest {
                             var link =
                                     connections.createConnection("E", "S", "A", create, "link-key");
                             assertThat(link.status()).isEqualTo("DRAFT");
+                            assertThat(link.channelStoreKey()).matches("[0-9a-f]{64}");
+                            assertThat(connections.getConnection("E", "S", link.connectionNo()).channelStoreKey())
+                                    .isEqualTo(link.channelStoreKey());
                             assertThat(link.sourceOwner()).isEqualTo(Owner.FOOD);
                             assertThat(
                                             connections.createConnection(

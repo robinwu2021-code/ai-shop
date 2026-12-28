@@ -89,7 +89,11 @@ public final class ChannelOrderContracts {
             long merchantReceivableMinor,
             long customerPayableMinor,
             Instant orderedAt,
-            long version) {}
+            long version,
+            String decisionOperationNo) {}
+
+    /** 每件商品对应的选项数量，金额为整行已包含的加价。 */
+    public record Choice(String externalRef, String title, String quantity, long amountMinor) {}
 
     public record Allocation(
             String linkNo,
@@ -112,9 +116,13 @@ public final class ChannelOrderContracts {
             long discountExTaxMinor,
             long taxMinor,
             long netMinor,
-            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Allocation> allocations) {
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Allocation> allocations,
+            String title,
+            String note,
+            List<Choice> choices) {
         public Line {
             allocations = List.copyOf(allocations);
+            choices = List.copyOf(choices);
         }
 
         public Line(
@@ -135,7 +143,7 @@ public final class ChannelOrderContracts {
                     discountExTaxMinor,
                     taxMinor,
                     netMinor,
-                    List.of());
+                    List.of(), null, null, List.of());
         }
     }
 

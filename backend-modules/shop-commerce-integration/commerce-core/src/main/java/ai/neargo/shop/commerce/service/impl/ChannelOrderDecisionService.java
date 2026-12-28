@@ -298,6 +298,8 @@ public final class ChannelOrderDecisionService implements ChannelRecoveryPort {
                                             row.getStoreNo(),
                                             row.getChannelOrderNo(),
                                             true);
+                            var gateway = data.gateways.get(c.connection().getProfileNo());
+                            if (gateway == null || !gateway.supportsAutomaticAcceptance()) return null;
                             if (current.getDecisionOperationNo() != null
                                     || !"PREPARED".equals(current.getImportStatus())
                                     || !"AUTO".equals(c.revision().getAcceptMode())) return null;

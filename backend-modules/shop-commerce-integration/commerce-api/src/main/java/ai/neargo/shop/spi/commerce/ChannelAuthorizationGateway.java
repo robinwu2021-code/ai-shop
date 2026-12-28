@@ -19,6 +19,18 @@ public interface ChannelAuthorizationGateway {
 
     Revocation revoke(RevocationContext context);
 
+    /** Only for a definitive denial before any uncertain provisioning write. */
+    final class AuthorizationDeclined extends IllegalStateException {
+        public AuthorizationDeclined() {
+            super("Authorization declined");
+        }
+    }
+
+    /** A locally generated start can be abandoned after expiry. Other protocols keep their original recovery. */
+    default AuthorizationRecovery queryAuthorization(AuthorizationQuery query, Instant expiresAt) {
+        return queryAuthorization(query);
+    }
+
     /**
      * Read-only original-key recovery never repeats a one-use code exchange. Legacy adapters stay
      * UNKNOWN.

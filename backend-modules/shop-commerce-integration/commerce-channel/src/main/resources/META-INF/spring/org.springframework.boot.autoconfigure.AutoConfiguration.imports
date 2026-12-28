@@ -27,3 +27,4 @@ ai.neargo.shop.commerce.channel.CommerceFoodWithdrawalClientAutoConfiguration
 ai.neargo.shop.commerce.channel.CommerceTaxNoticeClientAutoConfiguration
 ai.neargo.shop.commerce.channel.CommerceTaxSourceEventsAutoConfiguration
 ai.neargo.shop.commerce.channel.CommerceRetailFulfillmentSourceClientAutoConfiguration
+ai.neargo.shop.commerce.channel.uber.UberEatsAutoConfiguration

@@ -4168,7 +4168,7 @@
       "COM-069",
       "COM-070"
     ],
-    "limitations": "仅 Mock 适配及默认关闭可选配置；真实供应商合同、账号授权联验和运行接入均递延。平台 ACK/PAID/REFUNDED 不是本地资金凭证；原独立资金授权/退款 owner 未提供时 WAITING_FUNDS，原已发料退回 owner 未提供时等待，禁止自动回补熟制材料。PMS 财务 owner 缺失不闭环。零售读取原商品真实发布修订及显式 SKU，缺历史/日历/税/媒体/资金来源均失败关闭。RETAIL 原撤销 owner 尚无实现，不假成功清空。普通正向校验失败不能转为撤销；只有真实 DISABLED 审计证明和显式双门禁可完整替换空目录。前端、真实平台、部署和生产迁移均不在本轮完成口径。",
+    "limitations": "已支持 Mock 与默认关闭的 Uber Eats 台湾试点适配器并存。真实账号、支付证据来源及供应商联验待接入，见[首接设计](../TDD-多销售渠道与UberEats首接.md)。平台 ACK/PAID/REFUNDED 不是本地资金凭证；原独立资金授权/退款 owner 未提供时 WAITING_FUNDS，原已发料退回 owner 未提供时等待，禁止自动回补熟制材料。PMS 财务 owner 缺失不闭环。零售读取原商品真实发布修订及显式 SKU，缺历史/日历/税/媒体/资金来源均失败关闭。RETAIL 原撤销 owner 尚无实现，不假成功清空。普通正向校验失败不能转为撤销；只有真实 DISABLED 审计证明和显式双门禁可完整替换空目录。前端、真实门店联调、部署和生产迁移仍待验收。",
     "tests": "本轮 ALL 整批行为测试、架构/权限守卫、原生数据库验收尚未执行；源码/测试源码已编写，统一编译由主执行者记录。历史专项证据独立保存在 historicalTests，不代表本轮通过；最终编译及集中测试以 TDD 实际记录为准。",
     "migrations": [
       "commerce-core/src/main/resources/db/commerce-integration/V1__commerce_draft_resources.sql",

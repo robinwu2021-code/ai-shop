@@ -350,6 +350,8 @@ public class ChannelAuthorizationServiceImpl
                     gateway.exchange(authContext(work.account(), work.operation(), state), code);
             validateGrant(work.account(), grant);
             return finishGrant(work, grant, "SUCCEEDED");
+        } catch (ChannelAuthorizationGateway.AuthorizationDeclined denied) {
+            return finishGrant(work, null, "REJECTED");
         } catch (RuntimeException failure) {
             return finishGrant(work, null, "UNKNOWN");
         }
@@ -650,7 +652,8 @@ public class ChannelAuthorizationServiceImpl
                                     op.getCreatedBy(),
                                     op.getReturnTargetCode(),
                                     op.getCallbackConsumedAt() != null);
-                    var result = gateway(op.getProfileNo()).queryAuthorization(query);
+                    var expiry = op.getExpiresAt() == null ? null : op.getExpiresAt().toInstant(ZoneOffset.UTC);
+                    var result = gateway(op.getProfileNo()).queryAuthorization(query, expiry);
                     if (result == null
                             || !query.equals(result.query())
                             || result.status() == null
