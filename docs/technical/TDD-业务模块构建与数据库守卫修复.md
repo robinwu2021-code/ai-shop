@@ -174,6 +174,7 @@
 | 条件 | 测试 | 实际结果 |
 |---|---|---|
 | E1 | `ManagedColumnMappingTest`、 `InvoiceColumnMappingTest` 的 `managedColumnsAreReadButNeverWrittenByGenericCrud` | 2 项通过，核对 MyBatis-Plus 实际生成的 SELECT、INSERT、UPDATE 列 |
+| E1 | `PrintDatabaseAcceptanceTest` | 推送前全量检查发现 5 项导出查询失败。独立打印夹具按 V696 补齐 `storage_provider_code` 和 `storage_location_ref`，保留通用查询及所有断言。复跑 13 项均通过，无跳过。 |
 | E1 | `InvoiceServiceMysqlTest`、反引号 ALTER 回放测试 | 隔离 MySQL 9 双库 64 项通过，DDL 回放覆盖列增加、修改、改名、删除及伪语句 |
 | E2 | `entity-alignment.test.ts` 的双向列检查、业务表登记与 SQL 列覆盖 | `18 passed (18)` |
 | E3 | `persistence-owners.test.mjs` 的未接线、伪模型、仅注释、缺列、断链和旧表访问负例 | 6 项通过。 `CommonTableAccessTest` 和 `PlatformTableAccessTest` 各 1 项通过 |

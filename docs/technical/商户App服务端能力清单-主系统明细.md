@@ -211,7 +211,7 @@
 
 **关键事实**：后端**有完整的餐饮系统**，在 `backend-modules/shop-industry-food`（约 60 个 B 端控制器、37 个迁移、`fnb_*` 百余张表），路径前缀是 **`/biz/x/food/*`**，模型是「账单 check / 购物车 cart / 批次 batch / 出品任务 task / 菜单 menu / 菜品 dish（以 goodsNo 为键）/ 售卖限制 sales-restriction」，与 App 自拟的 `/biz/food/*`（单一 DiningOrder 整包）**形状完全不同**。另有三个前提问题：
 
-1. **构建形态**：`backend/shop-app/pom.xml:286` 默认 `food.build.shape=retail`，只有 `-Pfood-embedded` 才挂载餐饮；`scripts/deploy-backend.sh:9` 要显式带 `BUILD_PROFILES=food-embedded,…`，运行时还要 `shop.food.enabled`。**166 是否这样部署过，代码里看不出，需运维确认。**
+1. **构建形态**：`backend/shop-app/pom.xml:286` 默认 `food.build.shape=retail`，本地实现选 `-Pfood-embedded`，接入独立服务选 `-Pfood-standalone`；`scripts/deploy-backend.sh:9` 要显式带 `BUILD_PROFILES=food-embedded,…`。**166 是否这样部署过，代码里看不出，需运维确认。**
 2. **准入**：`/biz/x/food/**` 不在 `[routes]`，也不匹配 `[policy]` 的门店正则 `/biz/(store|stores)/…`，新模型门店一律 70006。
 3. **金额 / 枚举**：交接附录 A 已提，冻结时统一。
 
@@ -242,7 +242,7 @@
 **二选一（要先拍板）**
 - 方案甲（推荐）：在 `food-web` 加 App 门面 `BizFoodAppFacadeController`（`/biz/food/*`，按 App 契约冻结后实现），内部调 food-api 的 Service，不复制领域逻辑；`[routes]` 登记 `/biz/food/.+`。改动集中在后端，App 只删 `pendingContracts` 一行。
 - 方案乙：App 直接接 `/biz/x/food/*`，`[routes]` 登记 `/biz/x/food/.+`；App 要重写 `industry_http.dart` 的整套模型，工作量大。
-- 无论哪种：166 用 `food-embedded` 构建 + `shop.food.enabled=true`，并确认店的 `businessTypeCode` 能进餐饮。
+- 无论哪种：166 用 `food-embedded` 构建，并确认店的 `businessTypeCode` 能进餐饮。
 - 现成文档：`docs/technical/TDD-餐饮系统-三端API与独立服务对齐.md`、`TDD-餐饮功能与API实现对齐评审.md` 等（餐饮系统自身），**没有针对 App 契约的 TDD**，要新写「TDD-商户App餐饮门面」。
 
 ---

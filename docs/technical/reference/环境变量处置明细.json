@@ -4725,31 +4725,14 @@
       "repo": "ai-shop",
       "name": "SHOP_BEAUTY_ENABLED",
       "template": [],
-      "binding": [
-        [
-          "ai-shop",
-          "backend-modules/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
-          17
-        ]
-      ],
+      "binding": [],
       "script": [],
-      "mapping": [
-        [
-          "ai-shop",
-          "backend-modules/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/config/BeautyServerConfiguration.java",
-          16
-        ],
-        [
-          "ai-shop",
-          "backend-modules/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
-          17
-        ]
-      ],
-      "category": "保留",
-      "target": "所属服务运行配置",
-      "reason": "已存在显式绑定、Spring属性映射或模板职责；技术连接、装配、调度、外部应用参数暂保留。",
-      "gate": "仅注入使用该参数的服务；业务开放/渠道可用性仍由既有系统主数据决定。",
-      "consumer_status": "已定位绑定/属性读取"
+      "mapping": [],
+      "category": "移除",
+      "target": "构建参数",
+      "reason": "宿主根据业务模块构件自动装配。",
+      "gate": "从构建列表排除后重新打包部署。",
+      "consumer_status": "已取消运行时绑定"
     },
     {
       "repo": "ai-shop",
@@ -5263,111 +5246,14 @@
       "repo": "ai-shop",
       "name": "SHOP_FOOD_ENABLED",
       "template": [],
-      "binding": [
-        [
-          "ai-shop",
-          "backend-modules/shop-industry-food/food-server/src/main/resources/application.yml",
-          19
-        ]
-      ],
+      "binding": [],
       "script": [],
-      "mapping": [
-        [
-          "ai-shop",
-          "backend-modules/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodCatalogBindingAutoConfiguration.java",
-          32
-        ],
-        [
-          "ai-shop",
-          "backend-modules/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodCatalogPricePolicyAutoConfiguration.java",
-          40
-        ],
-        [
-          "ai-shop",
-          "backend-modules/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodCatalogSourceAutoConfiguration.java",
-          39
-        ],
-        [
-          "ai-shop",
-          "backend-modules/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodChannelFulfillmentBridgeAutoConfiguration.java",
-          14
-        ],
-        [
-          "ai-shop",
-          "backend-modules/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodChannelOrderBridgeAutoConfiguration.java",
-          20
-        ],
-        [
-          "ai-shop",
-          "backend-modules/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodChannelSourceFactsAutoConfiguration.java",
-          33
-        ],
-        [
-          "ai-shop",
-          "backend-modules/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodSourceValidationAutoConfiguration.java",
-          18
-        ],
-        [
-          "ai-shop",
-          "backend-modules/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodSourceWithdrawalAutoConfiguration.java",
-          15
-        ],
-        [
-          "ai-shop",
-          "backend-modules/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodStoreBusinessAvailabilityAutoConfiguration.java",
-          25
-        ],
-        [
-          "ai-shop",
-          "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/config/FoodChannelFulfillmentAutoConfiguration.java",
-          24
-        ],
-        [
-          "ai-shop",
-          "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/config/FoodChannelFulfillmentSignalAutoConfiguration.java",
-          25
-        ],
-        [
-          "ai-shop",
-          "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/config/FoodChannelOrderAutoConfiguration.java",
-          48
-        ],
-        [
-          "ai-shop",
-          "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/config/FoodMenuWithdrawalAutoConfiguration.java",
-          23
-        ],
-        [
-          "ai-shop",
-          "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/config/FoodOfflineDraftAutoConfiguration.java",
-          29
-        ],
-        [
-          "ai-shop",
-          "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/config/FoodServiceEntitlementAutoConfiguration.java",
-          37
-        ],
-        [
-          "ai-shop",
-          "backend-modules/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/api/InternalBottleCustodyController.java",
-          19
-        ],
-        [
-          "ai-shop",
-          "backend-modules/shop-industry-food/food-server/src/main/resources/application.yml",
-          19
-        ],
-        [
-          "ai-shop",
-          "backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/config/FoodOfflineDraftWebAutoConfiguration.java",
-          15
-        ]
-      ],
-      "category": "保留",
-      "target": "所属服务运行配置",
-      "reason": "已存在显式绑定、Spring属性映射或模板职责；技术连接、装配、调度、外部应用参数暂保留。",
-      "gate": "仅注入使用该参数的服务；业务开放/渠道可用性仍由既有系统主数据决定。",
-      "consumer_status": "已定位绑定/属性读取"
+      "mapping": [],
+      "category": "移除",
+      "target": "构建参数",
+      "reason": "宿主根据业务模块构件自动装配。",
+      "gate": "从构建列表排除后重新打包部署。",
+      "consumer_status": "已取消运行时绑定"
     },
     {
       "repo": "ai-shop",
@@ -10206,40 +10092,15 @@
         [
           "ai-shop",
           "backend/shop-app/src/main/resources/application.yml",
-          111
+          117
         ]
       ],
       "script": [],
       "mapping": [
         [
           "ai-shop",
-          "backend/shop-app/src/main/java/ai/neargo/shop/portal/biz/BizChannelAfterSaleDecisionController.java",
-          35
-        ],
-        [
-          "ai-shop",
-          "backend/shop-app/src/main/java/ai/neargo/shop/portal/internal/InternalChannelAfterSaleSourceController.java",
-          22
-        ],
-        [
-          "ai-shop",
-          "backend/shop-app/src/main/java/ai/neargo/shop/portal/internal/InternalChannelFulfillmentSourceController.java",
-          23
-        ],
-        [
-          "ai-shop",
           "backend/shop-app/src/main/resources/application.yml",
-          111
-        ],
-        [
-          "ai-shop",
-          "backend/shop-core/src/main/java/ai/neargo/shop/trade/port/IndustryChannelFulfillmentSourcePortImpl.java",
-          10
-        ],
-        [
-          "ai-shop",
-          "backend/shop-core/src/main/java/ai/neargo/shop/trade/service/impl/ChannelFulfillmentEvidenceStore.java",
-          42
+          117
         ],
         [
           "ai-shop",
@@ -10248,9 +10109,9 @@
         ]
       ],
       "category": "保留",
-      "target": "所属服务运行配置",
-      "reason": "已存在显式绑定、Spring属性映射或模板职责；技术连接、装配、调度、外部应用参数暂保留。",
-      "gate": "仅注入使用该参数的服务；业务开放/渠道可用性仍由既有系统主数据决定。",
+      "target": "交易侧新外部应收准入",
+      "reason": "默认关闭，限制新应收的准备和确认。",
+      "gate": "销售渠道和交易侧入口按宿主构件装配，此项不参与装配。",
       "consumer_status": "已定位绑定/属性读取"
     },
     {
