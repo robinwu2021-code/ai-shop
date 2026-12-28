@@ -9,6 +9,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
@@ -45,7 +46,7 @@ public class GatewayEndRuntimes implements DisposableBean {
     private final Map<Realm, JdbcClient> jdbc = new EnumMap<>(Realm.class);
     private final Map<Realm, String> jdbcTargets = new EnumMap<>(Realm.class);
     private final List<LettuceConnectionFactory> factories = new ArrayList<>();
-    private final List<HikariDataSource> pools = new ArrayList<>();
+    private final Map<Realm, HikariDataSource> pools = new EnumMap<>(Realm.class);
 
     public GatewayEndRuntimes(Environment environment) {
         GatewayProperties properties = Binder.get(environment)
@@ -58,7 +59,9 @@ public class GatewayEndRuntimes implements DisposableBean {
                 redis.put(realm, openRedis(end, mine.getRedis()));
             }
             if (mine.getDatasource().configured()) {
-                jdbc.put(realm, openDatasource(end, mine.getDatasource()));
+                var pool = openDatasource(end, mine.getDatasource());
+                pools.put(realm, pool);
+                jdbc.put(realm, JdbcClient.create(pool));
                 jdbcTargets.put(realm, mine.getDatasource().getUrl());
             }
             String kind = SessionStoreKinds.kindOf(environment, realm);
@@ -103,20 +106,24 @@ public class GatewayEndRuntimes implements DisposableBean {
         return new RedisAccess(new StringRedisTemplate(factory), prefix, target);
     }
 
-    private JdbcClient openDatasource(String end, GatewayEndProperties.Datasource config) {
+    /** 读事务必须绑定实际执行 SQL 的连接池，避免独立部署时误用公共库的事务。 */
+    public Optional<DataSource> dataSource(Realm realm) {
+        return Optional.ofNullable(pools.get(realm));
+    }
+
+    private HikariDataSource openDatasource(String end, GatewayEndProperties.Datasource config) {
         HikariDataSource pool = new HikariDataSource();
         pool.setPoolName("gateway-" + end);
         pool.setJdbcUrl(config.getUrl());
         pool.setUsername(config.getUsername());
         pool.setPassword(config.getPassword());
         pool.setMaximumPoolSize(config.getMaxPoolSize());
-        pools.add(pool);
-        return JdbcClient.create(pool);
+        return pool;
     }
 
     @Override
     public void destroy() {
         factories.forEach(LettuceConnectionFactory::destroy);
-        pools.forEach(HikariDataSource::close);
+        pools.values().forEach(HikariDataSource::close);
     }
 }

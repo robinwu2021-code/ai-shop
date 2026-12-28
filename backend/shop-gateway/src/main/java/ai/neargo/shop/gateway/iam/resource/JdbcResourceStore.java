@@ -18,7 +18,10 @@ import java.util.Optional;
 import java.util.Set;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -34,42 +37,50 @@ public class JdbcResourceStore implements ResourceStore {
     }
 
     private final JdbcClient jdbc;
+    private final TransactionTemplate snapshot;
 
     /** 接口资源两张表在基础能力库：本进程直连时走 {@code common} 句柄（TDD-基础能力库对齐 2a） */
     public JdbcResourceStore(@Qualifier(ModuleDataSources.COMMON_DATA_SOURCE) DataSource dataSource,
                              GatewayEndRuntimes runtimes) {
-        this.jdbc = runtimes.jdbc(Realm.OPERATOR).orElseGet(() -> JdbcClient.create(dataSource));
+        var source = runtimes.dataSource(Realm.OPERATOR).orElse(dataSource);
+        this.jdbc = JdbcClient.create(source);
+        snapshot = new TransactionTemplate(new DataSourceTransactionManager(source));
+        snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        snapshot.setReadOnly(true);
     }
 
     private record ActionRow(String selector, String value, String code, String handler, String pattern,
-                             String method, String status, String point) {}
+                             String method, String status) {}
 
     /** 全量读取一个资源的规则。禁用或缺失功能点不能从 AND 集合中过滤掉后继续授权。 */
     public Optional<PermRule> fixedPermission(String method, String pattern, String handler) {
+        return snapshot.execute(status -> readFixed(method, pattern, handler));
+    }
+
+    private Optional<PermRule> readFixed(String method, String pattern, String handler) {
         var rows = jdbc.sql("""
-                SELECT a.selector,a.match_value,a.perm_code,r.handler,r.pattern,r.method,a.status,f.function_code
+                SELECT a.selector,a.match_value,a.perm_code,r.handler,r.pattern,r.method,a.status
                 FROM sys_api_resource r
                 JOIN sys_api_action_rule a ON a.resource_id=r.id
-                LEFT JOIN sys_function_point p ON p.point_code=a.perm_code AND p.perm_code=a.perm_code
-                    AND p.tenant_no='MAIN' AND p.deleted=0 AND p.backend_status='IMPLEMENTED'
-                LEFT JOIN sys_function f ON f.function_code=p.function_code AND f.tenant_no=p.tenant_no
-                    AND f.end_code='BIZ' AND f.enabled=1 AND f.deleted=0
                 WHERE r.end_code='biz' AND r.method=? AND r.pattern=? AND r.handler=?
                   AND r.source='SCAN' AND r.location='LOCAL' AND r.status='ENABLED' AND r.stale=0
                   AND r.access IN ('POINT','DEFER') AND r.adjusted_access IS NULL
                 ORDER BY a.id
                 """).params(method, pattern, handler)
                 .query((rs, n) -> new ActionRow(rs.getString(1), rs.getString(2), rs.getString(3),
-                        rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8))).list();
+                        rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7))).list();
         if (rows.isEmpty()) return Optional.empty();
         String mode = rows.getFirst().selector();
         Set<String> seen = new HashSet<>();
         for (var row : rows) {
             if (!mode.equals(row.selector()) || !method.equals(row.method()) || !pattern.equals(row.pattern())
-                    || !handler.equals(row.handler()) || !"ENABLED".equals(row.status()) || row.point() == null
+                    || !handler.equals(row.handler()) || !"ENABLED".equals(row.status()) || row.code() == null
                     || row.code().isBlank() || "*".equals(row.code()) || !seen.add(row.value())) {
                 return Optional.empty();
             }
+        }
+        if (!implemented(rows.stream().map(ActionRow::code).distinct().toList())) {
+            return Optional.empty();
         }
         var codes = rows.stream().map(row -> PermRule.code(row.code())).toList();
         return switch (mode) {
@@ -82,27 +93,39 @@ public class JdbcResourceStore implements ResourceStore {
 
     /** 读取商家本地接口的有效规则。关联目录只认 B 端已实现功能点，避免把失效映射当成登录即可。 */
     public Optional<String> actionPermission(String method, String pattern, String handler,
-                                                       String selector, String value) {
+                                             String selector, String value) {
+        return snapshot.execute(status -> readAction(method, pattern, handler, selector, value));
+    }
+
+    private Optional<String> readAction(String method, String pattern, String handler, String selector, String value) {
         var rows = jdbc.sql("""
                 SELECT a.selector, a.match_value, a.perm_code, r.handler, r.pattern, r.method
                 FROM sys_api_resource r
                 JOIN sys_api_action_rule a ON a.resource_id=r.id
-                JOIN sys_function_point p ON p.point_code=a.perm_code AND p.perm_code=a.perm_code
-                JOIN sys_function f ON f.function_code=p.function_code AND f.tenant_no=p.tenant_no
                 WHERE r.end_code='biz' AND r.method=? AND r.pattern=? AND r.handler=?
                   AND r.source='SCAN' AND r.location='LOCAL' AND r.status='ENABLED' AND r.stale=0
                   AND r.access='DEFER' AND r.adjusted_access IS NULL
                   AND a.status='ENABLED' AND a.selector=? AND a.match_value=?
-                  AND p.tenant_no='MAIN' AND p.deleted=0 AND p.backend_status='IMPLEMENTED'
-                  AND f.end_code='BIZ' AND f.enabled=1 AND f.deleted=0
                   AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule x
                                   WHERE x.resource_id=r.id AND x.selector<>a.selector)
                 """).params(method, pattern, handler, selector, value)
                 .query((rs, n) -> selector.equals(rs.getString(1)) && value.equals(rs.getString(2))
                         && handler.equals(rs.getString(4)) && pattern.equals(rs.getString(5))
                         && method.equals(rs.getString(6)) ? rs.getString(3) : "").list();
-        return rows.size() == 1 && !rows.getFirst().isBlank()
-                ? Optional.of(rows.getFirst()) : Optional.empty();
+        return rows.size() == 1 && rows.getFirst() != null && !rows.getFirst().isBlank()
+                && !"*".equals(rows.getFirst()) && implemented(rows) ? Optional.of(rows.getFirst()) : Optional.empty();
+    }
+
+    // 按本次规则集批量核对。任何缺项或重复映射都不能把 ALL / ANY 退化成部分匹配。
+    private boolean implemented(List<String> codes) {
+        var points = jdbc.sql("""
+                SELECT p.point_code FROM sys_function_point p
+                JOIN sys_function f ON f.function_code=p.function_code AND f.tenant_no=p.tenant_no
+                WHERE p.tenant_no='MAIN' AND p.deleted=0 AND p.backend_status='IMPLEMENTED'
+                  AND f.end_code='BIZ' AND f.enabled=1 AND f.deleted=0
+                  AND p.point_code=p.perm_code AND p.point_code IN (:codes)
+                """).param("codes", codes).query(String.class).list();
+        return points.size() == codes.size() && new HashSet<>(points).containsAll(codes);
     }
 
     @Override

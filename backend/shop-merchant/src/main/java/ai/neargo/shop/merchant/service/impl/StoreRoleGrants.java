@@ -3,11 +3,13 @@ package ai.neargo.shop.merchant.service.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
 import ai.neargo.shop.merchant.entity.MchRole;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -16,6 +18,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 员工在门店上的角色：授权表 {@code mch_grant} 里 {@code grant_kind=ROLE} 的行（原 {@code mch_store_role}，
@@ -39,14 +43,9 @@ public class StoreRoleGrants {
     static final String REVOKED = "REVOKED";
     static final String SOURCE_OWNER_ACCOUNT = "OWNER_ACCOUNT";
 
-    /** 生效条件：拼在 {@code mch_grant g} 上 */
-    static final String LIVE = " g.grant_kind='ROLE' AND g.resource_type='STORE' AND g.status='ACTIVE' AND g.deleted=0"
-            + " AND g.valid_from<=:now AND (g.valid_to IS NULL OR g.valid_to>:now)"
-            + " AND EXISTS (SELECT 1 FROM mch_group m WHERE m.tenant_no=g.tenant_no AND m.management_no=g.management_no"
-            + " AND m.status='ACTIVE' AND m.deleted=0)"
-            + " AND EXISTS (SELECT 1 FROM mch_store s JOIN mch_entity e ON e.tenant_no=s.tenant_no AND e.entity_no=s.entity_no"
-            + " AND e.deleted=0 WHERE s.tenant_no=g.tenant_no AND s.store_no=g.resource_no AND s.deleted=0"
-            + " AND e.management_no=g.management_no)";
+    /** 除本条授权生效外，调用处还要在同一快照核对门店所属集团与集团状态。 */
+    private static final String LIVE = " g.grant_kind='ROLE' AND g.resource_type='STORE' AND g.status='ACTIVE'"
+            + " AND g.deleted=0 AND g.valid_from<=:now AND (g.valid_to IS NULL OR g.valid_to>:now)";
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -100,9 +99,20 @@ public class StoreRoleGrants {
     /** 当前账号的门店岗位与同一数据库快照中的角色修订号。 */
     public record LoginRole(String storeNo, String role, MchRole definition) {}
 
-    /** 一次取得仍有效且属于本主体的授权与角色版本。自定义同码优先，缺失定义不得生成门店访问权。 */
+    /** 先确定本主体的有效集团与岗位模式；自定义同码优先，缺失定义不得生成门店访问权。 */
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER, readOnly = true,
+            isolation = Isolation.REPEATABLE_READ)
     public List<LoginRole> loginRoles(String accountNo, String entityNo) {
         if (accountNo == null || entityNo == null) return List.of();
+        record Group(String managementNo, boolean local) {}
+        var groups = jdbc.query("""
+                SELECT e.management_no, EXISTS (SELECT 1 FROM mch_role_local mode
+                    WHERE mode.tenant_no=e.tenant_no AND mode.entity_no=e.entity_no)
+                FROM mch_entity e JOIN mch_group m ON m.tenant_no=e.tenant_no AND m.management_no=e.management_no
+                WHERE e.tenant_no='MAIN' AND e.entity_no=:entity AND e.deleted=0 AND m.status='ACTIVE' AND m.deleted=0
+                """, Map.of("entity", entityNo), (rs, n) -> new Group(rs.getString(1), rs.getBoolean(2)));
+        if (groups.size() != 1) return List.of();
+        var group = groups.getFirst();
         String sql = """
                 SELECT g.resource_no, g.role_code, r.id, r.tenant_no, r.entity_no, r.version
                   FROM mch_grant g
@@ -110,14 +120,13 @@ public class StoreRoleGrants {
                        AND shop.deleted=0 AND shop.entity_no=:entity
                   JOIN mch_role r ON r.tenant_no=g.tenant_no AND r.role_code=g.role_code AND r.deleted=0
                        AND (r.entity_no=:entity OR r.entity_no='@SYSTEM' OR (r.entity_no='*'
-                       AND NOT EXISTS (SELECT 1 FROM mch_role_local mode
-                           WHERE mode.tenant_no=g.tenant_no AND mode.entity_no=:entity)
-                       AND NOT EXISTS (
+                       AND :local=0 AND NOT EXISTS (
                            SELECT 1 FROM mch_role custom WHERE custom.tenant_no=g.tenant_no
                            AND custom.entity_no=:entity AND custom.role_code=g.role_code AND custom.deleted=0)))
-                 WHERE g.tenant_no='MAIN' AND g.actor_no=:actor AND
+                 WHERE g.tenant_no='MAIN' AND g.actor_no=:actor AND g.management_no=:management AND
                 """ + LIVE + " ORDER BY g.id";
         var params = new MapSqlParameterSource("actor", actorOf(accountNo))
+                .addValue("management", group.managementNo()).addValue("local", group.local() ? 1 : 0)
                 .addValue("entity", entityNo).addValue("now", Timestamp.from(Instant.now()));
         return jdbc.query(sql, params, (rs, n) -> {
             MchRole role = new MchRole();
@@ -131,6 +140,8 @@ public class StoreRoleGrants {
     }
 
     /** 这些账号的生效门店角色 */
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER, readOnly = true,
+            isolation = Isolation.REPEATABLE_READ)
     public List<StoreRole> ofAccounts(Collection<String> accountNos) {
         if (accountNos == null || accountNos.isEmpty()) {
             return List.of();
@@ -140,6 +151,8 @@ public class StoreRoleGrants {
     }
 
     /** 这些门店上的生效角色 */
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER, readOnly = true,
+            isolation = Isolation.REPEATABLE_READ)
     public List<StoreRole> ofStores(Collection<String> storeNos) {
         if (storeNos == null || storeNos.isEmpty()) {
             return List.of();
@@ -148,13 +161,29 @@ public class StoreRoleGrants {
     }
 
     private List<StoreRole> query(String filter, MapSqlParameterSource p) {
-        return jdbc.query("SELECT g.actor_no, g.resource_no, g.role_code FROM mch_grant g WHERE g.tenant_no='MAIN' AND"
-                        + LIVE + filter + " ORDER BY g.id", p.addValue("now", Timestamp.from(Instant.now())),
-                (rs, i) -> new StoreRole(rs.getString("actor_no").substring(4), rs.getString("resource_no"),
-                        rs.getString("role_code")));
+        record Grant(String managementNo, StoreRole role) {}
+        var candidates = jdbc.query("""
+                SELECT g.management_no, g.actor_no, g.resource_no, g.role_code FROM mch_grant g
+                WHERE g.tenant_no='MAIN' AND EXISTS (
+                    SELECT 1 FROM mch_store s JOIN mch_entity e ON e.tenant_no=s.tenant_no AND e.entity_no=s.entity_no
+                    WHERE s.tenant_no=g.tenant_no AND s.store_no=g.resource_no AND s.deleted=0 AND e.deleted=0
+                      AND e.management_no=g.management_no)
+                  AND
+                """ + LIVE + filter + " ORDER BY g.id", p.addValue("now", Timestamp.from(Instant.now())),
+                (rs, i) -> new Grant(rs.getString(1),
+                        new StoreRole(rs.getString(2).substring(4), rs.getString(3), rs.getString(4))));
+        if (candidates.isEmpty()) return List.of();
+        var groups = candidates.stream().map(Grant::managementNo).distinct().toList();
+        var live = new HashSet<>(jdbc.queryForList("""
+                SELECT management_no FROM mch_group WHERE tenant_no='MAIN' AND management_no IN (:groups)
+                  AND status='ACTIVE' AND deleted=0
+                """, Map.of("groups", groups), String.class));
+        return candidates.stream().filter(g -> live.contains(g.managementNo())).map(Grant::role).toList();
     }
 
     /** 这个账号在这家店上有没有这个角色（生效的） */
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER, readOnly = true,
+            isolation = Isolation.REPEATABLE_READ)
     public boolean has(String accountNo, String storeNo, String role) {
         return !query(" AND g.actor_no=:actor AND g.resource_no=:store AND g.role_code=:role",
                 new MapSqlParameterSource("actor", actorOf(accountNo)).addValue("store", storeNo).addValue("role", role))
