@@ -317,6 +317,7 @@ class BeautyBookingIT {
         trace.rereads = 0;
         var confirmed = write(() -> booking.confirm(S, src("A1"), new Target("H1", 1), room("ROOM1", 600, 660)));
         assertThat(trace.statementClocks).as("确认的桶和单元各取一次数据库时间").isEqualTo(2);
+        assertThat(trace.rangeWrites).as("确认仅对连续的桶使用一次区间更新").isOne();
         assertThat(trace.bucketUpdatesById).as("确认按已核验的桶主键写入").isOne();
         assertThat(trace.calls).as("确认复用准入的桶和单元，只读一次、更新一次").isEqualTo(2);
         assertThat(trace.rereads).as("确认复用占用锁的状态").isZero();
@@ -329,6 +330,7 @@ class BeautyBookingIT {
         clock.set(at(610));
         trace.calls = 0;
         trace.rereads = 0;
+        trace.rangeWrites = 0;
         trace.startWrites = 0;
         var started = write(() -> booking.start(S, src("A1"), new Target("H1", 2), room("ROOM1", 600, 660), "L1"));
         assertThat(trace.calls).as("一个资源的十二个时段应批量检查和扣减").isEqualTo(2);
@@ -750,6 +752,19 @@ class BeautyBookingIT {
         assertThat(booking.hold(S, "EXTRA").orElseThrow().version()).isOne();
         assertThat(sql.queryForObject("SELECT COUNT(*) FROM rsv_booking_unit WHERE status='HELD'", Integer.class))
                 .isEqualTo(13);
+    }
+
+    @Test
+    void sparseBucketIdsCannotConfirmAnInterleavedBooking() {
+        var plan = room("ROOM1", 600, 660);
+        assertThat(write(() -> booking.reserve(S, src("FIRST"), "FIRST", plan)).succeeded()).isTrue();
+        assertThat(write(() -> booking.reserve(S, src("NEXT"), "NEXT", room("ROOM1", 660, 720))).succeeded()).isTrue();
+        sql.update("UPDATE rsv_resource_bucket SET id=id+1000 WHERE start_at=?", local(625));
+        assertThat(write(() -> booking.confirm(S, src("FIRST"), new Target("FIRST", 1), plan)).succeeded()).isTrue();
+        assertThat(trace.rangeWrites).isZero();
+        assertThat(counter("ROOM1", 625, "confirmed_qty")).isOne();
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM rsv_resource_bucket WHERE held_qty=1"
+                + " AND confirmed_qty=0 AND start_at>=?", Integer.class, local(660))).isEqualTo(12);
     }
 
     @Test

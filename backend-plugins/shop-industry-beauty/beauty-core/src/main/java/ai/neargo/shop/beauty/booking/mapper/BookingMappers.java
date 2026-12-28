@@ -253,11 +253,18 @@ public final class BookingMappers {
                   <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
                 """;
 
-        @Update("""
-                <script>
-                UPDATE rsv_resource_bucket SET held_qty=held_qty-#{quantity},
-                    confirmed_qty=confirmed_qty+#{quantity},version=version+1
-                """ + BATCH_UPDATED_AT + OPEN_SLOTS + " AND held_qty &gt;= #{quantity}</script>")
+        String CONFIRM_COUNTS = """
+                 SET held_qty=held_qty-#{quantity},confirmed_qty=confirmed_qty+#{quantity},version=version+1
+                """ + BATCH_UPDATED_AT;
+
+        @Update("UPDATE rsv_resource_bucket FORCE INDEX (PRIMARY)" + CONFIRM_COUNTS + OPEN_SCOPE
+                + " AND id BETWEEN #{lo} AND #{hi} AND held_qty >= #{quantity}")
+        int heldToConfirmedRange(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("resource") String resource, @Param("lo") long lo, @Param("hi") long hi,
+                @Param("quantity") int quantity);
+
+        @Update("<script>UPDATE rsv_resource_bucket" + CONFIRM_COUNTS + OPEN_SLOTS
+                + " AND held_qty &gt;= #{quantity}</script>")
         int heldToConfirmed(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("resource") String resource, @Param("ids") List<Long> ids,
                 @Param("quantity") int quantity);
