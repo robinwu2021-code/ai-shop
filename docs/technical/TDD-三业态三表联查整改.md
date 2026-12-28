@@ -8,13 +8,17 @@
 
 **上轮结果（V28 / V18）**　本机对照拆分前 96cf380ac9。合并后预约看板与逾期提醒组合 P50 降低 7.6%，已付复查与当前绑定组合降低 18.7%。交易 100 笔样本八个场景的 P50 降低 10.8%–80.6%。最终各组及 SKU 扩样的 P95 也低于基线。§5 保留初测波动、样本定义和各轮证据。未验证生产并发吞吐与触发器写放大。上线前按 §3 复核。
 
-**本轮状态**　交易 V30 与美业 V19 代码已实现，原 25 个触发器保留 9 个，读投影列保留 5 个。三表和一致性回归通过。五项性能尚未全部达标，详见 §5 AC13–AC17，暂不放行。
+**本轮状态**　美业 V20、交易 V31 和 V32 已在本机隔离库验证。AC19 延时与 AC20 无覆盖门店的 SKU 样本达到本轮读取目标。AC18 看板单会话 P95、AC21 后付建单及部分美业写入仍有退化。读写无退化门槛未通过，暂不放行。详见 §5 和 [逐轮结果](design/数据库设计/数据库v2/15-四项性能复测.tsv)。
+
+**上轮四项遗留**　交易 V30 与美业 V19 代码已实现，原 25 个触发器保留 9 个，读投影列保留 5 个。三表和一致性回归通过。五项中四项未全部达标，详见 §5 AC13–AC17，暂不放行。
 
 **上轮写入复核**　交易 V29 和美业 V19 已实现，25 个触发器保留 10 个，10 个读投影列保留 5 个。样本内死锁和超时为零，读写性能仍有未达项，详见 §5 AC9–AC12。
 
 写入复核按 AC9–AC12 执行。零售关注类目改名、商品换类、门店销售与退款。餐饮关注点单、支付和退款。美业关注预约、接待、开工、履约、复查与解绑。沿用 §3 各表及 13 清单，审查上轮 25 个触发器与配套索引。目标为数据一致、单条不超过三张表，读写与拆分前对照，无样本依据的场景不作保证。
 
 五项回退按 AC13–AC17 实施。对照拆分前、上轮和本轮，核对查询成本、锁、正确性及分位数。仅在本机隔离环境验收。
+
+本轮追加 AC18–AC21，基线为 5a847968a5 和拆分前 96cf380ac9。按 §2 验证四项回退，保留上轮验收历史。
 
 ## §1 设计
 
@@ -51,9 +55,24 @@
 - [ ] AC16 预约看板。按查询实际耗时优化占用、重复来源和逾期过滤，保留丢失项目、技师变更、结束和按份还原语义，避免恢复可变字段的索引锁反转。
 - [ ] AC17 延时。减少不必要的往返或投影，核对跨店和已删除占用。两档并发每批报告 TPS、P95 和行锁等待。回归三表扫描、设计与迁移、生成器及原生测试，有波动或未达项单列，原始轮次见 [14 读写并发复测](design/数据库设计/数据库v2/14-读写并发复测.tsv)。
 
+### 四项复测（起点 5a847968a5）
+
+- [ ] AC18 预约看板。测量占用合并、技师与逾期的实际成本。试验有序覆盖和父记录同步的定向索引，核对丢失项目、改派、换人、跨店与先后顺序。测开段关段和锁交错后决定取舍。
+- [x] AC19 延时。复用预约的逾期路径，优化跨度聚合与来源读取，保留时段边界和缺失来源语义。看板和延时按同样本复测 P95 和 4、8 并发吞吐。
+- [x] AC20 商品快照。试验只读过程按门店覆盖记录分支，SKU 号分页时将类目名与商品同次取回，更新交易建库和三表扫描，保留门店覆盖、零值、软删除及增量游标。避免恢复写扩散或使用不保证一致性的长效缓存。
+- [ ] AC21 餐饮建单。逐项评估订单索引重叠、核销码唯一性、门店查询和退款锁序。对比迁移前后并发成本，校验批次与账单归属。保留原来源行压力场景，另按后付建单写入支付组与行号，核验结账前来源批次为空。同步迁移、设计、生成物、工作流清单及原生测试，保留全库三表上限。所有试验均限独立本机实例，未达标项单列。
+
 ## §3 兼容与回退
 
 不创建业务表。若确需改字段，先在本节记录写入方、回填及回退依据。无公共接口和权限码变更。执行环境为独立工作树和本机测试实例。
+
+### AC18–AC21 美业 V20 与交易 V31、V32
+
+本轮不新增触发器、读投影列或跨请求缓存。美业和交易各自按版本前滚，只在本机隔离库执行。上线前排空相关任务和写事务，记录原索引完整定义、迁移历史与权限，评估建索引空间和元数据锁。仍须满足下方 V30 写入方要求。
+
+- **看板与延时**　[美业 V20](../../backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V20__overdue_access.sql) 将五列索引替换成九列不可见索引。只有逾期查询按语句启用，预约来源和人员改派继续从原路径定位待更新段。关闭段仍清空投影。执行 [V20 核对](../../deploy/ume/beauty-industry-cutover/08-verify-v20.sql)，结果应为 9、0、0，连接池和全局均不得开启 use_invisible_indexes。延时仅读取本次已查的本店资源，用资源号映射人员，允许房间和设备无人员。缺少资源上下文的排班异常保留原入口。回退时停写，配套恢复 V19 五列可见索引和 V19 应用，不能直接将九列索引改为可见。
+- **餐饮建单**　[交易 V31](../../backend/shop-core/src/main/resources/db/n_trade/V31__trim_order_indexes.sql) 核对五个索引的完整列序、唯一性、方向和可见性，缺少替代键或有前缀截断时整组跳过。标准库 ord_store_order 从 21 个索引减为 19 个，含主键。升级后复核 SHOW INDEX，跳过的库不得套用实测收益。保留 ord_item 的 idx_store_order，退款锁定按 store_order_no、id 顺序读取，不能只靠中间隔有 line_no 的唯一键。若实际删除过，回退用纠正迁移恢复 idx_entity_status(entity_no,status) 与唯一键 uk_ord_sub_order_pickup_no_verify_code(pickup_no,verify_code)，不更改全局 uk_verify_code。
+- **SKU 号分页**　[交易 V32](../../backend/shop-core/src/main/resources/db/n_trade/V32__snapshot_by_key.sql) 在商品数据源安装只读调用者权限过程。先核实应用账户有 EXECUTE 和底表 SELECT，再发布应用。无类型及变更时间过滤、商品号不超过 128 个时使用。仅关闭自动提交且会话为可重复读、门店无任何覆盖行时，商品和类目先关联，再由现有 idx_goods 取 SKU。其余情况取商品、SKU、门店行，页内补类目。全页无有效类目名也可能补读。增量与长清单保留原路径。回退先恢复旧 Mapper，待旧调用清空后用纠正迁移移除过程。不得修改已安装的迁移历史。
 
 ### AC13–AC17 交易 V30 与美业 V19
 
@@ -133,6 +152,112 @@ WHERE NOT (CAST(g.category_name AS BINARY) <=> CAST(c.name AS BINARY));
 补充 AC3。部分 SQL 常量包含枚举，扫描只保留完整可展开常量时漏掉退款列表 page 和 legs。补查 51、52 初轮按业务范围缓存退款义务主键，V28 改为直接按退款义务上的原单归属筛选，保留原分组、紧急状态和游标。扩展只作用于联查原文核对，不能将部分 SQL 当成可执行语句。
 
 ## §5 验收与复测
+
+### AC18–AC21 四项性能复测
+
+[逐轮数据](design/数据库设计/数据库v2/15-四项性能复测.tsv) 含初测、扩样、执行计划调整前后和回归。拆分前为 96cf380ac9，上轮为 5a847968a5。本机 MySQL 9.7.4，可重复读，提交刷盘为 1。读为 Mapper 组合，写为数据库事务片段，不含网关、外部服务或生产并发。每轮先后交替，预热不计入。表中每格为每秒完成数 / P95 毫秒，分别取各轮中位数，不能推导生产分位数。单会话单列 P95。未把差距小于某个百分比视作通过。
+
+#### AC18 看板与 AC19 延时
+
+美业比较程序位于 beauty-core/src/test/benchmark。paired 测看板、使用段和逾期，direct 测延时所用的占用、运行和逾期。每次断言 400 / 400 / 40，首批有无效来源与缺失项目。延时使用已读资源映射，无跨请求缓存，SQL 从上轮 4 次到 3 次。看板仍为 3 次。拆分前和本轮共用同一数据集。上轮基线在同库另建五列 idx_prior 并调整旧语句提示，避免旧语句误用新索引。
+
+EXPLAIN ANALYZE 显示，400 行占用经两层聚合得到 2 组，和使用段合计返回 4 组。逾期原计划从五列索引范围读取，替换后按 idx_rcs_overdue 覆盖扫描 460 条，关联有效项目、预约后取 40 条。样例 Limit 耗时 1.46 → 0.503 ms。仍会扫描不合格候选，不能在关联前截取 40 行。
+
+|场景|线程|对照|旧版|V20|
+|---|---|---|---|---|
+|看板|4|拆分前|430.9 / 16.137|601.7 / 10.669|
+|看板|4|上轮|457.4 / 14.43|564.8 / 11.014|
+|看板|8|拆分前|627.85 / 22.196|1254.8 / 10.448|
+|看板|8|上轮|650.9 / 26.952|948.6 / 16.052|
+|延时|4|拆分前|368.0 / 21.178|606.1 / 12.68|
+|延时|4|上轮|668.7 / 7.93|913.7 / 6.05|
+|延时|8|拆分前|591.1 / 24.55|1199.3 / 11.543|
+|延时|8|上轮|969.9 / 16.422|1391.7 / 8.392|
+
+看板单会话另取 701 对，拆分前与本轮 P50 为 7.398 → 7.294 ms，P95 为 15.929 → 16.242 ms，仍有 0.313 ms 回退。
+
+单会话预热 101 对，初测 501 对。看板相对拆分前 P95 一度从 36.415 升至 45.380，对上轮从 8.543 降至 7.710。延时对拆分前 13.580 → 11.254，对上轮 18.313 → 12.778。并发每组四轮，每线程每轮预热 61 次。对拆分前看板初测每线程 121 次，四线程 P95 9.362 → 10.416，扩大到 181 次。对上轮看板首次每线程 181 次，四线程吞吐 475.4 → 413.1，P95 15.373 → 23.927。复测每线程 201 次，记录上述波动。
+
+#### AC20 SKU 号快照
+
+取一家门店一件商品的 100 个 SKU，旧版独立库分别迁至 V27 和 V30。先核对整页每列与顺序，每线程一对独立 MyBatis 会话，每次清一级缓存，校验页长和类目名。单会话 701 对，并发预热 100 次、每线程 501 次、六轮。临时对照程序复用 ThreeTableTradeMysqlTest.batchFacts 的夹具与历史 Mapper，逐轮结果归档。调用数统计 JDBC 往返，过程内部有一次单表探测和一次三表读取。无覆盖样本从上轮 2 次往返降至 1 次。
+
+|对照|线程|旧版|V32|
+|---|---:|---:|---:|
+|拆分前|4|3390.9 / 2.104|5507.4 / 1.451|
+|拆分前|8|6092.1 / 2.166|10403.3 / 1.125|
+|上轮|4|3335.5 / 1.866|5483.6 / 1.260|
+|上轮|8|5591.2 / 2.824|9874.7 / 1.358|
+
+初版八线程相对 V27 的 P95 从 2.083 升至 3.601。拆开过程逐句执行 EXPLAIN ANALYZE，门店探测使用 uk_store_sku_market。原无覆盖分支逐个 SKU 查商品 100 次，调整连接顺序后只查一次商品和类目，按商品、市场、租户用 idx_goods 覆盖取 100 行，样例从 0.514 降至 0.237 ms，仍有页内排序。覆盖门店使用 uk_store_sku_market 匹配价格与库存。最终单会话 P95 对 V27 为 2.546 → 2.506，对 V30 为 1.977 → 1.277。未将无覆盖样本结论外推到覆盖门店、增量游标或大量商品的整店快照。
+
+#### AC21 餐饮建单与写入回归
+
+意图、点菜单、来源行各一次 INSERT，三表核验原始幂等键、支付单及批次。V31 调整索引，V32 仅增加读取过程。100 单 EXPLAIN FORMAT=TRADITIONAL 显示，主体与状态按时间排序使用 idx_sub_order_entity_recv，取货与状态使用 idx_sub_pickup_status，取货与核销码使用 uk_verify_code，后者为 const。没有为写入牺牲退款的加锁顺序。
+
+|样本|线程|V27|V30|V32|
+|---|---|---|---|---|
+|三版默认|4|3700.5 / 1.476|4012.9 / 1.419|4147.4 / 1.43|
+|三版默认|8|4178.2 / 2.562|4085.8 / 3.805|4052.6 / 3.349|
+|三版512MiB|4|3992.3 / 1.7|3778.95 / 1.47|3836.9 / 1.505|
+|三版512MiB|8|4697.9 / 2.431|3640.8 / 3.473|4782.95 / 2.467|
+|后付512MiB|4|2351.75 / 2.986|2530.7 / 2.884|2299.4 / 3.617|
+|后付512MiB|8|3229.45 / 4.75|3535.5 / 4.156|3189.5 / 4.675|
+
+三版默认和三版 512 MiB 使用历史来源行夹具。对照 IndustryOrderServiceImpl.persist 与 StoreOrderServiceImpl，后付点菜时未写 source_batch_no，结账明细才有来源。后付组单独写入 WAIT_PAY、支付组、行号、商品、SKU 与数量，每轮核验来源为空、原幂等键、行号、支付组及未支付状态。两组均保留，不能混合取中位数。
+
+每线程预热 8 笔。五版初测每轮 1200 笔共八轮，八线程 V30 → V31 的 P95 为 12.936 → 16.578。固定三个版本轮转后，默认 64 MiB 缓冲池每轮约 1500 笔、九轮，512 MiB 每轮 1800 笔、十二轮。缓存只在独立临时实例调整，对所有版本同等生效，不改生产参数。两个批次同时改变了轮数和提交量，不能只凭跨批差异认定缓存是唯一原因。redo 为全实例日志字节增量除以提交数，含后台活动。
+
+默认缓冲池八线程合计物理读 V27 / V30 / V32 为 44 / 59 / 273，扩大后同组为 0 / 0 / 0。512 MiB 来源行四线程每单 redo 约为 3081 / 3270 / 3196 字节，八线程为 2997 / 3187 / 3097 字节。V32 低于 V30，仍高于 V27，保留了门店实收及来源批次索引以支持销售和账单查询。来源行四线程吞吐仍低于 V27，八线程 P95 高出 0.036 ms。两个三版批次及后付组均无行锁等待、死锁、超时、重试或日志等待。
+
+后付组每版两档合计 43,200 笔正式提交，全部核对通过。四线程每单 redo 从 V30 的 3305 降至 3243 字节，八线程从 3178 降至 3111 字节，两档物理读均为零。四线程 P95 比上轮多 0.733 ms，八线程多 0.519 ms，两档吞吐也低于上轮。现有证据不足以把差异归因于锁冲突或缓存缺页。保留核销唯一性、退款加锁次序与账单查询索引，当前版本不满足上线性能条件。
+
+|开工双版扩样|线程|V19 批量|V20 批量|
+|---|---|---|---|
+|预约写入|4|2796.05 / 2.192|3012.15 / 2.131|
+|预约写入|8|2799.2 / 5.48|2673.85 / 6.059|
+|开工履约|4|2034.6 / 2.92|1766.45 / 3.713|
+|开工履约|8|1707.45 / 7.495|1983.1 / 6.668|
+
+每轮 400 笔，八轮。与上轮比，四线程开工、八线程预约写入仍有退化。与拆分前比较，五种路径同场开工时四线程从 218.8 / 29.815 到 1167.2 / 5.699，八线程从 400.1 / 25.736 到 2065.8 / 7.325。
+
+美业开工测试初测五种路径，每轮 240 笔、三轮。两版扩样只选 start_workload 中的 V19_batch 和 V20_batch，均使用同一批量扣减路径。核对每资源 288 个历史时段不变、12 个有效时段容量与版本、占用行核销和关段投影清空。读写容量的计划均为 uk_resource_bucket_2 范围。另用两个线程各更新同一活跃段的来源或技师 20 次，25 轮核对最后人员、删除来源和关段。V18 复现 14 次死锁，V19 和 V20 都没有死锁和超时，行锁等待从 448 次 / 76 ms 升至 528 次 / 90 ms。不可见索引仍需维护，不能推断写放大已消失。
+
+#### 重放与验收对账
+
+```bash
+for w in 4 8; do
+  python3 scripts/bench-workflow-writes.py --domain dine --workers "$w" --loops $((1500/w)) --rounds 9
+  for scene in dine postpay; do
+    python3 scripts/bench-workflow-writes.py --domain "$scene" --workers "$w" --loops $((1800/w)) --rounds 12 --dine-cache-mib 512
+  done
+  python3 scripts/bench-workflow-writes.py --domain start --workers "$w" --loops $((240/w)) --rounds 3
+done
+python3 scripts/bench-workflow-writes.py --domain beauty --workers 2 --confirmed --hot-runs 25 --loops 4 --rounds 1
+```
+
+- AC18、AC19 对应 BeautyBatchReadIT.spansKeepMissingItemsOnBoardButRefillOverdueAfterInvalidFirstPage、boardKeepsBothResourcesForTheSameItemAndTime 和 BeautySchemaMigrationIT.beautyFlywayBuildsTheDesignShapeOnAnIndustryDatabaseWithoutBeautyTables。对照缺失项目、跨店、空资源、人员变更、每组份数与一次查询。含预约、看板、排班异常、延期和行业库七组测试。
+- AC20 对应 ThreeTableTradeMysqlTest.batchFacts、TradeSchemaMysqlTest.emptyDatabaseIsBuiltFromV1AndExistingOneIsOnlyBaselined 及 WorkflowTest.test_snapshot_procedure_counts_probe_and_both_branches。核对覆盖价零值、零库存、软删除、类目变化、大小写、游标、上下架和三表上限。
+- AC21 对应 WorkflowTest.test_read_indexes_and_order_keys、ThreeTableTradeMysqlTest.batchFacts、StoreOrderProjectionTest.dineBatchFollowsItsBill 和 splitBatchIsPaidOnlyWhenBothTablesPaid。核对漂移库保留联合键、空核销码与非空全局唯一性、重复批次、跨店账单和支付状态。初跑临时库缺 Asia/Shanghai，导入时区后全组重跑通过。
+- 三表扫描覆盖新过程探测和两个分支。TradeMapperPrepareNativeTest.v2FailuresMatchReviewedBindingsAndStatements 确认登记差异未增加。保留 49 项映射和 3783 列待核，本轮没有豁免新差异。独立工作树缺少 ai-shop-slim 原始 DDL，已同步生成器模板、05、06 和测试建库文件，未从外部草案完整重生成。交易设计与迁移、三份生成物及美业迁移结构分别校验。
+
+```text
+[INFO] Tests run: 78, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 88, Failures: 0, Errors: 0, Skipped: 0
+trade prepare: prepared=1378 failed=202 undecided=387
+[INFO] Tests run: 24, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+Ran 15 tests in 33.871s
+OK
+Ran 11 tests in 4.284s
+OK
+三表上限检查，存量及候选 0，本次阻断 0
+差异 19 处；未登记 0；白名单过期 0。
+0 项联查超限或需复核
+49 项映射待核
+14 库，467 表，10886 列，3783 列待核，主链 193 表
+旧协议夹具补入 20 表，仍有 0 项差异
+```
 
 ### AC13–AC17 五项回退复测
 
@@ -829,3 +954,49 @@ cc783d0f04 批量扣减美业时段并优化延时查询和餐饮建单锁内处
 ```
 
 AC13 对应美业预约服务和时段 Mapper，AC14 对应商品快照及交易测试，AC15 对应 V30、订单实体、行业建单、测试建库与 05 清单，AC16、AC17 对应 BookingMappers、场景测试和基准程序。14 清单随本节归档。未新增索引或公共接口。偏差为部分性能门槛未达到，保留上文测量结果，未勾选对应验收项。
+
+
+### AC18–AC21 实现对账
+
+AC18–AC19 对应美业 Mapper、服务、V20 和行业库校验。AC20 对应商品 Mapper、V32、交易建库与过程扫描。AC21 对应 V31、并发脚本、05 及 06 设计、工作流和字段清单。对账命令为 `git -c core.quotePath=false show --stat=106 --format=oneline --abbrev-commit <提交>`。
+
+```text
+8a1ab87ad3 优化美业逾期和延时读取，按门店覆盖选择 SKU 快照路径并精简建单索引
+ .../java/ai/neargo/shop/beauty/booking/mapper/BookingMappers.java   |  62 +++++-
+ .../ai/neargo/shop/beauty/config/BeautyIndustrySchemaCheck.java     |  10 +
+ .../main/java/ai/neargo/shop/beauty/config/BeautySchemaCheck.java   |   2 +-
+ .../main/java/ai/neargo/shop/beauty/service/impl/OverrunReader.java |  13 +-
+ .../src/main/resources/db/industry/beauty/V20__overdue_access.sql   |   4 +
+ .../beauty-core/src/test/benchmark/BeautyReadComparison.java        |   3 +-
+ .../test/java/ai/neargo/shop/beauty/scenario/BeautyBatchReadIT.java |  11 +
+ .../ai/neargo/shop/beauty/scenario/BeautySchemaMigrationIT.java     |  13 +-
+ .../src/test/resources/db/n_industry/V1__industry_design.sql        |   2 +-
+ backend/scripts/gen-mysql-test-schema.py                            |   5 +-
+ backend/scripts/gen-trade-design-test-schema.py                     |   1 +
+ .../src/test/java/ai/neargo/shop/config/TradeSchemaMysqlTest.java   |   3 +
+ backend/shop-app/src/test/resources/schema-mysql-test.sql           |  49 +++++
+ .../shop-app/src/test/resources/schema-trade-design-mysql-test.sql  |  52 ++++-
+ .../java/ai/neargo/shop/product/mapper/StoreSnapshotSqlMapper.java  |  31 ++-
+ .../src/main/resources/db/n_trade/V31__trim_order_indexes.sql       |  25 +++
+ .../src/main/resources/db/n_trade/V32__snapshot_by_key.sql          |  52 +++++
+ .../ai/neargo/shop/trade/service/impl/ThreeTableTradeMysqlTest.java |  21 +-
+ deploy/ume/beauty-industry-cutover/08-verify-v20.sql                |  10 +
+ deploy/ume/beauty-industry-cutover/README.md                        |   6 +
+ docs/technical/design/schema/ddl/05-n_trade.sql                     |  55 ++++-
+ docs/technical/design/schema/ddl/06-n_industry.sql                  |   2 +-
+ docs/technical/design/数据库设计/数据库v2/05-工作流表清单.tsv       | 338 +++++++++++++++---------------
+ docs/technical/design/数据库设计/数据库v2/06-字段审查.tsv           |   4 +-
+ docs/technical/design/数据库设计/数据库v2/10-字段分类.tsv           |   4 +-
+ docs/technical/design/数据库设计/数据库v2/12-三表联查与整改.md      |   2 +
+ docs/technical/design/数据库设计/数据库v2/13-联查逐项整改.tsv       |   6 +-
+ scripts/bench-workflow-writes.py                                    |  46 +++-
+ scripts/gen-retail-ddl.py                                           |   8 +-
+ scripts/test-workflow-db.py                                         |  41 ++++
+ scripts/workflow_joins.py                                           |  28 ++-
+ 31 files changed, 681 insertions(+), 228 deletions(-)
+b4934b4f66 按实际后付点菜行补测支付组、行号和来源批次
+ scripts/bench-workflow-writes.py | 34 +++++++++++++++++++++++++---------
+ 1 file changed, 25 insertions(+), 9 deletions(-)
+```
+
+15 清单与本节同步归档。数据库、测试和生成物已对账，外部草案未完整重生成。未达性能条件保留在 §5，未在共享库执行迁移。
