@@ -137,10 +137,13 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
                 throw new Rejected(BeautyReasons.CAPACITY_UNAVAILABLE);
             }
             for (var batch : batches) {
-                if (tables.buckets().heldToConfirmed(scope.tenantNo(), scope.entityNo(), batch.resource(),
-                        batch.ids(), batch.quantity()) != batch.ids().size()) {
-                    throw unavailable();
-                }
+                var ids = batch.ids();
+                int changed = batch.consecutive()
+                        ? tables.buckets().heldToConfirmedRange(scope.tenantNo(), scope.entityNo(), batch.resource(),
+                                ids.getFirst(), ids.getLast(), batch.quantity())
+                        : tables.buckets().heldToConfirmed(scope.tenantNo(), scope.entityNo(), batch.resource(),
+                                ids, batch.quantity());
+                if (changed != ids.size()) throw unavailable();
             }
             if (tables.units().confirm(scope.tenantNo(), scope.entityNo(), scope.storeNo(), held.getHoldNo())
                     != plan.units().size()) {
