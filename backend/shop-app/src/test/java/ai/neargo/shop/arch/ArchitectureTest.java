@@ -596,6 +596,11 @@ class ArchitectureTest {
     private static final Map<String, String> STORE_TABLE_OWNERS = Map.of("Ord", "trade", "Prd", "product");
 
     private static String storeTableOwner(JavaClass table) {
+        // 原 ful_batch 的建批、签收及状态推进均由履约域 DispatchServiceImpl 负责。
+        // 迁入共用持久层后仅按实体登记这张表，其他 Cmt 表仍逐项检查。
+        if (table.getName().equals("ai.neargo.shop.store.entity.CmtArrivalBatch")) {
+            return "fulfillment";
+        }
         var family = java.util.regex.Pattern.compile("^[A-Z][a-z0-9]*").matcher(table.getSimpleName());
         return family.find() ? STORE_TABLE_OWNERS.get(family.group()) : null;
     }
