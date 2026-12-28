@@ -1,42 +1,4 @@
 库	类别	对象	差异	处置	说明
-cim	无设计DDL表	cim_account	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_after_sale_line_link	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_after_sale_link	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_after_sale_revision	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_authorization_revision	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_availability_publication	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_catalog_scope	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_catalog_snapshot	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_catalog_source	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_certificate_handle	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_connection_revision	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_fulfillment_line_link	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_fulfillment_link	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_inbound_event	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_inbound_receipt	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_operation	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_operation_attempt	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_order_line_link	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_order_link	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_order_revision	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_product_profile	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_provider	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_redemption_item	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_redemption_link	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_redemption_preview	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_redemption_reversal	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_request_journal	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_resource_mapping	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_resource_mapping_revision	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_source_notice	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_source_withdrawal	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_statement	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_statement_line	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_store_connection	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_sync_policy	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_sync_run	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_sync_run_item	迁移建了，没有任何设计 DDL 收录	待定	
-cim	无设计DDL表	cim_tax_source_notice	迁移建了，没有任何设计 DDL 收录	待定	
 n_base	序列不完整	backend/shop-app/src/main/resources/db/n_base	不从 V1 开始：V3 V4 V5 V6	待定	
 n_common	无迁移序列	*	本仓没有该库的模块 Flyway 序列	待定	
 n_industry	设计独有约束	fnb_kds_subscription.PK(id)	迁移没有同列序的主键/唯一键	待定	
@@ -201,9 +163,6 @@ n_secret	迁移独有约束	sec_key_version.UK(material_digest)	设计没有同�
 n_service	唯一性不同	ivc_invoice_application.UK(tenant_no,application_no)	迁移唯一，设计为普通索引	待定	
 n_service	唯一性不同	ivc_invoice_application.UK(tenant_no,entity_no,source_type,source_no)	迁移唯一，设计为普通索引	待定	
 n_service	唯一性不同	ivc_regime_profile.UK(tenant_no,entity_no,regime_code)	迁移唯一，设计为普通索引	待定	
-n_service	执行失败	backend/invoice/invoice-domain/src/main/resources/db/invoice/V10__invoice_ops_menu.sql	ERROR 1146 (42S02) at line 8: Table 'sys_function_point' doesn't exist	待定	
-n_service	执行失败	backend/invoice/invoice-domain/src/main/resources/db/invoice/V14__invoice_ops_menu_regroup.sql	ERROR 1146 (42S02) at line 3: Table 'sys_function_point' doesn't exist	待定	
-n_service	执行失败	backend/invoice/invoice-domain/src/main/resources/db/invoice/V2__invoice_role_permissions.sql	ERROR 1146 (42S02) at line 2: Table 'mch_role' doesn't exist	待定	
 n_service	设计独有表	file_export	设计 DDL 有，迁移没有建	待定	
 n_service	设计独有表	file_media_asset	设计 DDL 有，迁移没有建	待定	
 n_service	设计独有表	file_short_link	设计 DDL 有，迁移没有建	待定	

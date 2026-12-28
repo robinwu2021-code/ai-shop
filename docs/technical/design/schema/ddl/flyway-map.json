@@ -30,7 +30,7 @@
       "_note": "目录名和设计文件保留 n_trade。"
     },
     "cim": {
-      "ddl": null,
+      "ddl": "cim.sql",
       "_note": "渠道插件独立迁移序列。按 Mapper 分配到 n_base 或 n_trade_full。",
       "sequences": [
         "backend-plugins/shop-commerce-integration/commerce-core/src/main/resources/db/commerce-integration"

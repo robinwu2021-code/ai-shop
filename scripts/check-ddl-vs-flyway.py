@@ -166,6 +166,24 @@ def fmt(cols: tuple[str, ...], pk: bool) -> str:
     return ("PK" if pk else "UK") + "(" + ",".join(cols) + ")"
 
 
+def invoice_effects(result: str) -> bool:
+    return result.strip() == "2\t1\t2"
+
+
+INVOICE_CHECK = """
+SELECT
+  (SELECT COUNT(*) FROM mch_role WHERE
+    JSON_CONTAINS(perms, JSON_ARRAY('biz:invoice:read','biz:invoice:issue'))
+    AND ((role_code='CLERK' AND JSON_LENGTH(perms)=2)
+      OR (role_code='MANAGER' AND JSON_CONTAINS(perms,
+          JSON_ARRAY('biz:print:read','biz:invoice:void','biz:invoice:setup'))))),
+  (SELECT COUNT(*) FROM sys_function_point WHERE point_code='OPS_FINANCE__E_INVOICES'
+    AND group_name='应付发票' AND sort=105),
+  (SELECT COUNT(*) FROM sys_role_point WHERE point_code='OPS_FINANCE__E_INVOICES'
+    AND role_code IN ('SUPER_ADMIN','FINANCE') AND end_code='OPS')
+"""
+
+
 def compare(lib: str, cfg: dict, server: Server, tag: str) -> list[tuple[str, str, str, str]]:
     """返回 (库, 类别, 对象, 差异)。"""
     if "external" in cfg:
@@ -187,6 +205,11 @@ def compare(lib: str, cfg: dict, server: Server, tag: str) -> list[tuple[str, st
         server.run(f"DROP DATABASE IF EXISTS `{db}`; CREATE DATABASE `{db}` "
                    "DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;")
     try:
+        # 两侧加载同样的历史依赖，平台表的键若被迁移改变也能发现。
+        if lib == "n_service":
+            fixture = (ROOT / "scripts/tests/ddl/invoice-platform.sql").read_text(encoding="utf-8")
+            for db in (d_db, m_db):
+                server.run(fixture, db)
         if cfg.get("ddl"):
             code, _, err = server.run(design_sql(DDL_DIR / cfg["ddl"]), d_db, check=False)
             if code:
@@ -207,6 +230,10 @@ def compare(lib: str, cfg: dict, server: Server, tag: str) -> list[tuple[str, st
             if code:
                 findings.append((lib, "执行失败", relative, first_error(err)))
 
+        if lib == "n_service":
+            code, result, err = server.run(INVOICE_CHECK, m_db, check=False)
+            if code or not invoice_effects(result):
+                findings.append((lib, "执行失败", "invoice-platform", err or "角色权限或菜单与预期不符"))
         design, actual = schema(server, d_db), schema(server, m_db)
         if not cfg.get("ddl"):
             return findings + [(lib, "无设计DDL表", t, "迁移建了，没有任何设计 DDL 收录") for t in sorted(actual)]
