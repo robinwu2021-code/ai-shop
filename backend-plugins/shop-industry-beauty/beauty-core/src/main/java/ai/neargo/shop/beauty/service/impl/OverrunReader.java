@@ -62,14 +62,14 @@ public final class OverrunReader {
             Map<String, Integer> capacities = resources.selectAllOfStore(BeautyTenant.NO, entity, store).stream()
                     .collect(Collectors.toMap(RsvResource::getResourceNo, RsvResource::getCapacity));
             if (capacities.isEmpty()) return List.<HeldSpanRow>of();
-            var running = segments.selectUsedSpans(BeautyTenant.NO, entity, store, capacities.keySet(), UtcTime.of(now),
+            var running = segments.selectRunning(BeautyTenant.NO, entity, store, capacities.keySet(),
                     UtcTime.of(now)).stream().map(used -> {
                         Instant expected = UtcTime.instant(used.expectedEndAt());
                         return reach.apply(new Use(used.appointmentNo(), used.resourceNo(), used.qty(),
                                 UtcTime.instant(used.actualStartAt()), expected.isAfter(now) ? expected : now));
                     }).toList();
             if (running.isEmpty()) return List.<HeldSpanRow>of();
-            var held = units.selectHeldSpans(BeautyTenant.NO, entity, store,
+            var held = units.selectHeldForExceptions(BeautyTenant.NO, entity, store,
                     running.stream().map(Use::resourceNo).distinct().toList(),
                     UtcTime.of(running.stream().map(Use::from).min(Comparator.naturalOrder()).orElseThrow()),
                     UtcTime.of(running.stream().map(Use::to).max(Comparator.naturalOrder()).orElseThrow()));

@@ -1431,16 +1431,31 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
          * 或者工单在 {@code openedSince} 之后开的、绑着还没开工的任务（可能已被退掉）。预约线上付、还没到店的，观察时刻早于
          * {@code upcomingBefore}（可能已整单退掉）。最早观察的先来，时刻一律 UTC。
          */
-        @Transactional(transactionManager = ModuleDataSources.INDUSTRY_TX_MANAGER,
-                readOnly = true, isolation = Isolation.REPEATABLE_READ)
-        default List<BtyServiceSubmission> selectPaidRecheckDue(LocalDateTime observedBefore,
-                LocalDateTime openedSince, LocalDateTime upcomingBefore, int limit) {
-            if (limit < 1 || limit > 100) {
-                return List.of();
-            }
-            return dueRows(paidPrepayments(observedBefore, upcomingBefore, limit),
-                    null, null, observedBefore, openedSince, null, true, limit);
-        }
+        @Select("""
+                <script>
+                SELECT s.* FROM bty_service_submission s
+                WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.deleted=0
+                  AND s.trade_state='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@PAID}'
+                  AND s.action IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
+                  AND s.trade_observed_at &lt;= #{observedBefore}
+                  AND (s.paid_opened_at IS NOT NULL OR (s.paid_opened_at IS NULL
+                    AND s.prepay_confirmed=1 AND s.trade_observed_at &lt;= #{upcomingBefore}))
+                  AND ((s.work_order_no IS NULL
+                    AND s.action='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@APPOINTMENT_PREPAY}')
+                    OR (s.work_order_no IS NOT NULL AND s.paid_opened_at>=#{openedSince}
+                      AND EXISTS (SELECT 1 FROM bty_trade_binding b JOIN bty_service_task t
+                        ON t.tenant_no=b.tenant_no AND t.entity_no=b.entity_no AND t.task_no=b.task_no
+                          AND t.binding_revision=b.binding_revision AND t.deleted=0
+                        WHERE b.tenant_no=s.tenant_no AND b.entity_no=s.entity_no AND b.submission_no=s.submission_no
+                          AND b.deleted=0 AND t.work_order_no=s.work_order_no
+                          AND t.status='${@ai.neargo.shop.beauty.entity.BtyServiceTask@PENDING}')))
+                ORDER BY s.trade_observed_at,s.id
+                LIMIT <choose><when test="limit > 0 and limit &lt;= 100">#{limit}</when><otherwise>0</otherwise></choose>
+                </script>
+                """)
+        List<BtyServiceSubmission> selectPaidRecheckDue(@Param("observedBefore") LocalDateTime observedBefore,
+                @Param("openedSince") LocalDateTime openedSince, @Param("upcomingBefore") LocalDateTime upcomingBefore,
+                @Param("limit") int limit);
 
         /** 退款后未收尾的预约，或任务已作废但仍占时段、或工单尚待收尾的送审行。 */
         @Transactional(transactionManager = ModuleDataSources.INDUSTRY_TX_MANAGER,
@@ -1451,17 +1466,17 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 return List.of();
             }
             return dueRows(refundedPrepayments(entityNo, storeNo, observedBefore, limit),
-                    entityNo, storeNo, observedBefore, null, now, false, limit);
+                    entityNo, storeNo, observedBefore, now, limit);
         }
 
         /** 单批只传主键和排序键。每个分支先去重再取前 N，全局归并仍保留最早 N 个不同送审行。 */
         record Due(long id, LocalDateTime observedAt) {}
 
-        /** 已付查待开工项，退款查作废项。后者还需核对工单是否尚待收尾，或该项是否仍占时段。 */
+        /** 退款查作废项，还需核对工单是否尚待收尾，或该项是否仍占时段。 */
         record Candidate(long id, String appointmentNo, boolean due) {}
 
         private List<BtyServiceSubmission> dueRows(List<Due> prepayments, String entity, String store,
-                LocalDateTime before, LocalDateTime openedSince, LocalDateTime now, boolean paid, int limit) {
+                LocalDateTime before, LocalDateTime now, int limit) {
             var due = new TreeSet<>(Comparator
                     .comparing(Due::observedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
                     .thenComparingLong(Due::id));
@@ -1469,7 +1484,7 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
             long cursor = 0;
             int batchSize = 256;
             while (true) {
-                var batch = candidateTasks(entity, store, openedSince, paid, cursor, batchSize);
+                var batch = candidateTasks(entity, store, cursor, batchSize);
                 var ids = new ArrayList<Long>(batch.size());
                 var checkHolds = new ArrayList<Candidate>();
                 for (var task : batch) {
@@ -1483,7 +1498,7 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                     ids.addAll(stillHeld(checkHolds, now));
                 }
                 if (!ids.isEmpty()) {
-                    due.addAll(boundDue(ids, before, paid, limit));
+                    due.addAll(boundDue(ids, before, limit));
                     while (due.size() > limit) {
                         due.pollLast();
                     }
@@ -1495,25 +1510,6 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
             }
             return due.isEmpty() ? List.of() : dueDetails(due);
         }
-
-        @Select("""
-                SELECT p.id, p.trade_observed_at AS observed_at FROM bty_service_submission p
-                WHERE p.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND p.deleted=0
-                  AND p.work_order_no IS NULL AND p.trade_observed_at<=#{before}
-                  AND p.action='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@APPOINTMENT_PREPAY}'
-                  AND p.trade_state='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@PAID}'
-                  AND (EXISTS (SELECT 1 FROM bty_work_order w
-                    WHERE w.tenant_no=p.tenant_no AND w.entity_no=p.entity_no AND w.store_no=p.store_no
-                      AND w.appointment_no=p.appointment_no AND w.deleted=0 AND w.scope_frozen=0
-                      AND w.status IN (${@ai.neargo.shop.beauty.entity.BtyWorkOrder@WORKING_SQL}))
-                    OR (p.trade_observed_at<=#{upcomingBefore} AND EXISTS (SELECT 1 FROM bty_appointment a
-                      WHERE a.tenant_no=p.tenant_no AND a.entity_no=p.entity_no
-                        AND a.appointment_no=p.appointment_no AND a.deleted=0
-                        AND a.status='${@ai.neargo.shop.beauty.entity.BtyAppointment@CONFIRMED}')))
-                ORDER BY p.trade_observed_at,p.id LIMIT #{limit}
-                """)
-        List<Due> paidPrepayments(@Param("before") LocalDateTime before,
-                @Param("upcomingBefore") LocalDateTime upcomingBefore, @Param("limit") int limit);
 
         @Select("""
                 <script>
@@ -1539,30 +1535,21 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
         @Select("""
                 <script>
                 SELECT t.id, w.appointment_no,
-                <choose><when test="paid">1</when><otherwise>
                   (w.status IN (${@ai.neargo.shop.beauty.entity.BtyWorkOrder@WORKING_SQL})
                     AND NOT EXISTS (SELECT 1 FROM bty_service_task o WHERE o.tenant_no=w.tenant_no
                       AND o.entity_no=w.entity_no AND o.work_order_no=w.work_order_no AND o.deleted=0
                       AND o.status NOT IN ('${@ai.neargo.shop.beauty.entity.BtyServiceTask@DONE}',
-                        '${@ai.neargo.shop.beauty.entity.BtyServiceTask@VOIDED}')))
-                </otherwise></choose> AS due
+                        '${@ai.neargo.shop.beauty.entity.BtyServiceTask@VOIDED}'))) AS due
                 FROM bty_service_task t JOIN bty_work_order w
                   ON w.tenant_no=t.tenant_no AND w.entity_no=t.entity_no AND w.work_order_no=t.work_order_no
                 WHERE t.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND t.deleted=0 AND w.deleted=0
                   AND t.id>#{cursor}
                   <if test="entity != null">AND t.entity_no=#{entity} AND w.store_no=#{store}</if>
-                  <choose><when test="paid">
-                    AND t.status='${@ai.neargo.shop.beauty.entity.BtyServiceTask@PENDING}'
-                    AND w.scope_frozen=0 AND w.created_at>=#{openedSince}
-                    AND w.status IN (${@ai.neargo.shop.beauty.entity.BtyWorkOrder@WORKING_SQL})
-                  </when><otherwise>
                     AND t.status='${@ai.neargo.shop.beauty.entity.BtyServiceTask@VOIDED}'
-                  </otherwise></choose>
                 ORDER BY t.id LIMIT #{limit}
                 </script>
                 """)
         List<Candidate> candidateTasks(@Param("entity") String entity, @Param("store") String store,
-                @Param("openedSince") LocalDateTime openedSince, @Param("paid") boolean paid,
                 @Param("cursor") long cursor, @Param("limit") int limit);
 
         @Select("""
@@ -1592,20 +1579,14 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                   AND s.submission_no=b.submission_no AND s.deleted=0
                 WHERE t.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND t.id IN
                   <foreach collection="tasks" item="id" open="(" separator="," close=")">#{id}</foreach>
-                <choose><when test="paid">
-                  AND s.work_order_no=t.work_order_no AND s.trade_observed_at &lt;= #{before}
-                  AND s.action IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
-                  AND s.trade_state='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@PAID}'
-                </when><otherwise>
                   <if test="before != null">AND s.trade_observed_at &lt;= #{before}</if>
                   AND s.trade_state IN ('${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@PAID}',
                     '${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@REFUNDED}')
-                </otherwise></choose>
                 ORDER BY s.trade_observed_at,s.id LIMIT #{limit}
                 </script>
                 """)
         List<Due> boundDue(@Param("tasks") List<Long> tasks, @Param("before") LocalDateTime before,
-                @Param("paid") boolean paid, @Param("limit") int limit);
+                @Param("limit") int limit);
 
         @Select("""
                 <script>
@@ -1990,12 +1971,20 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
     /** 不可变来源绑定历史；从双父链确认范围，按版本批读。 */
     public interface TradeBindingMapper extends IndustryTableMapper<BtyTradeBinding> {
         /** 当前绑定必须同时匹配本店有效工单、任务当前版本、同一工单的有效送审行。 */
-        @Transactional(transactionManager = ModuleDataSources.INDUSTRY_TX_MANAGER,
-                readOnly = true, isolation = Isolation.REPEATABLE_READ)
-        default List<BtyTradeBinding> selectCurrentForWorkOrder(String entityNo, String storeNo, String workOrderNo) {
-            var tasks = scopedTasks(entityNo, storeNo, workOrderNo, null);
-            return tasks.isEmpty() ? List.of() : taskBindings(entityNo, storeNo, tasks, null);
-        }
+        @Select("""
+                SELECT /*+ JOIN_FIXED_ORDER() JOIN_INDEX(t idx_bty_service_task_1) JOIN_INDEX(b uk_bty_trade_binding_2) */
+                       b.* FROM bty_service_task t
+                JOIN bty_trade_binding b ON b.tenant_no=t.tenant_no AND b.entity_no=t.entity_no
+                  AND b.task_no=t.task_no AND b.binding_revision=t.binding_revision AND b.deleted=0
+                JOIN bty_service_submission s ON s.tenant_no=b.tenant_no AND s.entity_no=b.entity_no
+                  AND s.submission_no=b.submission_no AND s.deleted=0 AND s.store_no=#{storeNo}
+                  AND s.work_order_no=t.work_order_no
+                WHERE t.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND t.entity_no=#{entityNo}
+                  AND t.deleted=0 AND t.work_order_no=#{workOrderNo} AND s.order_store_no=#{storeNo}
+                ORDER BY b.source_no,b.source_line_ref,b.task_no,b.binding_no
+                """)
+        List<BtyTradeBinding> selectCurrentForWorkOrder(@Param("entityNo") String entityNo, @Param("storeNo") String storeNo,
+                @Param("workOrderNo") String workOrderNo);
 
         /** 按指定历史版本读取时，尚未挂到工单上的送审行也可用。 */
         @Transactional(transactionManager = ModuleDataSources.INDUSTRY_TX_MANAGER,
@@ -2005,7 +1994,7 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
             if (taskNos == null || taskNos.isEmpty()) {
                 return List.of();
             }
-            var tasks = scopedTasks(entityNo, storeNo, null, taskNos);
+            var tasks = scopedTasks(entityNo, storeNo, taskNos);
             return tasks.isEmpty() ? List.of() : taskBindings(entityNo, storeNo, tasks, bindingRevision);
         }
 
@@ -2015,14 +2004,12 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                   ON w.tenant_no=t.tenant_no AND w.entity_no=t.entity_no AND w.work_order_no=t.work_order_no
                 WHERE t.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND t.entity_no=#{entityNo}
                   AND t.deleted=0 AND w.deleted=0 AND w.store_no=#{storeNo}
-                <choose><when test="taskNos != null">
                   AND t.task_no IN
                   <foreach collection="taskNos" item="no" open="(" separator="," close=")">#{no}</foreach>
-                </when><otherwise>AND w.work_order_no=#{workOrderNo}</otherwise></choose>
                 </script>
                 """)
         List<String> scopedTasks(@Param("entityNo") String entityNo, @Param("storeNo") String storeNo,
-                @Param("workOrderNo") String workOrderNo, @Param("taskNos") List<String> taskNos);
+                @Param("taskNos") List<String> taskNos);
 
         @Select("""
                 <script>
@@ -2033,13 +2020,8 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=#{entityNo}
                   AND b.deleted=0 AND b.task_no IN
                   <foreach collection="taskNos" item="no" open="(" separator="," close=")">#{no}</foreach>
-                <choose><when test="revision == null">
-                  AND b.binding_revision=t.binding_revision AND s.work_order_no=t.work_order_no
-                  ORDER BY b.source_no,b.source_line_ref,b.task_no,b.binding_no
-                </when><otherwise>
                   AND b.binding_revision=#{revision} AND (s.work_order_no IS NULL OR s.work_order_no=t.work_order_no)
-                  ORDER BY b.task_no,b.binding_no
-                </otherwise></choose>
+                ORDER BY b.task_no,b.binding_no
                 </script>
                 """)
         List<BtyTradeBinding> taskBindings(@Param("entityNo") String entityNo, @Param("storeNo") String storeNo,

@@ -71,3 +71,13 @@
 - 执行前：`read_only=0`，没有连接在用 `n_industry`；12 张美业表都 0 行；`check` 差异恰为 11 个状态列的宽度（`> varchar(16|24|32|40)` → `< varchar(10)`）。
 - `apply`：备份 `~/backup/beauty-industry-20261128T150448Z/n_industry.sql` → 02 按新结构重建 12 张表 → `ind_assignment` 两列已有、跳过 03 → 04 → 核对通过。
 - 执行后再 `check`：无差异；`n_industry` 仍是 39 张；`ck_bsef_state` 已是短值（`FROZEN / TO_EXEC / PREP_SEEN / REJECTED / TO_SUSPEND`）。
+
+## 美业 V17、V18 升级与核对
+
+本节适用于已经对齐美业 V16 的行业库。先在副本核实数据库版本、表结构、索引空间和写入耗时，核对触发器定义账户的长期权限。暂停涉及预约、资源、任务、送审和工单的相关写入，等在途事务结束，备份完整行业库及触发器、迁移历史。MySQL 的 DDL 会隐式提交。
+
+1. 已登记美业 Flyway 的库由迁移账户按版本升级到 V18。未登记历史的 V16 库按顺序执行同源脚本 [V17 送审范围](../../../backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V17__submission_scope.sql) 和 [V18 预约占用](../../../backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V18__overdue_scope.sql)。每份脚本仅执行一次。新建库若已使用最新完整设计 DDL，派生列和触发器已包含在内。
+2. 用有触发器可见权限的账户在目标行业库执行 [06 核对](06-verify-read-scope.sql)，确认 18 个触发器全部安装，四类差异都为零。检查预约、结束、核销、退款、换绑和关单，确认审计时间和版本没有因派生列更新而改变，再恢复写入。
+3. 若恢复写入前需要回退，恢复此次备份及对应版本的应用，核对 Flyway 历史与触发器。恢复写入后若发生问题，先阻止相关写入，保全新增数据，优先前向修复并重新核对。旧包会检查 Flyway 最新版本，不能只切换应用或单独删除历史记录。
+
+工单和预约变化会在同一事务内同步送审范围，预约占用来源或技师变化会更新相关的活动单元或段。不要直接改派生列、禁用触发器或用 TRUNCATE 代替逐行删除。大批迁移或恢复需重新核对。逾期索引覆盖时间、来源和资源字段，需为索引构建及后续写入预留空间。

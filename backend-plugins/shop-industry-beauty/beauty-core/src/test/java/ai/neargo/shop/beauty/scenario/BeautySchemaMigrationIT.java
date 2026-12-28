@@ -241,6 +241,7 @@ class BeautySchemaMigrationIT {
         try (var connection = industrySource.getConnection(); var statement = connection.createStatement()) {
             for (String sql : BeautyIndustryDatabaseIT.statements("db/n_industry/V1__industry_design.sql"))
                 if (!sql.startsWith("CREATE TABLE `bty_") && !sql.startsWith("CREATE TABLE `rsv_")
+                        && !sql.startsWith("CREATE TRIGGER bty_")
                         && !sql.startsWith("CREATE TABLE `ind_guest_registration`")) statement.execute(sql);
         } catch (java.io.IOException | SQLException ex) {
             throw new AssertionError(ex);
@@ -291,11 +292,11 @@ class BeautySchemaMigrationIT {
         assertEquals(BeautySchemaCheck.LATEST, ready.version());
         assertEquals(java.util.List.of("0:BASELINE:1", "1:SQL:1", "2:SQL:1", "3:SQL:1", "4:SQL:1", "5:SQL:1", "6:SQL:1",
                 "7:SQL:1", "8:SQL:1", "9:SQL:1", "10:SQL:1", "11:SQL:1",
-                "12:SQL:1", "13:SQL:1", "14:SQL:1", "15:SQL:1", "16:SQL:1"), history());
+                "12:SQL:1", "13:SQL:1", "14:SQL:1", "15:SQL:1", "16:SQL:1", "17:SQL:1", "18:SQL:1"), history());
         // 再跑一次是空操作；只核对也通过
         BeautySchemaCheck.initialize(industrySource, BeautyProperties.MigrationMode.MIGRATE);
         assertEquals(BeautySchemaCheck.LATEST, BeautySchemaCheck.verify(industrySource).version());
-        assertEquals(17, history().size());
+        assertEquals(19, history().size());
         // 与按设计 DDL（测试夹具）建的库同一形态：设计 DDL 只是目标文档，形态以迁移为准、两者不许漂移
         var flywayShape = beautyShape(industrySource);
         isolatedDatabase();
@@ -303,7 +304,53 @@ class BeautySchemaMigrationIT {
         var designShape = beautyShape(industrySource);
         for (var part : flywayShape.keySet())
             assertEquals(designShape.get(part), flywayShape.get(part), part + " drift between beauty Flyway and design DDL");
-        assertTrue(flywayShape.get("triggers").isEmpty() && flywayShape.get("columns").size() > 400);
+        assertTrue(flywayShape.get("triggers").size() == 18 && flywayShape.get("columns").size() > 400);
+    }
+
+    @Test
+    void readColumnsBackfillFromSixteenWithoutChangingAudit() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(SEPARATE_INDUSTRY);
+        industryTablesWithoutBeauty();
+        beautyFlyway("16").migrate();
+        var db = new JdbcTemplate(industrySource);
+        db.update("""
+                INSERT INTO bty_work_order (entity_no,work_order_no,appointment_no,store_no,customer_ref,
+                  status,scope_revision,scope_frozen,created_at) VALUES ('E','W','AP','S','C','OPEN',1,0,'2026-01-01')
+                """);
+        db.update("""
+                INSERT INTO bty_service_submission (entity_no,submission_no,store_no,work_order_no,appointment_no,
+                  action,request_key_hash,payload_hash,status,frozen_command,updated_at,version)
+                VALUES ('E','1','S','W',NULL,'STORE_SALE',REPEAT('1',64),REPEAT('2',64),'BOUND','{}','2026-01-02',3),
+                  ('E','2','S',NULL,'AP','APPOINTMENT_PREPAY',REPEAT('3',64),REPEAT('4',64),'BOUND','{}','2026-01-02',3)
+                """);
+        BookingSeed.staff(db, 1);
+        db.update("""
+                INSERT INTO rsv_booking (entity_no,hold_no,store_no,source_type,source_no,status)
+                VALUES ('E','HOLD','S','APPOINTMENT','AP','CONFIRMED')
+                """);
+        db.update("""
+                INSERT INTO rsv_booking_segment (entity_no,segment_no,occupation_no,logical_demand_no,resource_no,
+                  source_group_ref,role_slot,qty,qualification_json,actual_start_at,expected_end_at,updated_at,version)
+                VALUES ('E','1','HOLD','L','R1','I:1','MAIN',1,'{}','2026-01-01','2026-01-02','2026-01-02',2)
+                """);
+        db.update("""
+                INSERT INTO rsv_booking_unit (entity_no,unit_no,hold_no,store_no,resource_no,bucket_no,
+                  start_at,end_at,qty,source_line_ref,status,updated_at,version)
+                VALUES ('E','1','HOLD','S','R1','1','2026-01-01','2026-01-02',1,'I:1','HELD','2026-01-02',2)
+                """);
+        BeautySchemaCheck.initialize(industrySource, BeautyProperties.MigrationMode.MIGRATE);
+        assertEquals(1, count(industrySource, """
+                SELECT COUNT(*) FROM rsv_booking_unit WHERE source_appointment_no='AP' AND updated_at='2026-01-02'
+                  AND version=2
+                """));
+        assertEquals(2, count(industrySource, """
+                SELECT COUNT(*) FROM bty_service_submission WHERE order_store_no='S' AND paid_opened_at='2026-01-01'
+                  AND prepay_confirmed=0 AND updated_at='2026-01-02' AND version=3
+                """));
+        assertEquals(1, count(industrySource, """
+                SELECT COUNT(*) FROM rsv_booking_segment WHERE source_appointment_no='AP' AND resource_personnel_no='P1'
+                  AND updated_at='2026-01-02' AND version=2
+                """));
     }
 
     @Test
@@ -319,7 +366,7 @@ class BeautySchemaMigrationIT {
         assertEquals(BeautySchemaCheck.LATEST, ready.version());
         assertEquals(java.util.List.of("1:BASELINE:1", "2:SQL:1", "3:SQL:1", "4:SQL:1", "5:SQL:1", "6:SQL:1",
                 "7:SQL:1", "8:SQL:1", "9:SQL:1", "10:SQL:1", "11:SQL:1",
-                "12:SQL:1", "13:SQL:1", "14:SQL:1", "15:SQL:1", "16:SQL:1"), history());
+                "12:SQL:1", "13:SQL:1", "14:SQL:1", "15:SQL:1", "16:SQL:1", "17:SQL:1", "18:SQL:1"), history());
         assertEquals(1, count(industrySource, "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE()"
                 + " AND table_name='bty_service_submission' AND column_name='trade_state'"));
     }
@@ -403,6 +450,12 @@ class BeautySchemaMigrationIT {
         assertTrue(refused.getMessage().contains("bty_item_proposal"), refused.getMessage());
         byHand(sql, "V15__item_proposal.sql");
         byHand(sql, "V15__item_proposal.sql"); // 可以重跑
+        refused = assertThrows(IllegalStateException.class, () -> BeautySchemaCheck.verify(industrySource));
+        assertTrue(refused.getMessage().contains("order_store_no"), refused.getMessage());
+        byHand(sql, "V17__submission_scope.sql");
+        refused = assertThrows(IllegalStateException.class, () -> BeautySchemaCheck.verify(industrySource));
+        assertTrue(refused.getMessage().contains("source_appointment_no"), refused.getMessage());
+        byHand(sql, "V18__overdue_scope.sql");
         sql.execute("RENAME TABLE kept_history TO " + BeautySchemaCheck.HISTORY);
         for (String version : java.util.List.of("7", "8", "9", "10")) {
             beautyFlyway(version).migrate();

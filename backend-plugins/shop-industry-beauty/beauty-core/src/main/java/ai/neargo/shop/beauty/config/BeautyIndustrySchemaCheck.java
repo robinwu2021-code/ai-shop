@@ -67,7 +67,17 @@ public final class BeautyIndustrySchemaCheck {
         try (Connection connection = industry.getConnection(); var statement = connection.createStatement()) {
             for (var entry : entities.entrySet()) {
                 try {
-                    statement.executeQuery("SELECT " + String.join(",", columns(entry.getValue())) + " FROM "
+                    var required = columns(entry.getValue());
+                    // 只供读查询使用的派生列由触发器维护，不能让实体写入，也要拦住尚未升级的无历史库。
+                    switch (entry.getKey()) {
+                        case "bty_service_submission" -> required.addAll(
+                                List.of("order_store_no", "paid_opened_at", "prepay_confirmed"));
+                        case "rsv_booking_segment" -> required.addAll(
+                                List.of("source_appointment_no", "resource_personnel_no"));
+                        case "rsv_booking_unit" -> required.add("source_appointment_no");
+                        default -> { }
+                    }
+                    statement.executeQuery("SELECT " + String.join(",", required) + " FROM "
                             + entry.getKey() + " WHERE 1=0").close();
                 } catch (SQLException missing) {
                     failures.add(entry.getKey() + ": " + missing.getMessage());

@@ -70,12 +70,22 @@ BOOKING_TO_INDUSTRY = {
 }
 BOOKING_DROP_COLUMNS = {'bty_appointment_revision': ['next_retry_at', 'applying_key']}  # 只为跨方「在途」存在
 BOOKING_ADD_COLUMNS = {  # 接在哪一列之后
+    'rsv_booking_unit': ('updated_by', [
+        "`source_appointment_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '未释放未核销单元的预约来源单号，使用时仍校验预约当前占用号'",
+    ]),
+    'rsv_booking_segment': ('updated_by', [
+        "`source_appointment_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '未结束段所属有效预约占用的来源单号'",
+        "`resource_personnel_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '未结束段当前有效资源的技师号，区别于开段快照'",
+    ]),
     'bty_appointment_revision': ('plan_hash', [
         "`request_key_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '请求键摘要：同一门店同一动作同一键只受理一次（防重，取代 n_common 统一防重）；系统发起的修订为空'",
         "`request_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '规范化请求体摘要：同键重放时比对，不同即冲突'",
     ]),
 }
 BOOKING_ADD_KEYS = {
+    'rsv_booking_segment': [
+        "  KEY `idx_rcs_overdue` (`tenant_no`,`deleted`,`actual_end_at`,`expected_end_at` DESC,`id`,`entity_no`,`source_appointment_no`,`resource_personnel_no`,`source_group_ref`)",
+    ],
     'bty_appointment_revision': [
         "  UNIQUE KEY `uk_bty_appointment_revision_request` (`tenant_no`, `entity_no`, `store_no`, `action`, `request_key_hash`)",
         "  KEY `idx_bty_appointment_revision_expiry` (`tenant_no`, `status`, `expires_at`)",
@@ -726,6 +736,13 @@ def build(base_dir):
               'CREATE DATABASE IF NOT EXISTS `n_industry` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;\n'
               'USE `n_industry`;\n')
     ind_sql = header + '\n' + '\n'.join(render(n, ind[n]) for n in iorder)
+    # 空库也必须建立送审和逾期读字段的同步触发器，定义与美业 Flyway 保持同源。
+    beauty_db = ROOT / 'backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty'
+    for migration in ('V17__submission_scope.sql', 'V18__overdue_scope.sql'):
+        sql = (beauty_db / migration).read_text(encoding='utf-8')
+        start = sql.index('\n-- ', sql.index('ALTER TABLE'))
+        end = sql.index('DELIMITER ;\n', start) + len('DELIMITER ;\n')
+        ind_sql += sql[start:end]
     # 平台库：基础 DDL 原样，只去掉搬到行业库的门店设备
     platform = (base_dir / '01-n_base.sql').read_text(encoding='utf-8')
     m = re.search(r'CREATE TABLE `%s` \(.*?\n\)[^;]*;\n\n?' % PLATFORM_MOVED, platform, re.S)

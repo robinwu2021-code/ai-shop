@@ -153,9 +153,9 @@ public class BeautySourceConfiguration {
     ScheduleBoardService scheduleBoardService(AppointmentPersistence db, AppointmentAccess access,
             ServiceExecutionAccess execution,
             BookingMappers.ResourceMapper resources, BookingMappers.ScheduleRuleMapper rules,
-            BookingMappers.UnitMapper units, BookingMappers.SegmentMapper segments, StorePrices prices,
+            BookingMappers.UnitMapper units, StorePrices prices,
             @Qualifier("beautyReceptionClock") Clock clock) {
-        return new ScheduleBoardServiceImpl(db, access, execution, resources, rules, units, segments, prices, clock);
+        return new ScheduleBoardServiceImpl(db, access, execution, resources, rules, units, prices, clock);
     }
 
     /** 本店技师简表（TDD-美业核心流程补齐）。 */

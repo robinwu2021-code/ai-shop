@@ -147,10 +147,15 @@ CREATE TABLE `bty_service_submission` (
   `frozen_command` json NOT NULL COMMENT '受控冻结命令',
   `next_retry_at` datetime(3) DEFAULT NULL COMMENT '恢复时刻',
   `failure_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '安全错误码',
+  `order_store_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '有效工单的门店，未挂单预付仅关联本店工单',
+  `paid_opened_at` datetime(3) DEFAULT NULL COMMENT '已付复查用，有效工单未冻结且在办时为工单创建时刻',
+  `prepay_confirmed` tinyint NOT NULL DEFAULT '0' COMMENT '未挂工单的预约是否有效且已确认',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_bty_service_submission_1` (`tenant_no`,`entity_no`,`submission_no`),
   UNIQUE KEY `uk_bty_service_submission_2` (`tenant_no`,`entity_no`,`store_no`,`action`,`request_key_hash`),
   KEY `idx_bty_service_submission_1` (`tenant_no`,`entity_no`,`status`,`next_retry_at`),
+  KEY `idx_bty_submission_paid` (`tenant_no`,`paid_opened_at`,`prepay_confirmed`),
+  KEY `idx_bty_submission_work` (`tenant_no`,`entity_no`,`work_order_no`),
   CONSTRAINT `ck_bty_service_submission_1` CHECK ((`version` >= 0)),
   CONSTRAINT `ck_bty_service_submission_2` CHECK ((`deleted` in (0,1)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='服务提交：工单结账提交与跨域恢复意图';
@@ -188,6 +193,7 @@ CREATE TABLE `bty_trade_binding` (
   UNIQUE KEY `uk_bty_trade_binding_1` (`tenant_no`,`entity_no`,`binding_no`),
   UNIQUE KEY `uk_bty_trade_binding_2` (`tenant_no`,`entity_no`,`task_no`,`binding_revision`,`source_kind`,`source_no`,`source_line_ref`),
   KEY `idx_bty_trade_binding_1` (`tenant_no`,`entity_no`,`source_kind`,`source_no`,`source_line_ref`),
+  KEY `idx_bty_binding_submission` (`tenant_no`,`entity_no`,`submission_no`),
   CONSTRAINT `ck_bty_trade_binding_1` CHECK ((`version` >= 0)),
   CONSTRAINT `ck_bty_trade_binding_2` CHECK ((`deleted` in (0,1))),
   CONSTRAINT `ck_bty_trade_binding_3` CHECK ((`qty` > 0)),

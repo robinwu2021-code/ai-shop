@@ -46,20 +46,18 @@ public final class ScheduleBoardServiceImpl implements ScheduleBoardService {
     private final BookingMappers.ResourceMapper resources;
     private final BookingMappers.ScheduleRuleMapper rules;
     private final BookingMappers.UnitMapper units;
-    private final BookingMappers.SegmentMapper segments;
     private final StorePrices market;
     private final Clock clock;
 
     public ScheduleBoardServiceImpl(AppointmentPersistence db, AppointmentAccess access,
             ServiceExecutionAccess execution, BookingMappers.ResourceMapper resources, BookingMappers.ScheduleRuleMapper rules,
-            BookingMappers.UnitMapper units, BookingMappers.SegmentMapper segments, StorePrices market, Clock clock) {
+            BookingMappers.UnitMapper units, StorePrices market, Clock clock) {
         this.db = db;
         this.access = access;
         this.execution = execution;
         this.resources = resources;
         this.rules = rules;
         this.units = units;
-        this.segments = segments;
         this.market = market;
         this.clock = clock;
     }
@@ -126,14 +124,14 @@ public final class ScheduleBoardServiceImpl implements ScheduleBoardService {
 
     private Map<String, List<Occupancy>> occupancies(BeautyBooking.Scope scope, Set<String> numbers, StoreDay day) {
         Map<String, List<Occupancy>> result = new HashMap<>();
-        for (HeldSpanRow held : db.read(() -> units.selectHeldSpans(scope.tenantNo(), scope.entityNo(),
-                scope.storeNo(), numbers, UtcTime.of(day.from()), UtcTime.of(day.to())))) {
+        var spans = db.read(() -> units.selectBoardSpans(scope.tenantNo(), scope.entityNo(),
+                scope.storeNo(), numbers, UtcTime.of(day.from()), UtcTime.of(day.to())));
+        for (HeldSpanRow held : spans.held()) {
             add(result, held.resourceNo(), new Occupancy(held.appointmentNo(), held.workOrderNo(), held.skuNo(),
                     ScheduleBoardVO.BOOKED, UtcTime.instant(held.startAt()), UtcTime.instant(held.endAt()), false),
                     day);
         }
-        for (UsedSpanRow used : db.read(() -> segments.selectUsedSpans(scope.tenantNo(), scope.entityNo(),
-                scope.storeNo(), numbers, UtcTime.of(day.from()), UtcTime.of(day.to())))) {
+        for (UsedSpanRow used : spans.used()) {
             boolean open = used.actualEndAt() == null;
             var expected = UtcTime.instant(used.expectedEndAt());
             boolean overrun = open && expected.isBefore(day.now());
