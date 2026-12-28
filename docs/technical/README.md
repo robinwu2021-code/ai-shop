@@ -436,6 +436,7 @@ Java开发统一入口：[平台开发规范](../../.claude/skills/ai-shop-dev-s
 | [P3 自动配置与一键激活](./TDD-P3自动配置与激活.md) | — |
 | [P3 门店绑定与收款开票](./TDD-P3门店绑定与收款开票.md) | — |
 | [TDD-POS统一登录与角色权限](./TDD-POS统一登录与角色权限.md) | 草稿（按步实现中） |
+| [Platstore 核款拒绝接口](./TDD-Platstore核款拒绝.md) | — |
 | [TDD Pocket 只读数据补充](./TDD-Pocket只读数据补充.md) | 已实现（§2.1–2.6 2026-12-23 已合入 v2；§2.7、§2.8 与 §7 2026-12-24 已合入 v2；都未部署；Pocket 只接了  |
 | [Pocket 权限码与服务端对齐](./TDD-Pocket权限码对齐.md) | — |
 | [Pocket 门店商品只读预览](./TDD-Pocket门店商品只读预览.md) | — |
