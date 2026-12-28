@@ -1,6 +1,6 @@
 数据库	表名	用途	使用情况	处理建议	依据
 n_base	mch_end_schedule_event	门店端权益排期变更及前后快照	历史端授权可按事件号追溯	保留在 n_base，无需迁入 n_mall。	20 家门店的 27 条排期事件关联 28 条端授权，其中 NORMAL 25 条、SUPERSEDED 3 条。现行分库模式通过平台接口下发授权，同库兼容分支才直接操作此表。
-n_base	sys_open_app	外部应用身份、权限范围及签名配置	支付分库源码有条件读取	保留，核对支付服务分库配置及部署版本。	near-pay-v2-payment-db 580267bc 的 OpenAppStore.runtimeApp 走 COMMON。runtimeGrants 仍查已退役的 sys_open_app_grant，切换版本前需验证。现场部署包未见同名类内 SQL。
+n_base	sys_open_app	外部应用身份、权限范围及签名配置	支付迁移脚本仍依赖，未见现行服务直接读表	保留。先替换支付迁移映射，核对合作方配置、密钥归属和收款环境。	nearpay v2 270a7ee1 的 OpenAppStore 读取配置，授权走 mer_app_store_grant。ddl2/migration/migrate.sql 第 509、561 行仍按 ID 关联本表。3 条登记均 ACTIVE，生产合作方关联有效密钥。
 n_mall	mall_catalog_schema_history	商城商品目录的数据库迁移版本与校验记录	迁移管理依赖	保留版本基线，防止重复迁移或校验失败。	2 条均成功，最后安装于 2026-12-28。窗口内有 1 次 INSERT。
 n_mall	mall_event_schema_history	商城事件的数据库迁移版本与校验记录	迁移管理依赖	保留版本基线，防止重复迁移或校验失败。	2 条均成功，最后安装于 2026-12-17。
 n_mall	mall_fulfillment_schema_history	商城履约的数据库迁移版本与校验记录	迁移管理依赖	保留版本基线，防止重复迁移或校验失败。	2 条均成功，最后安装于 2026-12-17。
@@ -11,17 +11,17 @@ n_mall	mall_store_writer	门店写入方、状态和切换版本	商城代码在
 n_mall	mall_store_writer_change	记录门店写入方切换和对账	商城代码在用	正式实例连接 n_mall。保留，切换或并发执行时可能短暂写入。	platstore 的 JdbcMallStoreWriter:93/133 记录切换及对账。
 n_mall	mall_store_writer_ticket	切换期间追踪未完成写入	商城代码在用	正式实例连接 n_mall。保留，切换或并发执行时可能短暂写入。	platstore 的 JdbcMallStoreWriter:187/195 创建并释放临时票据。
 n_mall	mall_subscription_schema_history	商城订阅的数据库迁移版本与校验记录	迁移管理依赖	保留版本基线，防止重复迁移或校验失败。	2 条均成功，最后安装于 2026-12-17。
-n_member	ent_code_token	一次性核销令牌、过期时间和消费记录	仅见权限注册	核对发码、核销与缓存回退路径，再移除注册。	DataScopeRegistration:41 和部署包仍注册此表，未见直接读写。
-n_member	mbr_customer_profile	会员档案条目、可见范围与服务记录	有查询，来源未明	追踪报表或排查脚本来源，确认调用退出。	12 月 24 日有一次成功的跨库会员查询，子查询引用本表。
+n_member	ent_code_token	一次性核销令牌、过期时间和消费记录	仅见权限注册	核对发码、核销与缓存回退路径，再移除注册。	ai-shop 的 DataScopeRegistration 仍注册权限，未见直接读写。支付旧分支有 Mapper，当前 nearpay v2 未见业务代码调用，需核实旧服务是否退出。
+n_member	mbr_customer_profile	会员档案条目、可见范围与服务记录	有查询，来源未明	追踪报表或排查脚本来源，确认调用退出。	12 月 24 日有一次成功的跨库会员查询，子查询引用本表。前后有元数据检查，无法据此确定调用者。
 n_member	mbr_guest_registration	散客登记、联系信息和账号认领	行业库在用，旧表仍供回退	保留，按散客迁移手册完成观察、改名及二次观察。	旧表 18 条按 03-verify.sql 校验无缺失或差异，行业库新增 7 条。04-rollback-copy-back.sql 仍需写回旧表。
 n_secret	flyway_schema_history	密钥库的数据库迁移版本与校验记录	迁移管理依赖	保留版本基线，防止重复迁移或校验失败。	5 条均成功，最后安装于 2026-11-27。
-n_secret	pay_channel_env_credential	支付渠道按环境绑定凭据	支付分库源码有读写	保留，凭据及版本必须一起核查。	near-pay-v2-payment-db 580267bc 的 EnvironmentCredentialMetadataStore 走 PayTx.SECRET。支付包 V52、V111、V122 引用，现场运行版本待核。
-n_secret	pay_channel_env_credential_version	记录凭据版本、状态与材料引用	支付分库源码有读写	保留，凭据及版本必须一起核查。	near-pay-v2-payment-db 580267bc 的 EnvironmentCredentialMetadataStore 走 PayTx.SECRET。支付包 V52、V111、V122 引用，现场运行版本待核。
+n_secret	pay_channel_env_credential	支付渠道按环境绑定凭据	存量生产凭据，现行服务未见直读	保留。对照收单库渠道配置、凭据版本和轮换记录，确认迁移完整性。	3 组生产绑定及对应版本均 ACTIVE，当前版本匹配，两表有外键。nearpay v2 270a7ee1 的迁移说明列有渠道配置迁移，未证实已一一替代。
+n_secret	pay_channel_env_credential_version	记录凭据版本、状态与材料引用	存量生产凭据，现行服务未见直读	保留。对照收单库渠道配置、凭据版本和轮换记录，确认迁移完整性。	3 组生产绑定及对应版本均 ACTIVE，当前版本匹配，两表有外键。nearpay v2 270a7ee1 的迁移说明列有渠道配置迁移，未证实已一一替代。
 n_service	flyway_schema_history	服务库的数据库迁移版本与校验记录	迁移管理依赖	保留版本基线，防止重复迁移或校验失败。	4 条均成功，最后安装于 2026-11-27。
 n_service	geo_place	坐标对应的地址和地名	代码在用，落库待核	先追踪实际 SQL 数据源并验证功能，避免删掉唯一实表。	GeoPlace、PlaceResolver。默认 Mapper 走主库，七库只在 n_service 找到实表。
 n_service	geo_poi_cache	按区域缓存地图地点列表	代码在用，落库待核	先追踪实际 SQL 数据源并验证功能，避免删掉唯一实表。	GeoPoiCache、EstateCacheServiceImpl。默认 Mapper 走主库，七库只在 n_service 找到实表。
 n_service	lgs_carrier	承运商及配送能力配置	代码在用，落库待核	先追踪实际 SQL 数据源并验证功能，避免删掉唯一实表。	FulCarrier、LogisticsServiceImpl:194。默认 Mapper 走主库，七库只在 n_service 找到实表。
 n_service	notify_store_recipient	门店通知接收人和渠道地址	在用视图的底表	保留底表，迁移前需替换视图并验证通知读写。	information_schema 显示 mch_notify_recipient 视图依赖本表，宿主有对应实体。
 n_service	notify_store_setting	门店通知渠道与开关偏好	在用视图的底表	保留底表，迁移前需替换视图并验证通知读写。	information_schema 显示 mch_notify_pref 视图依赖本表，宿主有对应实体。
-n_service	svc_subject_evidence_file	主体证明文件元数据与加密材料引用	存量证明材料	保留，先核实固定标志、材料保留期与外部引用。	支付仓库 native_scope_views.py 和 reconcile_subject_materials.py 映射 pay_entity_profile_file。38 条已到期，25 条 pinned=1，13 条未固定。
+n_service	svc_subject_evidence_file	主体证明文件元数据与加密材料引用	存量证明材料	保留，先核实固定标志、材料保留期与外部引用。	38 条均含加密材料且已到期，25 条 pinned=1，13 条未固定。旧审查分支 580267bc 有迁移映射，当前 nearpay v2 未发现直接读表。
 n_trade_full	ord_manual_service_admission	手工服务准入及订单原始凭证	历史订单仍读取	订单详情、退款与退库存需要查询，空表也必须保留。	HistoricalManualReceiptMapper:19 在源码和部署包均存在。
