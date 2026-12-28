@@ -1,4 +1,4 @@
--- n_service 模块迁移补充设计，和主文件一起回放。含历史表，不能当作部署清单。
+-- 仅供隔离回放已发布的迁移，验证旧表名与键。禁止作为现行部署脚本使用。
 
 CREATE TABLE `ivc_channel_account_revision` (
   `id` bigint NOT NULL AUTO_INCREMENT,

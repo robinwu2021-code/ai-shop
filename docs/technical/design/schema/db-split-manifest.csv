@@ -820,7 +820,7 @@ pmt_brand_cost_statement,shop 库,0,会员营销,并入,抽象,,,,,支付库 stl
 pmt_brand_coupon_command,shop 库,0,会员营销,并入,去冗余,,,,,不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）,
 pmt_brand_coupon_source,shop 库,0,会员营销,并入,抽象,,,,,ent_template,品牌券来源是卡券模板的属性
 pmt_brand_marketing_command,shop 库,0,会员营销,并入,去冗余,,,,,不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）,
-pmt_command_dedup,shop 库,1,会员营销,兼容期保留,去冗余,会员营销,会员营销库,活动,pmt_command_dedup,防重是功能能力，本不该在业务库建表；12-03 用户确认暂留，设计 DDL 里保留这一张，换成统一防重端口后退役,2026-12-22 注明（T7.5）
+pmt_command_dedup,shop 库,1,会员营销,已替代,去冗余,公共能力,平台基础库,统一幂等,sys_idempotent,活动指令已使用统一幂等端口，旧表不再新建,原回执不搬迁
 pmt_coupon,shop 库,2,会员营销,并入,去冗余,,,,,ent_template（卡券模板版本；适用范围另迁 pmt_activity_scope）,
 pmt_coupon_version,shop 库,,会员营销,并入,抽象,,,,,ent_template,V708 商家自发券的发放时规则版本
 pmt_coupon_issue,shop 库,2,会员营销,并入,去冗余,,,,,ent_issue_batch,

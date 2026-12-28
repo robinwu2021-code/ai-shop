@@ -47,6 +47,27 @@ class InventoryTest(unittest.TestCase):
             self.assertIn(name, self.excluded)
         self.assertIn('检查表是否存在', self.excluded['lgs_push_event'][0])
 
+    def test_retired_and_reserved(self):
+        from table_inventory import history, RETIRED, RESERVED
+        active = set().union(*self.rows.values())
+        extra = history(self.rows, self.excluded)
+        self.assertEqual(len(RETIRED), 9)
+        self.assertEqual(len(RESERVED), 12)
+        self.assertTrue(RETIRED.keys() <= extra.keys())
+        self.assertTrue(RESERVED.keys() <= active)
+        self.assertFalse(RETIRED.keys() & active)
+        for name, replacement in RETIRED.items():
+            self.assertTrue(set(replacement.split()) <= active, name)
+            self.assertIn('已替代', extra[name][1])
+        self.assertTrue(all(extra[t][0] in ('n_member', 'n_service') for t in RETIRED))
+        for name, reason in RESERVED.items():
+            for word in reason.split():
+                if word.startswith(('cim_', 'ord_')):
+                    self.assertIn(word.split('，')[0], active, name)
+        self.assertIn('ord_cart_item', active)
+        self.assertIn('ivc_invoice_application_revision', active)
+        self.assertIn('ivc_transmission_attempt', active)
+
     def test_usage(self):
         from table_inventory import usage, history
         calls = usage()

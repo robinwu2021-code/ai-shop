@@ -18,7 +18,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error -- 生成器是 .mjs，没有类型声明；它是 DDL 解析的唯一真源
-import { readSchema, AUDIT, readShopSchema, MEMBER_MIGRATION_DIR } from "../../../scripts/lib/ddl.mjs";
+import { readSchema, AUDIT, readShopSchema, removeHistoricalTables, MEMBER_MIGRATION_DIR } from "../../../scripts/lib/ddl.mjs";
 
 import { BACKEND, BASE_FIELDS, ROOT, camel, scanEntities } from "./helpers/java-entities";
 // @ts-expect-error -- shared evidence validator is an ES module without declarations
@@ -34,14 +34,6 @@ import { persistenceOwners } from "../../../scripts/lib/persistence-owners.mjs";
 const NO_ENTITY_YET: Record<string, string> = {
   sys_sequence: "JdbcDocumentNumberRepository.SEQUENCES 按天登记单据号游标",
   sys_number_range: "CosIdSequences.TABLE 分段申请业务号",
-  ivc_channel_application: "V16 通道申请旧结构，服务库当前快照使用通道请求",
-  ivc_channel_application_revision: "V16 通道申请修订历史，随旧通道申请保留",
-  ivc_channel_application_event: "V16 通道申请事件，随旧通道申请保留",
-  ivc_channel_account_revision: "V16 账户修订，当前通道配置并入开票档案",
-  ivc_channel_route: "V16 路由已并入 ivc_regime_profile",
-  ivc_channel_route_event: "V16 路由事件随旧路由保留",
-  ivc_invoice_application_event: "旧申请事件，当前申请直接维护操作人与驳回原因",
-  ivc_invoice_delivery: "旧投递表，当前使用发票传输记录",
   mch_brand_financial_change: "既有P6预留品牌财务变更投影；当前没有独立生产读写入口，P6完整阶段仍待交付，不作为本批餐饮数据来源。",
   mkt_counter_campaign_fence: "共享 marketing owner 协调行由 CounterCampaignFenceMapper 显式 exact-PK SQL 维护，SELECT revision 返回 Long；不映射 ORM 实体，不是 beauty 表或业务账。",
   sys_outbox_stream: "平台事件流序号由 JdbcOutboxStore 固定 Source.PLATFORM 的 JdbcTemplate 加锁分配，按 stream_key 查询 next_sequence；采用 source-bound JDBC 适配器，无独立 ORM 实体。",
@@ -92,6 +84,7 @@ for (const [table, entity] of scanEntities(join(ROOT, "backend-plugins"))) {
  * 旧库里同前缀、已没有实体的表是搬库前的旧结构，也不再归本文件管。
  * 求团询价（mkt_request / mkt_quote）、集单期（pmt_period）、内容位（mkt_content_slot）不是会员营销的，照旧在这里报。
  */
+removeHistoricalTables(ROOT, "n_service", schema, entities);
 const memberSchema = readSchema(ROOT, [MEMBER_MIGRATION_DIR]);
 for (const table of memberSchema.keys()) {
   // 专题的 mapper 走商品库，会员营销库里那份只是副本，仍归本文件

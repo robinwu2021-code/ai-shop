@@ -229,7 +229,7 @@ export const FIELDS = [
   {"concept": "pmt_activity_scope · scope_kind（数据库取值域）", "field": "pmt_activity_scope.scope_kind", "backend": {"ddl": ["pmt_activity_scope", "scope_kind"]}, "clients": []},
   {"concept": "pmt_activity_version · schedule_type（数据库取值域）", "field": "pmt_activity_version.schedule_type", "backend": {"ddl": ["pmt_activity_version", "schedule_type"]}, "clients": []},
   {"concept": "pmt_benefit_intent · status（数据库取值域）", "field": "pmt_benefit_intent.status", "backend": {"ddl": ["pmt_benefit_intent", "status"]}, "clients": []},
-  {"concept": "pmt_command_dedup · result_status（数据库取值域）", "field": "pmt_command_dedup.result_status", "backend": {"ddl": ["pmt_command_dedup", "result_status"]}, "clients": []},
+  {"concept": "旧单库迁移回放 · pmt_command_dedup.result_status（已退出当前业务）", "field": "pmt_command_dedup.result_status", "backend": {"ddl": ["pmt_command_dedup", "result_status"]}, "clients": []},
   {"concept": "pmt_effect_projection · effect_kind（数据库取值域）", "field": "pmt_effect_projection.effect_kind", "backend": {"ddl": ["pmt_effect_projection", "effect_kind"]}, "clients": []},
   {"concept": "pmt_preset_template · catalog_kind（数据库取值域）", "field": "pmt_preset_template.catalog_kind", "backend": {"ddl": ["pmt_preset_template", "catalog_kind"]}, "clients": []},
   {"concept": "pmt_recharge_intent · status（数据库取值域）", "field": "pmt_recharge_intent.status", "backend": {"ddl": ["pmt_recharge_intent", "status"]}, "clients": []},

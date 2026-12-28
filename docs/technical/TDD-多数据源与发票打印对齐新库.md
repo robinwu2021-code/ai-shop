@@ -1,5 +1,7 @@
 # TDD-多数据源与发票打印对齐新库
 
+> 本文保留原阶段设计。现行通道申请用 ivc_channel_request，路由用 ivc_regime_profile，申请状态由申请主表和修订表维护，邮件投递用 notify_message、notify_delivery。旧表不再作为新接入依据，详见[未调用表复核](design/TDD-v2未调用表复核.md)。
+
 状态：已确认（2026-11-26 用户：「可以，按建议」）· 提交一、提交二（发票）已实现 · 打印另行提交，未做
 关联需求：[PRD-发票开立与打印](../requirements/PRD-发票开立与打印.md) §7 · [ADR-066](ADR/ADR-066-业务模块按配置选数据源.md)
 设计依据：数据库设计方案（工作树 `ai-shop-slim`，分支 `docs/db-split-plan`，未提交）的

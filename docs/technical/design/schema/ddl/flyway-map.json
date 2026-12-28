@@ -1,5 +1,5 @@
 {
-  "_说明": "现行模块表及主键、唯一键回放。ddl 和 supplement 合并为设计侧，sequences 是独立 Flyway 序列，baseline 仅提供测试起点，deployment_sql 为部署补充。外部仓库不在本地校验。详见 TDD-v2数据库迁移差异清理。",
+  "_说明": "现行模块表及主键、唯一键回放。ddl 和 supplement 合并为设计侧，sequences 是独立 Flyway 序列，baseline 仅提供测试起点，deployment_sql 为部署补充。外部仓库不在本地校验。详见 TDD-v2数据库迁移差异清理。 history 仅供已发布迁移的历史表回放校验，不列入当前业务表。",
   "libs": {
     "n_base": {
       "ddl": "01-n_base.sql",
@@ -61,7 +61,8 @@
       "sequences": [
         "backend/shop-core/src/main/resources/db/n_member"
       ],
-      "supplement": "modules/n_member.sql"
+      "supplement": "modules/n_member.sql",
+      "history": "history/n_member.sql"
     },
     "n_service": {
       "ddl": "12-n_service.sql",
@@ -69,7 +70,7 @@
         "backend/invoice/invoice-domain/src/main/resources/db/invoice",
         "backend/print/print-core/src/main/resources/db/print"
       ],
-      "supplement": "modules/n_service.sql"
+      "history": "history/n_service.sql"
     },
     "n_report": {
       "ddl": "13-n_report.sql",

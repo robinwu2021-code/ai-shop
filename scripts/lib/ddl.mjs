@@ -375,6 +375,18 @@ function splitTopLevel(body) {
   return parts;
 }
 
+// 仅拆出有独立回放契约的历史表，重新出现实体或迁移丢失时阻断。
+export function removeHistoricalTables(root, db, schema, entities) {
+  const dir = join(root, "docs/technical/design/schema/ddl");
+  const { libs } = JSON.parse(readFileSync(join(dir, "flyway-map.json"), "utf8"));
+  const historical = parseSchema(readFileSync(join(dir, libs[db].history), "utf8"));
+  if (!historical.size) throw new Error("Empty historical schema: " + db);
+  for (const name of historical.keys()) {
+    if (entities.has(name)) throw new Error("Historical table has a live entity: " + name);
+    if (!schema.delete(name)) throw new Error("Historical table missing from migrations: " + name);
+  }
+}
+
 // 当前模块迁移优先。未从 V1 建表的主库与已搬迁的服务表，按仓内建库快照补齐。
 // 旧单库只为仍在部署清单内或显式绑定的 JDBC 表提供迁移依据。
 export function readShopSchema(root, entities) {

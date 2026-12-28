@@ -22,6 +22,32 @@ SCHEMAS = {'n_base': '账号、商户、门店与公共能力', 'n_trade_full': 
            'n_service': '通知、风控、物流、打印与发票', 'n_secret': '密钥管理', 'n_mall': '商城与订阅'}
 EXTERNAL = {'n_inventory_svc': '独立库存服务', 'n_pay_acquiring': '独立支付收单服务',
             'n_pay_settle': '独立支付结算服务'}
+# Active replacements, not a claim that historic rows were copied or dropped.
+RETIRED = {
+    'pmt_command_dedup': 'sys_idempotent',
+    'ivc_channel_application': 'ivc_channel_request',
+    'ivc_channel_application_revision': 'ivc_channel_request',
+    'ivc_channel_application_event': 'ivc_channel_request',
+    'ivc_channel_account_revision': 'ivc_channel_account',
+    'ivc_channel_route': 'ivc_regime_profile',
+    'ivc_channel_route_event': 'ivc_regime_profile',
+    'ivc_invoice_application_event': 'ivc_invoice_application ivc_invoice_application_revision',
+    'ivc_invoice_delivery': 'notify_message notify_delivery',
+}
+RESERVED = {
+    'chn_account': '渠道账号仍用 cim_account',
+    'chn_catalog_scope': '渠道同步范围仍用 cim_catalog_scope',
+    'chn_connection': '渠道连接仍用 cim_store_connection',
+    'chn_order': '外部订单仍用 cim_order_link',
+    'chn_resource_mapping': '资源映射仍用 cim_resource_mapping',
+    'ord_payment_redemption_item': '核销明细仍用 cim_redemption_item',
+    'ord_cart': '购物车使用 ord_cart_item，头表去留待定',
+    'ord_item_component': '组合商品建单预留',
+    'cmt_arrival_batch': '团购代收尚未启用',
+    'prn_device_log': '打印设备日志接口预留',
+    'sv_issuer': '储值发行方预留，保留版本约束',
+    'sv_issuer_store_access': '储值发行方适用门店预留',
+}
 CREATE = re.compile(r'(?im)^\s*CREATE\s+TABLE\s+(?:IF NOT EXISTS\s+)?`?(\w+)`?\s*\(')
 TOKEN = re.compile(r'""".*?"""|"(?:\\.|[^"\\\n])*"|/\*.*?\*/|//[^\n]*', re.S)
 SQL = re.compile(r'\b(?:from|join|into|update)\s+`?([a-z][a-z0-9]*_[a-z0-9_]+)\b`?(?!\s*=)', re.I)
@@ -219,6 +245,22 @@ def collect():
             name, reason = map(str.strip, line.split('|', 1))
             if name not in assigned:
                 excluded[name] = (reason, f'backend/known-trade-tables-not-migrated.txt#L{n}')
+    history_files = json.loads(read('docs/technical/design/schema/ddl/flyway-map.json'))['libs']
+    retired_db = {}
+    for db, config in history_files.items():
+        if 'history' in config:
+            for table, _ in create_tables(Path('docs/technical/design/schema/ddl') / config['history']):
+                if table in retired_db:
+                    raise ValueError(f'历史表重复登记 {table}')
+                retired_db[table] = db
+    if retired_db.keys() != RETIRED.keys():
+        raise ValueError(f'请核对历史表的替代路径 {sorted(retired_db.keys() ^ RETIRED.keys())}')
+    for name, replacement in RETIRED.items():
+        if name in refs or name in constants:
+            raise ValueError(f'历史表 {name} 出现生产引用，请重新核实')
+        db = retired_db[name]
+        _, src = rows[db].pop(name)
+        excluded[name] = ('已替代，现用 ' + '、'.join(replacement.split()), src)
     for db, items in rows.items():
         for name, (kind, src) in list(items.items()):
             if name in excluded:
@@ -342,7 +384,7 @@ def history(rows, excluded):
     for db, cfg in libs.items():
         if cfg.get('external'):
             continue
-        for field in ('ddl', 'supplement'):
+        for field in ('ddl', 'supplement', 'history'):
             if not cfg.get(field):
                 continue
             for name, src in create_tables(ddl / cfg[field]):
@@ -378,6 +420,8 @@ def status(db, name, ref, calls):
     if name in calls:
         kind, src = calls[name]
         return ('有调用' if kind in ('SQL', 'Mapper 调用') else '配置使用', kind, src)
+    if name in RESERVED:
+        return ('仅映射' if ref else '未见调用', RESERVED[name], ref)
     if db == 'n_mall':
         return '外仓待核', '商城迁移', ref
     if ref:
@@ -399,13 +443,14 @@ def inventory_doc(rows, calls, titles):
     lines += [f'| 合计 | 本仓覆盖 | {sum(total.values())} | ' + ' | '.join(str(total[s]) for s in STATES) + ' |',
               '', '## 如何判断是否还在使用', '',
               '- **有调用**表示找到生产 Java 中的 SQL 或 Mapper 方法调用。**配置使用**表示通过会话配置、动态表名、拦截器或锁服务访问。功能开关和部署配置会影响实际执行。',
-              '- **仅映射**表示只定位到 Mapper 或表名声明。**未见调用**表示只找到建表或迁移依据。**外仓待核**表示商城服务由独立仓库维护。后三类均不能据此判定可删。',
-              '- [历史表与待核对项](../design/旧库调用清单.md)另列旧名、退役、可选和归属不明的表，不计入上表。'
+              '- **仅映射**表示只定位到 Mapper 或表名声明。**未见调用**表示预留结构或只有迁移依据。**外仓待核**表示商城服务由独立仓库维护。后三类均不能据此判定可删。',
+              '- [历史表与待核对项](../design/旧库调用清单.md)另列已替代、旧名、退役、可选和归属不明的表，不计入上表。'
               '已合并的公共表按 n_base 统计，商品专题[从会员库迁出](../../../backend/scripts/migrate-topic-slot-to-n-trade.sql)后只计入 n_trade_full。'
               '渠道插件按 Mapper 分库，行业表按插件路由归集，物流运单和轨迹按物流模块归集。',
               '- [部署清单](../../../deploy/ume/db-cleanup/databases.tsv)还列出'
               + '、'.join(f'`{k}`（{v}）' for k, v in EXTERNAL.items()) + '，本仓无完整表定义。'
               '商城依据[搬表清单](../../../deploy/ume/n-mall-split/tables.tsv)列出。',
+              '- [21 张未调用表复核](../design/TDD-v2未调用表复核.md)说明保留理由与替代实现。已替代仅指当前业务路径，不说明旧库已删表或已搬数据。',
               '- 使用 `python3 scripts/table_inventory.py` 更新两份清单，追加 `--check` 校验。']
     for db, tables in rows.items():
         lines += ['', '## ' + db, '', '| 表名 | 用途 | 使用状态 | 判断依据 | 代码位置 | 迁移或路由 |',
@@ -417,6 +462,8 @@ def inventory_doc(rows, calls, titles):
 
 
 def review_status(name, reason, calls):
+    if reason.startswith('已替代'):
+        return '已替代'
     if reason.startswith(('改名', '部署配置')):
         return '旧名或别名'
     if reason.startswith('餐饮已'):
@@ -426,6 +473,29 @@ def review_status(name, reason, calls):
     if reason.startswith('仅在回放'):
         return '未见调用'
     return '待核对'
+
+
+def replacement_proof(name):
+    # Link to the business action, not just any reader of the replacement table.
+    folder = Path('backend/invoice/invoice-domain/src/main/java/ai/neargo/shop/invoice/service/impl')
+    if name == 'pmt_command_dedup':
+        folder = Path('backend/shop-core/src/main/java/ai/neargo/shop/promotion/service')
+        service, marker = 'ActivityCommandDeduplicator', 'idempotency.execute('
+    elif name.startswith('ivc_channel_application'):
+        service, marker = 'InvoiceChannelRequestServiceImpl', 'INSERT INTO ivc_channel_request'
+    elif name.startswith('ivc_channel_route'):
+        service, marker = 'InvoiceChannelServiceImpl', '.set("active_account_no"'
+    elif name == 'ivc_channel_account_revision':
+        service, marker = 'InvoiceChannelServiceImpl', 'SET current_revision=current_revision+1'
+    elif name == 'ivc_invoice_application_event':
+        service, marker = 'InvoiceApplicationServiceImpl', 'app.setRejectReason(REJECTED'
+    elif name == 'ivc_invoice_delivery':
+        service, marker = 'InvoiceDeliveryServiceImpl', 'deliveries.list('
+    else:
+        raise ValueError(name)
+    path = folder / (service + '.java')
+    source = code_only(read(path))
+    return location(path, source, source.index(marker))
 
 
 def review_doc(extra, calls, titles):
@@ -438,9 +508,11 @@ def review_doc(extra, calls, titles):
     for name, (db, reason, src) in sorted(extra.items()):
         state = review_status(name, reason, calls)
         proof = calls.get(name, ('', ''))[1]
+        if name in RETIRED:
+            proof = replacement_proof(name)
         groups[db].append(f'| `{name}` | {titles[name]} | {state} | {reason} | {link(src)} | {link(proof)} |')
     for title, entries in sorted(groups.items()):
-        lines += ['', f'## {title}（{len(entries)}）', '', '| 表名 | 用途 | 使用状态 | 说明 | 依据 | 引用 |',
+        lines += ['', f'## {title}（{len(entries)}）', '', '| 表名 | 用途 | 使用状态 | 说明 | 依据 | 引用或替代路径 |',
                   '|---|---|---|---|---|---|', *entries]
     return '\n'.join(lines) + '\n'
 

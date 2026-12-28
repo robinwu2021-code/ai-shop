@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { BACKEND, BASE_FIELDS, ROOT, camel, scanEntities } from "./helpers/java-entities";
 // @ts-expect-error -- 生成器是 .mjs，没有类型声明；它是 DDL 解析的唯一真源
-import { readSchema, AUDIT, MEMBER_MIGRATION_DIR } from "../../../scripts/lib/ddl.mjs";
+import { readSchema, removeHistoricalTables, AUDIT, MEMBER_MIGRATION_DIR } from "../../../scripts/lib/ddl.mjs";
 
 /** 由专用 SQL 读写、实体不映射的列。按表按列登记并写明是谁在读写。 */
 const BY_SQL: Record<string, Record<string, string>> = {
@@ -51,15 +51,15 @@ const NO_ENTITY: Record<string, string> = {
   mbr_brand_audience_snapshot: "品牌受众快照，由 BrandAudienceSnapshotServiceImpl 用 SQL 读写",
   pmt_brand_cost_rule: "品牌费用分摊规则，由 BrandPromotionCostServiceImpl 用 SQL 读写",
   pmt_brand_cost_source: "品牌费用来源，由 BrandPromotionCostServiceImpl 用 SQL 读写",
-  pmt_command_dedup: "目标表结构里先建好，代码还没有读写",
-  sv_issuer: "同上：储值发行方，代码还没有读写",
-  sv_issuer_store_access: "同上：发行方与门店的可用关系",
+  sv_issuer: "储值发行方预留，第一期不读写",
+  sv_issuer_store_access: "储值发行方与门店的可用关系预留",
 };
 
 const schema: Map<string, { cols: { name: string; nullable: boolean }[] }> = readSchema(ROOT, [MEMBER_MIGRATION_DIR]);
 // 专题两张表的 mapper 走商品库（ProductTableMapper），这里那份只是副本，归商品
 for (const t of ["prd_topic", "prd_topic_goods"]) schema.delete(t);
 const entities = scanEntities(BACKEND);
+removeHistoricalTables(ROOT, "n_member", schema, entities);
 const mapped = [...schema.keys()].filter((t) => entities.has(t));
 const columns = (t: string) => schema.get(t)!.cols.filter((c) => !AUDIT.has(c.name)).map((c) => camel(c.name));
 

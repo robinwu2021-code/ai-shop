@@ -1,11 +1,11 @@
 -- 65：使用记录与设计补列（TDD-会员营销通用能力-第三批）。.61 已于 2026-12-22 12:30Z 执行第 1、2、3、5 步，第 2 步不可重跑。
 -- 做什么：
 --   1 ent_usage 补唯一键 uk_usage、按来源订单查的索引 ix_usage_order。活动优惠从这一版起也记在这张表，下单、取消、订单详情都按订单号查它。
---   2 20 张表的 tenant_no 加默认值 MAIN。其中 13 张代码新增时不写租户号，库又是严格模式，没有默认值就插不进去：
+--   2 19 张表的 tenant_no 加默认值 MAIN。其中 13 张代码新增时不写租户号，库又是严格模式，没有默认值就插不进去：
 --     打标签、建人群、群发任务、会员设置、来源、归因、拼团、评价、点赞、申诉。只改默认值，不碰注释、类型和数据。
 --   3 只给没有这两列的库用：ent_issue_batch.audience_snapshot、pmt_activity_scope.rule_snapshot。
 --   4 pmt_reservation 不改结构，只核对。
--- .61 核对（2026-12-22 只读）：ent_usage 0 行，没有这两个键；那两列都已经有了（rule_snapshot 是 text，能用，不改）；20 张表都没有默认值。
+-- .61 核对（2026-12-22 只读）：ent_usage 0 行，没有这两个键；那两列都已经有了（rule_snapshot 是 text，能用，不改）；原 20 张表都没有默认值，现行脚本已移除旧活动防重表。
 --   所以 .61 只跑第 1、2、3、5 步，第 4 步跳过。
 -- 什么时候执行：发带这一版代码的包之前。先补后发，旧包不受影响。
 -- 含改表语句，应用库账号没有这个权限的环境要由 root 执行。
@@ -42,7 +42,6 @@ ALTER TABLE n_member.mbr_tag ALTER COLUMN tenant_no SET DEFAULT 'MAIN';
 ALTER TABLE n_member.mkt_attribution ALTER COLUMN tenant_no SET DEFAULT 'MAIN';
 ALTER TABLE n_member.mkt_attribution_rule ALTER COLUMN tenant_no SET DEFAULT 'MAIN';
 ALTER TABLE n_member.pmt_brand_cost_source ALTER COLUMN tenant_no SET DEFAULT 'MAIN';
-ALTER TABLE n_member.pmt_command_dedup ALTER COLUMN tenant_no SET DEFAULT 'MAIN';
 ALTER TABLE n_member.pmt_enrollment ALTER COLUMN tenant_no SET DEFAULT 'MAIN';
 ALTER TABLE n_member.pmt_group ALTER COLUMN tenant_no SET DEFAULT 'MAIN';
 ALTER TABLE n_member.pmt_group_member ALTER COLUMN tenant_no SET DEFAULT 'MAIN';

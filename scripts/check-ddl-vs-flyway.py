@@ -284,8 +284,11 @@ def compare(lib: str, cfg: dict, server: Server, tag: str) -> list[tuple[str, st
             if expected.get("sys_number_range") != schema(server, m_db)["sys_number_range"]:
                 findings.append((lib, "主键不同", "sys_number_range", "与发号脚本不同"))
             return findings
-        if current and cfg.get("supplement"):
-            server.run(design_sql(DDL_DIR / cfg["supplement"]), d_db)
+        if current:
+            # 旧版本仍会建历史表，保留独立结构比对，不能从迁移结果中直接过滤。
+            for field in ("supplement", "history"):
+                if cfg.get(field):
+                    server.run(design_sql(DDL_DIR / cfg[field]), d_db)
         if baseline:
             server.run(platform_baseline(ROOT / baseline), m_db)
             # 商户登录部署脚本还更新两张存量申请表。
