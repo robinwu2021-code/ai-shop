@@ -45,7 +45,6 @@ import org.springframework.core.type.filter.AssignableTypeFilter;
  * </pre>
  * 库结构取自 .61 的只读结构导出（{@code mysqldump --no-data}），见 §2.12 R0。
  */
-@EnabledIfEnvironmentVariable(named = "TRADE_PREPARE_MYSQL_URL", matches = "jdbc:mysql://127\\.0\\.0\\.1:.*")
 class TradeMapperPrepareNativeTest {
 
     private static final Path BACKEND = Paths.get(System.getProperty("user.dir")).getParent();
@@ -53,7 +52,36 @@ class TradeMapperPrepareNativeTest {
     private static final Path REPORT = Paths.get(System.getProperty("user.dir"), "target", "trade-prepare-report.tsv");
 
     @Test
+    @EnabledIfEnvironmentVariable(named = "TRADE_PREPARE_MYSQL_URL", matches = "jdbc:mysql://127[.]0[.]0[.]1:.*")
     void every_trade_statement_prepares_on_the_trade_schema() throws Exception {
+        var failed = prepare(System.getenv("TRADE_PREPARE_MYSQL_URL"));
+        checkLegacy(failed);
+    }
+
+    /** 本机 V2 迁移库和 .61 存量结构分别验。对 V2 精确核对命名空间、语句和报错表，缺列一律不允许。 */
+    @Test
+    @EnabledIfEnvironmentVariable(named = "TRADE_V2_MYSQL_URL", matches = "jdbc:mysql://127[.]0[.]0[.]1:.*")
+    void v2FailuresMatchReviewedBindingsAndStatements() throws Exception {
+        var failed = prepare(System.getenv("TRADE_V2_MYSQL_URL"));
+        var expected = new TreeMap<String, String>();
+        var manifest = BACKEND.getParent().resolve("docs/technical/design/数据库设计/数据库v2/08-Mapper待核.tsv");
+        var crud = List.of("delete", "deleteById", "insert", "selectById", "selectCount", "selectList",
+                "selectMaps", "selectObjs", "selectWithCursor", "updateById");
+        for (var line : Files.readAllLines(manifest).stream().skip(1).toList()) {
+            var cols = line.split("\t");
+            if (!"n_trade_full".equals(cols[4])) continue;
+            var type = cols[1].split("/src/main/java/")[1].replace(".java", "").replace('/', '.');
+            var location = cols[2].split("[.]");
+            if (!type.endsWith("." + location[0])) type += "$" + location[0];
+            var methods = location.length == 1 ? crud : List.of(location[1]);
+            for (var method : methods) expected.put(type + "." + method, cols[5]);
+        }
+        assertThat(failed.keySet()).containsExactlyInAnyOrderElementsOf(expected.keySet());
+        failed.forEach((name, error) -> assertThat(error).as(name)
+                .endsWith("." + expected.get(name) + "' doesn't exist"));
+    }
+
+    private static TreeMap<String, String> prepare(String url) throws Exception {
         var configuration = new MybatisConfiguration();
         configuration.setMapUnderscoreToCamelCase(true);
         var global = new GlobalConfig().setDbConfig(new GlobalConfig.DbConfig());
@@ -67,7 +95,6 @@ class TradeMapperPrepareNativeTest {
 
         var failed = new TreeMap<String, String>();
         int prepared = 0, undecided = 0;
-        String url = System.getenv("TRADE_PREPARE_MYSQL_URL");
         // 服务端预编译失败时驱动默认退回客户端模拟（不查表），必须关掉，否则缺表也「通过」
         url = url + (url.contains("?") ? "&" : "?") + "useServerPrepStmts=true&emulateUnsupportedPstmts=false";
         try (Connection db = DriverManager.getConnection(url, System.getenv("TRADE_PREPARE_MYSQL_USER"),
@@ -98,6 +125,12 @@ class TradeMapperPrepareNativeTest {
         failed.forEach((id, message) -> report.add(id + "\t" + message.replace('\t', ' ')));
         Files.write(REPORT, report, StandardCharsets.UTF_8);
 
+        assertThat(prepared).as("一条都没预编译 —— 扫描或连库失效了").isPositive();
+        System.out.printf("trade prepare: prepared=%d failed=%d undecided=%d%n", prepared, failed.size(), undecided);
+        return failed;
+    }
+
+    private static void checkLegacy(TreeMap<String, String> failed) throws Exception {
         Set<String> known = new TreeSet<>();
         if (Files.exists(KNOWN)) {
             for (String line : Files.readAllLines(KNOWN, StandardCharsets.UTF_8)) {
@@ -108,12 +141,10 @@ class TradeMapperPrepareNativeTest {
         added.removeAll(known);
         Set<String> gone = new TreeSet<>(known);
         gone.removeAll(failed.keySet());
-        assertThat(prepared).as("一条都没预编译 —— 扫描或连库失效了").isPositive();
         assertThat(added).as("新的预编译失败（表或列不在门店交易库），详情见 %s：\n  %s", REPORT,
                 String.join("\n  ", added)).isEmpty();
         assertThat(gone).as("这些已经能预编译了，从 known-trade-prepare-failures.txt 删掉：\n  %s",
                 String.join("\n  ", gone)).isEmpty();
-        System.out.printf("trade prepare: prepared=%d failed=%d undecided=%d%n", prepared, failed.size(), undecided);
     }
 
     private static List<Class<?>> tradeMappers() throws ClassNotFoundException {

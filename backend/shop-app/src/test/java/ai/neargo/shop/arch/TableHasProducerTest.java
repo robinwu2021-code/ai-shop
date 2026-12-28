@@ -75,6 +75,7 @@ class TableHasProducerTest {
         NO_PRODUCER.put("sec_key_policy", "W5 密钥模块：无策略行时按 DDL 默认值（重叠 7 天、提前 30 天提醒、启用前须验证）；"
                 + "运营维护策略随密钥运营接口（完成度复核 §3.5 接口一行）");
         NO_PRODUCER.put("ord_manual_service_admission", "旧美业柜台收款记录，宿主退役后只读（ADR-072），只供历史单退款归还库存");
+        NO_PRODUCER.put("ord_ent_service_order", "旧权益服务单仅查找、加锁及更新已有记录。09 逐项处置 #45 已移除无调用的新增语句");
         // 已核实：有意让范围
         // stl_withdraw 已于 2026-09-02（V288）落地 B 端申请入口，从本表移除 —— 闸门自己报的陈行
         NO_PRODUCER.put("mkt_campaign", "旧营销活动：建改入口已删、算价只认 pmt_activity，表与 6 个类随代码-09 收尾一起删");
@@ -82,7 +83,6 @@ class TableHasProducerTest {
         NO_PRODUCER.put("ord_cart", "购物车只用行表 ord_cart_item，头表没有代码读写（泛零售功能清单 GR-O01）");
         NO_PRODUCER.put("ord_item_component", "建单还不认组合商品，行组成没有代码写（泛零售功能清单 GR-O21）");
         NO_PRODUCER.put("ord_offline_draft", "离线补传现在直接建单，要不要先收下再处理待定（泛零售待处理功能 G25）");
-        NO_PRODUCER.put("cmt_arrival_batch", "社区团购到货批次；团购代收还没启用，开不开另定（TDD-交易库迁移补齐在用表）");
         // 门店交易库目标形态表：实体与 Mapper 由设计 DDL 生成（ed7b39e555，M0），业务代码还没换到这些表上。
         // 出处：零售-功能接口库表对齐 §4（「没碰到的 28 张……要等换表才会落到这些设计表」）、零售域-旧表新表对照。
         // 换表做到哪张，闸门会报陈行，届时删那一行

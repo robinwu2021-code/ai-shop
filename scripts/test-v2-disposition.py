@@ -63,6 +63,23 @@ class DispositionTest(unittest.TestCase):
         self.assertEqual({key(r) for r in rows('08-Mapper待核.tsv')},
                          {key(r) for r in rows('09-Mapper逐项处置.tsv') if r['处置'] == '保留·V2缺表'})
 
+    def test_choose_checks_all_known_branches(self):
+        tables, peak = workflow_joins.combined_relations(
+            'SELECT * FROM ord_item',
+            'SELECT * FROM ord_item <choose><when> JOIN ord_payment </when><otherwise>'
+            ' JOIN ord_store_order JOIN ord_after_sale JOIN ord_after_sale_item</otherwise></choose>')
+        self.assertIn('ord_after_sale_item', tables)
+        self.assertGreaterEqual(peak, 3)
+
+    def test_budget_blocks_new_or_modified_overages(self):
+        def snapshot(where, sql):
+            return ('F2 账单归属', '读', 'Food.java', where, '静态', 4, 3, 'a_t b_t c_t d_t', sql)
+
+        baseline = [snapshot('行10', 'old')]
+        self.assertFalse(workflow_joins.new_overages(baseline, [snapshot('行11', 'old')]))
+        self.assertTrue(workflow_joins.new_overages(baseline, [snapshot('行10', 'changed')]))
+        self.assertTrue(workflow_joins.new_overages(baseline, baseline * 2))
+
     def test_join_budget(self):
         self.assertEqual((['ord_item', 'ord_payment'], 1), workflow_joins.relations(
             "SELECT 'JOIN fake_source' FROM ord_item i JOIN ord_payment p ON i.id=p.id"))

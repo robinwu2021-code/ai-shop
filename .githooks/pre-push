@@ -119,6 +119,12 @@ if ! gate_run python3 scripts/gen-inv-ui-inventory.py --check; then
   exit 1
 fi
 
+# 新增或改动的联查最多三表，存量见数据库 v2 的 11 清单。
+if ! gate_run python3 scripts/workflow_joins.py; then
+  echo "  请按页缓存或维护同事务冗余字段，再运行 python3 scripts/workflow_joins.py"
+  exit 1
+fi
+
 # 门店交易库实体与 Mapper 闸门（重构方案 M0）：backend/shop-store-mybatis 下 ai.neargo.shop.store 的 69 个实体、
 # 14 个 Mapper 集合由设计 DDL 05-n_trade.sql（= .61 n_trade_full）生成。手改产物、或改了 DDL 没重跑，这一条就红。纯 python。
 if ! gate_run python3 backend/scripts/gen-trade-entities.py --check; then

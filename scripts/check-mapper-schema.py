@@ -285,7 +285,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     with (out / 'statements.tsv').open('w', encoding='utf-8') as stream:
         for (file, name, binding, _, sql), fragment in zip(stmts, fragments, strict=True):
-            print(file, name, binding, '静态' if sql else '动态', ' '.join((sql or fragment).split()), sep='\t', file=stream)
+            print(file, name, binding, '静态' if sql else '动态', ' '.join((sql or '').split()),
+                  ' '.join(fragment.split()), sep='\t', file=stream)
     if a.mysql:
         with (out / 'prepared.tsv').open('w', encoding='utf-8') as stream:
             for n, (file, name, binding, dbs, _) in enumerate(todo):

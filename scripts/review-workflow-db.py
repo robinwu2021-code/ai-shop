@@ -2,6 +2,7 @@
 """三业态库表审查。只重放到临时 MySQL 9（禁 TCP），不接受外部库连接。"""
 import argparse
 import collections
+import csv
 import importlib.util
 import json
 import re
@@ -207,6 +208,39 @@ def report(sources, cols, indexes, tmp, check):
     print(f'{len(sources)} 库，{len(counts)} 表，{len(cols)} 列，{len(fields)-1} 列待核，主链 {len(tags)} 表')
 
 
+def check_dispositions(tmp):
+    """每个仍需保留的入口必须有正向证据，漏扫、动态降级和移错句柄均不算通过。"""
+    def rows(path):
+        return (line.split('\t') for line in path.read_text().splitlines())
+
+    results = {}
+    for folder in (tmp, tmp / 'legacy'):
+        statements = {(file, name, db) for file, name, _, db in rows(folder / 'prepared.tsv')}
+        bindings = {(db, table, name) for db, table, _, name, _, _ in rows(folder / 'bindings.tsv')}
+        results[folder] = statements, bindings
+    with (OUT / '09-Mapper逐项处置.tsv').open() as stream:
+        for row in csv.DictReader(stream, delimiter='\t'):
+            file, pos = row['文件'], row['位置']
+            if row['处置'] == '已删语句':
+                if pos.split('.')[-1] + '(' in (ROOT / file).read_text():
+                    raise ValueError(f'已删语句重新出现 {pos}')
+                continue
+            db, table = row['目标或依赖'].split('.')
+            if db == 'dataSource':
+                db = 'n_base'
+            statements, bindings = results[tmp / 'legacy' if row['处置'] == '保留·V2缺表' else tmp]
+            if row['处置'] == '已合并':
+                pos = 'ArrivalBatchMapper'
+            if pos.startswith('行'):
+                pos = '行' + row['调用或替代证据'].split(':')[-1]
+            if row['原问题'].startswith('语句'):
+                passed = (file, pos, db) in statements
+            else:
+                passed = (db, table, pos) in bindings
+            if not passed:
+                raise ValueError(f"09 第 {row['序号']} 项缺复验证据 {db}.{table} {pos}")
+
+
 def compatibility(server, tmp):
     """正式扫描结束后才装入缺失表。旧单库的测试形态只能证明 SQL 可解析。"""
     legacy = (ROOT / 'backend/shop-app/src/test/resources/schema-mysql-test.sql').read_text()
@@ -227,6 +261,7 @@ def compatibility(server, tmp):
     print(f'旧协议夹具补入 {len(missing)} 表，仍有 {len(remaining)} 项差异')
     if remaining:
         raise SystemExit(f'兼容映射仍未对齐 {remaining[:5]}')
+    check_dispositions(tmp)
 
 
 def main():

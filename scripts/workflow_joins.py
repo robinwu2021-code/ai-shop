@@ -1,5 +1,12 @@
 """联查预算。保留动态 SQL 里能看见的表名，不能用未展开作为合规证据。"""
+import argparse
+import csv
+import hashlib
 import re
+import subprocess
+import sys
+import tempfile
+from collections import Counter
 from pathlib import Path
 
 # 严格口径覆盖子查询与写入目标。自联用别名次数另报，不把多个 SELECT 分支当成一个 JOIN。
@@ -12,6 +19,13 @@ def relations(sql):
     blocks = re.split(r'\b(?:SELECT|UNION|UPDATE)\b', sql, flags=re.I)
     peak = max((sum(op.upper() == 'JOIN' for op, _ in RELATION.findall(b)) for b in blocks), default=0)
     return tables, peak
+
+
+def combined_relations(sql, fragment):
+    # PREPARE 只取 choose 的首支，审查还需覆盖原文中其余分支（可能互斥）。
+    expanded, compiled_peak = relations(sql)
+    raw, raw_peak = relations(fragment)
+    return list(dict.fromkeys(expanded + raw)), max(compiled_peak, raw_peak)
 
 
 def group(tables, file, name):
@@ -44,11 +58,57 @@ def group(tables, file, name):
 
 
 def review(path):
-    yield ('方案', '类型', '文件', '位置', '展开', '整句不同表数', '片段JOIN峰值', '涉及表')
+    yield ('方案', '类型', '文件', '位置', '展开', '整句不同表数', '片段JOIN峰值', '涉及表', '语句指纹')
     for line in path.read_text().splitlines():
-        file, name, _, resolution, sql = line.split('\t', 4)
-        tables, peak = relations(sql)
+        file, name, _, resolution, sql, fragment = line.split('\t', 5)
+        tables, peak = combined_relations(sql, fragment)
         if len(tables) <= 3 and peak < 3:
             continue
-        kind = '写入含联查' if re.search(r'^\s*(?:<script>\s*)?(?:UPDATE|INSERT|DELETE)\b', sql, re.I) else '读'
-        yield (group(tables, file, name), kind, file, name, resolution, len(tables), peak, ' '.join(tables))
+        kind = '写入含联查' if re.search(r'^\s*(?:<script>\s*)?(?:UPDATE|INSERT|DELETE)\b', sql or fragment, re.I) else '读'
+        fingerprint = hashlib.sha256((sql + '\n' + fragment).encode()).hexdigest()[:20]
+        yield (group(tables, file, name), kind, file, name, resolution, len(tables), peak, ' '.join(tables), fingerprint)
+
+
+def new_overages(baseline, observed):
+    def identity(row):
+        # JDBC 行号随 import 漂移。内容、调用方和重复次数必须一致。
+        return row[2], re.sub(r'^行\d+$', 'JDBC', row[3]), row[-1]
+
+    allowed = Counter(map(identity, baseline))
+    added = []
+    for row in observed:
+        key = identity(row)
+        if allowed[key] == 0:
+            added.append(row)
+        else:
+            allowed[key] -= 1
+    return added
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--strict', action='store_true', help='连同历史存量一起报错')
+    args = parser.parse_args()
+    root = Path(__file__).resolve().parents[1]
+    manifest = root / 'docs/technical/design/数据库设计/数据库v2/11-联查超限.tsv'
+    with manifest.open() as stream:
+        baseline = list(csv.reader(stream, delimiter='\t'))[1:]
+    with tempfile.TemporaryDirectory() as scratch:
+        tmp = Path(scratch)
+        empty = tmp / 'columns.tsv'
+        empty.touch()
+        subprocess.run([sys.executable, str(root / 'scripts/check-mapper-schema.py'),
+                        '--columns', str(empty), '--out', scratch], check=True, stdout=subprocess.DEVNULL)
+        statements = tmp / 'statements.tsv'
+        if not statements.stat().st_size:
+            raise SystemExit('未扫描到 SQL，检查仓库工作树与后端模块')
+        observed = list(review(statements))[1:]
+    errors = observed if args.strict else new_overages(baseline, observed)
+    for row in errors:
+        print(f'{row[2]} {row[3]}  {row[7]}')
+    print(f'三表上限检查，存量及候选 {len(observed)}，本次阻断 {len(errors)}')
+    return int(bool(errors))
+
+
+if __name__ == '__main__':
+    sys.exit(main())

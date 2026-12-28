@@ -123,7 +123,6 @@ fnb_settlement_item
 fnb_table_occupancy
 fnb_table_operation
 fnb_table_token
-ful_batch
 ful_freight_template
 ful_group_pickup
 ful_shortage_report
@@ -221,7 +220,6 @@ ord_pricing_fee_reconciliation
 ord_pricing_fee_scope
 ord_pricing_funding_source
 ord_refund_coupon_scope
-ord_refund_execution
 ord_status_log
 payment_collection_receipt
 payment_collection_source
