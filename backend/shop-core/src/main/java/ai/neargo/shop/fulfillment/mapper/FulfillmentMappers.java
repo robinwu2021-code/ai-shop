@@ -1,7 +1,6 @@
 package ai.neargo.shop.fulfillment.mapper;
 
 import ai.neargo.shop.common.config.TradeTableMapper;
-import ai.neargo.shop.fulfillment.entity.FulBatch;
 import ai.neargo.shop.fulfillment.entity.FulCarrier;
 import ai.neargo.shop.fulfillment.entity.FulFreightTemplate;
 import ai.neargo.shop.fulfillment.entity.FulGroupPickup;
@@ -21,10 +20,6 @@ public final class FulfillmentMappers {
     }
 
     public interface GroupPickupMapper extends TradeTableMapper<FulGroupPickup> {
-    }
-
-    /** 到货批次（P-5.1.1）。V1 建表、V130 补调度列，此前**没有任何读写方**。 */
-    public interface BatchMapper extends TradeTableMapper<FulBatch> {
     }
 
     /** 自提点缺件上报（P-5.1.2）。 */

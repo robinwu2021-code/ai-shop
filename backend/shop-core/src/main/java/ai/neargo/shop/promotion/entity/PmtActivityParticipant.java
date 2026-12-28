@@ -10,6 +10,7 @@ import lombok.Setter;
 @Setter
 @TableName("pmt_quota")
 public class PmtActivityParticipant extends BaseEntity {
+    private String quotaNo;
     private String targetType;
     private String targetNo;
     private String quotaDimension;

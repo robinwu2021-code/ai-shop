@@ -20,7 +20,7 @@ public interface OpsChainMapper extends PlatformSqlMapper {
 
     String CHAIN_COLUMNS = """
             c.chain_no AS chain_no, c.name AS name, c.management_no AS management_no, g.name AS management_name,
-            c.brand_no AS brand_no, b.name AS brand_name, c.entity_no AS entity_no, e.name AS entity_name,
+            c.brand_no AS brand_no, c.entity_no AS entity_no,
             c.status AS status, c.stored_value_status AS stored_value_status, c.version AS version,
             (SELECT COUNT(*) FROM mch_chain_store m WHERE m.tenant_no = c.tenant_no AND m.chain_no = c.chain_no
                AND m.status = 'ACTIVE' AND m.deleted = 0) AS store_count
@@ -29,9 +29,20 @@ public interface OpsChainMapper extends PlatformSqlMapper {
     String CHAIN_FROM = """
             FROM mch_chain c
             LEFT JOIN mch_group g ON g.tenant_no = c.tenant_no AND g.management_no = c.management_no AND g.deleted = 0
-            LEFT JOIN mch_brand b ON b.tenant_no = c.tenant_no AND b.brand_no = c.brand_no AND b.deleted = 0
-            LEFT JOIN mch_entity e ON e.tenant_no = c.tenant_no AND e.entity_no = c.entity_no AND e.deleted = 0
             """;
+
+    /** 仅为本页可见连锁补读展示名，保留二次查询的主体权限过滤。 */
+    @Select("""
+            <script>
+            SELECT c.chain_no AS chain_no, b.name AS brand_name, e.name AS entity_name
+              FROM mch_chain c
+              LEFT JOIN mch_brand b ON b.tenant_no=c.tenant_no AND b.brand_no=c.brand_no AND b.deleted=0
+              LEFT JOIN mch_entity e ON e.tenant_no=c.tenant_no AND e.entity_no=c.entity_no AND e.deleted=0
+             WHERE c.tenant_no='MAIN' AND c.deleted=0 AND c.chain_no IN
+                <foreach collection="keys" item="key" open="(" separator="," close=")">#{key}</foreach>
+            </script>
+            """)
+    List<Map<String, Object>> displayNames(@Param("keys") Collection<String> keys);
 
     String CHAIN_WHERE = """
             WHERE c.tenant_no = 'MAIN' AND c.deleted = 0
@@ -86,22 +97,32 @@ public interface OpsChainMapper extends PlatformSqlMapper {
 
     /**
      * 一批门店各自生效中的连锁（与 {@code StoreChainPortImpl#chainOf} 同一口径：成员 ACTIVE、连锁 ACTIVE），
-     * 门店列表一页一次取，不逐行调端口。门店号来自已过数据域的门店列表。
+     * 门店列表按页批取，不逐行调端口。门店号来自已过数据域的门店列表。
      */
     @Select("""
             <script>
             SELECT m.store_no AS store_no, c.chain_no AS chain_no, c.name AS chain_name, c.brand_no AS brand_no,
                    c.management_no AS management_no, c.entity_no AS chain_entity_no, s.entity_no AS store_entity_no,
-                   e.management_no AS store_management_no, c.scope_revision AS scope_revision
+                   c.scope_revision AS scope_revision
               FROM mch_chain_store m
               JOIN mch_chain c ON c.tenant_no = m.tenant_no AND c.chain_no = m.chain_no AND c.status = 'ACTIVE' AND c.deleted = 0
               JOIN mch_store s ON s.tenant_no = m.tenant_no AND s.store_no = m.store_no AND s.deleted = 0
-              LEFT JOIN mch_entity e ON e.tenant_no = s.tenant_no AND e.entity_no = s.entity_no AND e.deleted = 0
              WHERE m.tenant_no = 'MAIN' AND m.status = 'ACTIVE' AND m.deleted = 0
                AND m.store_no IN <foreach collection="storeNos" item="s" open="(" separator="," close=")">#{s}</foreach>
             </script>
             """)
     List<Map<String, Object>> chainsOfStores(@Param("storeNos") Collection<String> storeNos);
+
+    @Select("""
+            <script>
+            SELECT s.store_no AS store_no, e.management_no AS store_management_no
+              FROM mch_store s
+              LEFT JOIN mch_entity e ON e.tenant_no=s.tenant_no AND e.entity_no=s.entity_no AND e.deleted=0
+             WHERE s.tenant_no='MAIN' AND s.deleted=0 AND s.store_no IN
+                <foreach collection="keys" item="key" open="(" separator="," close=")">#{key}</foreach>
+            </script>
+            """)
+    List<Map<String, Object>> storeGroups(@Param("keys") Collection<String> keys);
 
     /** 连锁生效中成员的门店号（门店列表按连锁筛用） */
     @Select("""

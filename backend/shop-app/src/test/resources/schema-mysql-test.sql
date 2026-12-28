@@ -1875,7 +1875,7 @@ CREATE TABLE IF NOT EXISTS cmt_pickup_point
     CONSTRAINT ck_neighbor_zero_fee CHECK (type <> 'NEIGHBOR' or service_fee_rate = 0)
 )
 $$
-CREATE TABLE IF NOT EXISTS ful_batch
+CREATE TABLE IF NOT EXISTS cmt_arrival_batch
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
     batch_no VARCHAR(64) NOT NULL,
@@ -19107,9 +19107,9 @@ SELECT 'FINANCE', 'OPS_FINANCE__TAB_WITHDRAW', 'OPS', NOW(), NOW() FROM DUAL
                     WHERE x.role_code = 'FINANCE'
                       AND x.point_code = 'OPS_FINANCE__TAB_WITHDRAW')
 $$
-UPDATE ful_batch SET status = 'PLANNED' WHERE status = 'PENDING'
+UPDATE cmt_arrival_batch SET status = 'PLANNED' WHERE status = 'PENDING'
 $$
-UPDATE ful_batch SET status = 'SIGNED' WHERE status = 'RECEIVED'
+UPDATE cmt_arrival_batch SET status = 'SIGNED' WHERE status = 'RECEIVED'
 $$
 INSERT IGNORE INTO ful_freight_template
 (template_no, name, first_weight_gram, first_fee, add_weight_gram, add_fee, free_threshold, is_default, out_of_range, tenant_no, created_at, created_by, updated_at, updated_by, version, deleted)
@@ -28298,27 +28298,6 @@ $$
 ALTER TABLE ent_usage RENAME COLUMN amount_minor TO amount
 $$
 ALTER TABLE mbr_reach_log RENAME COLUMN ordered_amount_minor TO ordered_amount
-$$
-DROP TABLE IF EXISTS pmt_brand_cost_source
-$$
-CREATE TABLE pmt_brand_cost_source (
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL DEFAULT 'MAIN',
-    source_type VARCHAR(16) NOT NULL,
-    source_no VARCHAR(64) NOT NULL,
-    resource_version VARCHAR(64) NOT NULL,
-    order_no VARCHAR(64) NOT NULL,
-    sub_order_no VARCHAR(64) NOT NULL,
-    consumer_entity_no VARCHAR(64) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    total_amount BIGINT NOT NULL,
-    basis_json TEXT NOT NULL,
-    refund_state_json TEXT NULL,
-    payload_hash CHAR(64) NOT NULL,
-    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    CONSTRAINT uk_brand_cost_source UNIQUE (tenant_no,source_type,source_no),
-    CHECK (total_amount>0)
-)
 $$
 ALTER TABLE mbr_member MODIFY COLUMN first_order_at datetime(3) NULL
 $$

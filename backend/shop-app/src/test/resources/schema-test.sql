@@ -111,7 +111,7 @@ CREATE TABLE IF NOT EXISTS cmt_pickup_point
     CONSTRAINT ck_neighbor_zero_fee CHECK (type <> 'NEIGHBOR' or service_fee_rate = 0)
 );
 
-CREATE TABLE IF NOT EXISTS ful_batch
+CREATE TABLE IF NOT EXISTS cmt_arrival_batch
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
     batch_no VARCHAR(64) NOT NULL,
@@ -15831,8 +15831,8 @@ SELECT 'FINANCE', 'OPS_FINANCE__TAB_WITHDRAW', 'OPS', NOW(), NOW() FROM DUAL
  WHERE NOT EXISTS (SELECT 1 FROM sys_role_point x
                     WHERE x.role_code = 'FINANCE'
                       AND x.point_code = 'OPS_FINANCE__TAB_WITHDRAW');
-UPDATE ful_batch SET status = 'PLANNED' WHERE status = 'PENDING';
-UPDATE ful_batch SET status = 'SIGNED' WHERE status = 'RECEIVED';
+UPDATE cmt_arrival_batch SET status = 'PLANNED' WHERE status = 'PENDING';
+UPDATE cmt_arrival_batch SET status = 'SIGNED' WHERE status = 'RECEIVED';
 INSERT IGNORE INTO ful_freight_template
 (template_no, name, first_weight_gram, first_fee, add_weight_gram, add_fee, free_threshold, is_default, out_of_range, tenant_no, created_at, created_by, updated_at, updated_by, version, deleted)
 VALUES

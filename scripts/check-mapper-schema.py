@@ -6,7 +6,7 @@
 现场列.tsv：库、表、列、类型、可空、默认值（<NULL> 为没有）、extra、排序规则（information_schema.columns 导出）。
 1. 实体：每个持久化字段在所连库的表里有没有；表里非空、无默认、实体又没有的列（通用插入会失败）。
 2. 语句：Mapper 注解与 JdbcTemplate 的 SQL 展开成静态语句，在 --mysql（只装了结构的一次性库）上逐条 PREPARE。
-Mapper 连哪个库按 .81 的绑定；JDBC 不判断句柄，只要有一个正式库能通过就算对。
+Mapper 连哪个库按 .81 的绑定；未登记归属的 JDBC 不判断句柄，只要有一个正式库能通过就算对。
 动态 SQL 按「所有 if 都成立、choose 取第一支、foreach 一个元素」展开；展不开的单列为未判定。
 """
 import argparse
@@ -143,7 +143,7 @@ def main():
     for db, t in cols:
         home[t].append(db)
 
-    files = [f for f in subprocess.run(['git', 'ls-files', 'backend/*.java', 'backend-plugins/*.java'], cwd=ROOT, capture_output=True,
+    files = [f for f in subprocess.run(['git', 'ls-files', '--cached', '--others', '--exclude-standard', 'backend/*.java', 'backend-plugins/*.java'], cwd=ROOT, capture_output=True,
                                        text=True, check=True).stdout.split('\n') if '/src/main/java/' in f and not f.startswith(SKIP)]
     texts = {f: (ROOT / f).read_text(encoding='utf-8', errors='replace') for f in files if (ROOT / f).exists()}
 
@@ -187,6 +187,7 @@ def main():
     bindings = []
     problems, stmts, mappers = [], [], 0
     iface = re.compile(r'\binterface\s+(\w+)\s*(?:<[^{]*?>)?\s*(?:extends\s+([^{]+))?\{')
+    fragments = []
     for f, t in texts.items():
         pkg = re.search(r'^package\s+([\w.]+);', t, re.M)
         pkg = pkg.group(1) if pkg else ''
@@ -232,8 +233,13 @@ def main():
                         continue
                     break
                 name = re.search(r'\)\s*(?:@\w+(?:\([^)]*\))?\s*)*(?:default\s+)?[\w<>,.\[\]? ]+\s(\w+)\s*\(', body[i:])
+                fragments.append(' '.join(parts))
                 stmts.append((f, f'{m.group(1)}.{name.group(1) if name else "?"}', h, [db], static(' '.join(parts)) if ok else None))
         if re.search(r'\b(JdbcTemplate|NamedParameterJdbcTemplate|JdbcClient|JdbcOperations|Connection)\b', t):
+            # 成本服务通过 transactionManager 构造 JdbcTemplate，会员库有同名异构表。
+            targets = ['n_base'] if str(f).endswith('/promotion/cost/impl/BrandPromotionCostServiceImpl.java') else DBS
+            if str(f).endswith('/promotion/cost/impl/BrandCostOrderFacts.java'):
+                targets = ['n_trade_full']
             last = -1
             for x in re.finditer(r'"""\s*|"', t):
                 if x.start() < last or any(p <= x.start() < q for p, q in spans):
@@ -241,7 +247,8 @@ def main():
                 s, e, ok = expr(t, x.start(), const)
                 last = max(e, x.end())
                 if re.match(r'\s*(SELECT\b.*\bFROM|INSERT\s+(IGNORE\s+)?INTO|UPDATE\s+\w+.*\bSET|DELETE\s+FROM)\b', s, re.I | re.S):
-                    stmts.append((f, f'行{t.count(chr(10), 0, x.start()) + 1}', 'jdbc', DBS, static(s) if ok else None))
+                    fragments.append(s)
+                    stmts.append((f, f'行{t.count(chr(10), 0, x.start()) + 1}', 'jdbc', targets, static(s) if ok else None))
 
     todo = [s for s in stmts if s[4]]
     result = collections.Counter({'未判定': len(stmts) - len(todo)})
@@ -276,6 +283,15 @@ def main():
             problems.append((kind, s[0], s[1], s[2], db, tb if code == '1146' else '', tb if code == '1054' else '', note + ' ｜ ' + s[4][:300]))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
+    with (out / 'statements.tsv').open('w', encoding='utf-8') as stream:
+        for (file, name, binding, _, sql), fragment in zip(stmts, fragments, strict=True):
+            print(file, name, binding, '静态' if sql else '动态', ' '.join((sql or fragment).split()), sep='\t', file=stream)
+    if a.mysql:
+        with (out / 'prepared.tsv').open('w', encoding='utf-8') as stream:
+            for n, (file, name, binding, dbs, _) in enumerate(todo):
+                for db in dbs:
+                    if (n, db) not in err:
+                        print(file, name, binding, db, sep='\t', file=stream)
     with (out / 'bindings.tsv').open('w', encoding='utf-8') as stream:
         for row in sorted(bindings):
             print(*row, sep='\t', file=stream)

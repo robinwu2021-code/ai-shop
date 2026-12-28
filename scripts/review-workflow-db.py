@@ -10,6 +10,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+import workflow_joins
+
 spec = importlib.util.spec_from_file_location('ddl', Path(__file__).with_name('check-ddl-vs-flyway.py'))
 ddl = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ddl)
@@ -108,7 +110,7 @@ def output(path, rows, check):
 
 
 def mapper_review(tmp):
-    """只溯源，不把旧单库或可选插件的建表稿并入交易 V26。"""
+    """只溯源，不把旧单库或可选插件的建表稿并入交易库。"""
     origins = collections.defaultdict(set)
     create = re.compile(r'(?im)^\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?(\w+)')
     for folder in ('backend/shop-app/src/main/resources/db/migration',
@@ -121,7 +123,8 @@ def mapper_review(tmp):
     for line in (tmp / 'problems.tsv').read_text().splitlines()[1:]:
         cells = line.split('\t', 7)
         db, table, column, detail = cells[4:]
-        if db not in (TRADE, IND, MEMBER):
+        if db not in (TRADE, IND, MEMBER) and not (
+                '/shop-commerce-integration/' in cells[1] or cells[1].endswith('/BrandPromotionCostServiceImpl.java')):
             continue
         if not table and ' ｜ ' in detail:
             # SQL 缺列时报错只带列名，单表 SQL 取出首个表名帮助定位。
@@ -197,13 +200,39 @@ def report(sources, cols, indexes, tmp, check):
     output(OUT / '06-字段审查.tsv', fields, check)
     pending = list(mapper_review(tmp))
     output(OUT / '08-Mapper待核.tsv', pending, check)
+    wide = list(workflow_joins.review(tmp / 'statements.tsv'))
+    output(OUT / '11-联查超限.tsv', wide, check)
+    print(f'{len(wide)-1} 项联查超限或需复核')
     print(f'{len(pending)-1} 项映射待核')
     print(f'{len(sources)} 库，{len(counts)} 表，{len(cols)} 列，{len(fields)-1} 列待核，主链 {len(tags)} 表')
+
+
+def compatibility(server, tmp):
+    """正式扫描结束后才装入缺失表。旧单库的测试形态只能证明 SQL 可解析。"""
+    legacy = (ROOT / 'backend/shop-app/src/test/resources/schema-mysql-test.sql').read_text()
+    missing = {r[5] for r in list(mapper_review(tmp))[1:] if r[0] == '表不在所连库' or r[0] == '语句缺表'}
+    for table in sorted(missing):
+        if table == 'fnb_menu_channel_binding':
+            food = ROOT / 'backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food'
+            sql = next(food.glob('V7__*.sql')).read_text().split('CREATE TABLE `fnb_menu_channel_binding`')[1]
+            sql = 'CREATE TABLE `fnb_menu_channel_binding`' + sql.split(';')[0]
+        else:
+            sql, = [part for part in legacy.split('$$') if re.match(
+                rf'\s*CREATE TABLE IF NOT EXISTS {re.escape(table)}\s*\(', part, re.I)]
+        server.run(sql, TRADE)
+    target = tmp / 'legacy'
+    target.mkdir(exist_ok=True)
+    scan(server, target)
+    remaining = list(mapper_review(target))[1:]
+    print(f'旧协议夹具补入 {len(missing)} 表，仍有 {len(remaining)} 项差异')
+    if remaining:
+        raise SystemExit(f'兼容映射仍未对齐 {remaining[:5]}')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--mysql-bin')
+    parser.add_argument('--compat', action='store_true', help='在生成清单后单独验证旧协议夹具')
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--details', type=Path, help='另存含项目外表和动态语句误报的原始诊断')
     args = parser.parse_args()
@@ -215,11 +244,20 @@ def main():
         if not server.run('SELECT VERSION()')[1].startswith('9.'):
             raise SystemExit('需要 MySQL 9')
         sources = build(server)
+        # 主库可选模块在各自安装条件下验 SQL。不要把它们当作基础设计 DDL 的表。
+        primary = set(server.run('SHOW TABLES', 'n_base')[1].splitlines())
+        for _, path in ddl.migrations(ROOT / 'backend-plugins/shop-commerce-integration/commerce-core/src/main/resources/db/commerce-integration'):
+            server.run(path.read_text(), 'n_base')
+        cost = ROOT / 'backend/shop-app/src/main/resources/db/migration/V652__brand_promotion.sql'
+        server.run(cost.read_text(), 'n_base')
         with tempfile.TemporaryDirectory() as scratch:
             tmp = args.details or Path(scratch)
             tmp.mkdir(exist_ok=True, parents=True)
             cols, indexes = scan(server, tmp)
-            report(sources, cols, indexes, tmp, args.check)
+            design = [c for c in cols if c[0] != 'n_base' or c[1] in primary]
+            report(sources, design, indexes, tmp, args.check)
+            if args.compat:
+                compatibility(server, tmp)
     finally:
         server.close()
 

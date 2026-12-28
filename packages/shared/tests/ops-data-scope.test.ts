@@ -39,15 +39,15 @@ const MODULES = backendModules(BACKEND);
  * 扫不到的东西恰好表现为「没有违规」，于是漏扫与全绿长得一模一样。
  *
  * 硬编码清单会漏（模块改名），只看一层的自动发现也会漏
- * （backend/pay/pay-domain 是嵌套的）—— **「自动发现」不天然等于「发现得全」，
+ * （backend/pay/pay-api 是嵌套的）—— **「自动发现」不天然等于「发现得全」，
  * 它只是把硬编码换成了另一条假设**。所以这里把假设写成断言：
  * 支付域与主应用必须在里面，且总数不能突然缩水。
  */
-if (!MODULES.includes("pay/pay-domain") || !MODULES.includes("job/job-core")
-    || !MODULES.includes("shop-app") || MODULES.length < 10) {
+if (!MODULES.includes("pay/pay-api") || !MODULES.includes("job/job-core")
+    || !MODULES.includes("shop-app") || !MODULES.includes("shop-store-mybatis") || MODULES.length < 10) {
   throw new Error(
     `后端模块扫描面不对：${MODULES.length} 个 [${MODULES.join(", ")}]。\n` +
-    "  期望至少 10 个、且含 shop-app、pay/pay-domain、job/job-core。\n" +
+    "  期望至少 10 个、且含 shop-app、shop-store-mybatis、pay/pay-api、job/job-core。\n" +
     "  少扫在这几条闸门上不会报错 —— 它表现为「没有违规」，所以这里当场抛。");
 }
 const REGISTRATION = join(
@@ -525,13 +525,12 @@ const ANCHOR_WAIVED: Record<string, string> = {
     + "而社区运营的码表里没有它，于是他连入口都点不开",
   "mch_payout_account:PICKUP":
     "同上。自提点运营者不碰货款去向 —— 他管的是到货与核销",
-    "ful_batch:COMMUNITY":
-    "到货批次挂自提点，不挂片区。**看到空白的是**：配了社区域的运营打开到货批次页。"
-    + "自提点与社区是多对一，但表上只有 pickup_no —— 要接得冗余一列 community_no",
-  "ful_batch:MERCHANT":
+  "cmt_arrival_batch:COMMUNITY":
+    "到货批次按自提点授权。community_no 是可空的调度快照，未授权社区域直接读，只有社区域的运营看到空白。",
+  "cmt_arrival_batch:MERCHANT":
     "一个批次里装着多家商家的货 —— **按商家裁会把同一批拆散**，"
     + "而分拣是按点按天做的，拆散之后那一页就没有意义了",
-  "ful_shortage_report:COMMUNITY": "同 ful_batch",
+  "ful_shortage_report:COMMUNITY": "缺货按已授权的自提点查询，只有社区域的运营看到空白",
   "ful_shortage_report:MERCHANT": "同上，缺货上报跟着批次走",
   "mkt_campaign:COMMUNITY": "活动属于商家，不属于片区",
   "mkt_campaign:PICKUP": "同上",

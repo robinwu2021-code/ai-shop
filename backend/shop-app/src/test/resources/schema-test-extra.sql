@@ -1362,26 +1362,7 @@ ALTER TABLE ent_use_intent ALTER COLUMN IF EXISTS discount_minor RENAME TO disco
 ALTER TABLE ent_use_intent ALTER COLUMN IF EXISTS reversed_discount_minor RENAME TO reversed_discount_amount;
 ALTER TABLE ent_usage ALTER COLUMN IF EXISTS amount_minor RENAME TO amount;
 ALTER TABLE mbr_reach_log ALTER COLUMN IF EXISTS ordered_amount_minor RENAME TO ordered_amount;
--- 旧结构对 total_minor 有检查约束，MySQL 不许改名，这里按新列名重建，其余照旧
-DROP TABLE IF EXISTS pmt_brand_cost_source;
-CREATE TABLE pmt_brand_cost_source (
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL DEFAULT 'MAIN',
-    source_type VARCHAR(16) NOT NULL,
-    source_no VARCHAR(64) NOT NULL,
-    resource_version VARCHAR(64) NOT NULL,
-    order_no VARCHAR(64) NOT NULL,
-    sub_order_no VARCHAR(64) NOT NULL,
-    consumer_entity_no VARCHAR(64) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    total_amount BIGINT NOT NULL,
-    basis_json TEXT NOT NULL,
-    refund_state_json TEXT NULL,
-    payload_hash CHAR(64) NOT NULL,
-    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    CONSTRAINT uk_brand_cost_source UNIQUE (tenant_no,source_type,source_no),
-    CHECK (total_amount>0)
-);
+-- 主库成本协议按 V652 保留 total_minor。会员库同名表的 V14 更名只适用于会员库。
 
 -- 会员营销库 V15：毫秒时间列换成 datetime(3)，存 UTC
 ALTER TABLE mbr_member MODIFY COLUMN first_order_at datetime(3) NULL;

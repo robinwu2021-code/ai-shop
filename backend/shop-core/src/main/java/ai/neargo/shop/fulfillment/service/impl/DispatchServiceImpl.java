@@ -10,9 +10,9 @@ import ai.neargo.shop.fulfillment.dto.ArrivalBatchVO;
 import ai.neargo.shop.fulfillment.dto.OverdueRuleVO;
 import ai.neargo.shop.fulfillment.dto.RedeemStatVO;
 import ai.neargo.shop.fulfillment.dto.SortingRowVO;
-import ai.neargo.shop.fulfillment.entity.FulBatch;
+import ai.neargo.shop.store.entity.CmtArrivalBatch;
 import ai.neargo.shop.fulfillment.entity.FulShortageReport;
-import ai.neargo.shop.fulfillment.mapper.FulfillmentMappers.BatchMapper;
+import ai.neargo.shop.store.mapper.CommunityMappers.ArrivalBatchMapper;
 import ai.neargo.shop.fulfillment.mapper.FulfillmentMappers.ShortageReportMapper;
 import ai.neargo.shop.fulfillment.service.DispatchService;
 import ai.neargo.shop.spi.platform.SettingPort;
@@ -45,6 +45,12 @@ import java.util.stream.Collectors;
 @Service
 public class DispatchServiceImpl implements DispatchService {
 
+    // 到货签收独立于顾客核销。调度按发车、到达、签收逐步推进。
+    private static final String STATUS_PLANNED = "PLANNED";
+    private static final String STATUS_SIGNED = "SIGNED";
+    private static final Map<String, String> NEXT = Map.of(
+            STATUS_PLANNED, "DISPATCHED", "DISPATCHED", "ARRIVED", "ARRIVED", STATUS_SIGNED);
+
     /** 逾期规则在 sys_setting 里的键。 */
     static final String KEY_OVERDUE_RULE = "fulfillment.overdue-rule";
 
@@ -65,14 +71,14 @@ public class DispatchServiceImpl implements DispatchService {
 
     private static final String PENDING_VEHICLE = "待派";
 
-    private final BatchMapper batchMapper;
+    private final ArrivalBatchMapper batchMapper;
     private final ShortageReportMapper shortageMapper;
     private final PickupDirectoryPort pickupDirectory;
     private final FulfillmentStatsPort statsPort;
     private final SettingPort settingPort;
     private final ObjectMapper json;
 
-    public DispatchServiceImpl(BatchMapper batchMapper, ShortageReportMapper shortageMapper,
+    public DispatchServiceImpl(ArrivalBatchMapper batchMapper, ShortageReportMapper shortageMapper,
                                PickupDirectoryPort pickupDirectory, FulfillmentStatsPort statsPort,
                                SettingPort settingPort, ObjectMapper json) {
         this.batchMapper = batchMapper;
@@ -101,19 +107,19 @@ public class DispatchServiceImpl implements DispatchService {
         ensureRows(live, directory);
 
         /*
-         * **不绕过**（2026-08-31，ful_batch 登记 PICKUP 维度时一并接上）：
+         * **不绕过**（2026-08-31，cmt_arrival_batch 登记 PICKUP 维度时一并接上）：
          * 配了自提点域的运营打开到货批次页，看到的该是自己那几个点的批次。
          *
          * 上游 `directory` 来自 `cmt_pickup_point`（**那张判为不该登记** ——
          * 登记会打断买家选社区），所以这条链路上游没有被裁，
          * 这一处的裁剪是真起作用的，不是「反正上游已经裁过」。
          */
-        List<FulBatch> rows = batchMapper.selectList(Wrappers.<FulBatch>lambdaQuery()
-                .in(!directory.isEmpty(), FulBatch::getPickupNo, directory.keySet())
-                .orderByDesc(FulBatch::getArriveDate).orderByDesc(FulBatch::getId));
+        List<CmtArrivalBatch> rows = batchMapper.selectList(Wrappers.<CmtArrivalBatch>lambdaQuery()
+                .in(!directory.isEmpty(), CmtArrivalBatch::getPickupNo, directory.keySet())
+                .orderByDesc(CmtArrivalBatch::getArriveDate).orderByDesc(CmtArrivalBatch::getId));
 
         List<ArrivalBatchVO> out = new ArrayList<>();
-        for (FulBatch b : rows) {
+        for (CmtArrivalBatch b : rows) {
             PickupDirectoryPort.PickupRow p = directory.get(b.getPickupNo());
             if (p == null) {
                 continue;
@@ -144,8 +150,8 @@ public class DispatchServiceImpl implements DispatchService {
             return;
         }
         Set<String> existing = DataScopeContext.executeWithoutScope(() ->
-                        batchMapper.selectList(Wrappers.<FulBatch>lambdaQuery()
-                                .in(FulBatch::getPickupNo, live.values().stream()
+                        batchMapper.selectList(Wrappers.<CmtArrivalBatch>lambdaQuery()
+                                .in(CmtArrivalBatch::getPickupNo, live.values().stream()
                                         .map(FulfillmentStatsPort.PickupDay::pickupNo).distinct().toList())))
                 .stream().map(b -> b.getPickupNo() + "|" + b.getArriveDate())
                 .collect(Collectors.toSet());
@@ -156,7 +162,7 @@ public class DispatchServiceImpl implements DispatchService {
             }
             FulfillmentStatsPort.PickupDay d = e.getValue();
             PickupDirectoryPort.PickupRow p = directory.get(d.pickupNo());
-            FulBatch b = new FulBatch();
+            CmtArrivalBatch b = new CmtArrivalBatch();
             b.setBatchNo(BizKey.next(BizKey.ARRIVAL_BATCH));
             b.setPickupNo(d.pickupNo());
             b.setCommunityNo(p == null ? null : p.communityNo());
@@ -166,7 +172,7 @@ public class DispatchServiceImpl implements DispatchService {
             b.setPlanArriveAt(planArriveAt(d.arriveDate()));
             b.setVehicle(PENDING_VEHICLE);
             b.setTotalQty(0);
-            b.setStatus(FulBatch.STATUS_PLANNED);
+            b.setStatus(STATUS_PLANNED);
             b.setTenantNo("MAIN");
             b.setCreatedAt(LocalDateTime.now());
             b.setCreatedBy("SYSTEM");
@@ -181,9 +187,9 @@ public class DispatchServiceImpl implements DispatchService {
     @Override
     @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER)
     public ArrivalBatchVO setBatchStatus(String batchNo, String status, String operatorNo) {
-        FulBatch b = DataScopeContext.executeWithoutScope(() ->
-                batchMapper.selectOne(Wrappers.<FulBatch>lambdaQuery()
-                        .eq(FulBatch::getBatchNo, batchNo).last("limit 1")));
+        CmtArrivalBatch b = DataScopeContext.executeWithoutScope(() ->
+                batchMapper.selectOne(Wrappers.<CmtArrivalBatch>lambdaQuery()
+                        .eq(CmtArrivalBatch::getBatchNo, batchNo).last("limit 1")));
         if (b == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
@@ -192,12 +198,12 @@ public class DispatchServiceImpl implements DispatchService {
          * 等于宣称「车发过、货到过、站长签过」三件事都发生了 ——
          * 而其中至少两件没有。责任判定的依据就是这三步各自的时刻。
          */
-        String next = FulBatch.NEXT.get(b.getStatus());
+        String next = NEXT.get(b.getStatus());
         if (next == null || !next.equals(status)) {
             throw BizException.of(ErrorCode.BATCH_TRANSITION_ILLEGAL);
         }
         b.setStatus(status);
-        if (FulBatch.STATUS_SIGNED.equals(status)) {
+        if (STATUS_SIGNED.equals(status)) {
             // 签收人与时刻：少收了货要能追到是谁签的
             b.setReceivedAt(System.currentTimeMillis());
             b.setReceivedBy(operatorNo);
@@ -223,9 +229,9 @@ public class DispatchServiceImpl implements DispatchService {
          * 而分拣时发现少了东西，第一个要回答的问题正是「签收时是不是就少了」。
          */
         Set<String> signed = DataScopeContext.executeWithoutScope(() ->
-                        batchMapper.selectList(Wrappers.<FulBatch>lambdaQuery()
-                                .eq(FulBatch::getStatus, FulBatch.STATUS_SIGNED)))
-                .stream().map(FulBatch::getPickupNo)
+                        batchMapper.selectList(Wrappers.<CmtArrivalBatch>lambdaQuery()
+                                .eq(CmtArrivalBatch::getStatus, STATUS_SIGNED)))
+                .stream().map(CmtArrivalBatch::getPickupNo)
                 .filter(p -> pickupNo == null || pickupNo.isBlank() || pickupNo.equals(p))
                 .filter(directory::containsKey)
                 .collect(Collectors.toSet());

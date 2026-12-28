@@ -206,54 +206,54 @@ n_mall	sub_credit_ledger	设计DDL	—	21	16	—	未挂主链，单独认领	—
 n_mall	sub_credit_lot	设计DDL	—	18	14	—	未挂主链，单独认领	—
 n_mall	sub_period	设计DDL	—	37	27	—	未挂主链，单独认领	—
 n_mall	sub_reservation	设计DDL	—	19	11	—	未挂主链，单独认领	—
-n_member	ent_grant	迁移至V17	—	48	24	EntGrantMapper	未挂主链，单独认领	—
-n_member	ent_instance	迁移至V17	S2	39	20	EntInstanceMapper	主链保留	—
-n_member	ent_issue_batch	迁移至V17	—	27	12	EntIssueBatchMapper	未挂主链，单独认领	—
-n_member	ent_ledger	迁移至V17	S2	25	10	EntLedgerMapper	主链保留	—
-n_member	ent_template	迁移至V17	—	55	23	EntTemplateMapper StoredValueMappers.PlanMapper	未挂主链，单独认领	—
-n_member	ent_usage	迁移至V17	S2	37	21	EntUsageMapper StoredValueMappers.UsageMapper	主链保留	—
-n_member	ent_use_intent	迁移至V17	S2	33	15	EntUseIntentMapper StoredValueMappers.UseIntentMapper	主链保留	—
-n_member	mbr_brand_audience_snapshot	迁移至V17	—	22	13	—	未挂主链，单独认领	—
-n_member	mbr_favorite	迁移至V17	—	13	10	FavoriteMappers.GoodsFavoriteMapper UserMappers.StoreFavoriteMapper	未挂主链，单独认领	—
-n_member	mbr_level_rule	迁移至V17	—	23	13	MemberGradeMapper	未挂主链，单独认领	—
-n_member	mbr_member	迁移至V17	S2	35	12	MemberMappers.MemberMapper	主链保留	—
-n_member	mbr_member_source	迁移至V17	—	21	14	MemberMappers.MemberSourceMapper	未挂主链，单独认领	—
-n_member	mbr_member_tag	迁移至V17	—	14	8	MemberMappers.MemberTagMapper	未挂主链，单独认领	—
-n_member	mbr_reach_log	迁移至V17	—	21	10	MemberMappers.ReachLogMapper	未挂主链，单独认领	—
-n_member	mbr_reach_task	迁移至V17	—	29	11	MemberMappers.ReachTaskMapper	未挂主链，单独认领	—
-n_member	mbr_segment	迁移至V17	—	17	9	MemberMappers.SegmentMapper	未挂主链，单独认领	—
-n_member	mbr_setting	迁移至V17	—	11	6	MemberMappers.SettingMapper	未挂主链，单独认领	—
-n_member	mbr_store_profile	迁移至V17	S2	26	12	MemberMappers.MemberStoreMapper	主链保留	—
-n_member	mbr_tag	迁移至V17	—	15	8	MemberMappers.TagMapper	未挂主链，单独认领	—
-n_member	mkt_attribution	迁移至V17	—	15	9	AttributionMappers.AttributionMapper	未挂主链，单独认领	—
-n_member	mkt_attribution_log	迁移至V17	—	19	10	AttributionMappers.AttributionLogMapper	未挂主链，单独认领	created_by updated_at updated_by
-n_member	mkt_attribution_rule	迁移至V17	—	13	4	AttributionMappers.AttributionRuleMapper	未挂主链，单独认领	—
-n_member	mkt_store_visit	迁移至V17	—	12	6	VisitMappers.StoreVisitMapper	未挂主链，单独认领	created_by updated_at updated_by
-n_member	pmt_activity	迁移至V17	S2	54	15	PromotionMappers.ActivityMapper	主链保留	—
-n_member	pmt_activity_scope	迁移至V17	—	19	9	PmtActivityScopeMapper	未挂主链，单独认领	—
-n_member	pmt_activity_version	迁移至V17	S2	21	8	PmtActivityVersionMapper	主链保留	—
-n_member	pmt_auto_coupon_rule	迁移至V17	—	18	8	PmtAutoCouponRuleMapper	未挂主链，单独认领	—
-n_member	pmt_brand_cost_rule	迁移至V17	—	20	13	—	未挂主链，单独认领	—
-n_member	pmt_brand_cost_source	迁移至V17	—	17	10	—	未挂主链，单独认领	—
-n_member	pmt_command_dedup	迁移至V17	—	14	2	—	未挂主链，单独认领	—
-n_member	pmt_enrollment	迁移至V17	—	21	11	PromotionMappers.EnrollmentMapper	未挂主链，单独认领	—
-n_member	pmt_group	迁移至V17	—	24	13	GroupBuyMappers.GroupBuyMapper	未挂主链，单独认领	—
-n_member	pmt_group_member	迁移至V17	—	13	8	GroupBuyMappers.GroupMemberMapper	未挂主链，单独认领	—
-n_member	pmt_invite	迁移至V17	—	29	13	PromotionMappers.InviteMapper	未挂主链，单独认领	—
-n_member	pmt_platform_subsidy	迁移至V17	—	24	14	PmtPlatformSubsidyMapper	未挂主链，单独认领	—
-n_member	pmt_quota	迁移至V17	S2	31	11	PmtActivityBudgetMapper PmtActivityParticipantMapper	主链保留	—
-n_member	pmt_reservation	迁移至V17	S2	33	22	PmtActivityReservationMapper	主链保留	—
-n_member	rvw_appeal	迁移至V17	—	19	13	ReviewMappers.AppealMapper	未挂主链，单独认领	—
-n_member	rvw_review	迁移至V17	—	33	17	ReviewMappers.MerchantReviewRatingMapper ReviewMappers.ReviewMapper	未挂主链，单独认领	—
-n_member	rvw_review_like	迁移至V17	—	10	8	ReviewMappers.ReviewLikeMapper	未挂主链，单独认领	—
-n_member	sv_account	迁移至V17	—	19	10	StoredValueMappers.AccountMapper	未挂主链，单独认领	—
-n_member	sv_entry	迁移至V17	—	12	6	StoredValueMappers.EntryMapper	未挂主链，单独认领	—
-n_member	sv_hold_allocation	迁移至V17	—	12	6	StoredValueMappers.HoldAllocationMapper	未挂主链，单独认领	—
-n_member	sv_issuer	迁移至V17	—	28	13	—	未挂主链，单独认领	—
-n_member	sv_issuer_store_access	迁移至V17	—	21	14	—	未挂主链，单独认领	—
-n_member	sv_lot	迁移至V17	—	19	8	StoredValueMappers.LotMapper	未挂主链，单独认领	—
-n_member	sv_recharge	迁移至V17	—	34	13	StoredValueMappers.RechargeMapper	未挂主链，单独认领	—
-n_member	sv_voucher	迁移至V17	—	25	13	StoredValueMappers.VoucherMapper	未挂主链，单独认领	—
+n_member	ent_grant	迁移至V18	—	48	20	EntGrantMapper	未挂主链，单独认领	—
+n_member	ent_instance	迁移至V18	S2	39	16	EntInstanceMapper	主链保留	—
+n_member	ent_issue_batch	迁移至V18	—	27	8	EntIssueBatchMapper	未挂主链，单独认领	—
+n_member	ent_ledger	迁移至V18	S2	25	7	EntLedgerMapper	主链保留	—
+n_member	ent_template	迁移至V18	—	55	18	EntTemplateMapper StoredValueMappers.PlanMapper	未挂主链，单独认领	—
+n_member	ent_usage	迁移至V18	S2	37	17	EntUsageMapper StoredValueMappers.UsageMapper	主链保留	—
+n_member	ent_use_intent	迁移至V18	S2	33	11	EntUseIntentMapper StoredValueMappers.UseIntentMapper	主链保留	—
+n_member	mbr_brand_audience_snapshot	迁移至V18	—	22	10	—	未挂主链，单独认领	—
+n_member	mbr_favorite	迁移至V18	—	13	7	FavoriteMappers.GoodsFavoriteMapper UserMappers.StoreFavoriteMapper	未挂主链，单独认领	—
+n_member	mbr_level_rule	迁移至V18	—	23	9	MemberGradeMapper	未挂主链，单独认领	—
+n_member	mbr_member	迁移至V18	S2	35	8	MemberMappers.MemberMapper	主链保留	—
+n_member	mbr_member_source	迁移至V18	—	21	11	MemberMappers.MemberSourceMapper	未挂主链，单独认领	—
+n_member	mbr_member_tag	迁移至V18	—	14	5	MemberMappers.MemberTagMapper	未挂主链，单独认领	—
+n_member	mbr_reach_log	迁移至V18	—	21	7	MemberMappers.ReachLogMapper	未挂主链，单独认领	—
+n_member	mbr_reach_task	迁移至V18	—	29	7	MemberMappers.ReachTaskMapper	未挂主链，单独认领	—
+n_member	mbr_segment	迁移至V18	—	17	6	MemberMappers.SegmentMapper	未挂主链，单独认领	—
+n_member	mbr_setting	迁移至V18	—	11	3	MemberMappers.SettingMapper	未挂主链，单独认领	—
+n_member	mbr_store_profile	迁移至V18	S2	26	9	MemberMappers.MemberStoreMapper	主链保留	—
+n_member	mbr_tag	迁移至V18	—	15	4	MemberMappers.TagMapper	未挂主链，单独认领	—
+n_member	mkt_attribution	迁移至V18	—	15	6	AttributionMappers.AttributionMapper	未挂主链，单独认领	—
+n_member	mkt_attribution_log	迁移至V18	—	19	9	AttributionMappers.AttributionLogMapper	未挂主链，单独认领	created_by updated_at updated_by
+n_member	mkt_attribution_rule	迁移至V18	—	13	2	AttributionMappers.AttributionRuleMapper	未挂主链，单独认领	—
+n_member	mkt_store_visit	迁移至V18	—	12	5	VisitMappers.StoreVisitMapper	未挂主链，单独认领	created_by updated_at updated_by
+n_member	pmt_activity	迁移至V18	S2	54	10	PromotionMappers.ActivityMapper	主链保留	—
+n_member	pmt_activity_scope	迁移至V18	—	19	6	PmtActivityScopeMapper	未挂主链，单独认领	—
+n_member	pmt_activity_version	迁移至V18	S2	21	5	PmtActivityVersionMapper	主链保留	—
+n_member	pmt_auto_coupon_rule	迁移至V18	—	18	5	PmtAutoCouponRuleMapper	未挂主链，单独认领	—
+n_member	pmt_brand_cost_rule	迁移至V18	—	20	9	—	未挂主链，单独认领	—
+n_member	pmt_brand_cost_source	迁移至V18	—	17	7	—	未挂主链，单独认领	—
+n_member	pmt_command_dedup	迁移至V18	—	14	2	—	未挂主链，单独认领	—
+n_member	pmt_enrollment	迁移至V18	—	21	7	PromotionMappers.EnrollmentMapper	未挂主链，单独认领	—
+n_member	pmt_group	迁移至V18	—	24	9	GroupBuyMappers.GroupBuyMapper	未挂主链，单独认领	—
+n_member	pmt_group_member	迁移至V18	—	13	5	GroupBuyMappers.GroupMemberMapper	未挂主链，单独认领	—
+n_member	pmt_invite	迁移至V18	—	29	9	PromotionMappers.InviteMapper	未挂主链，单独认领	—
+n_member	pmt_platform_subsidy	迁移至V18	—	24	10	PmtPlatformSubsidyMapper	未挂主链，单独认领	—
+n_member	pmt_quota	迁移至V18	S2	31	8	PmtActivityBudgetMapper PmtActivityParticipantMapper	主链保留	—
+n_member	pmt_reservation	迁移至V18	S2	33	18	PmtActivityReservationMapper	主链保留	—
+n_member	rvw_appeal	迁移至V18	—	19	9	ReviewMappers.AppealMapper	未挂主链，单独认领	—
+n_member	rvw_review	迁移至V18	—	33	13	ReviewMappers.MerchantReviewRatingMapper ReviewMappers.ReviewMapper	未挂主链，单独认领	—
+n_member	rvw_review_like	迁移至V18	—	10	5	ReviewMappers.ReviewLikeMapper	未挂主链，单独认领	—
+n_member	sv_account	迁移至V18	—	19	7	StoredValueMappers.AccountMapper	未挂主链，单独认领	—
+n_member	sv_entry	迁移至V18	—	12	4	StoredValueMappers.EntryMapper	未挂主链，单独认领	—
+n_member	sv_hold_allocation	迁移至V18	—	12	4	StoredValueMappers.HoldAllocationMapper	未挂主链，单独认领	—
+n_member	sv_issuer	迁移至V18	—	28	9	—	未挂主链，单独认领	—
+n_member	sv_issuer_store_access	迁移至V18	—	21	10	—	未挂主链，单独认领	—
+n_member	sv_lot	迁移至V18	—	19	6	StoredValueMappers.LotMapper	未挂主链，单独认领	—
+n_member	sv_recharge	迁移至V18	—	34	11	StoredValueMappers.RechargeMapper	未挂主链，单独认领	—
+n_member	sv_voucher	迁移至V18	—	25	11	StoredValueMappers.VoucherMapper	未挂主链，单独认领	—
 n_pay	pay_cash_entry	设计DDL	—	24	13	—	未挂主链，单独认领	—
 n_pay	pay_cash_shift	设计DDL	—	25	18	—	未挂主链，单独认领	—
 n_pay	pay_channel_balance_snapshot	设计DDL	—	15	7	—	未挂主链，单独认领	—
@@ -383,86 +383,86 @@ n_settle	stl_recon_diff	设计DDL	—	35	18	—	未挂主链，单独认领	—
 n_settle	stl_settle_invoice	设计DDL	—	23	15	—	未挂主链，单独认领	—
 n_settle	stl_settlement	设计DDL	—	49	23	—	未挂主链，单独认领	—
 n_settle	stl_settlement_line	设计DDL	—	75	45	—	未挂主链，单独认领	—
-n_trade_full	biz_print_fact	迁移至V26	S5	27	5	PrintFactMappers.PrintFactMapper	主链保留	—
-n_trade_full	chn_account	迁移至V26	R1	18	2	ChannelMappers.AccountMapper	主链保留	—
-n_trade_full	chn_catalog_scope	迁移至V26	R1	29	7	ChannelMappers.CatalogScopeMapper	主链保留	—
-n_trade_full	chn_connection	迁移至V26	R1	27	9	ChannelMappers.ConnectionMapper	主链保留	—
-n_trade_full	chn_order	迁移至V26	R1	45	21	ChannelMappers.OrderMapper	主链保留	—
-n_trade_full	chn_resource_mapping	迁移至V26	R1	20	5	ChannelMappers.ResourceMappingMapper	主链保留	—
-n_trade_full	cmt_arrival_batch	迁移至V26	R1	18	6	CommunityMappers.ArrivalBatchMapper	主链保留	—
-n_trade_full	cmt_period	迁移至V26	R1	18	4	CommunityMappers.PeriodMapper PromotionMappers.PeriodMapper	主链保留	—
-n_trade_full	cmt_pickup_point	迁移至V26	R1	29	6	CommunityMappers.PickupPointMapper	主链保留	—
-n_trade_full	fnb_business_share_plan	迁移至V26	F3	29	1	BusinessSharePlanMapper	主链保留	—
-n_trade_full	fnb_charge_intent	迁移至V26	F3	18	0	FoodMappers.ChargeIntentMapper	主链保留	—
-n_trade_full	fnb_return	迁移至V26	F3	24	1	FoodMappers.ReturnMapper	主链保留	—
-n_trade_full	fnb_return_action	迁移至V26	F3	18	0	FoodMappers.ReturnActionMapper	主链保留	—
-n_trade_full	fnb_return_amendment	迁移至V26	F3	25	0	FoodReturnAmendmentMapper	主链保留	—
-n_trade_full	fnb_return_item	迁移至V26	F3	16	0	FoodMappers.ReturnItemMapper	主链保留	—
-n_trade_full	fnb_settlement	迁移至V26	F3	23	1	FoodMappers.SettlementMapper	主链保留	—
-n_trade_full	fnb_settlement_item	迁移至V26	F3	18	0	FoodMappers.SettlementItemMapper	主链保留	—
-n_trade_full	ful_verify_log	迁移至V26	S5	10	6	FulfillmentMappers.VerifyLogMapper	主链保留	created_by updated_at updated_by
-n_trade_full	ord_after_sale	迁移至V26	S6	57	26	AfterSaleMapper AfterSaleMappers.AfterSaleMapper TradeMappers.AfterSaleMapper	主链保留	—
-n_trade_full	ord_after_sale_item	迁移至V26	S6	25	12	AfterSaleItemMapper AfterSaleMappers.AfterSaleItemMapper	主链保留	—
-n_trade_full	ord_business_day	迁移至V26	R3	17	3	OrderMappers.BusinessDayMapper	主链保留	—
-n_trade_full	ord_cart	迁移至V26	R1	25	6	OrderMappers.CartMapper	主链保留	—
-n_trade_full	ord_cart_item	迁移至V26	R1	20	7	OrderMappers.CartItemMapper TradeMappers.CartItemMapper	主链保留	—
-n_trade_full	ord_cash_count	迁移至V26	R3	18	2	—	主链保留	updated_by
-n_trade_full	ord_cash_entry	迁移至V26	R3	18	3	—	主链保留	updated_by
-n_trade_full	ord_cash_shift	迁移至V26	R3	25	6	—	主链保留	—
-n_trade_full	ord_create_intent	迁移至V26	S3	37	15	CreateIntentMapper	主链保留	—
-n_trade_full	ord_day_close	迁移至V26	R3	24	2	—	主链保留	updated_by
-n_trade_full	ord_execution	迁移至V26	S5	34	12	FulfillmentMappers.ExecutionMapper	主链保留	—
-n_trade_full	ord_fulfillment	迁移至V26	S5	38	7	FulfillmentMappers.FulfillmentMapper	主链保留	—
-n_trade_full	ord_fulfillment_unit	迁移至V26	S5	39	17	FulfillmentMappers.FulfillmentUnitMapper	主链保留	—
-n_trade_full	ord_industry_order_source	迁移至V26	S3	42	20	TradeMappers.IndustryOrderSourceMapper	主链保留	—
-n_trade_full	ord_item	迁移至V26	S3	47	16	OrderItemMapper OrderMappers.ItemMapper TradeMappers.OrderItemMapper	主链保留	—
-n_trade_full	ord_item_component	迁移至V26	S3	19	6	OrderMappers.ItemComponentMapper	主链保留	—
-n_trade_full	ord_offline_draft	迁移至V26	R1	24	7	OrderMappers.OfflineDraftMapper	主链保留	—
-n_trade_full	ord_pay_group	迁移至V26	S3	42	14	OrderMappers.PayGroupMapper PaymentMapper TradeMappers.OrderMapper	主链保留	—
-n_trade_full	ord_payment	迁移至V26	S4	46	19	PaymentMappers.PaymentMapper	主链保留	—
-n_trade_full	ord_payment_exception_notice	迁移至V26	S4	21	2	TradeMappers.PaymentExceptionNoticeMapper	主链保留	—
-n_trade_full	ord_payment_redemption_item	迁移至V26	S4	16	4	PaymentMappers.PaymentRedemptionItemMapper	主链保留	—
-n_trade_full	ord_payment_resolution	迁移至V26	S4	22	15	PaymentResolutionMapper	主链保留	—
-n_trade_full	ord_pos_hold	迁移至V26	R1	19	4	—	主链保留	updated_by
-n_trade_full	ord_price_quote	迁移至V26	S2	63	29	QuoteMappers.PriceQuoteMapper TradeMappers.PriceQuoteMapper	主链保留	—
-n_trade_full	ord_price_quote_allocation	迁移至V26	S2	45	17	QuoteMappers.PriceQuoteAllocationMapper TradeMappers.PriceQuoteAllocationMapper	主链保留	—
-n_trade_full	ord_price_quote_line	迁移至V26	S2	39	21	QuoteMappers.PriceQuoteLineMapper TradeMappers.PriceQuoteLineMapper	主链保留	—
-n_trade_full	ord_pricing_definition	迁移至V26	S2	36	7	QuoteMappers.PricingDefinitionMapper	主链保留	—
-n_trade_full	ord_refund_obligation	迁移至V26	S6	26	12	AfterSaleMappers.RefundObligationMapper	主链保留	—
-n_trade_full	ord_split_plan	迁移至V26	S4	28	7	PaymentMappers.SplitPlanMapper	主链保留	—
-n_trade_full	ord_split_share	迁移至V26	S4	24	9	PaymentMappers.SplitShareMapper	主链保留	—
-n_trade_full	ord_status_log	迁移至V26	S3	15	6	OrderStatusLogMapper TradeMappers.StatusLogMapper	主链保留	created_by updated_at updated_by
-n_trade_full	ord_store_order	迁移至V26	S3	106	39	OrderMappers.StoreOrderMapper StoreOrderMapper TradeMappers.SubOrderMapper	主链保留	—
-n_trade_full	ord_terminal_payment	迁移至V26	S4	40	10	PaymentMappers.TerminalPaymentMapper	主链保留	—
-n_trade_full	ord_terminal_refund	迁移至V26	S6	31	11	PaymentMappers.TerminalRefundMapper	主链保留	—
-n_trade_full	ord_visit	迁移至V26	S5	43	13	VisitMappers.VisitMapper	主链保留	—
-n_trade_full	ord_visit_attendee	迁移至V26	S5	22	6	VisitMappers.VisitAttendeeMapper	主链保留	—
-n_trade_full	ord_visit_line	迁移至V26	S5	20	6	VisitMappers.VisitLineMapper	主链保留	—
-n_trade_full	prd_bundle_choice	迁移至V26	F1	18	3	GoodsMappers.BundleChoiceMapper	主链保留	—
-n_trade_full	prd_bundle_group	迁移至V26	F1	16	3	GoodsMappers.BundleGroupMapper	主链保留	—
-n_trade_full	prd_catalog_item	迁移至V26	F1	21	6	CatalogMappers.CatalogItemMapper	主链保留	—
-n_trade_full	prd_catalog_item_sku	迁移至V26	F1	14	3	CatalogMappers.CatalogItemSkuMapper CatalogPriceSqlMapper	主链保留	—
-n_trade_full	prd_catalog_schedule	迁移至V26	F1	18	2	CatalogMappers.CatalogScheduleMapper	主链保留	—
-n_trade_full	prd_category	迁移至V26	S1	21	3	GoodsMappers.CategoryMapper	主链保留	—
-n_trade_full	prd_fulfillment_requirement	迁移至V26	S1	26	6	GoodsMappers.FulfillmentRequirementMapper StationRouteSqlMapper	主链保留	—
-n_trade_full	prd_goods	迁移至V26	S1	58	11	GoodsMappers.GoodsMapper StoreSnapshotSqlMapper	主链保留	—
-n_trade_full	prd_goods_revision	迁移至V26	S1	22	5	GoodsMappers.GoodsRevisionMapper GoodsRevisionSqlMapper	主链保留	—
-n_trade_full	prd_sales_quota	迁移至V26	F1	24	4	CatalogMappers.SalesQuotaMapper	主链保留	—
-n_trade_full	prd_sellable_rule	迁移至V26	F1	13	0	CatalogMappers.SellableRuleMapper	主链保留	—
-n_trade_full	prd_service_definition	迁移至V26	S1	24	4	GoodsMappers.ServiceDefinitionMapper ServiceDefinitionSqlMapper	主链保留	—
-n_trade_full	prd_sku	迁移至V26	S1	34	8	GoodsMappers.SkuMapper SkuSqlMapper	主链保留	—
-n_trade_full	prd_sku_barcode	迁移至V26	S1	18	5	GoodsMappers.SkuBarcodeMapper SkuBarcodeSqlMapper	主链保留	—
-n_trade_full	prd_spec_dim	迁移至V26	S1	23	4	SpecMappers.SpecDimMapper	主链保留	—
-n_trade_full	prd_spec_usage	迁移至V26	S1	20	5	SpecMappers.SpecUsageMapper SpecUsageSqlMapper	主链保留	—
-n_trade_full	prd_spec_value	迁移至V26	S1	25	6	IndustryCatalogSqlMapper SpecMappers.SpecValueMapper	主链保留	—
-n_trade_full	prd_standard_goods	迁移至V26	S1	21	4	GoodsMappers.StandardGoodsMapper	主链保留	—
-n_trade_full	prd_stock_lock	迁移至V26	R2	27	9	CatalogMappers.StockLockMapper SalesQuotaSqlMapper StockLockSqlMapper	主链保留	—
-n_trade_full	prd_store_catalog	迁移至V26	F1	28	5	CatalogMappers.StoreCatalogMapper StoreCatalogSqlMapper StoreMenuSqlMapper	主链保留	—
-n_trade_full	prd_store_category	迁移至V26	S1	17	2	CatalogMappers.StoreCategoryMapper StoreCategorySqlMapper	主链保留	—
-n_trade_full	prd_store_sku	迁移至V26	S1	17	2	CatalogMappers.StoreSkuMapper StoreSkuSqlMapper	主链保留	—
-n_trade_full	prd_topic	迁移至V26	R1	22	1	TopicMappers.TopicMapper	主链保留	—
-n_trade_full	prd_topic_goods	迁移至V26	R1	13	1	TopicGoodsSqlMapper TopicMappers.TopicGoodsMapper	主链保留	—
-n_trade_full	rfq_quote	迁移至V26	R1	18	4	GroupMappers.QuoteMapper RfqMappers.QuoteMapper	主链保留	—
-n_trade_full	rfq_quote_revision	迁移至V26	R1	15	2	GroupMappers.QuoteRevisionMapper RfqMappers.QuoteRevisionMapper	主链保留	—
-n_trade_full	rfq_request	迁移至V26	R1	22	5	GroupMappers.RequestMapper RfqMappers.RequestMapper	主链保留	—
-n_trade_full	rfq_request_interest	迁移至V26	R1	11	3	GroupMappers.RequestInterestMapper RfqMappers.RequestInterestMapper	主链保留	—
+n_trade_full	biz_print_fact	迁移至V27	S5	27	5	PrintFactMappers.PrintFactMapper	主链保留	—
+n_trade_full	chn_account	迁移至V27	R1	18	1	ChannelMappers.AccountMapper	主链保留	—
+n_trade_full	chn_catalog_scope	迁移至V27	R1	29	6	ChannelMappers.CatalogScopeMapper	主链保留	—
+n_trade_full	chn_connection	迁移至V27	R1	27	8	ChannelMappers.ConnectionMapper	主链保留	—
+n_trade_full	chn_order	迁移至V27	R1	45	14	ChannelMappers.OrderMapper	主链保留	—
+n_trade_full	chn_resource_mapping	迁移至V27	R1	20	4	ChannelMappers.ResourceMappingMapper	主链保留	—
+n_trade_full	cmt_arrival_batch	迁移至V27	R1	18	5	CommunityMappers.ArrivalBatchMapper	主链保留	—
+n_trade_full	cmt_period	迁移至V27	R1	18	3	CommunityMappers.PeriodMapper PromotionMappers.PeriodMapper	主链保留	—
+n_trade_full	cmt_pickup_point	迁移至V27	R1	29	4	CommunityMappers.PickupPointMapper	主链保留	—
+n_trade_full	fnb_business_share_plan	迁移至V27	F3	29	1	BusinessSharePlanMapper	主链保留	—
+n_trade_full	fnb_charge_intent	迁移至V27	F3	18	0	FoodMappers.ChargeIntentMapper	主链保留	—
+n_trade_full	fnb_return	迁移至V27	F3	24	1	FoodMappers.ReturnMapper	主链保留	—
+n_trade_full	fnb_return_action	迁移至V27	F3	18	0	FoodMappers.ReturnActionMapper	主链保留	—
+n_trade_full	fnb_return_amendment	迁移至V27	F3	25	0	FoodReturnAmendmentMapper	主链保留	—
+n_trade_full	fnb_return_item	迁移至V27	F3	16	0	FoodMappers.ReturnItemMapper	主链保留	—
+n_trade_full	fnb_settlement	迁移至V27	F3	23	1	FoodMappers.SettlementMapper	主链保留	—
+n_trade_full	fnb_settlement_item	迁移至V27	F3	18	0	FoodMappers.SettlementItemMapper	主链保留	—
+n_trade_full	ful_verify_log	迁移至V27	S5	10	5	FulfillmentMappers.VerifyLogMapper	主链保留	created_by updated_at updated_by
+n_trade_full	ord_after_sale	迁移至V27	S6	57	24	AfterSaleMapper AfterSaleMappers.AfterSaleMapper TradeMappers.AfterSaleMapper	主链保留	—
+n_trade_full	ord_after_sale_item	迁移至V27	S6	25	12	AfterSaleItemMapper AfterSaleMappers.AfterSaleItemMapper	主链保留	—
+n_trade_full	ord_business_day	迁移至V27	R3	17	2	OrderMappers.BusinessDayMapper	主链保留	—
+n_trade_full	ord_cart	迁移至V27	R1	25	5	OrderMappers.CartMapper	主链保留	—
+n_trade_full	ord_cart_item	迁移至V27	R1	20	7	OrderMappers.CartItemMapper TradeMappers.CartItemMapper	主链保留	—
+n_trade_full	ord_cash_count	迁移至V27	R3	18	2	—	主链保留	updated_by
+n_trade_full	ord_cash_entry	迁移至V27	R3	18	3	—	主链保留	updated_by
+n_trade_full	ord_cash_shift	迁移至V27	R3	25	5	—	主链保留	—
+n_trade_full	ord_create_intent	迁移至V27	S3	37	12	CreateIntentMapper	主链保留	—
+n_trade_full	ord_day_close	迁移至V27	R3	24	2	—	主链保留	updated_by
+n_trade_full	ord_execution	迁移至V27	S5	34	11	FulfillmentMappers.ExecutionMapper	主链保留	—
+n_trade_full	ord_fulfillment	迁移至V27	S5	38	6	FulfillmentMappers.FulfillmentMapper	主链保留	—
+n_trade_full	ord_fulfillment_unit	迁移至V27	S5	39	16	FulfillmentMappers.FulfillmentUnitMapper	主链保留	—
+n_trade_full	ord_industry_order_source	迁移至V27	S3	42	17	TradeMappers.IndustryOrderSourceMapper	主链保留	—
+n_trade_full	ord_item	迁移至V27	S3	47	16	OrderItemMapper OrderMappers.ItemMapper TradeMappers.OrderItemMapper	主链保留	—
+n_trade_full	ord_item_component	迁移至V27	S3	19	6	OrderMappers.ItemComponentMapper	主链保留	—
+n_trade_full	ord_offline_draft	迁移至V27	R1	24	6	OrderMappers.OfflineDraftMapper	主链保留	—
+n_trade_full	ord_pay_group	迁移至V27	S3	42	14	OrderMappers.PayGroupMapper PaymentMapper TradeMappers.OrderMapper	主链保留	—
+n_trade_full	ord_payment	迁移至V27	S4	46	18	PaymentMappers.PaymentMapper	主链保留	—
+n_trade_full	ord_payment_exception_notice	迁移至V27	S4	21	2	TradeMappers.PaymentExceptionNoticeMapper	主链保留	—
+n_trade_full	ord_payment_redemption_item	迁移至V27	S4	16	3	PaymentMappers.PaymentRedemptionItemMapper	主链保留	—
+n_trade_full	ord_payment_resolution	迁移至V27	S4	22	13	PaymentResolutionMapper	主链保留	—
+n_trade_full	ord_pos_hold	迁移至V27	R1	19	3	—	主链保留	updated_by
+n_trade_full	ord_price_quote	迁移至V27	S2	63	28	QuoteMappers.PriceQuoteMapper TradeMappers.PriceQuoteMapper	主链保留	—
+n_trade_full	ord_price_quote_allocation	迁移至V27	S2	45	15	QuoteMappers.PriceQuoteAllocationMapper TradeMappers.PriceQuoteAllocationMapper	主链保留	—
+n_trade_full	ord_price_quote_line	迁移至V27	S2	39	21	QuoteMappers.PriceQuoteLineMapper TradeMappers.PriceQuoteLineMapper	主链保留	—
+n_trade_full	ord_pricing_definition	迁移至V27	S2	36	6	QuoteMappers.PricingDefinitionMapper	主链保留	—
+n_trade_full	ord_refund_obligation	迁移至V27	S6	26	11	AfterSaleMappers.RefundObligationMapper	主链保留	—
+n_trade_full	ord_split_plan	迁移至V27	S4	28	6	PaymentMappers.SplitPlanMapper	主链保留	—
+n_trade_full	ord_split_share	迁移至V27	S4	24	8	PaymentMappers.SplitShareMapper	主链保留	—
+n_trade_full	ord_status_log	迁移至V27	S3	15	5	OrderStatusLogMapper	主链保留	created_by updated_at updated_by
+n_trade_full	ord_store_order	迁移至V27	S3	106	38	OrderMappers.StoreOrderMapper StoreOrderMapper TradeMappers.SubOrderMapper	主链保留	—
+n_trade_full	ord_terminal_payment	迁移至V27	S4	40	9	PaymentMappers.TerminalPaymentMapper	主链保留	—
+n_trade_full	ord_terminal_refund	迁移至V27	S6	31	10	PaymentMappers.TerminalRefundMapper	主链保留	—
+n_trade_full	ord_visit	迁移至V27	S5	43	11	VisitMappers.VisitMapper	主链保留	—
+n_trade_full	ord_visit_attendee	迁移至V27	S5	22	5	VisitMappers.VisitAttendeeMapper	主链保留	—
+n_trade_full	ord_visit_line	迁移至V27	S5	20	6	VisitMappers.VisitLineMapper	主链保留	—
+n_trade_full	prd_bundle_choice	迁移至V27	F1	18	3	GoodsMappers.BundleChoiceMapper	主链保留	—
+n_trade_full	prd_bundle_group	迁移至V27	F1	16	3	GoodsMappers.BundleGroupMapper	主链保留	—
+n_trade_full	prd_catalog_item	迁移至V27	F1	21	6	CatalogMappers.CatalogItemMapper	主链保留	—
+n_trade_full	prd_catalog_item_sku	迁移至V27	F1	14	3	CatalogMappers.CatalogItemSkuMapper CatalogPriceSqlMapper	主链保留	—
+n_trade_full	prd_catalog_schedule	迁移至V27	F1	18	2	CatalogMappers.CatalogScheduleMapper	主链保留	—
+n_trade_full	prd_category	迁移至V27	S1	21	2	GoodsMappers.CategoryMapper	主链保留	—
+n_trade_full	prd_fulfillment_requirement	迁移至V27	S1	26	6	GoodsMappers.FulfillmentRequirementMapper StationRouteSqlMapper	主链保留	—
+n_trade_full	prd_goods	迁移至V27	S1	58	10	GoodsMappers.GoodsMapper StoreSnapshotSqlMapper	主链保留	—
+n_trade_full	prd_goods_revision	迁移至V27	S1	22	3	GoodsMappers.GoodsRevisionMapper GoodsRevisionSqlMapper	主链保留	—
+n_trade_full	prd_sales_quota	迁移至V27	F1	24	3	CatalogMappers.SalesQuotaMapper	主链保留	—
+n_trade_full	prd_sellable_rule	迁移至V27	F1	13	0	CatalogMappers.SellableRuleMapper	主链保留	—
+n_trade_full	prd_service_definition	迁移至V27	S1	24	3	GoodsMappers.ServiceDefinitionMapper ServiceDefinitionSqlMapper	主链保留	—
+n_trade_full	prd_sku	迁移至V27	S1	34	5	GoodsMappers.SkuMapper SkuSqlMapper	主链保留	—
+n_trade_full	prd_sku_barcode	迁移至V27	S1	18	4	GoodsMappers.SkuBarcodeMapper SkuBarcodeSqlMapper	主链保留	—
+n_trade_full	prd_spec_dim	迁移至V27	S1	23	3	SpecMappers.SpecDimMapper	主链保留	—
+n_trade_full	prd_spec_usage	迁移至V27	S1	20	4	SpecMappers.SpecUsageMapper SpecUsageSqlMapper	主链保留	—
+n_trade_full	prd_spec_value	迁移至V27	S1	25	5	IndustryCatalogSqlMapper SpecMappers.SpecValueMapper	主链保留	—
+n_trade_full	prd_standard_goods	迁移至V27	S1	21	3	GoodsMappers.StandardGoodsMapper	主链保留	—
+n_trade_full	prd_stock_lock	迁移至V27	R2	27	6	CatalogMappers.StockLockMapper SalesQuotaSqlMapper StockLockSqlMapper	主链保留	—
+n_trade_full	prd_store_catalog	迁移至V27	F1	28	4	CatalogMappers.StoreCatalogMapper StoreCatalogSqlMapper StoreMenuSqlMapper	主链保留	—
+n_trade_full	prd_store_category	迁移至V27	S1	17	2	CatalogMappers.StoreCategoryMapper StoreCategorySqlMapper	主链保留	—
+n_trade_full	prd_store_sku	迁移至V27	S1	17	2	CatalogMappers.StoreSkuMapper StoreSkuSqlMapper	主链保留	—
+n_trade_full	prd_topic	迁移至V27	R1	22	0	TopicMappers.TopicMapper	主链保留	—
+n_trade_full	prd_topic_goods	迁移至V27	R1	13	1	TopicGoodsSqlMapper TopicMappers.TopicGoodsMapper	主链保留	—
+n_trade_full	rfq_quote	迁移至V27	R1	18	3	GroupMappers.QuoteMapper RfqMappers.QuoteMapper	主链保留	—
+n_trade_full	rfq_quote_revision	迁移至V27	R1	15	2	GroupMappers.QuoteRevisionMapper RfqMappers.QuoteRevisionMapper	主链保留	—
+n_trade_full	rfq_request	迁移至V27	R1	22	4	GroupMappers.RequestMapper RfqMappers.RequestMapper	主链保留	—
+n_trade_full	rfq_request_interest	迁移至V27	R1	11	3	GroupMappers.RequestInterestMapper RfqMappers.RequestInterestMapper	主链保留	—

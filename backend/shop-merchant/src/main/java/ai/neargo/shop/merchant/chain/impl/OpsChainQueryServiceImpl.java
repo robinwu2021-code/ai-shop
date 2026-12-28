@@ -3,6 +3,9 @@ package ai.neargo.shop.merchant.chain.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.config.ModuleDataSources;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import ai.neargo.shop.merchant.chain.OpsChainQueryService;
 import ai.neargo.shop.merchant.mapper.OpsChainMapper;
 import ai.neargo.shop.merchant.mapper.OpsChainMapper.ChainQuery;
@@ -18,6 +21,8 @@ import org.springframework.stereotype.Service;
 
 /** {@link OpsChainQueryService} 实现：只读，经 {@link OpsChainMapper}（平台句柄 + 数据域）。 */
 @Service
+@Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER, readOnly = true,
+        isolation = Isolation.REPEATABLE_READ)
 public class OpsChainQueryServiceImpl implements OpsChainQueryService {
 
     private final OpsChainMapper mapper;
@@ -32,7 +37,7 @@ public class OpsChainQueryServiceImpl implements OpsChainQueryService {
         var q = new ChainQuery(blank(keyword), blank(managementNo), blank(brandNo), blank(status));
         long total = mapper.countChains(q);
         List<ChainRow> rows = total == 0 ? List.of()
-                : mapper.chains(q, size, (page - 1) * size).stream()
+                : withNames(mapper.chains(q, size, (page - 1) * size)).stream()
                         .map(r -> new ChainRow(str(r, "chain_no"), str(r, "name"), str(r, "management_no"),
                                 str(r, "management_name"), brand(r), entity(r), str(r, "status"),
                                 num(r, "store_count"), str(r, "stored_value_status")))
@@ -40,12 +45,25 @@ public class OpsChainQueryServiceImpl implements OpsChainQueryService {
         return PageData.of(rows, total, page, size);
     }
 
+    private List<Map<String, Object>> withNames(List<Map<String, Object>> rows) {
+        if (rows.isEmpty()) return rows;
+        var keys = rows.stream().map(r -> str(r, "chain_no")).toList();
+        var names = new LinkedHashMap<String, Map<String, Object>>();
+        for (var label : mapper.displayNames(keys)) names.put(str(label, "chain_no"), label);
+        return rows.stream().map(row -> {
+            Map<String, Object> result = new LinkedHashMap<>(row);
+            result.putAll(names.getOrDefault(str(row, "chain_no"), Map.of()));
+            return result;
+        }).toList();
+    }
+
     @Override
     public ChainDetail chain(String chainNo) {
-        var r = mapper.chain(chainNo);
-        if (r == null) {
+        var chain = mapper.chain(chainNo);
+        if (chain == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
+        var r = withNames(List.of(chain)).getFirst();
         Designation active = null;
         Designation pending = null;
         for (var d : mapper.designations(chainNo)) {
@@ -99,9 +117,15 @@ public class OpsChainQueryServiceImpl implements OpsChainQueryService {
             return Map.of();
         }
         var out = new LinkedHashMap<String, StoreChainRef>();
-        for (var r : mapper.chainsOfStores(storeNos)) {
+        var rows = mapper.chainsOfStores(storeNos);
+        if (rows.isEmpty()) return out;
+        var groups = new LinkedHashMap<String, String>();
+        for (var group : mapper.storeGroups(rows.stream().map(r -> str(r, "store_no")).toList())) {
+            groups.put(str(group, "store_no"), str(group, "store_management_no"));
+        }
+        for (var r : rows) {
             var fact = new StoreChainPort.Chain(str(r, "chain_no"), str(r, "brand_no"), str(r, "management_no"),
-                    str(r, "chain_entity_no"), str(r, "store_entity_no"), str(r, "store_management_no"),
+                    str(r, "chain_entity_no"), str(r, "store_entity_no"), groups.get(str(r, "store_no")),
                     num(r, "scope_revision"));
             out.put(str(r, "store_no"), new StoreChainRef(fact.chainNo(), str(r, "chain_name"), fact.ownership().name()));
         }
