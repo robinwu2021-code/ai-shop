@@ -92,10 +92,10 @@ echo "  用时 $(( $(date +%s) - START )) 秒"
 
 for marker in HOST_RC BEAUTY_RC WIRING_RC_beauty-embedded WIRING_RC_beauty-standalone; do
   rc="$(grep -E "^$marker=" "$LOG" | tail -1 | cut -d= -f2)"
-  # 美业工程的失败按清单判；其余三步必须 0
-  if [ "$marker" != "BEAUTY_RC" ] && [ "${rc:-1}" != "0" ]; then
+  # 测试断言由下方清单判定，四步 Maven 构建都必须完成。
+  if [ "${rc:-1}" != "0" ]; then
     echo ""
-    echo "✗ 美业闸门的「$marker」没有成功（退出码 ${rc:-无}）。日志：$LOG"
+    echo "✗ 美业闸门的「${marker}」没有成功（退出码 ${rc:-无}）。日志：$LOG"
     tail -40 "$LOG"
     exit 1
   fi

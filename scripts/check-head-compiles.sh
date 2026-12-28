@@ -218,6 +218,10 @@ if [ "${SKIP_BEAUTY_GATE:-}" = "1" ]; then
 else
   BEAUTY_COUNT="$(mktemp "${TMPDIR:-/tmp}/head-beauty-count.XXXXXX")"
   "$ROOT/scripts/check-beauty-plugin.sh" "$WT" "$BEAUTY_COUNT"
+  if ! grep -Eq '^[1-9][0-9]*$' "$BEAUTY_COUNT"; then
+    echo "✗ 美业插件未返回有效测试数，不能出具通过记录"
+    exit 1
+  fi
   BEAUTY_SUMMARY="$(cat "$BEAUTY_COUNT") 跑 / 只含已知失败"
   rm -f "$BEAUTY_COUNT"
 fi
