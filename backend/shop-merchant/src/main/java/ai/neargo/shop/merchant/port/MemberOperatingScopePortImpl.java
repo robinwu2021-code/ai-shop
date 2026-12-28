@@ -25,9 +25,17 @@ public class MemberOperatingScopePortImpl implements MemberOperatingScopePort {
         this.jdbc = jdbc;
     }
 
+    // 入会预检允许门店缺失时仅保留主体会员。只读查询加入外层事务时，
+    // 只允许这一种可恢复结果被调用方接住，绑定冲突和写入失败仍回滚。
+    private static final class MissingStore extends BizException {
+        MissingStore() {
+            super(ErrorCode.NOT_FOUND);
+        }
+    }
+
     @Override
     @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER, readOnly = true,
-            isolation = Isolation.REPEATABLE_READ)
+            isolation = Isolation.REPEATABLE_READ, noRollbackFor = MissingStore.class)
     public Scope resolve(String tenant, String entity, String store) {
         return read(tenant, entity, store, false);
     }
@@ -49,6 +57,7 @@ public class MemberOperatingScopePortImpl implements MemberOperatingScopePort {
                 """ + lock, (rs, i) -> new Binding(rs.getString(1), rs.getString(2), rs.getObject(3, Long.class)),
                 tenant, store);
         if (bindings.stream().anyMatch(b -> !"ACTIVE".equals(b.status()))) throw BizException.of(ErrorCode.CONFLICT);
+        if (names.isEmpty()) throw new MissingStore();
         if (names.size() != 1) throw BizException.of(ErrorCode.NOT_FOUND);
         if (bindings.isEmpty()) {
             return new Scope(tenant, entity, store, ScopeCodes.encode(ScopeType.STORE), store, 0, names.getFirst());
