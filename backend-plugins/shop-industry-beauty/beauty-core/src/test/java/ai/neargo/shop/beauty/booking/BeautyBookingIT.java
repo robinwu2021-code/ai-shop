@@ -86,6 +86,7 @@ class BeautyBookingIT {
         int reusedCreationTimes;
         int segmentReads;
         int fixedWindows;
+        String rosterSql;
         boolean boundedUnits;
         boolean scopedExceptions;
 
@@ -94,6 +95,7 @@ class BeautyBookingIT {
             var handler = (StatementHandler) invocation.getTarget();
             if (handler.getBoundSql().getSql().contains("rsv_resource_bucket")) calls++;
             var statement = handler.getBoundSql().getSql().strip();
+            if (statement.contains("FROM rsv_schedule_rule w")) rosterSql = statement;
             if (statement.contains("FROM rsv_schedule_rule") && statement.contains("rule_type IN")) {
                 scopedExceptions = statement.contains("resource_no IS NULL OR resource_no IN");
             }
@@ -925,6 +927,22 @@ class BeautyBookingIT {
         trace.skillReads = 0;
         assertThat(write(() -> booking.reserve(S, src("OK"), "OK", plan)).succeeded()).isTrue();
         assertThat(trace.skillReads).isEqualTo(2);
+    }
+
+    @Test
+    void rosterPlanUsesResourceIndexBeforeRuleOrdering() {
+        sql.update("""
+                INSERT INTO rsv_schedule_rule(tenant_no,entity_no,rule_no,rule_type,resource_no,store_no,timezone,
+                        weekday_mask,start_minute,end_minute,end_day_offset,valid_from,status)
+                WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<624)
+                SELECT 'MAIN','E',CONCAT('X',i),'WEEKLY',CONCAT('X',i),'S','UTC',127,0,0,1,'2026-01-01','ACTIVE'
+                FROM seq
+                """);
+        assertThat(booking.rosterWindows(S, Set.of("ROOM1"), at(600), at(660))).hasSize(1);
+        var plan = sql.queryForList("EXPLAIN FORMAT=TRADITIONAL " + trace.rosterSql,
+                "MAIN", "E", "2026-12-10", "2026-12-06", "ROOM1");
+        assertThat(plan).filteredOn(row -> "w".equals(row.get("table"))).singleElement()
+                .satisfies(row -> assertThat(row.get("key")).isEqualTo("idx_mch_schedule_resource"));
     }
 
     @Test
