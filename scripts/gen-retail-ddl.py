@@ -81,7 +81,7 @@ BOOKING_ADD_COLUMNS = {  # 接在哪一列之后
 }
 BOOKING_ADD_KEYS = {
     'rsv_booking_segment': [
-        "  KEY `idx_rcs_overdue` (`tenant_no`,`deleted`,`actual_end_at`,`expected_end_at` DESC,`id`)",
+        "  KEY `idx_rcs_overdue` (`tenant_no`,`deleted`,`actual_end_at`,`expected_end_at` DESC,`id`,`entity_no`,`source_appointment_no`,`resource_personnel_no`,`source_group_ref`) INVISIBLE",
     ],
     'bty_appointment_revision': [
         "  UNIQUE KEY `uk_bty_appointment_revision_request` (`tenant_no`, `entity_no`, `store_no`, `action`, `request_key_hash`)",
@@ -285,7 +285,7 @@ ADD_UNIQUE = {
     'ord_fulfillment': [('fulfillment_no',)],
     'rsv_booking': [('entity_no', 'hold_no'), ('entity_no', 'store_no', 'source_type', 'current_key')],
     'ord_visit_attendee': [('attendee_no',)],
-    'ord_sub_order': [('sub_order_no',), ('pickup_no', 'verify_code')],
+    'ord_sub_order': [('sub_order_no',)],
     'ord_order': [('order_no',)],
     'prd_stock_lock': [('restriction_no', 'batch_no'), ('claim_no',)],
     'prd_sales_quota': [('active_key',)],
@@ -311,7 +311,7 @@ ADD_UNIQUE = {
 }
 # 去掉的唯一约束：prd_store_catalog 一店一行装不下按版本存的目录（定时生效要并存多版）
 DROP_KEYS = {
-    'ord_sub_order': ['idx_pickup_code'],  # V26 保留同列唯一键
+    'ord_sub_order': ['idx_pickup_code', 'idx_entity_status'],  # V26、V31，保留全局核销码和主体状态时间索引
     'prd_store_catalog': ['uk_prd_catalog_no', 'uk_prd_catalog_scope'],
 }
 # 指定名字的普通索引（与 .61 上的索引名一致）
@@ -723,6 +723,8 @@ def build(base_dir):
     trade_sql = header + '\n' + '\n'.join(render(n, trade[n]) for n in torder)
     # 订单改名 D1a（TDD-订单改名D1a-表与列）：门店订单 ord_store_order、合并支付单 ord_pay_group
     trade_sql = order_store_rename.rename_ddl(trade_sql)
+    snapshot = ROOT / 'backend/shop-core/src/main/resources/db/n_trade/V32__snapshot_by_key.sql'
+    trade_sql += '\n' + snapshot.read_text(encoding='utf-8')
     header = ('-- 行业库 n_industry：建库建表（零售域第二段定稿，ADR-068）。由 scripts/gen-retail-ddl.py 生成，不要手改。\n'
               '-- 基础：ai-shop-slim 字段草案生成的 06-n_industry.sql；加上从交易库移来的 5 张与美业服务执行的 9 张（B3、A6）；\n'
               '-- 餐饮（TDD-餐饮域迁移新库）：门店设备从平台库搬来，厨显订阅精简，厨房事件取代厨显事件；\n'

@@ -9,6 +9,7 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import java.sql.Statement;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import org.apache.ibatis.executor.statement.StatementHandler;
@@ -80,6 +81,14 @@ class BeautyBatchReadIT extends BeautyExecutionFixture {
                 units.selectHeldForExceptions("MAIN", "E", "S", List.of("R1"), T0, T0.plusHours(1));
                 segments.selectRunning("MAIN", "E", "S", List.of("R1"), T0.plusMinutes(1));
             })).isEqualTo(3);
+            var cached = Map.of("R1", "P1");
+            assertThat(StoreSaleFixture.queries(context, () -> {
+                var next = units.selectHeldForOverrun("MAIN", "E", "S", cached, T0, T0.plusHours(1));
+                assertThat(next).usingRecursiveFieldByFieldElementComparatorIgnoringFields("skuNo")
+                        .containsExactlyInAnyOrderElementsOf(board.held());
+            })).isOne();
+            assertThat(units.selectHeldForOverrun("MAIN", "E", "T", cached, T0, T0.plusHours(1))).isEmpty();
+            assertThat(units.selectHeldForOverrun("MAIN", "E", "S", Map.of(), T0, T0.plusHours(1))).isEmpty();
             assertThat(units.selectHeldForExceptions("MAIN", "E", "S", List.of("R1"), T0, T0.plusHours(1)))
                     .usingRecursiveFieldByFieldElementComparatorIgnoringFields("skuNo")
                     .containsExactlyInAnyOrderElementsOf(board.held());
@@ -112,6 +121,8 @@ class BeautyBatchReadIT extends BeautyExecutionFixture {
             assertThat(segments.selectOverdueSpans("MAIN", T0, T0.plusHours(1), 1)).isEmpty();
             assertThat(units.selectHeldForExceptions("MAIN", "E", "S", List.of("R1"), T0, T0.plusHours(1)))
                     .hasSize(400);
+            assertThat(units.selectHeldForOverrun("MAIN", "E", "S", Map.of("R1", "P2"), T0, T0.plusHours(1)))
+                    .hasSize(400).allMatch(span -> "P2".equals(span.personnelNo()));
             sql.update("UPDATE rsv_booking SET deleted=0,source_no='OTHER'");
             assertThat(units.selectHeldForExceptions("MAIN", "E", "S", List.of("R1"), T0, T0.plusHours(1)))
                     .isEmpty();

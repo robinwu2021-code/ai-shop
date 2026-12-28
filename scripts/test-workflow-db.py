@@ -134,6 +134,47 @@ DELIMITER ;
                         server.run(path.read_text(), db)
                 self.assertEqual(before - {'idx_pickup_code'} if db == 'trade_db' else before, indexes(db))
 
+    def test_snapshot_procedure_counts_probe_and_both_branches(self):
+        joins = module('workflow_joins.py')
+        snapshot = ddl.ROOT / 'backend/shop-core/src/main/resources/db/n_trade/V32__snapshot_by_key.sql'
+        tables = [set(joins.relations(sql)[0]) for _, sql in joins.routine_statements(snapshot.read_text())]
+        self.assertEqual([{'prd_store_sku'}, {'prd_sku', 'prd_goods', 'prd_category'},
+                          {'prd_sku', 'prd_goods', 'prd_store_sku'}], tables)
+
+    def test_read_indexes_and_order_keys(self):
+        server = ddl.Server(None, None)
+        self.addCleanup(server.close)
+        beauty = FOOD.parents[2] / 'shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty'
+        trade = ddl.ROOT / 'backend/shop-core/src/main/resources/db/n_trade'
+        server.run('CREATE DATABASE beauty; CREATE DATABASE trade_db; CREATE DATABASE drift')
+        server.run('\n'.join(file.read_text() for _, file in ddl.migrations(beauty)), 'beauty')
+        server.run('\n'.join(f.read_text() for v, f in ddl.migrations(trade) if v <= (30,)), 'trade_db')
+        # 遗留库如果没有全局核销码唯一键，不能删除组合唯一键。
+        server.run('CREATE TABLE ord_store_order LIKE trade_db.ord_store_order;'
+                   'ALTER TABLE ord_store_order DROP KEY uk_verify_code', 'drift')
+        for db in ('drift', 'trade_db'):
+            server.run((trade / 'V31__trim_order_indexes.sql').read_text(), db)
+        self.assertEqual('2', server.run("""SELECT COUNT(*) FROM information_schema.statistics
+            WHERE table_schema=DATABASE() AND table_name='ord_store_order' AND non_unique=0
+            AND index_name='uk_ord_sub_order_pickup_no_verify_code'""", 'drift')[1].strip())
+        verify = ddl.ROOT / 'deploy/ume/beauty-industry-cutover/08-verify-v20.sql'
+        self.assertEqual(['9', '0', '0'], server.run(verify.read_text(), 'beauty')[1].splitlines())
+        invisible = server.run("""SELECT is_visible,GROUP_CONCAT(column_name ORDER BY seq_in_index)
+            FROM information_schema.statistics WHERE table_schema=DATABASE()
+            AND table_name='rsv_booking_segment' AND index_name='idx_rcs_overdue' GROUP BY is_visible""",
+            'beauty')[1].strip()
+        self.assertEqual('NO\ttenant_no,deleted,actual_end_at,expected_end_at,id,entity_no,'
+                         'source_appointment_no,resource_personnel_no,source_group_ref', invisible)
+        keys = set(server.run("""SELECT DISTINCT index_name FROM information_schema.statistics
+            WHERE table_schema=DATABASE() AND table_name='ord_store_order'""", 'trade_db')[1].splitlines())
+        self.assertFalse({'idx_entity_status','uk_ord_sub_order_pickup_no_verify_code'} & keys)
+        self.assertTrue({'idx_sub_order_entity_recv','uk_verify_code','idx_sub_pickup_status'} <= keys)
+        server.run("""INSERT INTO ord_store_order(store_order_no,pickup_no,verify_code)
+            VALUES ('A','P','1'),('B','P',NULL),('C','P',NULL)""", 'trade_db')
+        server.run("""INSERT IGNORE INTO ord_store_order(store_order_no,pickup_no,verify_code)
+            VALUES ('D','OTHER','1')""", 'trade_db')
+        self.assertEqual('3', server.run('SELECT COUNT(*) FROM ord_store_order', 'trade_db')[1].strip())
+
     def test_private_upgrade(self):
         server = ddl.Server(None, None)
         self.addCleanup(server.close)

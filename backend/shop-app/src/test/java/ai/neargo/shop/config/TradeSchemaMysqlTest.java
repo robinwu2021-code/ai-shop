@@ -131,6 +131,9 @@ class TradeSchemaMysqlTest {
             assertThat(column(root, fresh, "prd_goods", "category_name")).isZero();
             assertThat(column(root, existing, "prd_goods", "category_name")).isZero();
             for (String schema : List.of(fresh, existing)) {
+                assertThat(root.queryForObject("SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema=?"
+                        + " AND routine_name='prd_snapshot_by_key' AND security_type='INVOKER'"
+                        + " AND sql_data_access='READS SQL DATA'", Integer.class, schema)).isOne();
                 assertThat(root.queryForObject("SELECT COUNT(*) FROM information_schema.triggers"
                         + " WHERE trigger_schema=? AND trigger_name='trg_order_batch_insert'", Integer.class, schema))
                         .isZero();

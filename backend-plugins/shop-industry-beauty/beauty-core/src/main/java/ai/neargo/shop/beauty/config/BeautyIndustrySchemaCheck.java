@@ -74,6 +74,16 @@ public final class BeautyIndustrySchemaCheck {
                     failures.add("bty_current_binding / bty_due (V19): verify installation and EXECUTE grants");
                 }
             }
+            // 该索引含可变列，不能让改派和换技师的更新经此索引锁回段主键。
+            try (var rows = statement.executeQuery("""
+                    SELECT COUNT(*) FROM information_schema.statistics
+                    WHERE table_schema=DATABASE() AND table_name='rsv_booking_segment'
+                      AND index_name='idx_rcs_overdue' AND is_visible='NO'
+                    """)) {
+                if (!rows.next() || rows.getInt(1) != 9) {
+                    failures.add("idx_rcs_overdue (V20): expected invisible covering index");
+                }
+            }
             for (var entry : entities.entrySet()) {
                 try {
                     var required = columns(entry.getValue());

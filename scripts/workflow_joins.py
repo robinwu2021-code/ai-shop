@@ -59,7 +59,7 @@ def group(tables, file, name):
 
 def routine_statements(sql):
     """逐句计数，JSON_TABLE 也按一张表。排除 SELECT INTO 的局部变量。"""
-    for name, body in re.findall(r'^CREATE PROCEDURE (bty_\w+)\(.*?^BEGIN\s*(.*?)^END\$\$', sql, re.M | re.S):
+    for name, body in re.findall(r'^CREATE PROCEDURE ((?:bty|prd)_\w+)\(.*?^BEGIN\s*(.*?)^END\$\$', sql, re.M | re.S):
         for statement in body.split(';'):
             if not re.search(r'\b(?:FROM|JOIN)\s+', statement, re.I):
                 continue
@@ -67,16 +67,22 @@ def routine_statements(sql):
 
 
 def routine_overages():
-    path = 'backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V19__reduce_booking_writes.sql'
-    sql = (Path(__file__).resolve().parents[1] / path).read_text()
-    statements = list(routine_statements(sql))
-    if {name for name, _ in statements} != {'bty_current_binding', 'bty_due'}:
-        raise ValueError('未解析到美业 V19 的两份复查过程')
-    for name, statement in statements:
-        tables, peak = relations(statement)
-        if len(tables) > 3 or peak >= 3:
-            fingerprint = hashlib.sha256(statement.encode()).hexdigest()[:20]
-            yield ('B5 结算复查', '读', path, name, '过程', len(tables), peak, ' '.join(tables), fingerprint)
+    paths = (
+        ('B5 结算复查', 'backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/'
+         'industry/beauty/V19__reduce_booking_writes.sql', {'bty_current_binding', 'bty_due'}),
+        ('R1 可售快照', 'backend/shop-core/src/main/resources/db/n_trade/V32__snapshot_by_key.sql',
+         {'prd_snapshot_by_key'}),
+    )
+    for domain, path, expected in paths:
+        sql = (Path(__file__).resolve().parents[1] / path).read_text()
+        statements = list(routine_statements(sql))
+        if {name for name, _ in statements} != expected:
+            raise ValueError(f'{path} 未解析到预期的存储过程')
+        for name, statement in statements:
+            tables, peak = relations(statement)
+            if len(tables) > 3 or peak >= 3:
+                fingerprint = hashlib.sha256(statement.encode()).hexdigest()[:20]
+                yield (domain, '读', path, name, '过程', len(tables), peak, ' '.join(tables), fingerprint)
 
 
 def review(path):

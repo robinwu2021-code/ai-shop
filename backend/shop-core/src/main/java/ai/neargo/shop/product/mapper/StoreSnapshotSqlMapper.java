@@ -62,10 +62,10 @@ public interface StoreSnapshotSqlMapper extends ProductTableMapper<PrdGoods> {
 
         @Override
         public Row getNullableResult(ResultSet rs, int index) throws SQLException {
-            // 列顺序与 pageRows 的投影一致，保留未定价和未设置库存的 NULL。
+            // 列顺序与 pageRows 和 bySku 的投影一致，保留未定价和未设置库存的 NULL。
             return new Row(rs.getString(1), rs.getString(2), rs.getString(3),
                     price(rs, 4), price(rs, 5), rs.getString(6),
-                    quantity(rs, 7), quantity(rs, 8), rs.getString(9), null,
+                    quantity(rs, 7), quantity(rs, 8), rs.getString(9), rs.getString(12),
                     rs.getInt(10), rs.getObject(11, LocalDateTime.class));
         }
 
@@ -90,6 +90,20 @@ public interface StoreSnapshotSqlMapper extends ProductTableMapper<PrdGoods> {
         }
     }
 
+    /** 仅 SKU 号游标。过程在同一快照中按门店是否存在覆盖行选择第三张表。 */
+    @Lang(SnapshotDriver.class)
+    @Select("""
+            <script>
+            CALL prd_snapshot_by_key(#{tenant},#{entity},#{store},#{market},
+              <choose><when test="goodsNos == null">NULL</when><otherwise>
+                JSON_ARRAY(<foreach collection="goodsNos" item="n" separator=",">RTRIM(#{n})</foreach>)
+              </otherwise></choose>,#{includeGone},#{afterKey},#{limit})
+            </script>
+            """)
+    List<Row> bySku(@Param("tenant") String tenant, @Param("entity") String entity, @Param("store") String store,
+            @Param("market") String market, @Param("goodsNos") Collection<String> goodsNos,
+            @Param("includeGone") boolean includeGone, @Param("afterKey") String afterKey, @Param("limit") int limit);
+
     @Lang(SnapshotDriver.class)
     @Select("""
             <script>
@@ -99,7 +113,8 @@ public interface StoreSnapshotSqlMapper extends ProductTableMapper<PrdGoods> {
                      CASE WHEN g.deleted=0 AND s.deleted=0 AND g.on_sale=1
             """ + ACTIVE + """
                            AND (ss.on_sale IS NULL OR ss.on_sale=1) THEN 0 ELSE 1 END AS gone,
-                     GREATEST(g.updated_at, s.updated_at, COALESCE(ss.updated_at, s.updated_at)) AS changed_at
+                     GREATEST(g.updated_at, s.updated_at, COALESCE(ss.updated_at, s.updated_at)) AS changed_at,
+                     NULL AS category_name
                 FROM prd_sku s
                 JOIN prd_goods g ON g.tenant_no=s.tenant_no AND g.goods_no=s.goods_no
                 LEFT JOIN prd_store_sku ss ON ss.tenant_no=s.tenant_no AND ss.store_no=#{store}
@@ -145,7 +160,15 @@ public interface StoreSnapshotSqlMapper extends ProductTableMapper<PrdGoods> {
     default List<Row> page(String tenant, String entity, String store, String market, List<String> types,
             Collection<String> goodsNos, boolean includeGone, boolean byKey, LocalDateTime since,
             LocalDateTime afterAt, String afterKey, int limit) {
-        var rows = pageRows(tenant, entity, store, market, types, goodsNos, includeGone, byKey, since, afterAt, afterKey, limit);
+        if (goodsNos != null && goodsNos.isEmpty()) return List.of();
+        // 长清单使用原来的 IN 索引路径。类型与时间游标仍由 pageRows 在截页前过滤。
+        boolean keyPage = byKey && types == null && since == null && (goodsNos == null || goodsNos.size() <= 128);
+        var rows = keyPage
+                ? bySku(tenant, entity, store, market, goodsNos, includeGone, afterKey, limit)
+                : pageRows(tenant, entity, store, market, types, goodsNos, includeGone, byKey,
+                        since, afterAt, afterKey, limit);
+        // 同一次 CALL 的所有行走同一分支。有任何类目名说明整页已关联类目，其余空名保持为空。
+        if (keyPage && rows.stream().anyMatch(row -> row.categoryName() != null)) return rows;
         var nos = rows.stream().map(Row::categoryNo).filter(Objects::nonNull).distinct().toList();
         if (nos.isEmpty()) return rows;
         if (nos.size() == 1) {

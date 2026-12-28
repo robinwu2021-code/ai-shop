@@ -89,7 +89,7 @@ class ThreeTableTradeMysqlTest {
                 db.update("INSERT INTO prd_goods(goods_no,store_no,entity_no,category_no) VALUES ('G','S','E','C')");
                 db.update("INSERT INTO prd_sku(sku_no,goods_no,market) SELECT CONCAT('K',i),'G','TW' FROM sample");
                 var page = check("sku", session::clearCache, () -> products.page("MAIN","E","S","TW",null,null,
-                        true,true,null,null,null,100), 100, 2);
+                        true,true,null,null,null,100), 100, 1);
                 assertThat(page).allMatch(r -> "Tea".equals(r.categoryName()));
                 assertThat(db.queryForObject("SELECT COUNT(*) FROM information_schema.triggers"
                         + " WHERE trigger_schema=DATABASE() AND trigger_name LIKE 'trg_%category%'", Integer.class))
@@ -202,12 +202,31 @@ class ThreeTableTradeMysqlTest {
         assertThat(mixed.get(2).stock()).isNull();
         assertThat(mixed.get(2).storePrice()).isNull();
         assertThat(mixed.get(2).durationMin()).isNull();
+        assertThat(products.page("MAIN","E","S","TW",null,List.of("G2"),false,true,null,null,null,1)).isEmpty();
+        db.update("UPDATE prd_goods SET audit_status='APPROVED',on_sale=1 WHERE goods_no='G2'");
+        db.update("UPDATE prd_sku SET status='ACTIVE' WHERE sku_no='Z2'");
+        clear.run();
+        assertThat(products.page("MAIN","E","S","TW",null,List.of("G", "G2"),false,true,null,null,null,1))
+                .extracting(StoreSnapshotSqlMapper.Row::skuNo).containsExactly("Z2");
+        assertThat(products.page("MAIN","E","S","TW",null,List.of("g2"),true,true,null,null,null,1)).isEmpty();
+        assertThat(products.page("MAIN","E","S","TW",null,List.of("G2"),true,true,null,null,"Z2",1)).isEmpty();
         db.update("INSERT INTO prd_store_sku(store_no,sku_no,market,price,sellable_qty) VALUES ('S','Z2','TW',0,0)");
         clear.run();
         var zero = products.page("MAIN","E","S","TW",null,List.of("G2"),true,true,
                 null,null,null,1).getFirst();
         assertThat(zero.storePrice()).isZero();
         assertThat(zero.stock()).isZero();
+        assertThat(zero.categoryName()).isEqualTo("TEA");
+        db.update("UPDATE prd_goods SET store_no='T' WHERE goods_no='G2'");
+        clear.run();
+        var covered = products.page("MAIN","E","S","TW",null,List.of("G2"),true,true,null,null,null,1);
+        assertThat(covered).singleElement().matches(row -> row.storePrice() == 0L && "TEA".equals(row.categoryName()));
+        assertThat(products.page("MAIN","E","OTHER","TW",null,List.of("G2"),true,true,null,null,null,1)).isEmpty();
+        assertThat(products.page("MAIN","OTHER","S","TW",null,null,true,true,null,null,null,1)).isEmpty();
+        assertThat(products.page("OTHER","E","S","TW",null,null,true,true,null,null,null,1)).isEmpty();
+        db.update("UPDATE prd_store_sku SET deleted=1 WHERE sku_no='Z2'");
+        clear.run();
+        assertThat(products.page("MAIN","E","S","TW",null,List.of("G2"),true,true,null,null,null,1)).isEmpty();
         var after = products.page("MAIN","E","S","TW",null,List.of("G3"),true,false,
                 mixed.getLast().changedAt(), mixed.getLast().changedAt(), "Z2", 1);
         assertThat(after).containsExactly(mixed.getLast());

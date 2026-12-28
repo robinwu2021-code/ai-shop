@@ -88,3 +88,9 @@
 2. 由具备表结构修改、触发器、CREATE ROUTINE 和 ALTER ROUTINE 权限的迁移账户升级到 [V19](../../../backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V19__reduce_booking_writes.sql)。新建库已用完整设计 DDL 时不要重复执行。应用账户要能查询对应业务表，另授予 bty_current_binding 和 bty_due 两个过程的 EXECUTE。二者以调用者权限读取，无动态 SQL。自动提交的独立调用使用只读可重复读事务，已有事务沿用其隔离级别，调用方应使用可重复读。
 3. 在行业库用迁移账户执行 [07 核对](07-verify-v19.sql)。前三项分别为 8、2、3，余项为零。用应用账户核实两项 CALL 可执行，检查预约、开工、结束、换技师、冻结与解冻、退款复查。只启动匹配 V19 的应用。06 查询引用已删列，升级后不要再跑。
 4. 活动段仍由预约占用和技师同步，不能禁用触发器或用 TRUNCATE 绕过删除。恢复流量前如出错，恢复备份、迁移历史与对应应用并重验。恢复流量后先停相关读写并保全新增数据，优先前向修复。
+
+## 美业 V20 逾期提醒
+
+1. 暂停写入和扫描任务、备份结构，按版本升级至 [V20](../../../backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V20__overdue_access.sql)。在大表上预留重建索引所需空间和元数据锁窗口。
+2. 用应用连接执行 [08 核对](08-verify-v20.sql)。三个计数应依次为 9、0、0。V19 的 07 脚本只适用于 V19。不得在全局或连接池开启 use_invisible_indexes。应用端仅在逾期 SELECT 中使用 SET_VAR。按门店试读并复核提醒数量、换人和关段后再恢复写入。
+3. 回退须停写并配套恢复 V19 五列可见索引和旧应用。通过后续纠正迁移保存历史，不得将 V20 九列索引直接改为可见。

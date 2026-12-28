@@ -12,6 +12,7 @@ import ai.neargo.shop.common.time.UtcTime;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -59,7 +60,8 @@ public final class OverrunReader {
 
     private List<HeldSpanRow> overlapped(String entity, String store, Instant now, UnaryOperator<Use> reach) {
         return db.read(() -> {
-            Map<String, Integer> capacities = resources.selectAllOfStore(BeautyTenant.NO, entity, store).stream()
+            var available = resources.selectAllOfStore(BeautyTenant.NO, entity, store);
+            Map<String, Integer> capacities = available.stream()
                     .collect(Collectors.toMap(RsvResource::getResourceNo, RsvResource::getCapacity));
             if (capacities.isEmpty()) return List.<HeldSpanRow>of();
             var running = segments.selectRunning(BeautyTenant.NO, entity, store, capacities.keySet(),
@@ -69,8 +71,13 @@ public final class OverrunReader {
                                 UtcTime.instant(used.actualStartAt()), expected.isAfter(now) ? expected : now));
                     }).toList();
             if (running.isEmpty()) return List.<HeldSpanRow>of();
-            var held = units.selectHeldForExceptions(BeautyTenant.NO, entity, store,
-                    running.stream().map(Use::resourceNo).distinct().toList(),
+            var busy = running.stream().map(Use::resourceNo).collect(Collectors.toSet());
+            var staff = new HashMap<String, String>();
+            for (var row : available) {
+                // 房间、设备也有容量，允许人员号为空。
+                if (busy.contains(row.getResourceNo())) staff.put(row.getResourceNo(), row.getPersonnelNo());
+            }
+            var held = units.selectHeldForOverrun(BeautyTenant.NO, entity, store, staff,
                     UtcTime.of(running.stream().map(Use::from).min(Comparator.naturalOrder()).orElseThrow()),
                     UtcTime.of(running.stream().map(Use::to).max(Comparator.naturalOrder()).orElseThrow()));
             var hit = new HashSet<>(OverrunProjection.overlapped(running, held.stream().map(OverrunReader::use)

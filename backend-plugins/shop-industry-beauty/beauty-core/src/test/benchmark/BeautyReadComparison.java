@@ -13,6 +13,7 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import java.sql.Statement;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import org.apache.ibatis.executor.statement.StatementHandler;
 import org.apache.ibatis.plugin.Interceptor;
@@ -69,7 +70,7 @@ public class BeautyReadComparison {
                             }
                         }, sku -> {
                             if (direct) {
-                                board(units.selectHeldForExceptions("MAIN", "E", "S", RESOURCES, T0, T0.plusHours(1)),
+                                board(units.selectHeldForOverrun("MAIN", "E", "S", Map.of("R1", "P1"), T0, T0.plusHours(1)),
                                         segments.selectRunning("MAIN", "E", "S", RESOURCES, now),
                                         segments.selectOverdueSpans("MAIN", T0, T0.plusHours(1), 40));
                             } else {

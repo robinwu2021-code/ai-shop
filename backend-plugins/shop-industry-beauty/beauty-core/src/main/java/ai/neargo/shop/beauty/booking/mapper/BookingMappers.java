@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.MapKey;
@@ -403,7 +404,7 @@ public final class BookingMappers {
             return spans(tenant, entity, store, resources, from, to, true);
         }
 
-        /** 延时和排班异常共用同一快照，省去已用段和项目。 */
+        /** 排班异常可能只提供资源编号，需从同一快照补齐技师。 */
         @Transactional(transactionManager = ModuleDataSources.INDUSTRY_TX_MANAGER,
                 isolation = Isolation.REPEATABLE_READ)
         default List<HeldSpanRow> selectHeldForExceptions(String tenant, String entity, String store,
@@ -462,12 +463,8 @@ public final class BookingMappers {
         record Occupation(boolean held, String holdNo, String resourceNo, String personnelNo, String itemNo,
                 LocalDateTime startAt, LocalDateTime endAt, LocalDateTime expectedEndAt, int qty, int copies) {}
 
-        // 先还原每个占用来源行的跨度，再按相同投影计数，最后每组只查一次技师。
-        @Select("""
-                <script>
-                SELECT 1 AS held, h.hold_no, r.resource_no, r.personnel_no, h.item_no, h.start_at, h.end_at,
-                       NULL AS expected_end_at, h.qty, h.copies
-                FROM (
+        // 同一来源跨多个时段先合并，再按相同投影计数，避免把 400 份相同的占用传回应用。
+        String HELD_GROUPS = """
                   SELECT hold_no, resource_no, item_no, start_at, end_at, qty, COUNT(*) AS copies
                   FROM (
                     SELECT u.hold_no, u.resource_no,
@@ -483,6 +480,54 @@ public final class BookingMappers {
                     GROUP BY u.hold_no, item_no, u.source_line_ref, u.resource_no
                   ) g
                   GROUP BY hold_no, resource_no, item_no, start_at, end_at, qty
+                """;
+
+        record NextGroup(String appointmentNo, String workOrderNo, String status, LocalDateTime appointmentStartAt,
+                LocalDateTime appointmentEndAt, String resourceNo, LocalDateTime startAt, LocalDateTime endAt,
+                int qty, int copies) {}
+
+        @Select("""
+                <script>
+                <bind name="board" value="false"/>
+                SELECT a.appointment_no,a.work_order_no,a.status,a.start_at AS appointment_start_at,
+                       a.end_at AS appointment_end_at,h.resource_no,h.start_at,h.end_at,h.qty,h.copies
+                FROM (
+                """ + HELD_GROUPS + """
+                ) h
+                JOIN rsv_booking b ON b.tenant_no=#{tenant} AND b.entity_no=#{entity} AND b.hold_no=h.hold_no
+                  AND b.source_type='${@ai.neargo.shop.beauty.booking.BeautyBooking@SOURCE_APPOINTMENT}'
+                JOIN bty_appointment a ON a.tenant_no=b.tenant_no AND a.entity_no=b.entity_no
+                  AND a.appointment_no=b.source_no AND a.deleted=0 AND a.store_no=#{store} AND a.hold_no=b.hold_no
+                  AND a.status IN ('${@ai.neargo.shop.beauty.entity.BtyAppointment@CONFIRMED}',
+                     '${@ai.neargo.shop.beauty.entity.BtyAppointment@ARRIVED}',
+                     '${@ai.neargo.shop.beauty.entity.BtyAppointment@IN_SERVICE}')
+                </script>
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<NextGroup> nextGroups(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store, @Param("resources") Collection<String> resources,
+                @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+        /** 延时计算已读过本店资源。技师与容量取自同一份资源，不再分两次查占用与预约。 */
+        default List<HeldSpanRow> selectHeldForOverrun(String tenant, String entity, String store,
+                Map<String, String> staff, LocalDateTime from, LocalDateTime to) {
+            if (staff.isEmpty()) return List.of();
+            var held = new ArrayList<HeldSpanRow>();
+            for (var row : nextGroups(tenant, entity, store, staff.keySet(), from, to)) {
+                var span = new HeldSpanRow(row.appointmentNo(), row.workOrderNo(), row.status(),
+                        row.appointmentStartAt(), row.appointmentEndAt(), row.resourceNo(), staff.get(row.resourceNo()),
+                        row.startAt(), row.endAt(), null, row.qty());
+                for (int i = 0; i < row.copies(); i++) held.add(span);
+            }
+            return held;
+        }
+
+        @Select("""
+                <script>
+                SELECT 1 AS held, h.hold_no, r.resource_no, r.personnel_no, h.item_no, h.start_at, h.end_at,
+                       NULL AS expected_end_at, h.qty, h.copies
+                FROM (
+                """ + HELD_GROUPS + """
                 ) h
                 JOIN rsv_resource r ON r.tenant_no=#{tenant} AND r.entity_no=#{entity} AND r.resource_no=h.resource_no
                 <if test="board">
@@ -688,7 +733,8 @@ public final class BookingMappers {
 
         /** 各店技师还没做完、预计结束落在 {@code (from, to]}（UTC）的各段，拖得最短的在前。 */
         @Select("""
-                SELECT /*+ JOIN_FIXED_ORDER() INDEX(s idx_rcs_overdue) */
+                SELECT /*+ SET_VAR(optimizer_switch='use_invisible_indexes=on')
+                           JOIN_FIXED_ORDER() INDEX(s idx_rcs_overdue) */
                        a.entity_no, a.store_no, a.appointment_no, i.appointment_item_no AS item_no,
                        JSON_UNQUOTE(JSON_EXTRACT(i.execution_snapshot,'$.goodsNo')) AS goods_no,
                        s.resource_personnel_no AS personnel_no, s.expected_end_at

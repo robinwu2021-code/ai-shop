@@ -274,7 +274,10 @@ def render():
     removed = "\n".join(migration.with_name(name).read_text(encoding="utf-8") for name in (
         "V29__remove_category_fanout.sql", "V30__write_dine_key_from_intent.sql"))
     dropped = set(re.findall(r"DROP TRIGGER IF EXISTS (\w+);", removed))
-    return render_one(SOURCES) + "".join(t[:-1] + SEP for t in triggers if t.split()[2] not in dropped)
+    snapshot = migration.with_name("V32__snapshot_by_key.sql").read_text(encoding="utf-8")
+    routine = snapshot.split("DELIMITER $$\n")[1].split("$$\nDELIMITER ;")[0]
+    active = "".join(t[:-1] + SEP for t in triggers if t.split()[2] not in dropped)
+    return render_one(SOURCES) + active + routine + SEP
 
 
 def main():

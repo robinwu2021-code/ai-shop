@@ -131,7 +131,7 @@ def bench(server, db, case, run, workers, n, confirmed=False, capacity=False):
             for i in range(n):
                 key = f'{case if case not in ("book","serve","settle","start") else "appt"}-{run}-{k}-{i}'
                 batch = statements('serve' if case == 'start' else case, key, k, confirmed,
-                                   inline_key=db == 'trade30', capacity=capacity)
+                                   inline_key=db in ('trade30', 'trade31', 'trade32'), capacity=capacity)
                 if case == 'start':
                     batch = bucket_changes(db, k) + batch
                 before = time.perf_counter_ns()
@@ -260,7 +260,7 @@ def lock_order(server, db, domain):
             other = job.result()
             b.rollback()
     print('lock-order', db, outcome, other, flush=True)
-    if db in ('trade29', 'trade30', 'beauty19') and (outcome or other):
+    if db in ('trade29', 'trade30', 'trade31', 'trade32', 'beauty19', 'beauty20') and (outcome or other):
         raise AssertionError((db, outcome, other))
 
 
@@ -304,7 +304,7 @@ def check_active_segment(server, db):
         print(report.split('LATEST DETECTED DEADLOCK')[-1].split('TRANSACTIONS')[0])
     delta = {k: after[k]-before[k] for k in before}
     print('active-segment', db, delta, flush=True)
-    if db == 'beauty19' and (delta['lock_deadlocks'] or delta['lock_timeouts']):
+    if db in ('beauty19', 'beauty20') and (delta['lock_deadlocks'] or delta['lock_timeouts']):
         raise AssertionError((db, delta))
 
 
@@ -346,7 +346,7 @@ def start_workload(server, args):
     """补测开工时的真实容量操作。每线程一项独立资源，12 个连续五分钟时段。"""
     total = 8 + args.rounds * args.loops
     dbs = []
-    for version, suffix in [(16, ''), (18, ''), (19, ''), (19, '_batch')]:
+    for version, suffix in [(16, ''), (18, ''), (19, ''), (19, '_batch'), (20, '_batch')]:
         db = prepare(server, 'beauty', version, suffix)
         dbs.append(db)
         for k in range(args.workers):
@@ -400,11 +400,25 @@ def start_workload(server, args):
 
 
 def dining_workload(server, args):
-    dbs = [prepare(server, 'trade', v) for v in (27, 28, 29, 30)]
+    # V32 仅新增只读过程。固定三份库轮转，避免五套索引挤占小实例的缓冲池。
+    dbs = [prepare(server, 'trade', v) for v in (27, 30, 32)]
+
+    def io_counters():
+        result = server.run("SHOW GLOBAL STATUS WHERE Variable_name IN "
+                            "('Innodb_os_log_written','Innodb_buffer_pool_reads','Innodb_log_waits')")[1]
+        return {k: int(v) for k, v in (row.split() for row in result.splitlines())}
+
+    print("write-io db round redo_bytes_per_order physical_reads log_waits", flush=True)
     for run in range(args.rounds + 1):
         n = 8 if run == 0 else args.loops
         for db in dbs:
+            before = io_counters()
             bench(server, db, 'dine', run, args.workers, n)
+            after = io_counters()
+            print("write-io", db, run, round((after['Innodb_os_log_written'] - before['Innodb_os_log_written'])
+                                            / (args.workers * n), 1),
+                  after['Innodb_buffer_pool_reads'] - before['Innodb_buffer_pool_reads'],
+                  after['Innodb_log_waits'] - before['Innodb_log_waits'], flush=True)
             expected = (8 + args.loops * run) * args.workers
             condition = "" if db == 'trade27' else " AND BINARY s.dine_idem_key=BINARY c.idem_key"
             count = server.run("""SELECT COUNT(*) FROM ord_store_order s
@@ -423,6 +437,8 @@ def main():
     parser.add_argument('--rounds', type=int, default=3)
     parser.add_argument('--loops', type=int, default=100)
     parser.add_argument('--domain', choices=('trade','beauty','start','dine','all'), default='all')
+    parser.add_argument('--dine-cache-mib', type=int, choices=(256, 512, 1024),
+                        help='仅供 dine 隔离实例，对所有版本使用相同大小的 InnoDB 缓冲池。')
     parser.add_argument('--confirmed', action='store_true',
                         help='直接写已确认时段，核销使用实际来源行、状态和版本条件。默认用预留时段模拟批量写入。')
     parser.add_argument('--hot-runs', type=int, default=1, help='改派与换技师的交错轮数')
@@ -431,6 +447,8 @@ def main():
         parser.error('参数必须为正数')
     if args.workers > 100:
         parser.error("最多 100 个写入线程")
+    if args.dine_cache_mib and args.domain != 'dine':
+        parser.error('--dine-cache-mib 仅适用于 dine')
     if args.domain == 'start':
         args.confirmed = True
     server = ddl.Server(None, None)
@@ -441,13 +459,23 @@ def main():
         print('confirmed', args.confirmed, 'workers', args.workers, 'hot-runs', args.hot_runs)
         print('batch db case round commits tps p50_ms p95_ms waits wait_ms deadlocks timeouts retries')
         if args.domain == 'dine':
+            if args.dine_cache_mib:
+                size = args.dine_cache_mib * 1024 ** 2
+                server.run(f"SET GLOBAL innodb_buffer_pool_size={size}")
+                for _ in range(100):
+                    if int(server.run("SELECT @@innodb_buffer_pool_size")[1]) == size:
+                        break
+                    time.sleep(0.1)
+                else:
+                    raise RuntimeError('缓冲池未按指定大小就绪')
+            print('buffer redo', server.run('SELECT @@innodb_buffer_pool_size,@@innodb_redo_log_capacity')[1])
             dining_workload(server, args)
             return
         if args.domain == 'start':
             start_workload(server, args)
             return
-        for domain, versions, cases in [('trade',[27,28,29,30],['rename','goods','price','dine','refund']),
-                                        ('beauty',[16,18,19],['book','serve','settle'])]:
+        for domain, versions, cases in [('trade',[27,28,29,30,32],['rename','goods','price','dine','refund']),
+                                        ('beauty',[16,18,19,20],['book','serve','settle'])]:
             if args.domain not in (domain,'all'):
                 continue
             dbs = [prepare(server, domain, v) for v in versions]
@@ -465,12 +493,12 @@ def main():
                 dbs = dbs[1:] + dbs[:1]
             for db in dbs:
                 lock_order(server, db, domain)
-                if db in ("beauty18", "beauty19"):
+                if db in ("beauty18", "beauty19", "beauty20"):
                     for i in range(args.hot_runs):
                         if i:
                             server.run("UPDATE rsv_booking SET deleted=0 WHERE hold_no='appt-0-0-0'", db)
                         check_active_segment(server, db)
-                if db == 'beauty19':
+                if db in ('beauty19', 'beauty20'):
                     explain_routines(server, db)
     finally:
         server.close()

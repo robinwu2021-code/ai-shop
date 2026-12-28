@@ -3611,7 +3611,7 @@ n_trade_full	ord_status_log	aggregate_no	varchar(64)	utf8mb4_0900_ai_ci	—	编�
 n_trade_full	ord_store_order	store_order_no	varchar(32)	utf8mb4_bin	uk_store_order_no	编号长度、唯一键可空
 n_trade_full	ord_store_order	pay_group_no	varchar(32)	utf8mb4_bin	—	编号长度
 n_trade_full	ord_store_order	user_no	varchar(32)	utf8mb4_bin	—	编号长度
-n_trade_full	ord_store_order	pickup_no	varchar(32)	utf8mb4_bin	uk_ord_sub_order_pickup_no_verify_code	编号长度、唯一键可空
+n_trade_full	ord_store_order	pickup_no	varchar(32)	utf8mb4_bin	—	编号长度
 n_trade_full	ord_store_order	currency	varchar(8)	utf8mb4_0900_ai_ci	—	币种类型
 n_trade_full	ord_store_order	paid_at	bigint	—	—	时间类型
 n_trade_full	ord_store_order	pay_deadline_at	bigint	—	—	时间类型
@@ -3619,7 +3619,7 @@ n_trade_full	ord_store_order	payable_sealed_at	bigint	—	—	时间类型
 n_trade_full	ord_store_order	offline_confirmed_at	bigint	—	—	时间类型
 n_trade_full	ord_store_order	client_order_no	varchar(64)	utf8mb4_bin	uk_store_client_no	唯一键可空
 n_trade_full	ord_store_order	replaces_store_order_no	varchar(32)	utf8mb4_bin	—	编号长度
-n_trade_full	ord_store_order	verify_code	varchar(16)	utf8mb4_bin	uk_ord_sub_order_pickup_no_verify_code,uk_verify_code	唯一键可空
+n_trade_full	ord_store_order	verify_code	varchar(16)	utf8mb4_bin	uk_verify_code	唯一键可空
 n_trade_full	ord_store_order	weigh_adjust_minor	bigint	—	—	金额后缀
 n_trade_full	ord_store_order	appointment_at	bigint	—	—	时间类型
 n_trade_full	ord_store_order	group_no	varchar(32)	utf8mb4_bin	—	编号长度
