@@ -114,6 +114,7 @@ public final class BookingMappers {
     @InterceptorIgnore(dataPermission = "true")
     public interface ScheduleRuleMapper extends IndustryTableMapper<RsvScheduleRule> {
         /** 在用周规则连同在用资源（平台用读路由把 mch_schedule_rule 换成同样条件的子查询）。 */
+        @Lang(BookingWindowDriver.class)
         @Select("""
                 <script>
                 SELECT w.rule_no, r.resource_no, w.store_no AS rule_store_no, r.resource_type,
@@ -122,18 +123,19 @@ public final class BookingMappers {
                 FROM rsv_schedule_rule w
                 JOIN rsv_resource r ON r.tenant_no=w.tenant_no AND r.entity_no=w.entity_no
                 AND r.resource_no=w.resource_no
-                WHERE w.tenant_no=#{tenant} AND w.entity_no=#{entity} AND w.deleted=0 AND w.status='${@ai.neargo.shop.beauty.booking.entity.RsvScheduleRule@ACTIVE}'
+                WHERE w.tenant_no=#{tenant} AND w.entity_no=#{entity} AND w.deleted=0 AND w.status='""" + RsvScheduleRule.ACTIVE + "' " + """
                 AND w.local_date IS NULL AND w.weekday_mask IS NOT NULL
-                AND r.deleted=0 AND r.status='${@ai.neargo.shop.beauty.booking.entity.RsvResource@ACTIVE}' AND r.resource_type IN ('STAFF','ROOM','SEAT','DEVICE')
+                AND r.deleted=0 AND r.status='""" + RsvResource.ACTIVE + "' " + """
+                AND r.resource_type IN ('STAFF','ROOM','SEAT','DEVICE')
                 AND w.valid_from &lt;= #{lastAnchor} AND (w.valid_to IS NULL OR w.valid_to>=#{firstAnchor})
                 AND r.resource_no IN
-                <foreach collection="resourceNos" item="resource" open="(" separator="," close=")">#{resource}</foreach>
+                """ + BookingWindowDriver.RESOURCES + """
                 ORDER BY r.resource_no, w.rule_no LIMIT 2001
                 </script>
                 """)
         @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
         List<ScheduleRuleResourceRow> selectWindowRuleRows(@Param("tenant") String tenant,
-                @Param("entity") String entity, @Param("resourceNos") Collection<String> resourceNos,
+                @Param("entity") String entity, @Param("resources") List<String> resources,
                 @Param("firstAnchor") LocalDate firstAnchor, @Param("lastAnchor") LocalDate lastAnchor);
 
         default List<RsvScheduleRule> selectExceptions(String tenant, String entity, String store,
