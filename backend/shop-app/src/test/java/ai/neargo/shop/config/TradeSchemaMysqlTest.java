@@ -52,11 +52,13 @@ class TradeSchemaMysqlTest {
                     + " active_key varchar(32) GENERATED ALWAYS AS (CASE WHEN status IN ('PENDING','EXCEPTION') THEN store_order_no END) STORED,"
                     + " UNIQUE KEY uk_otp_active (active_key))");
             old.execute("CREATE TABLE ord_terminal_refund (id bigint PRIMARY KEY, tenant_no varchar(32), store_order_no varchar(32))");
-            old.execute("CREATE TABLE ord_refund_obligation (id bigint PRIMARY KEY, store_order_no varchar(32), kind varchar(24))");
+            old.execute("CREATE TABLE ord_refund_obligation (id bigint PRIMARY KEY, store_order_no varchar(32),"
+                    + " tenant_no varchar(32), created_at datetime(3), updated_at datetime(3), kind varchar(24))");
             old.execute("CREATE TABLE ord_after_sale (id bigint PRIMARY KEY, status varchar(10) NOT NULL DEFAULT 'APPLIED')");
             old.execute("CREATE TABLE ord_pay_group (id bigint PRIMARY KEY, status varchar(24) NOT NULL DEFAULT 'WAIT_PAY')");
             old.execute("CREATE TABLE ord_store_order (id bigint PRIMARY KEY, tenant_no varchar(32), store_no varchar(32),"
-                    + " remark varchar(255), fulfillment varchar(24), order_channel varchar(16), checkout_at datetime(3), caller varchar(16), order_kind varchar(16) NULL,"
+                    + " store_order_no varchar(32), entity_no varchar(32), pay_group_no varchar(32) COLLATE utf8mb4_bin,"
+                    + " paid_at bigint, remark varchar(255), fulfillment varchar(24), order_channel varchar(16), checkout_at datetime(3), caller varchar(16), order_kind varchar(16) NULL,"
                     + " admission_kind varchar(24) NULL, inventory_lifecycle_version int, invoice_timing varchar(16), updated_at datetime(3))");
             old.execute("CREATE TABLE ord_split_plan (id bigint PRIMARY KEY, tenant_no varchar(32) NOT NULL,"
                     + " check_no varchar(32) COLLATE utf8mb4_bin NOT NULL, plan_no varchar(32) NOT NULL, status varchar(10) NOT NULL)");
@@ -68,7 +70,9 @@ class TradeSchemaMysqlTest {
                     + " VALUES (6, 'FOOD', 3, 'CHANNEL'), (7, 'FOOD', 3, 'INDUSTRY')");
             old.update("INSERT INTO ord_terminal_payment (id, attempt_no, terminal_no, product_code) VALUES"
                     + " (1, 'TPA1', 'P3-01', NULL), (2, 'TPA2', 'P3-01', 'WALLET_QR')");
-            old.execute("CREATE TABLE prd_goods (id bigint PRIMARY KEY, audit_reason varchar(512) NULL)");
+            old.execute(baselineTable("prd_category"));
+            old.execute("CREATE TABLE prd_goods (id bigint PRIMARY KEY, audit_reason varchar(512) NULL,"
+                    + " category_no varchar(32) COLLATE utf8mb4_bin, updated_at datetime(3))");
             old.update("INSERT INTO prd_goods (id, audit_reason) VALUES (1, '平台强制下架：主图与实物不符')");
             // V13（零售 G01）：存量 SKU 上的条码；一个 SKU 每个市场一行，最先落的是本市场
             old.execute(baselineTable("prd_sku"));
@@ -110,7 +114,30 @@ class TradeSchemaMysqlTest {
             old.update("INSERT INTO rfq_quote (tenant_no, quote_no, request_no, entity_no, unit_price_minor, min_qty,"
                     + " valid_until, revision_count, chosen, status)"
                     + " VALUES ('MAIN', 'Q1', 'R1', 'E1', 1234, 1, 1766365323456, 0, 0, 'ACTIVE')");
+            // V28 迁移存量的批次、归属和类目，保留增量游标。
+            old.update("UPDATE ord_create_intent SET idem_key='batch1' WHERE pay_no='P1'");
+            old.update("UPDATE ord_store_order SET tenant_no='MAIN',entity_no='E1',store_no='S1',"
+                    + " store_order_no='SO1',pay_group_no='P1' WHERE id=2");
+            old.update("INSERT INTO ord_refund_obligation(id,tenant_no,store_order_no) VALUES(1,'MAIN','SO1')");
+            old.update("INSERT INTO prd_category(category_no,name) VALUES('C','Tea')");
+            old.update("UPDATE prd_goods SET category_no='C',updated_at='2026-01-01 12:00:00.123'");
             assertThat(TradeSchemaConfig.migrate(oldDs, "classpath:db/n_trade")).as("只跑 V2 起的").isEqualTo(scripts() - 1);
+            assertThat(old.queryForObject("SELECT dine_idem_key FROM ord_store_order WHERE id=2", String.class))
+                    .isEqualTo("batch1");
+            assertThat(old.queryForObject("SELECT CONCAT(entity_no,store_no) FROM ord_refund_obligation", String.class))
+                    .isEqualTo("E1S1");
+            assertThat(old.queryForObject("SELECT CONCAT(category_no,MICROSECOND(updated_at)) FROM prd_goods",
+                    String.class)).isEqualTo("C123000");
+            assertThat(column(root, fresh, "prd_goods", "category_name")).isZero();
+            assertThat(column(root, existing, "prd_goods", "category_name")).isZero();
+            for (String schema : List.of(fresh, existing)) {
+                assertThat(root.queryForObject("SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema=?"
+                        + " AND routine_name='prd_snapshot_by_key' AND security_type='INVOKER'"
+                        + " AND sql_data_access='READS SQL DATA'", Integer.class, schema)).isOne();
+                assertThat(root.queryForObject("SELECT COUNT(*) FROM information_schema.triggers"
+                        + " WHERE trigger_schema=? AND trigger_name='trg_order_batch_insert'", Integer.class, schema))
+                        .isZero();
+            }
             // V11（库-09）：毫秒列换成 UTC 时间、金额列改名，已有行的值不丢
             assertThat(old.queryForObject("SELECT CONCAT(DATE_FORMAT(cutoff_at, '%Y-%m-%d %H:%i:%s.%f'), '|',"
                     + " decide_deadline IS NULL) FROM cmt_period", String.class)).isEqualTo("2025-12-22 01:02:03.456000|1");
@@ -271,14 +298,21 @@ class TradeSchemaMysqlTest {
 
     /** 表的排序规则、每一列（顺序、类型、可空、默认值、自动值、排序规则）和每个索引列；不含注释 */
     private static List<Map<String, Object>> shape(JdbcTemplate root, String schema, String table) {
-        return root.queryForList("SELECT 'T' AS k, table_collation AS a, engine AS b, NULL AS c, NULL AS d, NULL AS e, NULL AS f"
-                + " FROM information_schema.tables WHERE table_schema = ? AND table_name = ?"
-                + " UNION ALL SELECT 'C', column_name, column_type, is_nullable, column_default, extra, collation_name"
-                + " FROM (SELECT * FROM information_schema.columns WHERE table_schema = ? AND table_name = ?"
-                + " ORDER BY ordinal_position) c"
-                + " UNION ALL SELECT 'I', index_name, column_name, non_unique, seq_in_index, NULL, NULL"
-                + " FROM (SELECT * FROM information_schema.statistics WHERE table_schema = ? AND table_name = ?"
-                + " ORDER BY index_name, seq_in_index) i", schema, table, schema, table, schema, table);
+        // UNION ALL 子查询中的 ORDER BY 可能被优化掉。外层显式保留列序及各索引内的列序。
+        return root.queryForList("""
+                SELECT k,a,b,c,d,e,f FROM (
+                  SELECT 'T' AS k, table_collation AS a, engine AS b, NULL AS c, NULL AS d, NULL AS e,
+                         NULL AS f, 0 AS ordinal_no
+                  FROM information_schema.tables WHERE table_schema = ? AND table_name = ?
+                  UNION ALL
+                  SELECT 'C', column_name, column_type, is_nullable, column_default, extra, collation_name, ordinal_position
+                  FROM information_schema.columns WHERE table_schema = ? AND table_name = ?
+                  UNION ALL
+                  SELECT 'I', index_name, column_name, non_unique, seq_in_index, NULL, NULL, seq_in_index
+                  FROM information_schema.statistics WHERE table_schema = ? AND table_name = ?
+                ) metadata_rows
+                ORDER BY k, CASE WHEN k='I' THEN a END, ordinal_no
+                """, schema, table, schema, table, schema, table);
     }
 
     private static int column(JdbcTemplate root, String schema, String table, String column) {

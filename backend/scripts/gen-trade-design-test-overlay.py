@@ -82,6 +82,9 @@ for table in ['ord_pay_group', 'ord_store_order', 'ord_item', 'ord_price_quote',
     cols, _ = design_cols(table)
     for n, t in cols:
         if n not in have:
+            if (table, n) == ('ord_refund_obligation', 'attempt_count'):
+                lines.append('-- 正式库是 int；H2 按它推断同一算式里毫秒参数的类型，int 会溢出')
+                t = t.replace('int ', 'bigint ', 1)
             lines.append('ALTER TABLE %s ADD COLUMN IF NOT EXISTS %s %s;' % (table, n, nullable(t)))
 # the legacy chain has these NOT NULL / narrower; a single-store sale has no pay group and statuses are 24 wide
 for table in ['ord_store_order', 'ord_item', 'ord_after_sale']:

@@ -21,7 +21,6 @@ import ai.neargo.shop.trade.entity.OrdPriceQuote;
 import ai.neargo.shop.trade.entity.OrdPriceQuoteAllocation;
 import ai.neargo.shop.trade.entity.OrdPriceQuoteLine;
 import ai.neargo.shop.trade.entity.OrdPricingFundingSource;
-import ai.neargo.shop.trade.entity.OrdStatusLog;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.entity.OrdCartItem;
 
@@ -116,8 +115,6 @@ public final class TradeMappers {
     public interface EntitlementAuthorizationMapper extends TradeTableMapper<OrdEntAuthorization> {}
 
     public interface EntitlementSourceDecisionMapper extends TradeTableMapper<OrdEntSourceDecision> {}
-
-    public interface StatusLogMapper extends TradeTableMapper<OrdStatusLog> {}
 
     public interface AfterSaleMapper extends TradeTableMapper<OrdAfterSale> {}
 

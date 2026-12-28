@@ -27,7 +27,6 @@ import ai.neargo.shop.commerce.entity.CimSyncPolicy;
 import ai.neargo.shop.commerce.entity.CimSyncRun;
 import ai.neargo.shop.commerce.entity.CimSyncRunItem;
 
-import ai.neargo.shop.common.config.TradeTableMapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 
 import org.apache.ibatis.annotations.Insert;
@@ -42,13 +41,13 @@ public final class CommerceMappers {
 
     public interface FulfillmentLinkMapper extends BaseMapper<CimFulfillmentLink> {}
 
-    public interface FulfillmentLineLinkMapper extends TradeTableMapper<CimFulfillmentLineLink> {}
+    public interface FulfillmentLineLinkMapper extends BaseMapper<CimFulfillmentLineLink> {}
 
-    public interface OrderLineLinkMapper extends TradeTableMapper<CimOrderLineLink> {}
+    public interface OrderLineLinkMapper extends BaseMapper<CimOrderLineLink> {}
 
-    public interface OrderLinkMapper extends TradeTableMapper<CimOrderLink> {}
+    public interface OrderLinkMapper extends BaseMapper<CimOrderLink> {}
 
-    public interface OrderRevisionMapper extends TradeTableMapper<CimOrderRevision> {}
+    public interface OrderRevisionMapper extends BaseMapper<CimOrderRevision> {}
 
     public interface SourceNoticeMapper extends BaseMapper<CimSourceNotice> {}
 
@@ -60,31 +59,41 @@ public final class CommerceMappers {
 
     public interface ProductProfileMapper extends BaseMapper<CimProductProfile> {}
 
-    public interface AccountMapper extends TradeTableMapper<CimAccount> {}
+    public interface AccountMapper extends BaseMapper<CimAccount> {}
 
-    public interface StoreConnectionMapper extends TradeTableMapper<CimStoreConnection> {
-        /**
-         * Two complete matches are enough to reject ambiguity without choosing an arbitrary
-         * profile.
-         */
+    public interface StoreConnectionMapper extends BaseMapper<CimStoreConnection> {
+        // 身份快照仅在一次只读事务内缓存，验签之后必须重查。
+        @Select("""
+                SELECT p.profile_no
+                FROM cim_product_profile p
+                JOIN cim_provider v ON v.tenant_no=p.tenant_no AND v.provider_no=p.provider_no
+                WHERE p.tenant_no='MAIN' AND p.deleted=0 AND p.status='VERIFIED'
+                    AND v.provider_code=#{q.providerCode} AND v.status='ACTIVE' AND v.deleted=0
+                """)
+        List<String> verifiedProfiles(@Param("q") IdentityQuery query);
+
+        // 在全部资质、账户和修订过滤后才限两条，保留歧义检测。
         @Select(
                 """
+                <script>
                 SELECT c.connection_no, c.active_revision_no
                 FROM cim_store_connection c
                 JOIN cim_account a ON a.tenant_no=c.tenant_no AND a.account_no=c.account_no
                     AND a.entity_no=c.entity_no AND a.profile_no=c.profile_no AND a.deleted=0
-                JOIN cim_product_profile p ON p.tenant_no=c.tenant_no AND p.profile_no=c.profile_no AND p.deleted=0
-                JOIN cim_provider v ON v.tenant_no=c.tenant_no AND v.provider_no=p.provider_no AND v.deleted=0
                 JOIN cim_connection_revision r ON r.tenant_no=c.tenant_no AND r.revision_no=c.active_revision_no
                     AND r.connection_no=c.connection_no AND r.entity_no=c.entity_no AND r.deleted=0
                 WHERE c.tenant_no='MAIN' AND c.entity_no=#{q.entityNo} AND c.store_no=#{q.storeNo}
                     AND c.external_store_ref=#{q.externalStoreRef} AND a.external_account_ref=#{q.externalAccountRef}
-                    AND v.provider_code=#{q.providerCode} AND c.deleted=0 AND c.status='ACTIVE'
-                    AND a.status='ACTIVE' AND p.status='VERIFIED' AND v.status='ACTIVE'
+                    AND c.profile_no IN
+                    <foreach collection="profiles" item="profile" open="(" separator="," close=")">#{profile}</foreach>
+                    AND c.deleted=0 AND c.status='ACTIVE'
+                    AND a.status='ACTIVE'
                     AND r.source_owner='FOOD' AND r.catalog_authority='LOCAL' AND r.fulfillment_profile='INSTANT'
                 LIMIT 2
+                </script>
                 """)
-        List<CimStoreConnection> findFoodCatalogCandidates(@Param("q") IdentityQuery query);
+        List<CimStoreConnection> findFoodCatalogCandidates(
+                @Param("q") IdentityQuery query, @Param("profiles") List<String> profiles);
     }
 
     public interface ConnectionRevisionMapper extends BaseMapper<CimConnectionRevision> {}
@@ -95,19 +104,19 @@ public final class CommerceMappers {
 
     public interface OperationAttemptMapper extends BaseMapper<CimOperationAttempt> {}
 
-    public interface CatalogScopeMapper extends TradeTableMapper<CimCatalogScope> {}
+    public interface CatalogScopeMapper extends BaseMapper<CimCatalogScope> {}
 
-    public interface CatalogSourceMapper extends TradeTableMapper<CimCatalogSource> {}
+    public interface CatalogSourceMapper extends BaseMapper<CimCatalogSource> {}
 
-    public interface SyncPolicyMapper extends TradeTableMapper<CimSyncPolicy> {}
+    public interface SyncPolicyMapper extends BaseMapper<CimSyncPolicy> {}
 
-    public interface CatalogSnapshotMapper extends TradeTableMapper<CimCatalogSnapshot> {}
+    public interface CatalogSnapshotMapper extends BaseMapper<CimCatalogSnapshot> {}
 
     public interface SyncRunMapper extends BaseMapper<CimSyncRun> {}
 
     public interface SyncRunItemMapper extends BaseMapper<CimSyncRunItem> {}
 
-    public interface ResourceMappingMapper extends TradeTableMapper<CimResourceMapping> {}
+    public interface ResourceMappingMapper extends BaseMapper<CimResourceMapping> {}
 
     public interface ResourceMappingRevisionMapper extends BaseMapper<CimResourceMappingRevision> {}
 

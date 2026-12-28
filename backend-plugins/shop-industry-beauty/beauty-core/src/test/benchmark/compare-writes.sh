@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# 在 beauty-core 下执行。先跑 BeautyBookingIT，再用相同 JDK 和本机临时 MySQL。
+set -euo pipefail
+url=${1:?需要本机临时 MySQL}
+[[ $url == jdbc:mysql://127.0.0.1:*/mysql\?* ]] || exit 2
+# hot 对照 47a5d3ea37 的同资源争抢、技能和混合流量。control 对照同一版本的独立房间，paired 逐动作交替。
+case ${4:-19} in 19|20|hot|control|paired) ;; *) exit 2 ;; esac
+bench=$(mktemp -d "$PWD/target/booking-write.XXXXXX")
+trap 'rm -rf "$bench"' EXIT
+cp=$(python3 - <<'PY'
+import glob, xml.etree.ElementTree as xml
+report = glob.glob("target/surefire-reports/TEST-*BeautyBookingIT.xml")[0]
+print(xml.parse(report).find(".//property[@name='java.class.path']").attrib["value"])
+PY
+)
+pkg=ai/neargo/shop/beauty/booking
+revision=fdc5c103da
+if [[ ${4:-19} == hot || ${4:-19} == control || ${4:-19} == paired ]]; then revision=47a5d3ea37; fi
+base=$revision:backend-plugins/shop-industry-beauty/beauty-core/src/main/java/$pkg
+prior() {
+    sed -e 's/BookingMappers/PriorBookingMappers/g' \
+        -e 's/BeautyBookingServiceImpl/PriorBeautyBookingServiceImpl/g' \
+        -e 's/BeautyBookingIT/PriorBeautyBookingIT/g'
+}
+git show "$base/mapper/BookingMappers.java" | prior > "$bench/PriorBookingMappers.java"
+git show "$base/service/impl/BeautyBookingServiceImpl.java" | prior > "$bench/PriorBeautyBookingServiceImpl.java"
+# 两版共用当前测试夹具。仅在临时目录将测试成员改为包内可见，关闭计数插件，接入同规格连接池。
+sed -e 's/private //g' -e '/configuration.addInterceptor(trace);/d' \
+    -e 's/var source = new MysqlDataSource();/var raw = new MysqlDataSource();/' \
+    -e 's/source\.set/raw.set/g' \
+    -e 's/sql = new JdbcTemplate(source);/var source = BookingWriteComparison.pool(raw); sql = new JdbcTemplate(source);/' \
+    "src/test/java/$pkg/BeautyBookingIT.java" > "$bench/BeautyBookingIT.java"
+prior < "$bench/BeautyBookingIT.java" > "$bench/PriorBeautyBookingIT.java"
+"$JAVA_HOME/bin/javac" -J-Xmx256m -proc:none -parameters -cp "$cp" -d "$bench" \
+    "$bench"/*.java src/test/benchmark/{BookingWriteComparison,BookingContention}.java
+"$JAVA_HOME/bin/java" -Xmx512m -cp "$bench:$cp" "-Dbeauty.test.admin-url=$url" \
+    ai.neargo.shop.beauty.booking.BookingWriteComparison "${2:-8}" "${3:-35}" "${4:-19}"

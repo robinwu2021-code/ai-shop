@@ -21,6 +21,7 @@ import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import com.mysql.cj.jdbc.MysqlDataSource;
+import java.sql.Connection;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -35,6 +36,11 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
+import org.apache.ibatis.executor.statement.StatementHandler;
+import org.apache.ibatis.plugin.Interceptor;
+import org.apache.ibatis.plugin.Intercepts;
+import org.apache.ibatis.plugin.Invocation;
+import org.apache.ibatis.plugin.Signature;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,6 +66,39 @@ class BeautyBookingIT {
     private JdbcTemplate sql;
     private TransactionTemplate tx;
     private BeautyBooking booking;
+    private final BucketTrace trace = new BucketTrace();
+
+    @Intercepts(@Signature(type = StatementHandler.class, method = "prepare", args = {Connection.class, Integer.class}))
+    static final class BucketTrace implements Interceptor {
+        int calls;
+        int unitWrites;
+        int rereads;
+        int skillReads;
+        int startWrites;
+        int segmentReads;
+        boolean boundedUnits;
+        boolean scopedExceptions;
+
+        @Override
+        public Object intercept(Invocation invocation) throws Throwable {
+            var handler = (StatementHandler) invocation.getTarget();
+            if (handler.getBoundSql().getSql().contains("rsv_resource_bucket")) calls++;
+            var statement = handler.getBoundSql().getSql().strip();
+            if (statement.contains("FROM rsv_schedule_rule") && statement.contains("rule_type IN")) {
+                scopedExceptions = statement.contains("resource_no IS NULL OR resource_no IN");
+            }
+            if (statement.contains("FROM rsv_booking_segment s")) segmentReads++;
+            if (statement.contains("FROM rsv_booking_unit u LEFT JOIN rsv_booking h")) {
+                boundedUnits = statement.contains("u.start_at >");
+            }
+            if (statement.contains("FROM rsv_personnel_skill")) skillReads++;
+            if (statement.startsWith("INSERT") || statement.startsWith("UPDATE")) startWrites++;
+            if (statement.startsWith("INSERT INTO rsv_booking_unit")) unitWrites++;
+            if (statement.startsWith("SELECT * FROM rsv_booking") && !statement.contains("FOR UPDATE")
+                    && statement.matches("(?s)SELECT \\* FROM rsv_booking\\s.*")) rereads++;
+            return invocation.proceed();
+        }
+    }
     private final MutableClock clock = new MutableClock(NOW);
 
     @BeforeEach
@@ -85,6 +124,7 @@ class BeautyBookingIT {
 
         var configuration = new MybatisConfiguration();
         configuration.setMapUnderscoreToCamelCase(true);
+        configuration.addInterceptor(trace);
         for (Class<?> mapper : BookingMappers.class.getDeclaredClasses()) configuration.addMapper(mapper);
         var factory = new MybatisSqlSessionFactoryBean();
         factory.setDataSource(source);
@@ -122,22 +162,72 @@ class BeautyBookingIT {
     }
 
     @Test
+    void missingLastSlotOrInsufficientHoldCannotPartiallyConfirm() {
+        var plan = room("ROOM1", 600, 1260);
+        var target = new Target("PART", 1);
+        assertThat(write(() -> booking.reserve(S, src("PART"), "PART", plan)).rejection()).isNull();
+        String slot = " WHERE resource_no='ROOM1' AND start_at=?";
+        sql.update("UPDATE rsv_resource_bucket SET held_qty=0" + slot, local(1255));
+        assertThrows(BizException.class, () -> write(() -> booking.confirm(S, src("PART"), target, plan)));
+        assertThat(counter("ROOM1", 600, "held_qty")).isOne();
+        assertThat(counter("ROOM1", 600, "confirmed_qty")).isZero();
+        sql.update("DELETE FROM rsv_resource_bucket" + slot, local(1255));
+        // 有占用却缺容量桶属于数据损坏，容量投影应在写入前拒绝。
+        var missing = assertThrows(BizException.class, () -> write(() -> booking.confirm(S, src("PART"), target, plan)));
+        assertEquals(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE, missing.errorCode());
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM rsv_booking_unit WHERE status='HELD'",
+                Integer.class)).isEqualTo(132);
+    }
+
+    @Test
+    void closedLastSlotOrInsufficientCapacityCannotPartiallyConsume() {
+        // 刻意跨过 128 个时段的批次边界，失败点落在第二批。
+        var plan = room("ROOM1", 600, 1260);
+        var target = confirmed("PART", plan);
+        clock.set(at(610));
+        String slot = " WHERE resource_no='ROOM1' AND start_at=?";
+        sql.update("UPDATE rsv_resource_bucket SET status='CLOSED'" + slot, local(1255));
+        assertThat(write(() -> booking.start(S, src("PART"), target, plan, "L1")).rejection())
+                .isEqualTo("CAPACITY_UNAVAILABLE");
+        assertThat(counter("ROOM1", 600, "confirmed_qty")).isOne();
+        sql.update("UPDATE rsv_resource_bucket SET status='OPEN',confirmed_qty=0" + slot, local(1255));
+        assertThrows(BizException.class, () -> write(() -> booking.start(S, src("PART"), target, plan, "L1")));
+        assertThat(counter("ROOM1", 600, "confirmed_qty")).isOne();
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM rsv_booking_unit WHERE consumed_at IS NOT NULL",
+                Integer.class)).isZero();
+    }
+
+    @Test
     void reserveConfirmStartEnd() {
         var held = write(() -> booking.reserve(S, src("A1"), "H1", room("ROOM1", 600, 660)));
+        assertThat(trace.calls).as("预留复用容量核验读到的桶，只读一次并批量写入").isEqualTo(2);
+        assertThat(trace.unitWrites).as("十二格预约一次写入").isOne();
         assertThat(held.rejection()).isNull();
         assertThat(held.hold().status()).isEqualTo("HELD");
         assertThat(held.hold().version()).isEqualTo(1);
         assertThat(held.hold().expiresAt()).isEqualTo(NOW.plusSeconds(900));
         assertThat(used(S, "ROOM1", 600)).isEqualTo(1);
 
+        trace.calls = 0;
+        trace.rereads = 0;
         var confirmed = write(() -> booking.confirm(S, src("A1"), new Target("H1", 1), room("ROOM1", 600, 660)));
+        assertThat(trace.calls).as("确认按资源批量核对并转移").isLessThanOrEqualTo(4);
+        assertThat(trace.rereads).as("确认复用占用锁的状态").isZero();
+        assertThat(confirmed.hold()).isEqualTo(booking.hold(S, "H1").orElseThrow());
         assertThat(confirmed.hold().status()).isEqualTo("CONFIRMED");
         assertThat(confirmed.hold().version()).isEqualTo(2);
         assertThat(counter("ROOM1", 600, "confirmed_qty")).isEqualTo(1);
         assertThat(counter("ROOM1", 600, "held_qty")).isZero();
 
         clock.set(at(610));
+        trace.calls = 0;
+        trace.rereads = 0;
+        trace.startWrites = 0;
         var started = write(() -> booking.start(S, src("A1"), new Target("H1", 2), room("ROOM1", 600, 660), "L1"));
+        assertThat(trace.calls).as("一个资源的十二个时段应批量检查和扣减").isEqualTo(2);
+        assertThat(trace.startWrites).as("首项单一来源时占用、桶和单元合并核销").isEqualTo(2);
+        assertThat(trace.rereads).as("开工后复用已上锁的占用").isZero();
+        assertThat(started.hold().version()).isEqualTo(3);
         assertThat(started.hold().status()).isEqualTo("IN_USE");
         assertThat(started.hold().startedAt()).isEqualTo(at(610));
         assertThat(counter("ROOM1", 600, "confirmed_qty")).isZero();
@@ -507,6 +597,105 @@ class BeautyBookingIT {
                 .isEqualTo("NO_SHOW");
         assertThat(used(S, "ROOM1", 600)).isZero();
         assertThat(write(() -> booking.reserve(S, src("A1"), "H2", room("ROOM1", 600, 660))).succeeded()).isTrue();
+    }
+
+    @Test
+    void capacityReadsSegmentsOnceAndRestrictsUnitWindow() {
+        var plan = room("ROOM1", 600, 660);
+        var target = confirmed("WINDOW", plan);
+        clock.set(at(610));
+        assertThat(write(() -> booking.start(S, src("WINDOW"), target, plan, "L1")).succeeded()).isTrue();
+        trace.segmentReads = 0;
+        trace.boundedUnits = false;
+        var slots = booking.capacity(S, Set.of("ROOM1"), at(611), at(621), null);
+        assertThat(slots).hasSize(3).allMatch(slot -> slot.used() == 1);
+        assertThat(trace.segmentReads).isOne();
+        assertThat(trace.boundedUnits).isTrue();
+        assertThat(booking.facts(S, Set.of("ROOM1"), at(611)).getFirst().actualUsed()).isOne();
+    }
+
+    @Test
+    void shortLineCannotPartiallyConsumeOnLostBucket() {
+        var plan = room("ROOM1", 600, 660);
+        var target = confirmed("SHORT", plan);
+        clock.set(at(610));
+        sql.update("UPDATE rsv_resource_bucket SET confirmed_qty=0 WHERE resource_no='ROOM1' AND start_at=?",
+                local(655));
+        assertThrows(BizException.class, () -> write(() -> booking.start(S, src("SHORT"), target, plan, "L1")));
+        assertThat(counter("ROOM1", 600, "confirmed_qty")).isOne();
+        assertThat(sql.queryForObject("""
+                SELECT COUNT(*) FROM rsv_booking_unit WHERE status='CONFIRMED' AND consumed_at IS NULL AND version=1
+                """, Integer.class)).isEqualTo(12);
+        assertThat(booking.hold(S, "SHORT").orElseThrow().version()).isEqualTo(2);
+    }
+
+    @Test
+    void twoSourcesOnOneSlotDeductTheirTotalOnlyOnce() {
+        sql.update("UPDATE rsv_resource SET capacity=2 WHERE resource_no='ROOM1'");
+        var span = List.of(new ResourcePlanContract.Interval(at(600), at(660)));
+        var plan = ResourcePlanContract.encode(List.of(
+                new ResourcePlanContract.Demand("ROOM1", "L1:R:0", 1, span),
+                new ResourcePlanContract.Demand("ROOM1", "L1:R:1", 1, span)), List.of());
+        var target = confirmed("DOUBLE", plan);
+        clock.set(at(610));
+        assertThat(write(() -> booking.start(S, src("DOUBLE"), target, plan, "L1")).succeeded()).isTrue();
+        assertThat(counter("ROOM1", 600, "confirmed_qty")).isZero();
+        assertThat(used(S, "ROOM1", 615)).isEqualTo(2);
+    }
+
+    @Test
+    void skillCoverageIsLocalToOneDecision() {
+        var plan = staff(120, 180, "G1");
+        var source = src("SK");
+        assertThat(write(() -> booking.reserve(S, source, "SK", plan)).succeeded()).isTrue();
+        assertThat(trace.skillReads).isOne();
+        trace.skillReads = 0;
+        assertThat(write(() -> booking.confirm(S, source, new Target("SK", 1), plan)).succeeded()).isTrue();
+        assertThat(trace.skillReads).isOne();
+        clock.set(at(121));
+        var target = new Target("SK", 2);
+        for (String invalid : List.of("status='REVOKED'", "store_no='T'", "sku_no='OTHER'", "deleted=1")) {
+            sql.update("UPDATE rsv_personnel_skill SET " + invalid);
+            assertThat(write(() -> booking.start(S, source, target, plan, "L1")).rejection())
+                    .isEqualTo("RESOURCE_UNAVAILABLE");
+            assertThat(counter("STAFF1", 120, "confirmed_qty")).isOne();
+            sql.update("UPDATE rsv_personnel_skill SET status='VERIFIED',store_no=NULL,sku_no=NULL,deleted=0");
+        }
+        trace.skillReads = 0;
+        assertThat(write(() -> booking.start(S, source, target, plan, "L1")).succeeded()).isTrue();
+        assertThat(trace.skillReads).isOne();
+    }
+
+    @Test
+    void skillChangesAtSlotBoundary() {
+        var plan = staff(120, 180, "G1");
+        sql.update("UPDATE rsv_personnel_skill SET valid_to=?", local(150));
+        sql.update("""
+                INSERT INTO rsv_personnel_skill(entity_no,skill_no,personnel_no,goods_no,store_no,valid_from,status)
+                VALUES('E','NEXT','P1','G1','S',?,'VERIFIED')
+                """, local(150).plusSeconds(1));
+        assertThat(write(() -> booking.reserve(S, src("GAP"), "GAP", plan)).rejection())
+                .isEqualTo("RESOURCE_UNAVAILABLE");
+        sql.update("UPDATE rsv_personnel_skill SET valid_from=? WHERE skill_no='NEXT'", local(150));
+        trace.skillReads = 0;
+        assertThat(write(() -> booking.reserve(S, src("OK"), "OK", plan)).succeeded()).isTrue();
+        assertThat(trace.skillReads).isEqualTo(2);
+    }
+
+    @Test
+    void exceptionScopeIncludesStoreAndTarget() {
+        sql.update("""
+                INSERT INTO rsv_schedule_rule(tenant_no,entity_no,rule_no,rule_type,resource_no,store_no,timezone,
+                        start_minute,end_minute,end_day_offset,valid_from,valid_to,status) VALUES
+                  ('MAIN','E','LE1','LEAVE','ROOM2','S','UTC',600,660,0,'2026-12-08','2026-12-08','ACTIVE'),
+                  ('MAIN','E','CL1','CLOSED',NULL,'S','UTC',660,720,0,'2026-12-08','2026-12-08','ACTIVE')
+                """);
+        assertThat(booking.windows(S, Set.of("ROOM1", "ROOM2"), at(600), at(720)))
+                .singleElement().satisfies(window -> {
+                    assertThat(window.resourceNo()).isEqualTo("ROOM1");
+                    assertThat(window.endAt()).isEqualTo(at(660));
+                });
+        assertThat(trace.scopedExceptions).as("按资源和全店范围读例外").isTrue();
     }
 
     @Test

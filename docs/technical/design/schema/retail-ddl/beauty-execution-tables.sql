@@ -151,6 +151,7 @@ CREATE TABLE `bty_service_submission` (
   UNIQUE KEY `uk_bty_service_submission_1` (`tenant_no`,`entity_no`,`submission_no`),
   UNIQUE KEY `uk_bty_service_submission_2` (`tenant_no`,`entity_no`,`store_no`,`action`,`request_key_hash`),
   KEY `idx_bty_service_submission_1` (`tenant_no`,`entity_no`,`status`,`next_retry_at`),
+  KEY `idx_bty_submission_prepay` (`tenant_no`,`work_order_no`,`action`,`trade_state`,`trade_observed_at`),
   CONSTRAINT `ck_bty_service_submission_1` CHECK ((`version` >= 0)),
   CONSTRAINT `ck_bty_service_submission_2` CHECK ((`deleted` in (0,1)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='服务提交：工单结账提交与跨域恢复意图';
@@ -188,6 +189,7 @@ CREATE TABLE `bty_trade_binding` (
   UNIQUE KEY `uk_bty_trade_binding_1` (`tenant_no`,`entity_no`,`binding_no`),
   UNIQUE KEY `uk_bty_trade_binding_2` (`tenant_no`,`entity_no`,`task_no`,`binding_revision`,`source_kind`,`source_no`,`source_line_ref`),
   KEY `idx_bty_trade_binding_1` (`tenant_no`,`entity_no`,`source_kind`,`source_no`,`source_line_ref`),
+  KEY `idx_bty_binding_submission` (`tenant_no`,`entity_no`,`submission_no`),
   CONSTRAINT `ck_bty_trade_binding_1` CHECK ((`version` >= 0)),
   CONSTRAINT `ck_bty_trade_binding_2` CHECK ((`deleted` in (0,1))),
   CONSTRAINT `ck_bty_trade_binding_3` CHECK ((`qty` > 0)),

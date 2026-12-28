@@ -6,7 +6,7 @@
 现场列.tsv：库、表、列、类型、可空、默认值（<NULL> 为没有）、extra、排序规则（information_schema.columns 导出）。
 1. 实体：每个持久化字段在所连库的表里有没有；表里非空、无默认、实体又没有的列（通用插入会失败）。
 2. 语句：Mapper 注解与 JdbcTemplate 的 SQL 展开成静态语句，在 --mysql（只装了结构的一次性库）上逐条 PREPARE。
-Mapper 连哪个库按 .81 的绑定；JDBC 不判断句柄，只要有一个正式库能通过就算对。
+Mapper 连哪个库按 .81 的绑定；未登记归属的 JDBC 不判断句柄，只要有一个正式库能通过就算对。
 动态 SQL 按「所有 if 都成立、choose 取第一支、foreach 一个元素」展开；展不开的单列为未判定。
 """
 import argparse
@@ -21,7 +21,8 @@ from mapper_routes import HANDLE_DB, MARKERS, handle
 
 ROOT = Path(__file__).resolve().parent.parent
 DBS = ['n_base', 'n_trade_full', 'n_industry', 'n_member', 'n_service', 'n_inventory_svc', 'n_secret']
-EXPLICIT = {'ConfigRevisionMapper': 'industry'}  # 配置类里用 MapperFactoryBean 单独注册的
+# 单独注册的 Mapper 和只通过行业 Mapper 继承的查询接口。
+EXPLICIT = {'ConfigRevisionMapper': 'industry', 'FoodProductionEvidenceMapper': 'industry', 'DishOwnership': 'industry'}
 MODE_SWITCH = {'AuditLogMapper'}  # 旧结构映射，按 schema-mode 切换，设计库走 AuditRecordMapper
 SKIP = ('backend/pay/', 'backend/inventory/')
 
@@ -63,7 +64,7 @@ def expr(text, i, const, depth=0):
             out.append(unesc(m.group(1) if m.group(1) is not None else m.group(2)))
             last = 'v'
         elif m.group(3):
-            v = const.get(m.group(3).split('.')[-1]) if '(' not in m.group(3) else None
+            v = const.get(m.group(3)) if '(' not in m.group(3) else None
             if v is None:
                 ok = False
                 out.append(' /*?*/ ')
@@ -124,6 +125,24 @@ def static(sql):
     return None if '${' in sql or '/*?*/' in sql or '%s' in sql else re.sub(r'\s+', ' ', sql).strip().rstrip(';')
 
 
+def partial_sql(raw, per_file, shared, owners):
+    # 部分 SQL 常量含外部枚举，仍需展开可见表名供联查审查，但不能作为可 PREPARE 的 SQL。
+    partial = collections.defaultdict(dict)
+    qualified = {}
+    for _ in range(4):
+        for f, n, t, i in raw:
+            if n.isupper() and n not in per_file[f]:
+                v, _, _ = expr(t, i, collections.ChainMap(per_file[f], shared, partial[f], qualified))
+                if re.search(r'\b(?:FROM|JOIN|UPDATE|INTO)\s+[a-z]+_', v, re.I):
+                    if len(v) > 100_000:
+                        raise ValueError(f'请检查循环引用的 SQL 常量 {f} {n}')
+                    partial[f][n] = v
+                    owner = Path(f).stem
+                    if owners[owner] == 1:
+                        qualified[f'{owner}.{n}'] = v
+    return partial, qualified
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--columns', required=True)
@@ -138,7 +157,7 @@ def main():
     for db, t in cols:
         home[t].append(db)
 
-    files = [f for f in subprocess.run(['git', 'ls-files', 'backend/*.java', 'backend-plugins/*.java'], cwd=ROOT, capture_output=True,
+    files = [f for f in subprocess.run(['git', 'ls-files', '--cached', '--others', '--exclude-standard', 'backend/*.java', 'backend-plugins/*.java'], cwd=ROOT, capture_output=True,
                                        text=True, check=True).stdout.split('\n') if '/src/main/java/' in f and '/db/migration/' not in f and not f.startswith(SKIP)]
     texts = {f: (ROOT / f).read_text(encoding='utf-8', errors='replace') for f in files if (ROOT / f).exists()}
 
@@ -165,21 +184,30 @@ def main():
         return {**fields_of(classes[c][1], (*seen, c)), **classes[c][2]}
 
     # 字符串常量
-    per_file, shared = {}, {}
+    # OWNER、PAY 等短名跨类同名。限定名只按声明类展开，绝不能从别的文件借值。
+    per_file = collections.defaultdict(dict)
+    shared = {}
+    owners = collections.Counter(Path(f).stem for f in texts)
     raw = [(f, m.group(1), t, m.end()) for f, t in texts.items() for m in re.finditer(r'\bString (\w+)\s*=\s*', t)]
     for _ in range(4):
         for f, n, t, i in raw:
-            v, _, ok = expr(t, i, {**shared, **per_file.get(f, {})})
+            v, _, ok = expr(t, i, collections.ChainMap(per_file[f], shared))
             if ok and v:
-                per_file.setdefault(f, {})[n] = v
-                shared.setdefault(n, v)
+                per_file[f][n] = v
+                owner = Path(f).stem
+                if owners[owner] == 1:
+                    shared[f'{owner}.{n}'] = v
 
+    partial, qualified = partial_sql(raw, per_file, shared, owners)
+
+    bindings = []
     problems, stmts, mappers = [], [], 0
     iface = re.compile(r'\binterface\s+(\w+)\s*(?:<[^{]*?>)?\s*(?:extends\s+([^{]+))?\{')
+    fragments = []
     for f, t in texts.items():
         pkg = re.search(r'^package\s+([\w.]+);', t, re.M)
         pkg = pkg.group(1) if pkg else ''
-        const = {**shared, **per_file.get(f, {})}
+        const = collections.ChainMap(per_file[f], shared)
         spans = []
         for m in iface.finditer(t):
             names = set(re.findall(r'\b[A-Z]\w*', m.group(2) or ''))
@@ -198,6 +226,7 @@ def main():
             ent = g.group(1).split('.')[-1] if g else None
             if ent in classes and classes[ent][0]:
                 tb, fs = classes[ent][0], fields_of(ent)
+                bindings.append((db, tb, h, m.group(1), ent, f))
                 where = f'{Path(classes[ent][3]).name}'
                 if (db, tb) not in cols:
                     problems.append(('表不在所连库', f, m.group(1), h, db, tb, '', '别的库有：' + ','.join(home[tb]) if home.get(tb) else '正式库都没有'))
@@ -212,7 +241,10 @@ def main():
             for x in re.finditer(r'@(Select|Update|Insert|Delete)\(\s*(?:value\s*=\s*)?(\{)?', body):
                 i, parts, ok = x.end(), [], True
                 while True:
+                    start = i
                     s, i, o = expr(body, i, const)
+                    if not o:
+                        s, _, _ = expr(body, start, collections.ChainMap(const, partial[f], qualified))
                     parts.append(s)
                     ok &= o
                     if x.group(2) and i < len(body) and body[i] == ',':
@@ -220,16 +252,24 @@ def main():
                         continue
                     break
                 name = re.search(r'\)\s*(?:@\w+(?:\([^)]*\))?\s*)*(?:default\s+)?[\w<>,.\[\]? ]+\s(\w+)\s*\(', body[i:])
+                fragments.append(' '.join(parts))
                 stmts.append((f, f'{m.group(1)}.{name.group(1) if name else "?"}', h, [db], static(' '.join(parts)) if ok else None))
         if re.search(r'\b(JdbcTemplate|NamedParameterJdbcTemplate|JdbcClient|JdbcOperations|Connection)\b', t):
+            # 成本服务通过 transactionManager 构造 JdbcTemplate，会员库有同名异构表。
+            targets = ['n_base'] if str(f).endswith('/promotion/cost/impl/BrandPromotionCostServiceImpl.java') else DBS
+            if str(f).endswith('/promotion/cost/impl/BrandCostOrderFacts.java'):
+                targets = ['n_trade_full']
             last = -1
             for x in re.finditer(r'"""\s*|"', t):
                 if x.start() < last or any(p <= x.start() < q for p, q in spans):
                     continue
                 s, e, ok = expr(t, x.start(), const)
+                if not ok:
+                    s, _, _ = expr(t, x.start(), collections.ChainMap(const, partial[f], qualified))
                 last = max(e, x.end())
                 if re.match(r'\s*(SELECT\b.*\bFROM|INSERT\s+(IGNORE\s+)?INTO|UPDATE\s+\w+.*\bSET|DELETE\s+FROM)\b', s, re.I | re.S):
-                    stmts.append((f, f'行{t.count(chr(10), 0, x.start()) + 1}', 'jdbc', DBS, static(s) if ok else None))
+                    fragments.append(s)
+                    stmts.append((f, f'行{t.count(chr(10), 0, x.start()) + 1}', 'jdbc', targets, static(s) if ok else None))
 
     todo = [s for s in stmts if s[4]]
     result = collections.Counter({'未判定': len(stmts) - len(todo)})
@@ -240,10 +280,14 @@ def main():
                 q = s[4].replace('\\', '\\\\').replace("'", "\\'")
                 lines += [f"USE {db}; PREPARE s FROM '{q}';"]
                 key.append((n, db))
-        r = subprocess.run(a.mysql.split() + ['--force', '--default-character-set=utf8mb4'], input='\n'.join(lines), capture_output=True, text=True)
+        r = subprocess.run(a.mysql.split() + ['--force', '--default-character-set=utf8mb4'], input='\n'.join(lines + ["SELECT 'mapper_scan_finished';"]), capture_output=True, text=True)
+        if r.returncode or 'mapper_scan_finished' not in r.stdout:
+            raise RuntimeError('MySQL PREPARE 未完成 ' + r.stderr[-500:])
         err = {}
         for m in re.finditer(r'ERROR (\d+) \(\w+\) at line (\d+): (.*)', r.stderr):
             err[key[int(m.group(2)) - 1]] = (m.group(1), m.group(3))
+        if len(err) != len(re.findall(r'^ERROR ', r.stderr, re.M)):
+            raise RuntimeError('MySQL 错误无法按语句定位 ' + r.stderr[-500:])
         for n, s in enumerate(todo):
             bad = {db: err.get((n, db)) for db in s[3]}
             if not all(bad.values()):
@@ -260,6 +304,19 @@ def main():
             problems.append((kind, s[0], s[1], s[2], db, tb if code == '1146' else '', tb if code == '1054' else '', note + ' ｜ ' + s[4][:300]))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
+    with (out / 'statements.tsv').open('w', encoding='utf-8') as stream:
+        for (file, name, binding, _, sql), fragment in zip(stmts, fragments, strict=True):
+            print(file, name, binding, '静态' if sql else '动态', ' '.join((sql or '').split()),
+                  ' '.join(fragment.split()), sep='\t', file=stream)
+    if a.mysql:
+        with (out / 'prepared.tsv').open('w', encoding='utf-8') as stream:
+            for n, (file, name, binding, dbs, _) in enumerate(todo):
+                for db in dbs:
+                    if (n, db) not in err:
+                        print(file, name, binding, db, sep='\t', file=stream)
+    with (out / 'bindings.tsv').open('w', encoding='utf-8') as stream:
+        for row in sorted(bindings):
+            print(*row, sep='\t', file=stream)
     problems.sort()
     (out / 'problems.tsv').write_text('\n'.join('\t'.join(x.replace('\t', ' ') for x in p) for p in [('问题', '文件', '位置', '句柄', '库', '表', '列', '说明')] + problems) + '\n', encoding='utf-8')
     print(f'Mapper {mappers} 个，语句 {len(stmts)} 条：', dict(result))

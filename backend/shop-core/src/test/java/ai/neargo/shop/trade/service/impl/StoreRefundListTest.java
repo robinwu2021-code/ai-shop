@@ -342,9 +342,10 @@ class StoreRefundListTest {
                          String state, String proof, String error, int minutes) {
         Long finished = Set.of("SUCCEEDED", "FAILED").contains(state) ? NOON.toEpochMilli() + 5000 : null;
         db.sql.update("INSERT INTO ord_refund_obligation(execution_no,store_order_no,kind,source_no,currency,amount_minor,"
-                + "payload_json,state,authority_proof,error_code,created_by,created_at,finished_at)"
-                + " VALUES(?,?,?,?,'TWD',?,?,?,?,?,'SF-1',?,?)", refundNo, order, kind, source, amount, payOrderNo, state,
-                proof, error, stored(minutes), finished);
+                + "payload_json,state,authority_proof,error_code,created_by,created_at,finished_at,entity_no,store_no)"
+                + " SELECT ?,?,?,?,'TWD',?,?,?,?,?,'SF-1',?,?,entity_no,store_no FROM ord_store_order"
+                + " WHERE tenant_no='MAIN' AND store_order_no=?", refundNo, order, kind, source, amount, payOrderNo, state,
+                proof, error, stored(minutes), finished, order);
     }
 
     private void counter(String refundNo, String source, long amount, String state, int minutes) {

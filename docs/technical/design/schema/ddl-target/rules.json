@@ -749,8 +749,6 @@
           "progress": "可由 order_channel、status、fulfillment、completed_at、ready_at 推出（规则见 ddl-target/README.md §3），没有任何取值带额外信息"
         },
         "drop_keys": [
-          "idx_pickup_code",
-          "uk_ord_sub_order_pickup_no_verify_code",
           "idx_sub_order_group",
           "idx_sub_order_period",
           "idx_sub_pickup_status",
@@ -758,8 +756,6 @@
           "idx_store_progress"
         ],
         "drop_keys_note": {
-          "idx_pickup_code": "pickup_no 移到 ord_store_order_pickup；代码按 verify_code 单列查，没有按自提点 + 码的组合查询",
-          "uk_ord_sub_order_pickup_no_verify_code": "pickup_no 移走；uk_verify_code（单列唯一）已经更强",
           "idx_sub_order_group": "改在 ord_store_order_pickup.idx_oso_pickup_group",
           "idx_sub_order_period": "改在 ord_store_order_pickup.idx_oso_pickup_period",
           "idx_sub_pickup_status": "改在 ord_store_order_pickup.idx_oso_pickup_point，状态回主表按订单号过滤",

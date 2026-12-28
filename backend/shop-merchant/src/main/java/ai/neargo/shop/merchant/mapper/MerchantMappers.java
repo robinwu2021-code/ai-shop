@@ -1,5 +1,6 @@
 package ai.neargo.shop.merchant.mapper;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.PlatformSqlMapper;
 import ai.neargo.shop.common.config.PlatformTableMapper;
 import ai.neargo.shop.common.config.TradeTableMapper;
@@ -27,6 +28,7 @@ import com.baomidou.mybatisplus.annotation.InterceptorIgnore;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -36,6 +38,8 @@ import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * merchant 域的 Mapper 集合（嵌套接口，沿用 powerbank 的写法）。
@@ -54,33 +58,31 @@ public final class MerchantMappers {
     /** Exact live access projection; source owners must not reuse session-role snapshots or personnel jobs. */
     @Mapper
     public interface OperatorAccessMapper extends PlatformSqlMapper {
+        record Candidate(String accountNo, boolean owner, String managementNo) {}
+
+        /** 同一快照内先排除身份歧义，再批量核对该账号的授权与角色权限点。 */
+        @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER, readOnly = true,
+                isolation = Isolation.REPEATABLE_READ)
+        default List<OperatorAccessRow> selectAccess(MerchantOperatorAccessPort.Query query, Timestamp now) {
+            var accounts = candidates(query);
+            if (accounts.size() != 1) return List.of();
+            var account = accounts.getFirst();
+            if (account.owner()) return List.of(new OperatorAccessRow(account.accountNo(), true));
+            var roles = grantedRoles(query, account, now);
+            boolean allowed = !roles.isEmpty() && permits(query, roles);
+            return List.of(new OperatorAccessRow(account.accountNo(), allowed));
+        }
+
         @Select("""
-                SELECT a.mch_account_no AS account_no,
-                  (a.is_owner=1 OR EXISTS (
-                    SELECT 1 FROM mch_grant g JOIN mch_role d ON d.tenant_no=g.tenant_no
-                      AND CAST(d.role_code AS BINARY(256))=CAST(g.role_code AS BINARY(256)) AND d.deleted=0
-                    JOIN mch_role_point p ON CAST(p.entity_no AS BINARY(256))=CAST(d.entity_no AS BINARY(256))
-                      AND CAST(p.role_code AS BINARY(256))=CAST(d.role_code AS BINARY(256))
-                    WHERE g.tenant_no=a.tenant_no AND g.grant_kind='ROLE' AND g.resource_type='STORE'
-                      AND g.status='ACTIVE' AND g.deleted=0
-                      AND CAST(g.actor_no AS BINARY(256))=CAST(CONCAT('MCH:',a.mch_account_no) AS BINARY(256))
-                      AND CAST(g.resource_no AS BINARY(256))=CAST(s.store_no AS BINARY(256))
-                      AND g.valid_from<=#{now} AND (g.valid_to IS NULL OR g.valid_to>#{now})
-                      AND CAST(g.management_no AS BINARY(256))=CAST(e.management_no AS BINARY(256))
-                      AND EXISTS (SELECT 1 FROM mch_group m WHERE m.tenant_no=g.tenant_no
-                        AND CAST(m.management_no AS BINARY(256))=CAST(g.management_no AS BINARY(256)) AND m.status='ACTIVE' AND m.deleted=0)
-                      AND (CAST(d.entity_no AS BINARY(256))=CAST(e.entity_no AS BINARY(256))
-                        OR d.entity_no='@SYSTEM'
-                        OR (d.entity_no='*' AND NOT EXISTS (SELECT 1 FROM mch_role_local ml
-                          WHERE ml.tenant_no=d.tenant_no AND ml.entity_no=e.entity_no)
-                          AND NOT EXISTS (SELECT 1 FROM mch_role custom
-                          WHERE custom.tenant_no=d.tenant_no AND custom.deleted=0
-                            AND CAST(custom.entity_no AS BINARY(256))=CAST(e.entity_no AS BINARY(256))
-                            AND CAST(custom.role_code AS BINARY(256))=CAST(d.role_code AS BINARY(256)))))
-                      AND (p.perm_code=#{q.permission} OR p.perm_code='*'))) AS allowed
+                SELECT a.mch_account_no,CASE WHEN a.is_owner=1 THEN 1 ELSE 0 END AS owner_flag,e.management_no
                 FROM mch_entity e JOIN mch_store s ON s.tenant_no=e.tenant_no AND s.entity_no=e.entity_no
                 JOIN mch_account a ON a.tenant_no=e.tenant_no AND a.entity_no=e.entity_no
-                WHERE CAST(e.tenant_no AS BINARY(256))=CAST(#{q.tenantNo} AS BINARY(256))
+                WHERE e.tenant_no=#{q.tenantNo} AND e.entity_no=#{q.entityNo} AND s.store_no=#{q.storeNo}
+                  AND CAST(e.tenant_no AS BINARY(256))=CAST(#{q.tenantNo} AS BINARY(256))
+                  AND CAST(s.tenant_no AS BINARY(256))=CAST(e.tenant_no AS BINARY(256))
+                  AND CAST(s.entity_no AS BINARY(256))=CAST(e.entity_no AS BINARY(256))
+                  AND CAST(a.tenant_no AS BINARY(256))=CAST(e.tenant_no AS BINARY(256))
+                  AND CAST(a.entity_no AS BINARY(256))=CAST(e.entity_no AS BINARY(256))
                   AND CAST(e.entity_no AS BINARY(256))=CAST(#{q.entityNo} AS BINARY(256))
                   AND CAST(s.store_no AS BINARY(256))=CAST(#{q.storeNo} AS BINARY(256))
                   AND e.status='ACTIVE' AND e.archived_at IS NULL AND e.deleted=0
@@ -89,16 +91,51 @@ public final class MerchantMappers {
                     OR (#{q.subjectKind}='USR' AND CAST(a.login_no AS BINARY(256))=CAST(#{q.operatorNo} AS BINARY(256))))
                 LIMIT 2
                 """)
-        List<OperatorAccessRow> selectAccess(@Param("q") MerchantOperatorAccessPort.Query query,
-                                             @Param("now") java.sql.Timestamp now);
+        List<Candidate> candidates(@Param("q") MerchantOperatorAccessPort.Query query);
+
+        @Select("""
+                SELECT g.role_code FROM mch_grant g
+                JOIN mch_group m ON m.tenant_no=g.tenant_no AND m.management_no=g.management_no
+                  AND CAST(m.management_no AS BINARY(256))=CAST(g.management_no AS BINARY(256))
+                  AND m.status='ACTIVE' AND m.deleted=0
+                WHERE g.tenant_no=#{q.tenantNo} AND g.grant_kind='ROLE' AND g.resource_type='STORE'
+                  AND g.status='ACTIVE' AND g.deleted=0 AND g.role_code IS NOT NULL
+                  AND g.actor_no=CONCAT('MCH:',#{account.accountNo}) AND g.resource_no=#{q.storeNo}
+                  AND CAST(g.actor_no AS BINARY(256))=CAST(CONCAT('MCH:',#{account.accountNo}) AS BINARY(256))
+                  AND CAST(g.resource_no AS BINARY(256))=CAST(#{q.storeNo} AS BINARY(256))
+                  AND CAST(g.management_no AS BINARY(256))=CAST(#{account.managementNo} AS BINARY(256))
+                  AND g.valid_from<=#{now} AND (g.valid_to IS NULL OR g.valid_to>#{now})
+                """)
+        List<String> grantedRoles(@Param("q") MerchantOperatorAccessPort.Query query,
+                @Param("account") Candidate account, @Param("now") Timestamp now);
+
+        @Select("""
+                <script>
+                SELECT EXISTS (
+                    SELECT 1 FROM mch_role d
+                    JOIN mch_role_point p ON p.tenant_no=d.tenant_no AND p.entity_no=d.entity_no
+                      AND p.role_code=d.role_code
+                      AND CAST(p.entity_no AS BINARY(256))=CAST(d.entity_no AS BINARY(256))
+                      AND CAST(p.role_code AS BINARY(256))=CAST(d.role_code AS BINARY(256))
+                    WHERE d.tenant_no=#{q.tenantNo} AND d.deleted=0
+                      AND d.entity_no IN (#{q.entityNo},'@SYSTEM','*')
+                      AND CAST(d.role_code AS BINARY(256)) IN
+                        <foreach collection="roles" item="code" open="(" separator="," close=")">
+                            CAST(#{code} AS BINARY(256))
+                        </foreach>
+                      AND (CAST(d.entity_no AS BINARY(256))=CAST(#{q.entityNo} AS BINARY(256))
+                        OR d.entity_no='@SYSTEM'
+                        OR (d.entity_no='*' AND NOT EXISTS (SELECT 1 FROM mch_role_local ml
+                          WHERE ml.tenant_no=d.tenant_no AND ml.entity_no=#{q.entityNo})
+                          AND NOT EXISTS (SELECT 1 FROM mch_role custom
+                          WHERE custom.tenant_no=d.tenant_no AND custom.deleted=0
+                            AND CAST(custom.entity_no AS BINARY(256))=CAST(#{q.entityNo} AS BINARY(256))
+                            AND CAST(custom.role_code AS BINARY(256))=CAST(d.role_code AS BINARY(256)))))
+                      AND (p.perm_code=#{q.permission} OR p.perm_code='*'))
+                </script>
+                """)
+        boolean permits(@Param("q") MerchantOperatorAccessPort.Query query, @Param("roles") List<String> roles);
     }
-
-
-
-
-
-
-
 
     /** 设备当前门店（09-API设计 §4 切店） */
     public interface DeviceBindingMapper extends PlatformTableMapper<MchDeviceBinding> {
@@ -278,6 +315,18 @@ public final class MerchantMappers {
 
 
 
+    // 父链按传入的唯一门店查询一次，与人员批次共用事务。保留全部重叠记录供上层拒绝歧义。
+    private static final String ACTIVE_PERSONNEL_STORE = """
+            SELECT COUNT(*) FROM mch_store s JOIN mch_entity e ON e.tenant_no=s.tenant_no AND e.entity_no=s.entity_no
+            WHERE s.tenant_no=#{scope.tenantNo} AND s.entity_no=#{scope.entityNo} AND s.store_no=#{scope.storeNo}
+              AND CAST(s.tenant_no AS BINARY(256))=CAST(#{scope.tenantNo} AS BINARY(256))
+              AND CAST(s.entity_no AS BINARY(256))=CAST(#{scope.entityNo} AS BINARY(256))
+              AND CAST(s.store_no AS BINARY(256))=CAST(#{scope.storeNo} AS BINARY(256))
+              AND CAST(e.tenant_no AS BINARY(256))=CAST(s.tenant_no AS BINARY(256))
+              AND CAST(e.entity_no AS BINARY(256))=CAST(s.entity_no AS BINARY(256))
+              AND s.deleted=0 AND s.accepting_orders=1 AND e.deleted=0 AND e.status='ACTIVE' AND e.archived_at IS NULL
+            """;
+
     /** Shared personnel master; login accounts are optional independent associations. */
     public interface PersonnelMapper extends PlatformTableMapper<MchPersonnel> {
         /** Parent CAS serializes every employment, account and status maintenance command. */
@@ -308,35 +357,38 @@ public final class MerchantMappers {
          * Effective joins preserve every candidate so overlapping assignments fail closed at the owner.
          * 关联在人员行上：关联版本取人员的 version，关联号取人员号（Q4）。
          */
-        @Select(
-                """
-SELECT p.personnel_no,a.assignment_no,p.version AS personnel_revision,
-  a.version AS assignment_revision,p.version AS link_revision,a.valid_from,a.valid_to,p.personnel_no AS link_no
-FROM mch_personnel p
-JOIN mch_personnel_store a ON CAST(a.tenant_no AS BINARY(256))=CAST(p.tenant_no AS BINARY(256))
-  AND CAST(a.entity_no AS BINARY(256))=CAST(p.entity_no AS BINARY(256))
-  AND CAST(a.personnel_no AS BINARY(256))=CAST(p.personnel_no AS BINARY(256))
-JOIN mch_store s ON CAST(s.tenant_no AS BINARY(256))=CAST(a.tenant_no AS BINARY(256))
-  AND CAST(s.entity_no AS BINARY(256))=CAST(a.entity_no AS BINARY(256))
-  AND CAST(s.store_no AS BINARY(256))=CAST(a.store_no AS BINARY(256))
-JOIN mch_entity e ON CAST(e.tenant_no AS BINARY(256))=CAST(s.tenant_no AS BINARY(256))
-  AND CAST(e.entity_no AS BINARY(256))=CAST(s.entity_no AS BINARY(256))
-WHERE CAST(p.tenant_no AS BINARY(256))=CAST(#{tenantNo} AS BINARY(256))
-  AND CAST(p.entity_no AS BINARY(256))=CAST(#{entityNo} AS BINARY(256))
-  AND CAST(s.store_no AS BINARY(256))=CAST(#{storeNo} AS BINARY(256))
-  AND CAST(p.mch_account_no AS BINARY(256))=CAST(#{accountNo} AS BINARY(256))
-  AND p.deleted=0 AND a.deleted=0 AND s.deleted=0 AND e.deleted=0
-  AND p.status='ACTIVE' AND a.status='ACTIVE' AND s.accepting_orders=1 AND e.status='ACTIVE'
-  AND e.archived_at IS NULL AND a.valid_from<=#{at}
-  AND (a.valid_to IS NULL OR #{at}<a.valid_to)
-LIMIT 2
-""")
-        List<OperatorPersonnelFactRow> selectCurrentOperatorPersonnel(
-                @Param("tenantNo") String tenantNo,
-                @Param("entityNo") String entityNo,
-                @Param("storeNo") String storeNo,
-                @Param("accountNo") String accountNo,
-                @Param("at") LocalDateTime at);
+        @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER, readOnly = true,
+                isolation = Isolation.REPEATABLE_READ)
+        default List<OperatorPersonnelFactRow> selectCurrentOperatorPersonnel(String tenantNo, String entityNo,
+                String storeNo, String accountNo, LocalDateTime at) {
+            var scope = new ResourceCommandScopeRow(tenantNo, entityNo, storeNo);
+            return activeStore(scope) == 1 ? selectCurrentOperatorPersonnel(scope, accountNo, at) : List.of();
+        }
+
+        @Select(ACTIVE_PERSONNEL_STORE)
+        int activeStore(@Param("scope") ResourceCommandScopeRow scope);
+
+        @Select("""
+                SELECT p.personnel_no,a.assignment_no,p.version AS personnel_revision,
+                  a.version AS assignment_revision,p.version AS link_revision,a.valid_from,a.valid_to,
+                  p.personnel_no AS link_no
+                FROM mch_personnel p
+                JOIN mch_personnel_store a ON a.tenant_no=p.tenant_no AND a.entity_no=p.entity_no
+                  AND a.personnel_no=p.personnel_no
+                  AND CAST(a.tenant_no AS BINARY(256))=CAST(p.tenant_no AS BINARY(256))
+                  AND CAST(a.entity_no AS BINARY(256))=CAST(p.entity_no AS BINARY(256))
+                  AND CAST(a.personnel_no AS BINARY(256))=CAST(p.personnel_no AS BINARY(256))
+                WHERE p.tenant_no=#{scope.tenantNo} AND p.entity_no=#{scope.entityNo} AND a.store_no=#{scope.storeNo}
+                  AND CAST(p.tenant_no AS BINARY(256))=CAST(#{scope.tenantNo} AS BINARY(256))
+                  AND CAST(p.entity_no AS BINARY(256))=CAST(#{scope.entityNo} AS BINARY(256))
+                  AND CAST(a.store_no AS BINARY(256))=CAST(#{scope.storeNo} AS BINARY(256))
+                  AND CAST(p.mch_account_no AS BINARY(256))=CAST(#{accountNo} AS BINARY(256))
+                  AND p.deleted=0 AND a.deleted=0 AND p.status='ACTIVE' AND a.status='ACTIVE'
+                  AND a.valid_from<=#{at} AND (a.valid_to IS NULL OR #{at}<a.valid_to)
+                LIMIT 2
+                """)
+        List<OperatorPersonnelFactRow> selectCurrentOperatorPersonnel(@Param("scope") ResourceCommandScopeRow scope,
+                @Param("accountNo") String accountNo, @Param("at") LocalDateTime at);
 
         /** 人员维护先锁人员行。 */
         @Select("""
@@ -352,6 +404,17 @@ LIMIT 2
     /** Bounded effective employment projection; overlapping rows remain visible for explicit ambiguity rejection. */
     public interface PersonnelStoreMapper extends PlatformTableMapper<MchPersonnelStore> {
         /** Canonical parent identity and all effective employments let the owner reject ambiguity. */
+        @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER, readOnly = true,
+                isolation = Isolation.REPEATABLE_READ)
+        default List<PersonnelAssignmentFactRow> selectEffectiveAssignments(String tenantNo, String entityNo,
+                String storeNo, Set<String> personnelNos, LocalDateTime at) {
+            var scope = new ResourceCommandScopeRow(tenantNo, entityNo, storeNo);
+            return activeStore(scope) == 1 ? selectEffectiveAssignments(scope, personnelNos, at) : List.of();
+        }
+
+        @Select(ACTIVE_PERSONNEL_STORE)
+        int activeStore(@Param("scope") ResourceCommandScopeRow scope);
+
         @Select("""
                 <script>
                 SELECT a.assignment_no, p.personnel_no, p.name AS display_name, a.level_code,
@@ -359,19 +422,15 @@ LIMIT 2
                 FROM mch_personnel_store a
                 JOIN mch_personnel p ON p.tenant_no=a.tenant_no AND p.entity_no=a.entity_no
                 AND p.personnel_no=a.personnel_no
-                JOIN mch_store s ON s.tenant_no=a.tenant_no AND s.entity_no=a.entity_no AND s.store_no=a.store_no
-                JOIN mch_entity e ON e.tenant_no=a.tenant_no AND e.entity_no=a.entity_no
-                WHERE a.tenant_no=#{tenantNo} AND a.entity_no=#{entityNo} AND a.store_no=#{storeNo}
-                AND a.deleted=0 AND p.deleted=0 AND s.deleted=0 AND e.deleted=0
-                AND a.status='ACTIVE' AND p.status='ACTIVE' AND s.accepting_orders=1 AND e.status='ACTIVE'
-                AND e.archived_at IS NULL AND a.valid_from &lt;= #{at} AND (a.valid_to IS NULL OR a.valid_to>#{at})
+                WHERE a.tenant_no=#{scope.tenantNo} AND a.entity_no=#{scope.entityNo} AND a.store_no=#{scope.storeNo}
+                AND a.deleted=0 AND p.deleted=0 AND a.status='ACTIVE' AND p.status='ACTIVE'
+                AND a.valid_from &lt;= #{at} AND (a.valid_to IS NULL OR a.valid_to>#{at})
                 AND a.personnel_no IN
                 <foreach collection="personnelNos" item="person" open="(" separator="," close=")">#{person}</foreach>
                 ORDER BY a.sort_order, a.personnel_no, a.assignment_no LIMIT 201
                 </script>
                 """)
-        List<PersonnelAssignmentFactRow> selectEffectiveAssignments(@Param("tenantNo") String tenantNo,
-                @Param("entityNo") String entityNo, @Param("storeNo") String storeNo,
+        List<PersonnelAssignmentFactRow> selectEffectiveAssignments(@Param("scope") ResourceCommandScopeRow scope,
                 @Param("personnelNos") Set<String> personnelNos, @Param("at") LocalDateTime at);
 
         /** 预约资源的应用层联表用（StaffEmploymentFactsPort）：未删人员的未删任职与区间相交，状态原样带出。 */

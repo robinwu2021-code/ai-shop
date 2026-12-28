@@ -217,7 +217,7 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
         var numbers = whole ? resources(entity, store).stream().map(RsvResource::getResourceNo).toList()
                 : blocks.stream().map(Block::resourceNo).distinct().toList();
         return numbers.isEmpty() ? List.of()
-                : db.read(() -> units.selectHeldSpans(BeautyTenant.NO, entity, store, numbers, UtcTime.of(from),
+                : db.read(() -> units.selectHeldForExceptions(BeautyTenant.NO, entity, store, numbers, UtcTime.of(from),
                         UtcTime.of(to)));
     }
 

@@ -10,7 +10,7 @@
     docs/technical/零售域-第二段建议方案与表清单.md   A1（D1–D7 统一修法）、A2、A3、A4、A6、B1–B3、C
     docs/technical/零售域-状态短值换值表.md           状态列注释里的取值
 美业服务执行的表取自 docs/technical/design/schema/retail-ddl/beauty-execution-tables.sql。
-餐饮（TDD-餐饮域迁移新库）：餐饮在行业库的 27 张一律取 retail-ddl/food-industry-tables.sql 的定稿结构（与代码测过的一致）；
+餐饮（TDD-餐饮域迁移新库）：餐饮在行业库的 26 张一律取 retail-ddl/food-industry-tables.sql 的定稿结构（与代码测过的一致）；
 其中门店设备、厨房事件、语音指令取代基础 DDL 的 fnb_kds_event，ADR-068 修订一、二收回的 8 张按位置补上；
 平台库去掉搬走的 mch_store_device。
 服务定义（TDD-美业域迁移新库 §2.8，用户 2026-11-28 定）：交易库新增 prd_service_definition，取自
@@ -70,12 +70,19 @@ BOOKING_TO_INDUSTRY = {
 }
 BOOKING_DROP_COLUMNS = {'bty_appointment_revision': ['next_retry_at', 'applying_key']}  # 只为跨方「在途」存在
 BOOKING_ADD_COLUMNS = {  # 接在哪一列之后
+    'rsv_booking_segment': ('updated_by', [
+        "`source_appointment_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '未结束段所属有效预约占用的来源单号'",
+        "`resource_personnel_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '未结束段当前有效资源的技师号，区别于开段快照'",
+    ]),
     'bty_appointment_revision': ('plan_hash', [
         "`request_key_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '请求键摘要：同一门店同一动作同一键只受理一次（防重，取代 n_common 统一防重）；系统发起的修订为空'",
         "`request_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '规范化请求体摘要：同键重放时比对，不同即冲突'",
     ]),
 }
 BOOKING_ADD_KEYS = {
+    'rsv_booking_segment': [
+        "  KEY `idx_rcs_overdue` (`tenant_no`,`deleted`,`actual_end_at`,`expected_end_at` DESC,`id`,`entity_no`,`source_appointment_no`,`resource_personnel_no`,`source_group_ref`) INVISIBLE",
+    ],
     'bty_appointment_revision': [
         "  UNIQUE KEY `uk_bty_appointment_revision_request` (`tenant_no`, `entity_no`, `store_no`, `action`, `request_key_hash`)",
         "  KEY `idx_bty_appointment_revision_expiry` (`tenant_no`, `status`, `expires_at`)",
@@ -278,7 +285,7 @@ ADD_UNIQUE = {
     'ord_fulfillment': [('fulfillment_no',)],
     'rsv_booking': [('entity_no', 'hold_no'), ('entity_no', 'store_no', 'source_type', 'current_key')],
     'ord_visit_attendee': [('attendee_no',)],
-    'ord_sub_order': [('sub_order_no',), ('pickup_no', 'verify_code')],
+    'ord_sub_order': [('sub_order_no',)],
     'ord_order': [('order_no',)],
     'prd_stock_lock': [('restriction_no', 'batch_no'), ('claim_no',)],
     'prd_sales_quota': [('active_key',)],
@@ -304,6 +311,7 @@ ADD_UNIQUE = {
 }
 # 去掉的唯一约束：prd_store_catalog 一店一行装不下按版本存的目录（定时生效要并存多版）
 DROP_KEYS = {
+    'ord_sub_order': ['idx_pickup_code', 'idx_entity_status'],  # V26、V31，保留全局核销码和主体状态时间索引
     'prd_store_catalog': ['uk_prd_catalog_no', 'uk_prd_catalog_scope'],
 }
 # 指定名字的普通索引（与 .61 上的索引名一致）
@@ -622,6 +630,10 @@ def build(base_dir):
             raise SystemExit('beauty table already in industry: ' + name)
         ind[name] = beauty[name]
     iorder += border
+    # 剔除旧基础稿中的宴会方案，保留独立的出席确认。
+    if 'fnb_banquet_plan' in ind:
+        ind.pop('fnb_banquet_plan')
+        iorder.remove('fnb_banquet_plan')
     # 设备出口：取代的表放在原位置，结构原样保留
     _, device, _ = parse(FOOD_DEVICE.read_text(encoding='utf-8'))
     for old, news in INDUSTRY_REPLACED.items():
@@ -691,6 +703,22 @@ def build(base_dir):
             t['keys'] = fix_keys(name, t['keys'], t['cols'])
     for t in trade.values():
         ensure_audit(t)
+    # V29 保留的三个读字段。序列中的建单意图表与同步触发器随 Flyway 安装。
+    trade['ord_sub_order']['cols'].append(
+        "  `dine_idem_key` varchar(128) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '后付点菜单的建单幂等键'")
+    trade['ord_refund_obligation']['cols'] += [
+        "  `entity_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '原门店订单所属主体编号'",
+        "  `store_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '原门店订单所属门店编号'"]
+    for table, key in {
+        'ord_sub_order': 'idx_order_store_paid tenant_no store_no admission_kind paid_at',
+        'ord_item': 'idx_item_batch_order source_batch_no sub_order_no',
+        'ord_refund_obligation': 'idx_refund_store_time tenant_no entity_no store_no created_at',
+    }.items():
+        name, *columns = key.split()
+        trade[table]['keys'].insert(1, '  KEY `%s` (`%s`)' % (name, '`, `'.join(columns)))
+    sku_keys = trade['prd_sku']['keys']
+    sku_keys[sku_keys.index('  KEY `idx_goods` (`goods_no`)')] = (
+        '  KEY `idx_goods` (`goods_no`, `market`, `tenant_no`, `sku_no`, `deleted`, `status`, `price`, `barcode`, `updated_at`)')
     move_booking(trade, torder, ind, iorder)
     header = ('-- 门店交易库 n_trade：建库建表（零售域第二段定稿，ADR-068）。由 scripts/gen-retail-ddl.py 生成，不要手改。\n'
               '-- 基础：ai-shop-slim 字段草案生成的 05-n_trade.sql；改动：方案与表清单 A1–A6、B1–B2、C1，状态短值换值表。\n\n'
@@ -699,6 +727,8 @@ def build(base_dir):
     trade_sql = header + '\n' + '\n'.join(render(n, trade[n]) for n in torder)
     # 订单改名 D1a（TDD-订单改名D1a-表与列）：门店订单 ord_store_order、合并支付单 ord_pay_group
     trade_sql = order_store_rename.rename_ddl(trade_sql)
+    snapshot = ROOT / 'backend/shop-core/src/main/resources/db/n_trade/V32__snapshot_by_key.sql'
+    trade_sql += '\n' + snapshot.read_text(encoding='utf-8')
     header = ('-- 行业库 n_industry：建库建表（零售域第二段定稿，ADR-068）。由 scripts/gen-retail-ddl.py 生成，不要手改。\n'
               '-- 基础：ai-shop-slim 字段草案生成的 06-n_industry.sql；加上从交易库移来的 5 张与美业服务执行的 9 张（B3、A6）；\n'
               '-- 餐饮（TDD-餐饮域迁移新库）：门店设备从平台库搬来，厨显订阅精简，厨房事件取代厨显事件；\n'
@@ -707,6 +737,15 @@ def build(base_dir):
               'CREATE DATABASE IF NOT EXISTS `n_industry` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;\n'
               'USE `n_industry`;\n')
     ind_sql = header + '\n' + '\n'.join(render(n, ind[n]) for n in iorder)
+    # 只保留在用段的八个触发器。按当前迁移版本拼装全新库定义。
+    beauty_db = ROOT / 'backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty'
+    v18 = (beauty_db / 'V18__overdue_scope.sql').read_text(encoding='utf-8')
+    v19 = (beauty_db / 'V19__reduce_booking_writes.sql').read_text(encoding='utf-8')
+    ind_sql += '\n-- 仅维护未结束的使用段。\nDELIMITER $$\n'
+    ind_sql += v18[v18.index('CREATE TRIGGER bty_segment_scope_bi'):v18.index('CREATE TRIGGER bty_booking_segment_ai')]
+    ind_sql += v19[v19.index('CREATE TRIGGER bty_booking_segment_ai'):v19.index('DELIMITER ;')]
+    ind_sql += v18[v18.index('CREATE TRIGGER bty_resource_segment_ai'):v18.index('DELIMITER ;') + len('DELIMITER ;\n')]
+    ind_sql += v19[v19.index('\nDELIMITER $$', v19.index('DELIMITER ;')):]
     # 平台库：基础 DDL 原样，只去掉搬到行业库的门店设备
     platform = (base_dir / '01-n_base.sql').read_text(encoding='utf-8')
     m = re.search(r'CREATE TABLE `%s` \(.*?\n\)[^;]*;\n\n?' % PLATFORM_MOVED, platform, re.S)

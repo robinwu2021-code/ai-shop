@@ -1,16 +1,16 @@
 package ai.neargo.shop.trade.order.mapper;
 
 import ai.neargo.shop.common.config.TradeSqlMapper;
-
-import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
-import org.apache.ibatis.annotations.Select;
-import org.apache.ibatis.annotations.Update;
-
+import ai.neargo.shop.trade.support.BatchNumberDriver;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import org.apache.ibatis.annotations.Lang;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 /** 先吃后付的点菜单（{@code order_kind = DINE_BATCH}）与收它的结帐单。批次号是建点菜单时的幂等键。 */
 @Mapper
@@ -79,11 +79,12 @@ public interface DineBatchMapper extends TradeSqlMapper {
     List<TableFee> tableFees(@Param("billNos") Collection<String> billNos);
 
     /** 结帐单收的那几次点菜里还记着未付的（结帐单的行记着批次号） */
-    @Select("SELECT DISTINCT " + COLUMNS + " FROM ord_store_order b"
-            + " JOIN ord_store_order s ON s.tenant_no = b.tenant_no AND s.store_no = b.store_no"
-            + " JOIN ord_create_intent c ON c.pay_no = s.pay_group_no"
-            + " JOIN ord_item i ON i.store_order_no = b.store_order_no AND i.source_batch_no = c.idem_key"
-            + " WHERE b.store_order_no = #{no} AND" + UNPAID)
+    @Select("""
+            SELECT DISTINCT s.id,s.store_order_no,s.entity_no,s.store_no,s.status,s.dine_idem_key AS batch_no,s.created_at
+              FROM ord_store_order b JOIN ord_store_order s ON s.tenant_no=b.tenant_no AND s.store_no=b.store_no
+              JOIN ord_item i ON i.store_order_no=b.store_order_no AND i.source_batch_no=s.dine_idem_key
+             WHERE b.store_order_no=#{no} AND
+            """ + UNPAID)
     List<Unpaid> unpaidOf(@Param("no") String billNo);
 
     /** 按编号往后取一段 */
@@ -92,20 +93,20 @@ public interface DineBatchMapper extends TradeSqlMapper {
     List<Unpaid> unpaidAfter(@Param("after") long afterId, @Param("limit") int limit);
 
     /** 这些点菜单由哪几张已付清的结帐单收（堂食整桌、后付外带） */
+    @Lang(BatchNumberDriver.class)
     @Select("""
             <script>
-            SELECT DISTINCT s.store_order_no AS batch_order_no, b.store_order_no AS bill_no
+            SELECT /*+ JOIN_ORDER(s,i,b) JOIN_INDEX(i idx_item_batch_order) JOIN_INDEX(b uk_store_order_no) */
+                   DISTINCT s.store_order_no AS batch_order_no, b.store_order_no AS bill_no
               FROM ord_store_order s
-              JOIN ord_create_intent c ON c.pay_no = s.pay_group_no
-              JOIN ord_store_order b ON b.tenant_no = s.tenant_no AND b.store_no = s.store_no AND b.id > s.id
-               AND b.order_channel = 'STORE' AND b.order_kind = 'NORMAL' AND b.fulfillment IN ('DINE_IN','STORE_PICKUP')
+              JOIN ord_item i ON i.source_batch_no=s.dine_idem_key
+              JOIN ord_store_order b ON b.tenant_no=s.tenant_no AND b.store_no=s.store_no AND b.id > s.id
+               AND b.store_order_no=i.store_order_no AND b.order_channel='STORE' AND b.order_kind='NORMAL'
+               AND b.fulfillment IN ('DINE_IN','STORE_PICKUP')
                AND b.pay_state IN ('PAID','PARTIAL_REFUNDED','REFUNDED')
-              JOIN ord_item i ON i.store_order_no = b.store_order_no AND i.source_batch_no = c.idem_key
-             WHERE s.store_order_no IN <foreach collection="orderNos" item="no" open="(" separator="," close=")">#{no}</foreach>
-             ORDER BY b.store_order_no
-            </script>
-            """)
-    List<Bill> paidBillsOf(@Param("orderNos") Collection<String> batchOrderNos);
+             WHERE s.store_order_no IN
+            """ + BatchNumberDriver.NUMBERS + " ORDER BY b.store_order_no</script>")
+    List<Bill> paidBillsOf(@Param("nos") Collection<String> batchOrderNos);
 
     /**
      * 这些点菜单的支付单里，已经由这几张结帐单收的（一批只收了一部分也算）

@@ -1,13 +1,5 @@
 # 交易句柄上在门店交易库设计结构上预编译失败的语句（TradeMapperPrepareNativeTest）。每行一条语句 id，只准变短。
 # 做法：按 TDD-零售域对齐门店交易库 §2.12 的计划把代码改到设计表；完成一步就删掉对应的行。
-ai.neargo.shop.fulfillment.mapper.FulfillmentMappers$BatchMapper.delete
-ai.neargo.shop.fulfillment.mapper.FulfillmentMappers$BatchMapper.deleteById
-ai.neargo.shop.fulfillment.mapper.FulfillmentMappers$BatchMapper.insert
-ai.neargo.shop.fulfillment.mapper.FulfillmentMappers$BatchMapper.selectById
-ai.neargo.shop.fulfillment.mapper.FulfillmentMappers$BatchMapper.selectCount
-ai.neargo.shop.fulfillment.mapper.FulfillmentMappers$BatchMapper.selectList
-ai.neargo.shop.fulfillment.mapper.FulfillmentMappers$BatchMapper.selectMaps
-ai.neargo.shop.fulfillment.mapper.FulfillmentMappers$BatchMapper.selectObjs
 ai.neargo.shop.fulfillment.mapper.FulfillmentMappers$GroupPickupMapper.delete
 ai.neargo.shop.fulfillment.mapper.FulfillmentMappers$GroupPickupMapper.deleteById
 ai.neargo.shop.fulfillment.mapper.FulfillmentMappers$GroupPickupMapper.insert
@@ -163,7 +155,6 @@ ai.neargo.shop.trade.mapper.EntitlementServiceOrderMapper.deleteById
 ai.neargo.shop.trade.mapper.EntitlementServiceOrderMapper.find
 ai.neargo.shop.trade.mapper.EntitlementServiceOrderMapper.findOperation
 ai.neargo.shop.trade.mapper.EntitlementServiceOrderMapper.insert
-ai.neargo.shop.trade.mapper.EntitlementServiceOrderMapper.insertIfAbsent
 ai.neargo.shop.trade.mapper.EntitlementServiceOrderMapper.lock
 ai.neargo.shop.trade.mapper.EntitlementServiceOrderMapper.selectById
 ai.neargo.shop.trade.mapper.EntitlementServiceOrderMapper.selectCount
@@ -305,20 +296,11 @@ ai.neargo.shop.trade.order.mapper.OrderPointsRefundBindingMapper.pendingSummary
 ai.neargo.shop.trade.order.mapper.RefundExecutionMapper.attempted
 ai.neargo.shop.trade.order.mapper.RefundExecutionMapper.change
 ai.neargo.shop.trade.order.mapper.RefundExecutionMapper.create
-ai.neargo.shop.trade.order.mapper.RefundExecutionMapper.delete
-ai.neargo.shop.trade.order.mapper.RefundExecutionMapper.deleteById
 ai.neargo.shop.trade.order.mapper.RefundExecutionMapper.execution
-ai.neargo.shop.trade.order.mapper.RefundExecutionMapper.insert
 ai.neargo.shop.trade.order.mapper.RefundExecutionMapper.lockExecution
 ai.neargo.shop.trade.order.mapper.RefundExecutionMapper.open
 ai.neargo.shop.trade.order.mapper.RefundExecutionMapper.pendingNos
 ai.neargo.shop.trade.order.mapper.RefundExecutionMapper.pinClosure
-ai.neargo.shop.trade.order.mapper.RefundExecutionMapper.selectById
-ai.neargo.shop.trade.order.mapper.RefundExecutionMapper.selectCount
-ai.neargo.shop.trade.order.mapper.RefundExecutionMapper.selectList
-ai.neargo.shop.trade.order.mapper.RefundExecutionMapper.selectMaps
-ai.neargo.shop.trade.order.mapper.RefundExecutionMapper.selectObjs
-ai.neargo.shop.trade.order.mapper.RefundExecutionMapper.updateById
 ai.neargo.shop.trade.order.mapper.RefundLedgerMapper.addItemRefund
 ai.neargo.shop.trade.order.mapper.RefundLedgerMapper.addPreparedItem
 ai.neargo.shop.trade.order.mapper.RefundLedgerMapper.addPreparedSub

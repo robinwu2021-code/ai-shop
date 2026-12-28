@@ -70,6 +70,7 @@ import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 import ai.neargo.shop.trade.order.mapper.StatusCasMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
+import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
 import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
 import ai.neargo.shop.trade.policy.IndustrySourceRegistry;
 import ai.neargo.shop.trade.service.CloseRuleService;
@@ -484,6 +485,8 @@ class IndustryOrderServiceTest {
     void frozenMenuPriceWritesOriginalOrderItemsAndRealTaxSharesThenRetainsQuote(
             long price, Mode mode, boolean staff, long discount, String fulfillment, String currency,
             String channel) {
+        var refresh = mock(StoreOrderProjection.class);
+        service.setProjection(refresh);
         markets(currency);
         long goodsAmount = price * 2;
         long tax = price == 0 ? 0 : 10;
@@ -747,6 +750,19 @@ class IndustryOrderServiceTest {
         }
         assertThat(writtenOrder.get().getGoodsAmount()).isEqualTo(goodsAmount);
         assertThat(writtenOrder.get().getDiscountAmount()).isEqualTo(discount);
+        if (mode == Mode.POSTPAY) {
+            verifyNoInteractions(refresh);
+            assertThat(writtenSub.get().getPayState()).isEqualTo("UNPAID");
+            assertThat(writtenSub.get().getPayStage()).isEqualTo("NONE");
+            assertThat(writtenSub.get().getProgress()).isEqualTo("STORE".equals(writtenSub.get().getOrderChannel())
+                    ? "NONE" : "NEW");
+            assertThat(writtenSub.get().getPointsIntegrated()).isZero();
+            assertThat(writtenSub.get().getPayScene()).isEqualTo(writtenOrder.get().getPayScene());
+        } else {
+            verify(refresh).storeOrder(subNo);
+        }
+        assertThat(writtenSub.get().getDineIdemKey())
+                .isEqualTo(mode == Mode.POSTPAY ? intent.get().getIdemKey() : null);
         assertThat(writtenSub.get().getDiscountAmount()).isEqualTo(discount);
         assertThat(writtenSub.get().getDiscountMerchant()).isEqualTo(discount);
         assertThat(writtenItem.get().getPrice()).isEqualTo(price);
@@ -844,7 +860,8 @@ class IndustryOrderServiceTest {
         // does.
         var quoteLines = new ArrayList<PricingCheckoutPort.LineVO>();
         quoteLines.add(bundleQuoteLine(main, 1200));
-        if (withAddon) quoteLines.add(bundleQuoteLine(addon, 0));
+        // 同一来源行的不同组件，故意让报价顺序与写入顺序不同。
+        if (withAddon) quoteLines.addFirst(bundleQuoteLine(addon, 0));
         var quote =
                 new PricingCheckoutPort.QuoteVO(
                         "PQ",

@@ -166,22 +166,22 @@ class MediaRefCoverageTest {
             ai.neargo.shop.spi.media.MediaRefDeclaration plugin = () -> List.of(
                     new ai.neargo.shop.spi.media.MediaRefDeclaration.Ref("trade", "fnb_dish", "presentation",
                             "菜品 · 展示图片", "goods_no"),
-                    new ai.neargo.shop.spi.media.MediaRefDeclaration.Ref("industry", "fnb_config_revision",
-                            "definition_snapshot", "餐饮配置 · 历史图片", "revision_no"));
+                    new ai.neargo.shop.spi.media.MediaRefDeclaration.Ref("industry", "ind_config_revision",
+                            "definition_snapshot", "餐饮配置 · 历史图片", "policy_version_no"));
             beans.addBean("plugin", plugin);
             var source = new ai.neargo.shop.media.DeclaredMediaRefs(
                     beans.getBeanProvider(ai.neargo.shop.spi.media.MediaRefDeclaration.class), primary, beans);
             assertThat(source.columns()).isEmpty();
             // 主库里的同名旧表不算：分库后读主库会把新库里引用的图当孤儿删掉。
             new org.springframework.jdbc.core.JdbcTemplate(primary)
-                    .execute("CREATE TABLE fnb_config_revision (revision_no VARCHAR(64), definition_snapshot TEXT)");
+                    .execute("CREATE TABLE ind_config_revision (policy_version_no VARCHAR(64), definition_snapshot TEXT)");
             new org.springframework.jdbc.core.JdbcTemplate(trade)
                     .execute("CREATE TABLE fnb_dish (goods_no VARCHAR(64), presentation TEXT)");
             new org.springframework.jdbc.core.JdbcTemplate(industry)
-                    .execute("CREATE TABLE fnb_config_revision (revision_no VARCHAR(64), definition_snapshot TEXT)");
+                    .execute("CREATE TABLE ind_config_revision (policy_version_no VARCHAR(64), definition_snapshot TEXT)");
             assertThat(source.columns().stream().map(c -> c.module() + ":" + c.table() + "." + c.column()))
                     .containsExactly("trade:fnb_dish.presentation",
-                            "industry:fnb_config_revision.definition_snapshot");
+                            "industry:ind_config_revision.definition_snapshot");
         } finally {
             trade.shutdown();
             industry.shutdown();

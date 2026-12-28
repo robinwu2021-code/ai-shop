@@ -30,6 +30,7 @@ def render():
     text = re.sub(r'(?m)^(CREATE DATABASE|USE) .*$\n?', '', text)
     # 每条 CREATE TABLE 以 「) ENGINE=… ;」 结尾；只换这些语句尾的分号，注释里的分号不动
     text = re.sub(r'(?m)^(\) ENGINE=.*);\s*$', r'\1\n$$', text)
+    text = text.replace("DELIMITER $$\n", "").replace("DELIMITER ;\n", "")
     return HEADER + text.strip() + '\n'
 
 

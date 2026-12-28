@@ -67,6 +67,11 @@ public final class FoodIndustryTables {
                     // 点餐 15 张（TDD-餐饮点餐表换行业库 §2）
                     "fnb_table_token",
                     "fnb_guest_session",
+                    // 仅启用外送或渠道时要求，和购物车共用行业事务。
+                    "fnb_cart_delivery",
+                    "fnb_channel_import_guard",
+                    "fnb_channel_order_source",
+                    "fnb_channel_party",
                     "fnb_check_cart",
                     "fnb_check_cart_item",
                     "fnb_order_batch",
@@ -119,7 +124,7 @@ public final class FoodIndustryTables {
                     "fnb_cash_shift",
                     "fnb_metric_definition",
                     "fnb_report_run",
-                    // 餐饮自带库存账第 1 步退役的 13 张（TDD-餐饮自带库存账退役）：私有迁移仍会建，代码已不读写
+                    // 餐饮自带库存账第 1 步退役的 13 张（TDD-餐饮自带库存账退役）：V53 只删除无记录的表，代码已不读写
                     "fnb_stock_sync_config", "fnb_stock_sync_mapping", "fnb_stock_sync_item_state",
                     "fnb_stock_sync_delivery", "fnb_stock_sync_reconciliation", "fnb_stock_sync_difference",
                     "fnb_stock_item", "fnb_stock_balance", "fnb_stock_reservation", "fnb_stock_reservation_item",
@@ -133,7 +138,7 @@ public final class FoodIndustryTables {
 
     /**
      * 并入商品模块的旧表（TDD-餐饮F1商品并入prd）：餐饮经商品模块的端口读写，这些表不再使用。
-     * 私有迁移仍会建，主库里可能还留着，校验器不再要求、也不当作未知表。
+     * V53 清理空表后，主库里可能还留着，校验器不再要求、也不当作未知表。
      */
     public static final Set<String> MOVED_TO_PRODUCT =
             Set.of("fnb_dish", "fnb_option_group", "fnb_option_group_item", "fnb_dish_option_group",

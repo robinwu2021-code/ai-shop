@@ -10,96 +10,64 @@ import org.apache.ibatis.annotations.Select;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * One canonical filter is shared by count/page; batched detail reads are bounded and use the same
  * read snapshot.
  */
-public interface DiningBatchQueryMapper extends IndustryTableMapper<FnbOrderBatch> {
-    String ANY_MEMBERSHIP =
-            "SELECT 1 FROM fnb_check_batch_membership am WHERE am.tenant_no=b.tenant_no AND"
-                    + " am.entity_no=b.entity_no AND am.batch_no=b.batch_no AND am.deleted=0 AND"
-                    + " am.detached_at IS NULL";
-    String SAFE_CHECK =
-            "c.tenant_no=b.tenant_no AND c.entity_no=b.entity_no AND c.store_no=b.store_no AND"
-                    + " c.deleted=0";
-    String SOURCE =
-            " FROM fnb_order_batch b WHERE b.tenant_no='MAIN' AND b.entity_no=#{entity} "
-                    + "AND b.store_no=#{store} AND b.deleted=0 ";
-    String CURRENT_LINE_JOINS =
-            " FROM fnb_order_line l LEFT JOIN fnb_check_line_membership lm ON"
-                + " lm.tenant_no=l.tenant_no AND lm.entity_no=l.entity_no AND lm.deleted=0 AND"
-                + " lm.active_line_no=l.food_line_no LEFT JOIN fnb_check_batch_membership bm ON"
-                + " bm.tenant_no=l.tenant_no AND bm.entity_no=l.entity_no AND"
-                + " bm.batch_no=l.batch_no AND bm.deleted=0 AND bm.detached_at IS NULL " + DishOwnership.JOIN_PORTIONS;
+public interface DiningBatchQueryMapper extends IndustryTableMapper<FnbOrderBatch>, DishOwnership {
     String FILTER =
-            SOURCE
-                    + "<if test='query.originalCheckNo != null'> AND"
-                    + " b.check_no=#{query.originalCheckNo}</if><if test='query.status != null'>"
-                    + " AND b.status=#{query.status}</if><if test='query.businessDate != null'> AND"
-                    + " b.business_date=#{query.businessDate}</if><if test='query.orderSource !="
-                    + " null'> AND b.source=#{query.orderSource}</if><if test='query.checkNo !="
-                    + " null'> AND EXISTS (SELECT 1 "
-                    + CURRENT_LINE_JOINS
-                    + " JOIN fnb_check c ON c.check_no=" + DishOwnership.OWNER
-                    + " AND "
-                    + SAFE_CHECK
-                    + " WHERE l.tenant_no=b.tenant_no AND l.entity_no=b.entity_no AND"
-                    + " l.batch_no=b.batch_no AND l.deleted=0 AND "
-                    + DishOwnership.OWNER + "=#{query.checkNo})</if>";
-    String PAGE_NUMBERS =
-            "<foreach collection='numbers' item='number' open='(' separator=',' close=')'>"
-                    + "#{number}</foreach>";
+            " FROM fnb_order_batch b WHERE b.tenant_no='MAIN' AND b.entity_no=#{entity}"
+                    + " AND b.store_no=#{store} AND b.deleted=0"
+                    + " <if test='query.originalCheckNo != null'> AND b.check_no=#{query.originalCheckNo}</if>"
+                    + " <if test='query.status != null'> AND b.status=#{query.status}</if>"
+                    + " <if test='query.businessDate != null'> AND b.business_date=#{query.businessDate}</if>"
+                    + " <if test='query.orderSource != null'> AND b.source=#{query.orderSource}</if>"
+                    + " <if test='numbers != null'> AND b.batch_no IN " + DishOwnership.NUMBERS + "</if>";
 
     @Select("<script>SELECT COUNT(*)" + FILTER + "</script>")
-    long count(
-            @Param("entity") String entity,
-            @Param("store") String store,
-            @Param("query") ListDiningBatchesQuery query);
+    long count(@Param("entity") String entity, @Param("store") String store,
+            @Param("query") ListDiningBatchesQuery query, @Param("numbers") List<String> numbers);
 
-    @Select(
-            "<script>SELECT b.batch_no,b.store_no,b.check_no AS original_check_no,b.status,b.source"
-                + " AS order_source,b.business_date,b.fulfillment,b.pay_mode,b.quote_ref AS"
-                + " quote_no,b.quote_hash,b.created_at,b.accepted_at,b.scheduled_at,b.version,"
-                + "b.frozen_request,b.table_no,CASE"
-                + " WHEN EXISTS ("
-                    + ANY_MEMBERSHIP
-                    + ") OR EXISTS (SELECT 1 FROM fnb_check_line_membership lm WHERE"
-                    + " lm.tenant_no=b.tenant_no AND lm.entity_no=b.entity_no AND lm.deleted=0 AND"
-                    + " lm.batch_no=b.batch_no AND lm.active_line_no IS NOT NULL)"
-                    + " OR EXISTS (SELECT 1 FROM fnb_order_line_portion ap WHERE ap.entity_no=b.entity_no AND"
-                    + " ap.batch_no=b.batch_no AND ap.status='ACTIVE' AND ap.deleted=0) THEN 1 ELSE 0 END"
-                    + " AS membership_authoritative"
-                    + FILTER
-                    + " ORDER BY b.created_at DESC,b.batch_no DESC LIMIT #{size} OFFSET"
-                    + " #{offset}</script>")
-    List<SourceRow> page(
-            @Param("entity") String entity,
-            @Param("store") String store,
-            @Param("query") ListDiningBatchesQuery query,
-            @Param("offset") long offset,
-            @Param("size") int size);
+    @Select("<script>SELECT b.batch_no,b.store_no,b.check_no AS original_check_no,b.status,b.source"
+            + " AS order_source,b.business_date,b.fulfillment,b.pay_mode,b.quote_ref AS"
+            + " quote_no,b.quote_hash,b.created_at,b.accepted_at,b.scheduled_at,b.version,"
+            + "b.frozen_request,b.table_no" + FILTER
+            + " ORDER BY b.created_at DESC,b.batch_no DESC LIMIT #{size} OFFSET #{offset}</script>")
+    List<SourceRow> page(@Param("entity") String entity, @Param("store") String store,
+            @Param("query") ListDiningBatchesQuery query, @Param("numbers") List<String> numbers,
+            @Param("offset") long offset, @Param("size") int size);
 
-    @Select(
-            "<script>SELECT DISTINCT b.batch_no," + DishOwnership.OWNER + " AS"
-                + " check_no FROM fnb_order_batch b JOIN fnb_order_line l ON"
-                + " l.tenant_no=b.tenant_no AND l.entity_no=b.entity_no AND l.batch_no=b.batch_no"
-                + " AND l.deleted=0 LEFT JOIN fnb_check_line_membership lm ON"
-                + " lm.tenant_no=l.tenant_no AND lm.entity_no=l.entity_no AND lm.deleted=0 AND"
-                + " lm.active_line_no=l.food_line_no LEFT JOIN fnb_check_batch_membership bm ON"
-                + " bm.tenant_no=b.tenant_no AND bm.entity_no=b.entity_no AND"
-                + " bm.batch_no=b.batch_no AND bm.deleted=0 AND bm.detached_at IS NULL"
-                + DishOwnership.JOIN_PORTIONS + " JOIN fnb_check c ON c.check_no=" + DishOwnership.OWNER + " AND "
-                    + SAFE_CHECK
-                    + " WHERE b.tenant_no='MAIN' AND b.entity_no=#{entity} AND b.store_no=#{store}"
-                    + " AND b.deleted=0 AND b.batch_no IN "
-                    + PAGE_NUMBERS
-                    + " ORDER BY batch_no,check_no LIMIT 10001</script>")
-    List<MembershipRow> currentChecks(
-            @Param("entity") String entity,
-            @Param("store") String store,
-            @Param("numbers") List<String> numbers);
+    @Select("<script>SELECT check_no FROM fnb_check WHERE tenant_no='MAIN' AND entity_no=#{entity}"
+            + " AND store_no=#{store} AND deleted=0 AND check_no IN " + DishOwnership.NUMBERS + "</script>")
+    List<String> liveChecks(@Param("entity") String entity, @Param("store") String store,
+            @Param("numbers") List<String> checks);
+
+    /** 已经移走的菜不能回退到原账单，失效或跨店的目标也不能出现在列表里。 */
+    default List<MembershipRow> visible(String entity, String store, List<Owner> owners) {
+        var pairs = owners.stream().filter(row -> row.foodLineNo() != null && row.checkNo() != null)
+                .map(row -> new MembershipRow(row.batchNo(), row.checkNo())).distinct().toList();
+        var numbers = pairs.stream().map(MembershipRow::checkNo).toList();
+        var live = new HashSet<>(DishOwnership.collect(numbers, group -> liveChecks(entity, store, group)));
+        return pairs.stream().filter(row -> live.contains(row.checkNo())).toList();
+    }
+
+    /** 未指定当前账单时，只解本页归属。 */
+    default List<MembershipRow> currentChecks(String entity, String store, List<String> numbers) {
+        return visible(entity, store, batchOwners(entity, store, numbers));
+    }
+
+    /** 是否发生归属变化与目标账单是否可见是两件事，已删菜上的有效归属也算。 */
+    @Select("<script>SELECT batch_no FROM fnb_check_batch_membership WHERE tenant_no='MAIN' AND entity_no=#{entity}"
+            + " AND deleted=0 AND detached_at IS NULL AND batch_no IN " + DishOwnership.NUMBERS
+            + " UNION SELECT batch_no FROM fnb_check_line_membership WHERE tenant_no='MAIN' AND entity_no=#{entity}"
+            + " AND deleted=0 AND active_line_no IS NOT NULL AND batch_no IN " + DishOwnership.NUMBERS
+            + " UNION SELECT batch_no FROM fnb_order_line_portion WHERE tenant_no='MAIN' AND entity_no=#{entity}"
+            + " AND deleted=0 AND status='ACTIVE' AND batch_no IN " + DishOwnership.NUMBERS + "</script>")
+    Set<String> authoritative(@Param("entity") String entity, @Param("numbers") List<String> numbers);
 
     @Select(
             "<script>SELECT b.batch_no,k.binding_no,k.payment_root_no,k.store_order_no,k.status AS"
@@ -107,7 +75,7 @@ public interface DiningBatchQueryMapper extends IndustryTableMapper<FnbOrderBatc
                 + " k.tenant_no=b.tenant_no AND k.entity_no=b.entity_no AND k.batch_no=b.batch_no"
                 + " AND k.deleted=0 WHERE b.tenant_no='MAIN' AND b.entity_no=#{entity} AND"
                 + " b.store_no=#{store} AND b.deleted=0 AND b.batch_no IN "
-                    + PAGE_NUMBERS
+                    + DishOwnership.NUMBERS
                     + " ORDER BY b.batch_no,k.binding_no LIMIT 10001</script>")
     List<BindingRow> bindings(
             @Param("entity") String entity,
@@ -158,8 +126,7 @@ public interface DiningBatchQueryMapper extends IndustryTableMapper<FnbOrderBatc
             LocalDateTime scheduledAt,
             long version,
             String frozenRequest,
-            String tableNo,
-            boolean membershipAuthoritative) {}
+            String tableNo) {}
 
     record MembershipRow(String batchNo, String checkNo) {}
 

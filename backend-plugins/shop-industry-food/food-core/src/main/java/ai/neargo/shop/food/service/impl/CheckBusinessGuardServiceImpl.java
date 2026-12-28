@@ -31,7 +31,7 @@ public class CheckBusinessGuardServiceImpl implements CheckBusinessGuardService 
 
     @Override
     public void lockBatchChecks(String e, String store, String batch) {
-        var owners = mapper.checkBusinessGuardSelectOrderBatch(e, store, batch, e, store, batch);
+        var owners = mapper.checkBusinessGuardSelectOrderBatch(e, store, batch);
         for (var owner : owners)
             if (owner.text("check_no") != null)
                 assertMutable(e, store, (String) owner.text("check_no"));
@@ -48,7 +48,7 @@ public class CheckBusinessGuardServiceImpl implements CheckBusinessGuardService 
     public void invalidateBatchShares(
             String e, String store, String batch, String actor, String reason) {
         for (var owner :
-                mapper.checkBusinessGuardSelectOrderBatch(e, store, batch, e, store, batch)) {
+                mapper.checkBusinessGuardSelectOrderBatch(e, store, batch)) {
             invalidateShares(e, store, owner.text("check_no"), actor, reason);
         }
     }

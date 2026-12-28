@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.config;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import org.springframework.core.env.Environment;
 import ai.neargo.common.data.scope.DataScopeRegistrar;
 import ai.neargo.shop.auth.ScopeDim;
@@ -21,7 +22,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.util.Map;
 
-/** Binds original cart CAS and address source rows to the same primary transaction. */
+/** Binds original cart CAS and address source rows to the same industry transaction. */
 @AutoConfiguration(afterName = "ai.neargo.shop.food.config.FoodAutoConfiguration")
 @ConditionalOnFoodEnabled
 @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
@@ -33,7 +34,7 @@ public class DiningDeliveryAutoConfiguration {
             CheckCartMapper cartRows,
             DiningDeliveryMapper addresses,
             ObjectMapper json,
-            @Qualifier("transactionManager") PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
             Environment environment) {
         if (!FoodFeatures.of(environment).delivery()) return FoodFeatures.disabled(DiningDeliveryService.class);
         return new DiningDeliveryServiceImpl(

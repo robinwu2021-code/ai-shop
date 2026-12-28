@@ -48,21 +48,18 @@ public class StoreRelinkHostFactsPortImpl implements StoreRelinkHostFactsPort {
               SELECT 1 FROM ord_payment r
               WHERE r.tenant_no=:tenant AND
                 (r.store_no=:store OR (r.entity_no=:entity AND (r.store_no IS NULL OR r.store_no='')))
-              UNION ALL
+            ) THEN TRUE ELSE FALSE END
+            """;
+
+    // 有归属且属于本店的售后已由上面的订单覆盖。仅剩两个关联号都找不到原单的售后。
+    private static final String ORPHAN_HISTORY = """
+            SELECT CASE WHEN EXISTS (
               SELECT 1 FROM ord_after_sale a
-              WHERE a.tenant_no=:tenant AND (
-                EXISTS (SELECT 1 FROM ord_store_order s
-                  WHERE s.tenant_no=a.tenant_no AND s.store_order_no=a.store_order_no AND
-                    (s.store_no=:store OR (s.entity_no=:entity AND (s.store_no IS NULL OR s.store_no=''))))
-                OR EXISTS (SELECT 1 FROM ord_pay_group o
-                  WHERE o.tenant_no=a.tenant_no AND o.pay_group_no=a.pay_group_no AND
-                    (o.store_no=:store OR (o.entity_no=:entity AND (o.store_no IS NULL OR o.store_no=''))))
-                OR (a.entity_no=:entity
+              WHERE a.tenant_no=:tenant AND a.entity_no=:entity
                   AND NOT EXISTS (SELECT 1 FROM ord_store_order s
                     WHERE s.tenant_no=a.tenant_no AND s.store_order_no=a.store_order_no)
                   AND NOT EXISTS (SELECT 1 FROM ord_pay_group o
-                    WHERE o.tenant_no=a.tenant_no AND o.pay_group_no=a.pay_group_no))
-              )
+                    WHERE o.tenant_no=a.tenant_no AND o.pay_group_no=a.pay_group_no)
             ) THEN TRUE ELSE FALSE END
             """;
 
@@ -85,7 +82,8 @@ public class StoreRelinkHostFactsPortImpl implements StoreRelinkHostFactsPort {
     @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, readOnly = true)
     public Facts inspect(String tenantNo, String entityNo, String storeNo) {
         var scope = Map.of("tenant", tenantNo, "entity", entityNo, "store", storeNo);
-        boolean trades = Boolean.TRUE.equals(trade.queryForObject(HISTORY, scope, Boolean.class));
+        boolean trades = Boolean.TRUE.equals(trade.queryForObject(HISTORY, scope, Boolean.class))
+                || Boolean.TRUE.equals(trade.queryForObject(ORPHAN_HISTORY, scope, Boolean.class));
         trades |= storeHistory("ord_industry_order_source", scope);
         for (String table : OPTIONAL_STORE_HISTORY) {
             trades |= present(table) && storeHistory(table, scope);

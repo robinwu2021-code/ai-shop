@@ -72,14 +72,14 @@ public interface ReachMatchMapper extends PlatformSqlMapper {
     List<CellHitRow> cellHits(@Param("tokens") List<String> tokens, @Param("storeNo") String storeNo);
 
     /**
-     * 门店属性快照的<b>版本探针</b>（ADR-034）：影响判定的五张表、每张表的
+     * 门店属性快照的<b>版本探针</b>（ADR-034）：影响判定的四张表、每张表的
      * {@code COUNT(*)} 与 {@code SUM(version)}，<b>拼成一个字符串</b>。
      *
      * <p>为什么是这两个量：新增/物理删改变 {@code COUNT(*)}；{@code updateById} 走 MyBatis-Plus 乐观锁
      * （{@code BaseEntity.version} 带 {@code @Version}）必然递增 {@code version}。于是 insert / update / delete
      * 三种写操作都会改变它，<b>且与时间精度无关</b> —— 同一毫秒内的修改也测得出来。
      *
-     * <p>★ <b>为什么是拼接而不是相加</b>（2026-10-10 改）。第一版把这 10 个聚合<b>加成一个数</b>，
+     * <p>★ <b>为什么是拼接而不是相加</b>（2026-10-10 改）。第一版把这些聚合<b>加成一个数</b>，
      * 那是有损的，而且碰撞一点都不难凑：
      * <ul>
      *   <li>跨表抵消：{@code mch_store} 删掉一行（−1）、{@code mch_store_service_area} 插进一行（+1）→ 和不变；</li>
@@ -102,18 +102,25 @@ public interface ReachMatchMapper extends PlatformSqlMapper {
      * 漏一处的症状是「商家改完范围，买家几十秒内看不到」，而且不报错。
      * 探针让正确性由机器保证，新增写路径不需要任何人记得接线。
      */
+    default String snapshotVersion() {
+        return storeVersion() + "/" + fulfillmentVersion();
+    }
+
+    /** 每张表一次扫描同时计算行数和版本总和，两个探针由缓存放在同一快照中读。 */
     @Select("""
             SELECT CONCAT_WS('/',
-                   (SELECT COUNT(*) FROM mch_entity),
-                   (SELECT COALESCE(SUM(version), 0) FROM mch_entity),
-                   (SELECT COUNT(*) FROM mch_store),
-                   (SELECT COALESCE(SUM(version), 0) FROM mch_store),
-                   (SELECT COUNT(*) FROM mch_store_service_area),
-                   (SELECT COALESCE(SUM(version), 0) FROM mch_store_service_area),
-                   (SELECT COUNT(*) FROM mch_store_fulfillment),
-                   (SELECT COALESCE(SUM(version), 0) FROM mch_store_fulfillment))
+                (SELECT CONCAT_WS('/',COUNT(*),COALESCE(SUM(version),0)) FROM mch_entity),
+                (SELECT CONCAT_WS('/',COUNT(*),COALESCE(SUM(version),0)) FROM mch_store))
             """)
-    String snapshotVersion();
+    String storeVersion();
+
+    /** 保持原版本串的范围项、履约配置顺序，任一表变化均触发重新装载。 */
+    @Select("""
+            SELECT CONCAT_WS('/',
+                (SELECT CONCAT_WS('/',COUNT(*),COALESCE(SUM(version),0)) FROM mch_store_service_area),
+                (SELECT CONCAT_WS('/',COUNT(*),COALESCE(SUM(version),0)) FROM mch_store_fulfillment))
+            """)
+    String fulfillmentVersion();
 
     /** 行政级/聚落级命中的一行 */
     record AreaHitRow(String storeNo, String areaNo, String mode) {

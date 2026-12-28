@@ -985,22 +985,30 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         // 后付点菜单的钱由结账单收，统计不能再算一次
         sub.setOrderKind(command.mode() == Mode.POSTPAY ? StoreOrderService.KIND_DINE_BATCH
                 : StoreOrderService.KIND_NORMAL);
+        if (command.mode() == Mode.POSTPAY) sub.setDineIdemKey(intent.getIdemKey());
         sub.setRequireBuyerConfirm(guard.buyerConfirm() ? 1 : 0);
         sub.setBuyerNickname(guard.buyerNickname());
-        ai.neargo.shop.trade.order.StoreOrderWriter.insert(subOrders, projection, sub, staff);
+        ai.neargo.shop.trade.order.StoreOrderWriter.insert(subOrders, projection, sub, staff,
+                command.mode() == Mode.POSTPAY ? order : null);
         var allocations = new ArrayList<Allocation>();
         var evidence = new ArrayList<Object>();
+        // 占用建单锁期间只解析一次冻结方案。同一套餐行可含多个独立计价的组件。
+        Plan frozenDemand = binding.getDemandPlanSnapshot() == null
+                ? null : json.readValue(binding.getDemandPlanSnapshot(), Plan.class);
+        var units = new HashMap<String, String>();
+        if (frozenDemand != null) {
+            for (var branch : frozenDemand.branches()) {
+                units.putIfAbsent(branch.sourceComponentRef(), branch.unit());
+            }
+        }
+        record PriceKey(String line, String component) {}
+        var prices = new HashMap<PriceKey, PricingCheckoutPort.LineVO>();
+        for (var line : quote.lines()) {
+            prices.putIfAbsent(new PriceKey(line.sourceLineNo(), line.componentRef()), line);
+        }
         for (var component : prepared.source().composition()) {
             var unit = component.unit();
-            var priced =
-                    quote.lines().stream()
-                            .filter(
-                                    line ->
-                                            unit.sourceLineNo().equals(line.sourceLineNo())
-                                                    && unit.componentRef()
-                                                            .equals(line.componentRef()))
-                            .findFirst()
-                            .orElse(null);
+            var priced = prices.get(new PriceKey(unit.sourceLineNo(), unit.componentRef()));
             boolean included = component.kind() == Kind.BUNDLE_INCLUDED;
             if ((priced == null) != included) throw conflict();
             long receivable = included ? 0 : priced.receivableMinor();
@@ -1020,18 +1028,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             item.setPrice(unit.unitPrice().minor());
             item.setQty(billingQuantity(unit.quantity()));
             item.setSaleQuantity(unit.quantity());
-            Plan frozenDemand =
-                    binding.getDemandPlanSnapshot() == null
-                            ? null
-                            : json.readValue(binding.getDemandPlanSnapshot(), Plan.class);
-            String physicalUnit =
-                    frozenDemand == null
-                            ? "EA"
-                            : frozenDemand.branches().stream()
-                                    .filter(b -> unit.componentRef().equals(b.sourceComponentRef()))
-                                    .map(b -> b.unit())
-                                    .findFirst()
-                                    .orElse("EA");
+            String physicalUnit = units.getOrDefault(unit.componentRef(), "EA");
             item.setQuantityUnit(physicalUnit);
             item.setSourceComponentRef(unit.componentRef());
             item.setAmount(unit.baseAmount().minor());
@@ -1153,9 +1150,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 command.mode().name(),
                 sub.getStatus(),
                 false,
-                binding.getDemandPlanSnapshot() == null
-                        ? null
-                        : json.readValue(binding.getDemandPlanSnapshot(), Plan.class));
+                frozenDemand);
     }
 
     /**

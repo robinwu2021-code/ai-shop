@@ -46,6 +46,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class BrandPromotionCostServiceImpl implements BrandPromotionCostService {
     private final JdbcTemplate db;
+    private final BrandCostOrderFacts trade;
     private final BrandPromotionScopePort organization;
     private final ActivityCommandDeduplicator commands;
     private final ObjectMapper json;
@@ -54,7 +55,9 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
 
     public BrandPromotionCostServiceImpl(@Qualifier("transactionManager") PlatformTransactionManager manager,
             BrandPromotionScopePort organization, ActivityCommandDeduplicator commands, ObjectMapper json,
-            RefundQuantityFactsPort refunds, MarketingCurrency currencies) {
+            RefundQuantityFactsPort refunds, MarketingCurrency currencies,
+            BrandCostOrderFacts trade) {
+        this.trade = trade;
         if (!(manager instanceof DataSourceTransactionManager data)) {
             throw new IllegalStateException("Core JDBC transaction required");
         }
@@ -150,8 +153,7 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
         // 只有连锁活动会走到这里，没有发布时冻结的分摊约定就不能成交
         if (frozen.isEmpty()) conflict();
         if(!text(frozen.getFirst(),"resource_no").equals(fact.activityNo()))conflict();
-        var items = db.queryForList("SELECT id,qty,amount FROM ord_item WHERE tenant_no=? AND store_order_no=? "
-                + "AND deleted=0 ORDER BY id", tenant, fact.subOrderNo());
+        var items = trade.activeItems(tenant, fact.subOrderNo());
         var parts = CouponCalculation.allocate(fact.amountMinor(), items.stream().map(i -> value(i, "amount")).toList());
         var basis = new ArrayList<Line>();
         for (int i = 0; i < items.size(); i++) {
@@ -172,23 +174,23 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
         var fixed = snapshots(tenant, "COUPON", version);
         if (fixed.size() != 1) conflict();
         var c = fact.command();
-        var subs = db.queryForList("SELECT COALESCE(pay_group_no,store_order_no) AS order_no FROM ord_store_order WHERE tenant_no=? AND store_order_no=? "
-                + "AND entity_no=? AND store_no=?", tenant, c.sourceRef().sourceNo(), c.entityNo(), c.storeNo());
+        var subs = trade.parent(tenant, c.sourceRef().sourceNo(), c.entityNo(), c.storeNo());
         if (subs.size() != 1) conflict();
         var basis = new ArrayList<Line>();
+        var originalItems = trade.originalItems(tenant, c.sourceRef().sourceNo());
+        var quantities = new HashMap<Long, Integer>();
+        for (var item : originalItems) {
+            quantities.put(value(item, "id"), Math.toIntExact(value(item, "qty")));
+        }
         for (var allocation : fact.couponAllocations()) {
             if ("__FREIGHT__".equals(allocation.orderLineNo())) {
                 basis.add(new Line(0, 1, allocation.discountMinor()));
             } else {
                 long id = Long.parseLong(allocation.orderLineNo().substring(2));
-                var rows = db.queryForList("SELECT qty FROM ord_item WHERE tenant_no=? AND id=? AND store_order_no=?",
-                        tenant, id, c.sourceRef().sourceNo());
-                if (rows.size() != 1) conflict();
-                basis.add(new Line(id, (int)value(rows.getFirst(), "qty"), allocation.discountMinor()));
+                if (!quantities.containsKey(id)) conflict();
+                basis.add(new Line(id, quantities.get(id), allocation.discountMinor()));
             }
         }
-        var originalItems=db.queryForList("SELECT id,qty FROM ord_item WHERE tenant_no=? AND store_order_no=?",
-                tenant,c.sourceRef().sourceNo());
         for(var item:originalItems) {
             long id=value(item,"id");
             if(basis.stream().noneMatch(line->line.itemId()==id))basis.add(new Line(id,(int)value(item,"qty"),0));
@@ -202,11 +204,11 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
         if (!frozenStores(snapshot).contains(new Store(store, entity)) || amount <= 0
                 || basis.stream().mapToLong(Line::costMinor).reduce(0, Math::addExact) != amount) conflict();
         // 不拿快照的币种和订单比：旧活动标 CNY、卖的是 TWD 订单。出账时按订单币种分开
-        if(orderFacts(tenant,order).size()!=1)conflict();
+        if(trade.payment(tenant,order).size()!=1)conflict();
         String content = json.writeValueAsString(Arrays.asList(type,no,version,order,sub,entity,store,amount,basis));
         String hash = Digests.sha256Hex(content);
         db.update("INSERT INTO pmt_brand_cost_source(tenant_no,source_type,source_no,resource_version,order_no,"
-                + "sub_order_no,consumer_entity_no,store_no,total_amount,basis_json,payload_hash,created_at) "
+                + "sub_order_no,consumer_entity_no,store_no,total_minor,basis_json,payload_hash,created_at) "
                 + "VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id", tenant,type,no,version,order,sub,
                 entity,store,amount,json.writeValueAsString(basis),hash,now());
         String original = db.queryForObject("SELECT payload_hash FROM pmt_brand_cost_source WHERE tenant_no=? "
@@ -319,10 +321,10 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
                 + "AND p.resource_type=s.source_type AND p.resource_version=s.resource_version WHERE p.tenant_no=? "
                 + "AND p.management_no=? AND p.brand_no=? AND p.issuer_entity_no=? ORDER BY s.id FOR UPDATE",args);
         for(var source:sources) {
-            var orders=orderFacts(actor.tenantNo(),text(source,"order_no")).stream()
+            var orders=trade.payment(actor.tenantNo(),text(source,"order_no")).stream()
                     .filter(o->o.get("paid_at")!=null && value(o,"paid_at")<=through.toEpochMilli()).toList();
             if(orders.isEmpty())continue;
-            var original=PromotionCostShares.allocate(value(source,"total_amount"),(int)value(source,"headquarters_bp"),
+            var original=PromotionCostShares.allocate(value(source,"total_minor"),(int)value(source,"headquarters_bp"),
                     (int)value(source,"store_bp"));
             recordFact(source,"PAID"+Digests.sha256Hex(text(source,"order_no")).substring(0,60),"PAID",original,
                     Instant.ofEpochMilli(value(orders.getFirst(),"paid_at")));
@@ -356,12 +358,6 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
         }
     }
 
-    /** 币种和付款时间；柜台单没有合并支付单，从门店订单上取 */
-    private List<Map<String,Object>> orderFacts(String tenant,String order) {
-        var grouped=db.queryForList("SELECT currency,paid_at FROM ord_pay_group WHERE tenant_no=? AND pay_group_no=?",tenant,order);
-        return grouped.isEmpty() ? db.queryForList("SELECT currency,paid_at FROM ord_store_order WHERE tenant_no=? "
-                + "AND store_order_no=? AND pay_group_no IS NULL",tenant,order) : grouped;
-    }
 
     private void recordFact(Map<String,Object> source,String event,String kind,PromotionCostShares.Shares shares,Instant at) {
         String hq=text(source,"issuer_entity_no"),store=text(source,"consumer_entity_no");
@@ -390,7 +386,7 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
                 a.tenantNo(),a.managementNo(),a.brandNo(),a.entityNo(),expense,Timestamp.from(through));
         var paidIn=new HashMap<String,String>();
         return facts.stream().filter(f->currency.equals(paidIn.computeIfAbsent(text(f,"order_no"),
-                order->text(orderFacts(a.tenantNo(),order).getFirst(),"currency")))).toList();
+                order->text(trade.payment(a.tenantNo(),order).getFirst(),"currency")))).toList();
     }
     private BrandPromotionScopePort.Brand scope(ActivityActor a) {
         if(a.brandNo()==null || a.managementNo()==null)throw BizException.of(ErrorCode.FORBIDDEN);

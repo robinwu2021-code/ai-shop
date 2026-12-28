@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.transition;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -38,6 +39,8 @@ import ai.neargo.shop.trade.order.transition.impl.MybatisStatusStore;
 import ai.neargo.shop.trade.order.transition.impl.StatusLogStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.beans.BeanUtils;
 
 import java.util.List;
@@ -168,6 +171,7 @@ public class TradeStatusWriter {
     }
 
     /** Original channel fulfillment uses a proof-gated CAS and the same order state machine. */
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, propagation = Propagation.MANDATORY)
     public Fired<OrderStatus, OrderEvent> channelFulfillment(
             OrdSubOrder sub, String fulfillmentNo, String kind, String actorNo, StatusNote note,
             boolean buyerConfirm) {
@@ -187,9 +191,12 @@ public class TradeStatusWriter {
                         : List.of(OrdSubOrder.WAIT_FULFILL, "FULFILLING").contains(from)
                           && List.of("FULFILLING", "COMPLETED").contains(to);
                 if (aggregate != Aggregate.ORDER || !sub.getStoreOrderNo().equals(no) || !valid) return false;
-                return DataScopeContext.executeWithoutScope(() -> casMapper.casChannelFulfillment(
-                        no, fulfillmentNo, IndustryFulfillmentCodes.kind(kind), from, to,
-                        java.time.LocalDateTime.now(), completionTime)) == 1;
+                return DataScopeContext.executeWithoutScope(() -> {
+                    String code = IndustryFulfillmentCodes.kind(kind);
+                    Long proofId = casMapper.lockChannelProof(no, fulfillmentNo, code);
+                    return proofId != null && casMapper.casChannelFulfillment(proofId, no, fulfillmentNo, code,
+                            from, to, java.time.LocalDateTime.now(), completionTime) == 1;
+                });
             }
         };
         var guardedGate = new StateTransitionGate(channelStore, new StatusLogStore(channelLogs), SignalPublisher.NONE);

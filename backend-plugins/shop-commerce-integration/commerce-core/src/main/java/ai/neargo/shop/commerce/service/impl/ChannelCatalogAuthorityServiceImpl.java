@@ -83,10 +83,13 @@ public final class ChannelCatalogAuthorityServiceImpl implements ChannelCatalogA
     }
 
     private List<Query> candidates(IdentityQuery q) {
-        return DataScopeContext.executeWithoutScope(() -> read.execute(tx ->
-                data.connections.findFoodCatalogCandidates(q).stream()
+        return DataScopeContext.executeWithoutScope(() -> read.execute(tx -> {
+            var profiles = data.connections.verifiedProfiles(q);
+            if (profiles.isEmpty()) return List.of();
+            return data.connections.findFoodCatalogCandidates(q, profiles).stream()
                         .map(c -> new Query(q.entityNo(), q.storeNo(), c.getConnectionNo(), c.getActiveRevisionNo()))
-                        .toList()));
+                        .toList();
+        }));
     }
 
     @Override

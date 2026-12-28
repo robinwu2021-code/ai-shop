@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.config;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.food.lifecycle.ServiceSlotLifecycle;
 import ai.neargo.shop.food.mapper.DiningChannelMappers.ChannelImportGuardMapper;
@@ -57,7 +58,7 @@ public class FoodChannelOrderAutoConfiguration {
             OrderBatchMapper batches,
             SalesQuotaClaimService quotas,
             ObjectMapper json,
-            @Qualifier("transactionManager") PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
             ObjectProvider<Clock> clocks,
             ObjectProvider<ServiceSlotLifecycle> slots) {
         return new DiningChannelSourceStore(

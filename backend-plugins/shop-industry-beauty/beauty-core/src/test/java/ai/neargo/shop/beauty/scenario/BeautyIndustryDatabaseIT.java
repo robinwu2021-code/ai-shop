@@ -90,9 +90,12 @@ public class BeautyIndustryDatabaseIT {
             }
         });
         assertTrue(failures.isEmpty(), String.join("\n", failures));
-        // 带触发器的三张旧表已删（TDD-美业库表第二批）
-        assertEquals(List.of(), industry.queryForList("SELECT trigger_name FROM information_schema.triggers"
-                + " WHERE trigger_schema=DATABASE()", String.class));
+        // 只有未结束段的来源和技师仍需同步。
+        assertEquals(List.of("bty_booking_segment_ad", "bty_booking_segment_ai", "bty_booking_segment_au",
+                "bty_resource_segment_ad", "bty_resource_segment_ai", "bty_resource_segment_au",
+                "bty_segment_scope_bi", "bty_segment_scope_bu"),
+                industry.queryForList("SELECT trigger_name FROM information_schema.triggers"
+                + " WHERE trigger_schema=DATABASE() ORDER BY 1", String.class));
     }
 
     private static Class<?> entity(Class<?> mapper) {

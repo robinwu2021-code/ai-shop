@@ -338,7 +338,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
                 endAt + "\n" + allowOverlap, requestKey, null, () -> c -> prolong(c, endAt, allowOverlap));
     }
 
-    /** 关单与建单同一权限（§7 Q3）；关单条件全在 {@code closeFrozenScope} 的 SQL 里核对。 */
+    /** 关单与建单同一权限（§7 Q3）；{@code closeFrozenScope} 在本事务锁定子行并核对关单条件。 */
     @Override
     public WorkOrderDetailVO closeWorkOrder(String entity, String store, String actor, String workOrder,
             CloseWorkOrderReq request, String requestKey) {

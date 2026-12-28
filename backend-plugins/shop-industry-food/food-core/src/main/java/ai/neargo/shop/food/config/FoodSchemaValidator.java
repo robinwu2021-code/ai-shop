@@ -58,8 +58,8 @@ public final class FoodSchemaValidator {
     /**
      * 三个库各查各的表，只要求已打开的功能用到的表；缺的带上库名（industry:、trade:，不带的是主库）。
      *
-     * <p>餐饮私有迁移只在单库时用：主库里没有它的历史、行业库又单独绑了，说明各库是按建表脚本建的，
-     * 就只核对表结构，不查迁移历史。
+     * <p>私有迁移要求主库兼交易库（可另绑行业库）。交易库与行业库均独立时只核对分库脚本结构，
+     * 主库在切换前留下的私有历史不能触发迁移或阻塞启动。
      */
     public FoodSchemaReady initialize(
             DataSource source,
@@ -70,6 +70,8 @@ public final class FoodSchemaValidator {
         if (mode == FoodProperties.MigrationMode.OFF) return FoodSchemaReady.off();
         boolean separateTrade = source != trade;
         boolean separateIndustry = source != industry;
+        require(!separateTrade || mode != FoodProperties.MigrationMode.MIGRATE,
+                "private food migration refused with separate trade datasource; use VALIDATE");
         if (mode == FoodProperties.MigrationMode.VALIDATE) source = readOnly(source);
         Map<String, Set<String>> expected = expectedColumns();
         expected.keySet().removeAll(FoodIndustryTables.retired());
@@ -78,7 +80,7 @@ public final class FoodSchemaValidator {
         require(tradeFacts.containsKey("prd_goods"), "missing trade fact: prd_goods");
         require(tradeFacts.containsKey("ord_pay_group"), "missing trade fact: ord_pay_group");
         boolean scripted = separateIndustry && mode == FoodProperties.MigrationMode.VALIDATE
-                && !before.containsKey(HISTORY);
+                && (separateTrade || !before.containsKey(HISTORY));
         String version = scripted ? SCRIPTED : migrated(source, before, expected.keySet(), mode);
 
         expected.keySet().removeAll(features.unusedTables());
@@ -160,8 +162,8 @@ public final class FoodSchemaValidator {
         }
         var current = flyway.info().current();
         require(
-                current != null && "52".equals(current.getVersion().getVersion()),
-                "food migration version must be 52");
+                current != null && "53".equals(current.getVersion().getVersion()),
+                "food migration version must be 53");
         return current.getVersion().getVersion();
     }
 

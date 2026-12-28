@@ -14,7 +14,7 @@ import org.springframework.context.annotation.Bean;
 @AutoConfiguration
 public class FoodMediaRefAutoConfiguration {
     static final List<Ref> REFS = List.of(
-            new Ref("industry", "fnb_config_revision", "definition_snapshot", "餐饮配置 · 历史图片", "revision_no"));
+            new Ref("industry", "ind_config_revision", "definition_snapshot", "餐饮配置 · 历史图片", "policy_version_no"));
 
     @Bean
     public MediaRefDeclaration foodMediaRefDeclaration() {

@@ -1,6 +1,7 @@
 package ai.neargo.shop.promotion.cost;
 
 import ai.neargo.shop.promotion.cost.impl.BrandPromotionCostServiceImpl;
+import ai.neargo.shop.promotion.cost.impl.BrandCostOrderFacts;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -192,8 +193,7 @@ class BrandPromotionCostNativeMysqlTest {
                     "ord_pay_group","ord_store_order","ord_item"))db.execute("DROP TABLE IF EXISTS "+table);
             String ddl=Files.readString(Path.of("../shop-app/src/main/resources/db/migration/V652__brand_promotion.sql"));
             for(String sql:ddl.split(";"))if(sql.contains("CREATE TABLE pmt_brand_cost_"))
-                // 来源表的金额列已改名（V14），核算单和事实表没改
-                db.execute(sql.contains("pmt_brand_cost_source")?sql.replace("total_minor","total_amount"):sql);
+                db.execute(sql);
             db.execute("CREATE TABLE sys_idempotent(id bigint AUTO_INCREMENT PRIMARY KEY,"
                     +"idem_key varchar(128) NOT NULL,"
                     +"endpoint varchar(128) NOT NULL,user_no varchar(64),request_hash varchar(64),result_json text,"
@@ -220,7 +220,7 @@ class BrandPromotionCostNativeMysqlTest {
             refunds=new RefundQuantityFactsPortImpl(json,journal);
             var commands=new ActivityCommandDeduplicator(new RequestIdempotencyPortImpl(mapper,json),json);
             cost=new BrandPromotionCostServiceImpl(manager,organization,commands,json,
-                    refunds,currencies);
+                    refunds,currencies,new BrandCostOrderFacts(ds));
         }
         <T>T run(Supplier<T> action) { return tx.execute(status->action.get()); }
         void refund(String no,int qty,long at) {

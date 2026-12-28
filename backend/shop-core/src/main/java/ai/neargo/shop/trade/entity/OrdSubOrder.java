@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.common.Fulfillments;
 
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import com.baomidou.mybatisplus.annotation.TableField;
@@ -47,6 +48,11 @@ public class OrdSubOrder extends BaseEntity {
     /** 订单类型 NORMAL / QUICK_PAY / DINE_BATCH，建单写定；不写时库默认 NORMAL */
     @TableField(updateStrategy = FieldStrategy.NEVER)
     private String orderKind;
+
+    /** 后付批次取自本次建单已加锁的意图。仅写入时使用，不随普通订单查询或接口返回。 */
+    @JsonIgnore
+    @TableField(select = false, updateStrategy = FieldStrategy.NEVER)
+    private String dineIdemKey;
 
     /** 建单的操作员；顾客自助为空 */
     @TableField(updateStrategy = FieldStrategy.NEVER)

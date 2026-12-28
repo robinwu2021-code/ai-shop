@@ -6,8 +6,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import ai.neargo.shop.fulfillment.entity.FulBatch;
-import ai.neargo.shop.fulfillment.mapper.FulfillmentMappers.BatchMapper;
+import ai.neargo.shop.store.entity.CmtArrivalBatch;
+import ai.neargo.shop.store.mapper.CommunityMappers.ArrivalBatchMapper;
 import ai.neargo.shop.fulfillment.service.impl.DispatchServiceImpl;
 import ai.neargo.shop.spi.trade.FulfillmentStatsPort;
 import ai.neargo.shop.spi.user.PickupDirectoryPort;
@@ -22,7 +22,7 @@ class ArrivalBatchPlanTimeTest {
 
     @Test
     void planIsEightInTheMorningOfTheBusinessDay() {
-        var batches = mock(BatchMapper.class);
+        var batches = mock(ArrivalBatchMapper.class);
         when(batches.selectList(any())).thenReturn(List.of());
         var pickup = new PickupDirectoryPort.PickupRow("P1", "自提点", "C1", "社区", "STORE", "ENABLED");
         var directory = mock(PickupDirectoryPort.class);
@@ -38,7 +38,7 @@ class ArrivalBatchPlanTimeTest {
             TimeZone.setDefault(zone);
         }
 
-        var row = ArgumentCaptor.forClass(FulBatch.class);
+        var row = ArgumentCaptor.forClass(CmtArrivalBatch.class);
         verify(batches).insert(row.capture());
         assertThat(Instant.ofEpochMilli(row.getValue().getPlanArriveAt())).isEqualTo("2026-12-26T00:00:00Z");
     }

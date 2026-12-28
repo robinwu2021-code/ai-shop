@@ -55,6 +55,7 @@ class HandoverReportsTest {
     private final ReturnItemMapper returns = mock(ReturnItemMapper.class);
     private JdbcTemplate sql;
     private OrderBatchMapper batches;
+    private MybatisConfiguration configuration;
     private HandoverReports reports;
 
     @BeforeEach
@@ -68,7 +69,7 @@ class HandoverReportsTest {
         sql.execute("ALTER TABLE fnb_order_batch ADD COLUMN IF NOT EXISTS stock_status VARCHAR(16)");
         sql.execute("ALTER TABLE fnb_order_batch ADD COLUMN IF NOT EXISTS stock_change_no BIGINT DEFAULT 0");
         sql.execute("ALTER TABLE fnb_order_batch ADD COLUMN IF NOT EXISTS stock_next_at DATETIME(3)");
-        var configuration = new MybatisConfiguration();
+        configuration = new MybatisConfiguration();
         configuration.setMapUnderscoreToCamelCase(true);
         for (Class<?> mapper : List.of(OrderBatchMapper.class, OrderLineMapper.class, OperationReceiptMapper.class))
             configuration.addMapper(mapper);
@@ -85,6 +86,21 @@ class HandoverReportsTest {
         reports = new HandoverReports(batches, session.getMapper(OrderLineMapper.class), returns,
                 session.getMapper(OperationReceiptMapper.class), json, () -> retail, () -> kitchen,
                 Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    @Test
+    void limitAppliesAfterRemovingAlreadyReportedAndMissingHandovers() {
+        batch("EMPTY", "PREPAY", "DINE_IN");
+        batch("DONE", "PREPAY", "DINE_IN");
+        handover("DONE", "H1", 8, "A", 1);
+        report("DONE", "H1", "page");
+        batch("DUE", "PREPAY", "DINE_IN");
+        handover("DUE", "H2", 5, "A", 1);
+        var budget = new FoodReadBudget(configuration);
+        assertThat(batches.unreportedHandovers(utc(NOW.minus(Duration.ofDays(7))),
+                utc(NOW.minus(Duration.ofMinutes(1))), 1)).extracting(FnbOrderBatch::getBatchNo)
+                .containsExactly("DUE");
+        budget.verify("handover after reported batch", 3);
     }
 
     @Test

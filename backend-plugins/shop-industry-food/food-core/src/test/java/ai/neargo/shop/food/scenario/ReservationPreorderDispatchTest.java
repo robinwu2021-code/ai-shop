@@ -74,6 +74,7 @@ class ReservationPreorderDispatchTest {
                 + "store_no VARCHAR(32),version BIGINT DEFAULT 0,deleted INT DEFAULT 0,created_at TIMESTAMP,"
                 + "created_by VARCHAR(32),updated_at TIMESTAMP,updated_by VARCHAR(32),status VARCHAR(24),";
         db.execute("CREATE TABLE fnb_reservation_preorder(" + common + "preorder_no VARCHAR(64),reservation_no VARCHAR(64),"
+                + "cutoff_at TIMESTAMP(3) NOT NULL,selection_snapshot JSON NOT NULL,"
                 + "active_reservation_no VARCHAR(64),cart_no VARCHAR(64),batch_no VARCHAR(64),prepare_actor VARCHAR(64),"
                 + "convert_actor VARCHAR(64),conversion_hash CHAR(64),conversion_request VARCHAR(4000),"
                 + "send_attempts INT DEFAULT 0 NOT NULL,send_next_at TIMESTAMP(3),send_error VARCHAR(64))");
@@ -87,7 +88,8 @@ class ReservationPreorderDispatchTest {
         db.update("INSERT INTO fnb_check(entity_no,store_no,status,check_no,pay_mode)"
                 + " VALUES('E','S','OPEN','CHECK','POSTPAY')");
         db.update("INSERT INTO fnb_reservation_preorder(entity_no,store_no,status,preorder_no,reservation_no,"
-                + "active_reservation_no) VALUES('E','S','DRAFT','PRE','RES','RES')");
+                + "active_reservation_no,cutoff_at,selection_snapshot) VALUES('E','S','DRAFT','PRE','RES','RES',?,'[]')",
+                utc(NOW));
         var configuration = new MybatisConfiguration();
         configuration.setMapUnderscoreToCamelCase(true);
         configuration.addMapper(ReservationPreorderMapper.class);

@@ -200,112 +200,6 @@ SELECT p.point_code, 'BIZ_ROLE_PERMS', p.name, p.point_code, 'IMPLEMENTED', p.ui
         UNION ALL SELECT 'biz:staff:pwd-reset' AS point_code, '重发员工临时密码' AS name, 1 AS ui_ready, 810 AS sort) p
  WHERE NOT EXISTS (SELECT 1 FROM sys_function_point x WHERE x.point_code = p.point_code);
 
--- 交易设计表（n_trade_full）：旧库设置已从代码里清掉（TDD-交易域旧库配置清理 C2），门店单、活动事实、
--- 线下收款、退款只走设计表。测试库仍由旧主库迁移链生成（还有 Mapper 在用旧表，C4 前不能整体换），
--- 这里按 docs/technical/design/schema/ddl/05-n_trade.sql 补上设计表与设计列；旧列保留，补的列可空。
-CREATE TABLE IF NOT EXISTS ord_payment
-(
-    id bigint NOT NULL AUTO_INCREMENT,
-    tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
-    record_no varchar(32) DEFAULT NULL,
-    entity_no varchar(32) DEFAULT NULL,
-    store_no varchar(32) DEFAULT NULL,
-    amount_minor bigint NOT NULL DEFAULT 0,
-    currency char(3) DEFAULT NULL,
-    method varchar(16) DEFAULT NULL,
-    pay_group_no varchar(32) DEFAULT NULL,
-    biz_type varchar(16) DEFAULT NULL,
-    biz_no varchar(64) DEFAULT NULL,
-    store_order_no varchar(32) DEFAULT NULL,
-    source varchar(16) DEFAULT NULL,
-    purpose varchar(16) DEFAULT NULL,
-    note varchar(400) DEFAULT NULL,
-    received_at datetime(3) DEFAULT NULL,
-    status varchar(10) DEFAULT NULL,
-    corrected tinyint NOT NULL DEFAULT 0,
-    corrects_record_no varchar(32) DEFAULT NULL,
-    recorded_by varchar(32) DEFAULT NULL,
-    cash_shift_no varchar(32) DEFAULT NULL,
-    pay_order_no varchar(64) DEFAULT NULL,
-    pay_channel varchar(32) DEFAULT NULL,
-    trade_no varchar(128) DEFAULT NULL,
-    connection_no varchar(32) DEFAULT NULL,
-    redemption_no varchar(32) DEFAULT NULL,
-    quantity decimal(20,6) NOT NULL DEFAULT 0,
-    unit varchar(32) DEFAULT NULL,
-    reversal_no varchar(32) DEFAULT NULL,
-    external_receipt_ref varchar(256) DEFAULT NULL,
-    property_no varchar(32) DEFAULT NULL,
-    room_ref varchar(64) DEFAULT NULL,
-    external_ref varchar(64) DEFAULT NULL,
-    split_share_no varchar(32) DEFAULT NULL,
-    exception_reason varchar(32) DEFAULT NULL,
-    refund_no varchar(32) DEFAULT NULL,
-    deleted tinyint NOT NULL DEFAULT 0,
-    request_key varchar(64) DEFAULT NULL,
-    offline_request_hash char(64) DEFAULT NULL,
-    offline_history TEXT NULL,
-    pay_entry varchar(32) DEFAULT NULL,
-    version bigint NOT NULL DEFAULT 0,
-    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    created_by varchar(64) DEFAULT NULL,
-    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    updated_by varchar(64) DEFAULT NULL,
-    PRIMARY KEY (id),
-    CONSTRAINT uk_ord_payment_offline_record_no UNIQUE (tenant_no,record_no),
-    CONSTRAINT uk_ord_payment_entity_no_source_request_key UNIQUE (entity_no,source,request_key),
-    CONSTRAINT uk_ord_payment_pay_order_no UNIQUE (pay_order_no,store_order_no),
-    CONSTRAINT uk_ord_payment_redemption_n UNIQUE (redemption_no),
-    CONSTRAINT uk_ord_payment_reversal_no UNIQUE (reversal_no)
-);
-CREATE TABLE IF NOT EXISTS ord_terminal_payment
-(
-    id bigint NOT NULL AUTO_INCREMENT,
-    tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
-    attempt_no varchar(32) NOT NULL,
-    entity_no varchar(32) NOT NULL,
-    store_no varchar(32) NOT NULL,
-    pay_group_no varchar(32) DEFAULT NULL,
-    store_order_no varchar(32) NOT NULL,
-    terminal_no varchar(64) DEFAULT NULL,
-    entry varchar(24) NOT NULL,
-    present_as varchar(8) DEFAULT NULL,
-    pay_order_no varchar(100) DEFAULT NULL,
-    amount_minor bigint NOT NULL,
-    currency char(3) NOT NULL,
-    product_code varchar(32) DEFAULT NULL,
-    status varchar(12) NOT NULL,
-    active_key varchar(32) GENERATED ALWAYS AS (CASE WHEN status IN ('CREATING','PENDING','UNKNOWN','CLOSING') THEN store_order_no END),
-    idem_key varchar(64) NOT NULL,
-    request_sha256 char(64) NOT NULL,
-    expire_at datetime(3) NOT NULL,
-    paid_minor bigint DEFAULT NULL,
-    pay_channel varchar(32) DEFAULT NULL,
-    payment_method varchar(16) DEFAULT NULL,
-    channel_trade_no varchar(128) DEFAULT NULL,
-    card_brand varchar(16) DEFAULT NULL,
-    card_masked varchar(24) DEFAULT NULL,
-    entry_mode varchar(16) DEFAULT NULL,
-    auth_code varchar(16) DEFAULT NULL,
-    card_source varchar(8) DEFAULT NULL,
-    paid_at datetime(3) DEFAULT NULL,
-    refunded_minor bigint NOT NULL DEFAULT 0,
-    fail_code varchar(48) DEFAULT NULL,
-    last_event_id varchar(96) DEFAULT NULL,
-    operator_no varchar(64) DEFAULT NULL,
-    settled_at datetime(3) DEFAULT NULL,
-    deleted tinyint NOT NULL DEFAULT 0,
-    version bigint NOT NULL DEFAULT 0,
-    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    created_by varchar(64) DEFAULT NULL,
-    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    updated_by varchar(64) DEFAULT NULL,
-    PRIMARY KEY (id),
-    CONSTRAINT uk_otp_attempt UNIQUE (tenant_no,attempt_no),
-    CONSTRAINT uk_otp_idem UNIQUE (tenant_no,store_no,idem_key),
-    CONSTRAINT uk_otp_active UNIQUE (tenant_no,active_key),
-    CONSTRAINT uk_otp_pay_order UNIQUE (tenant_no,pay_order_no)
-);
 -- 门店订单分帐（餐饮点餐 M9 步骤 6，n_trade V6）
 CREATE TABLE IF NOT EXISTS ord_split_plan
 (
@@ -371,6 +265,115 @@ CREATE TABLE IF NOT EXISTS ord_split_share
     PRIMARY KEY (id),
     CONSTRAINT uk_ord_split_share_share_no UNIQUE (share_no)
 );
+ALTER TABLE ord_status_log ADD COLUMN IF NOT EXISTS action_code varchar(40) DEFAULT NULL;
+ALTER TABLE ord_status_log ADD COLUMN IF NOT EXISTS action_params text DEFAULT NULL;
+
+-- 交易设计表（n_trade_full）：旧库设置已从代码里清掉（TDD-交易域旧库配置清理 C2），门店单、活动事实、
+-- 线下收款、退款只走设计表。测试库仍由旧主库迁移链生成（还有 Mapper 在用旧表，C4 前不能整体换），
+-- 这里按 docs/technical/design/schema/ddl/05-n_trade.sql 补上设计表与设计列；旧列保留，补的列可空。
+CREATE TABLE IF NOT EXISTS ord_payment
+(
+    id bigint NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+    record_no varchar(32) DEFAULT NULL,
+    entity_no varchar(32) DEFAULT NULL,
+    store_no varchar(32) DEFAULT NULL,
+    amount_minor bigint NOT NULL DEFAULT 0,
+    currency char(3) DEFAULT NULL,
+    method varchar(16) DEFAULT NULL,
+    pay_group_no varchar(32) DEFAULT NULL,
+    biz_type varchar(16) DEFAULT NULL,
+    biz_no varchar(64) DEFAULT NULL,
+    store_order_no varchar(32) DEFAULT NULL,
+    source varchar(16) DEFAULT NULL,
+    purpose varchar(16) DEFAULT NULL,
+    note varchar(400) DEFAULT NULL,
+    received_at datetime(3) DEFAULT NULL,
+    status varchar(24) DEFAULT NULL,
+    corrected tinyint NOT NULL DEFAULT 0,
+    corrects_record_no varchar(32) DEFAULT NULL,
+    recorded_by varchar(32) DEFAULT NULL,
+    cash_shift_no varchar(32) DEFAULT NULL,
+    pay_order_no varchar(64) DEFAULT NULL,
+    pay_channel varchar(32) DEFAULT NULL,
+    trade_no varchar(128) DEFAULT NULL,
+    connection_no varchar(32) DEFAULT NULL,
+    redemption_no varchar(32) DEFAULT NULL,
+    quantity decimal(20,6) NOT NULL DEFAULT 0,
+    unit varchar(32) DEFAULT NULL,
+    reversal_no varchar(32) DEFAULT NULL,
+    external_receipt_ref varchar(256) DEFAULT NULL,
+    property_no varchar(32) DEFAULT NULL,
+    room_ref varchar(64) DEFAULT NULL,
+    external_ref varchar(64) DEFAULT NULL,
+    split_share_no varchar(32) DEFAULT NULL,
+    exception_reason varchar(32) DEFAULT NULL,
+    refund_no varchar(32) DEFAULT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    request_key varchar(64) DEFAULT NULL,
+    offline_request_hash char(64) DEFAULT NULL,
+    offline_history TEXT NULL,
+    pay_entry varchar(32) DEFAULT NULL,
+    version bigint NOT NULL DEFAULT 0,
+    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by varchar(64) DEFAULT NULL,
+    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by varchar(64) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_ord_payment_offline_record_no UNIQUE (tenant_no,record_no),
+    CONSTRAINT uk_ord_payment_entity_no_source_request_key UNIQUE (entity_no,source,request_key),
+    CONSTRAINT uk_ord_payment_pay_order_no UNIQUE (pay_order_no,store_order_no),
+    CONSTRAINT uk_ord_payment_redemption_n UNIQUE (redemption_no),
+    CONSTRAINT uk_ord_payment_reversal_no UNIQUE (reversal_no)
+);
+CREATE TABLE IF NOT EXISTS ord_terminal_payment
+(
+    id bigint NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+    attempt_no varchar(32) NOT NULL,
+    entity_no varchar(32) NOT NULL,
+    store_no varchar(32) NOT NULL,
+    pay_group_no varchar(32) DEFAULT NULL,
+    store_order_no varchar(32) NOT NULL,
+    terminal_no varchar(64) DEFAULT NULL,
+    entry varchar(24) NOT NULL,
+    present_as varchar(8) DEFAULT NULL,
+    pay_order_no varchar(100) DEFAULT NULL,
+    amount_minor bigint NOT NULL,
+    currency char(3) NOT NULL,
+    product_code varchar(32) DEFAULT NULL,
+    status varchar(24) NOT NULL,
+    active_key varchar(32) GENERATED ALWAYS AS (CASE WHEN status IN ('CREATING','PENDING','UNKNOWN','CLOSING') THEN store_order_no END),
+    idem_key varchar(64) NOT NULL,
+    request_sha256 char(64) NOT NULL,
+    expire_at datetime(3) NOT NULL,
+    paid_minor bigint DEFAULT NULL,
+    pay_channel varchar(32) DEFAULT NULL,
+    payment_method varchar(16) DEFAULT NULL,
+    channel_trade_no varchar(128) DEFAULT NULL,
+    card_brand varchar(16) DEFAULT NULL,
+    card_masked varchar(24) DEFAULT NULL,
+    entry_mode varchar(16) DEFAULT NULL,
+    auth_code varchar(16) DEFAULT NULL,
+    card_source varchar(8) DEFAULT NULL,
+    paid_at datetime(3) DEFAULT NULL,
+    refunded_minor bigint NOT NULL DEFAULT 0,
+    fail_code varchar(48) DEFAULT NULL,
+    last_event_id varchar(96) DEFAULT NULL,
+    operator_no varchar(64) DEFAULT NULL,
+    settled_at datetime(3) DEFAULT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    version bigint NOT NULL DEFAULT 0,
+    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by varchar(64) DEFAULT NULL,
+    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by varchar(64) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_otp_attempt UNIQUE (tenant_no,attempt_no),
+    CONSTRAINT uk_otp_idem UNIQUE (tenant_no,store_no,idem_key),
+    CONSTRAINT uk_otp_active UNIQUE (tenant_no,active_key),
+    CONSTRAINT uk_otp_pay_order UNIQUE (tenant_no,pay_order_no)
+);
 CREATE TABLE IF NOT EXISTS ord_terminal_refund
 (
     id bigint NOT NULL AUTO_INCREMENT,
@@ -389,7 +392,7 @@ CREATE TABLE IF NOT EXISTS ord_terminal_refund
     amount_minor bigint NOT NULL,
     currency char(3) NOT NULL,
     reason varchar(128) DEFAULT NULL,
-    status varchar(12) NOT NULL,
+    status varchar(24) NOT NULL,
     operator_no varchar(32) NOT NULL,
     approver_no varchar(32) DEFAULT NULL,
     grant_no varchar(32) DEFAULT NULL,
@@ -424,7 +427,7 @@ CREATE TABLE IF NOT EXISTS ord_fulfillment
     source_version bigint DEFAULT NULL,
     actor_no varchar(64) DEFAULT NULL,
     verify_code_hash char(64) DEFAULT NULL,
-    status varchar(10) DEFAULT NULL,
+    status varchar(24) DEFAULT NULL,
     inventory_receipt_json longtext NULL,
     error_code varchar(32) DEFAULT NULL,
     fulfillment_kind varchar(32) DEFAULT NULL,
@@ -473,7 +476,7 @@ CREATE TABLE IF NOT EXISTS ord_fulfillment_unit
     work_order_no varchar(32) DEFAULT NULL,
     binding_no varchar(32) DEFAULT NULL,
     binding_revision bigint DEFAULT NULL,
-    state varchar(10) DEFAULT NULL,
+    state varchar(24) DEFAULT NULL,
     current_execution_no varchar(32) DEFAULT NULL,
     attempt_no int DEFAULT NULL,
     source_kind varchar(32) DEFAULT NULL,
@@ -505,7 +508,7 @@ CREATE TABLE IF NOT EXISTS ord_pricing_definition
     template_no varchar(32) NOT NULL,
     version_no bigint NOT NULL,
     revision_no varchar(32) NOT NULL,
-    status varchar(10) NOT NULL,
+    status varchar(24) NOT NULL,
     active_flag tinyint GENERATED ALWAYS AS (CASE WHEN status = 'ACTIVE' AND deleted = 0 THEN 1 END),
     effective_from datetime(3) DEFAULT NULL,
     effective_to datetime(3) DEFAULT NULL,
@@ -545,6 +548,7 @@ CREATE TABLE IF NOT EXISTS ord_pricing_definition
 ALTER TABLE ord_pay_group ADD COLUMN IF NOT EXISTS visit_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_pay_group ADD COLUMN IF NOT EXISTS payable_sealed_at bigint DEFAULT NULL;
 ALTER TABLE ord_pay_group ADD COLUMN IF NOT EXISTS replaces_pay_group_no varchar(32) DEFAULT NULL;
+ALTER TABLE ord_store_order ADD COLUMN IF NOT EXISTS store_remark varchar(255) DEFAULT NULL;
 ALTER TABLE ord_store_order ADD COLUMN IF NOT EXISTS order_kind varchar(16) NOT NULL DEFAULT 'NORMAL';
 ALTER TABLE ord_store_order ADD COLUMN IF NOT EXISTS source_system varchar(32) DEFAULT NULL;
 ALTER TABLE ord_store_order ADD COLUMN IF NOT EXISTS channel_order_no varchar(64) DEFAULT NULL;
@@ -561,9 +565,7 @@ ALTER TABLE ord_store_order ADD COLUMN IF NOT EXISTS accepted_at datetime(3) DEF
 ALTER TABLE ord_store_order ADD COLUMN IF NOT EXISTS service_date date DEFAULT NULL;
 ALTER TABLE ord_store_order ADD COLUMN IF NOT EXISTS cancel_reason varchar(100) DEFAULT NULL;
 ALTER TABLE ord_store_order ADD COLUMN IF NOT EXISTS inventory_owner varchar(32) DEFAULT NULL;
-ALTER TABLE ord_store_order ADD COLUMN IF NOT EXISTS store_remark varchar(255) DEFAULT NULL;
-ALTER TABLE ord_status_log ADD COLUMN IF NOT EXISTS action_code varchar(40) DEFAULT NULL;
-ALTER TABLE ord_status_log ADD COLUMN IF NOT EXISTS action_params text DEFAULT NULL;
+ALTER TABLE ord_store_order ADD COLUMN IF NOT EXISTS dine_idem_key varchar(128) DEFAULT NULL;
 ALTER TABLE ord_item ADD COLUMN IF NOT EXISTS line_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_item ADD COLUMN IF NOT EXISTS client_line_ref varchar(64) DEFAULT NULL;
 ALTER TABLE ord_item ADD COLUMN IF NOT EXISTS external_line_ref varchar(128) DEFAULT NULL;
@@ -581,7 +583,7 @@ ALTER TABLE ord_price_quote_allocation ADD COLUMN IF NOT EXISTS pay_group_no var
 ALTER TABLE ord_price_quote_allocation ADD COLUMN IF NOT EXISTS store_order_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_price_quote_allocation ADD COLUMN IF NOT EXISTS currency char(3) DEFAULT NULL;
 ALTER TABLE ord_price_quote_allocation ADD COLUMN IF NOT EXISTS points bigint DEFAULT NULL;
-ALTER TABLE ord_price_quote_allocation ADD COLUMN IF NOT EXISTS status varchar(10) DEFAULT NULL;
+ALTER TABLE ord_price_quote_allocation ADD COLUMN IF NOT EXISTS status varchar(24) DEFAULT NULL;
 ALTER TABLE ord_price_quote_allocation ADD COLUMN IF NOT EXISTS authorization_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_price_quote_allocation ADD COLUMN IF NOT EXISTS user_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_price_quote_allocation ADD COLUMN IF NOT EXISTS authorized_at datetime(3) DEFAULT NULL;
@@ -590,7 +592,7 @@ ALTER TABLE ord_price_quote_allocation ADD COLUMN IF NOT EXISTS reason_code varc
 ALTER TABLE ord_price_quote_allocation ADD COLUMN IF NOT EXISTS reason varchar(255) DEFAULT NULL;
 ALTER TABLE ord_price_quote_allocation ADD COLUMN IF NOT EXISTS actor_no varchar(64) DEFAULT NULL;
 ALTER TABLE ord_price_quote_allocation ADD COLUMN IF NOT EXISTS review_no varchar(32) DEFAULT NULL;
-ALTER TABLE ord_price_quote_allocation ADD COLUMN IF NOT EXISTS review_status varchar(10) DEFAULT NULL;
+ALTER TABLE ord_price_quote_allocation ADD COLUMN IF NOT EXISTS review_status varchar(24) DEFAULT NULL;
 ALTER TABLE ord_price_quote_allocation ADD COLUMN IF NOT EXISTS fee_scope_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_price_quote_allocation ADD COLUMN IF NOT EXISTS expires_at datetime(3) DEFAULT NULL;
 ALTER TABLE ord_price_quote_allocation ADD COLUMN IF NOT EXISTS bearer_entity_no varchar(32) DEFAULT NULL;
@@ -601,8 +603,8 @@ ALTER TABLE ord_after_sale ADD COLUMN IF NOT EXISTS reason_kind varchar(16) DEFA
 ALTER TABLE ord_after_sale ADD COLUMN IF NOT EXISTS pickup_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_after_sale ADD COLUMN IF NOT EXISTS actor_no varchar(64) DEFAULT NULL;
 ALTER TABLE ord_after_sale ADD COLUMN IF NOT EXISTS review_no varchar(32) DEFAULT NULL;
-ALTER TABLE ord_after_sale ADD COLUMN IF NOT EXISTS kitchen_status varchar(10) DEFAULT NULL;
-ALTER TABLE ord_after_sale ADD COLUMN IF NOT EXISTS refund_status varchar(10) DEFAULT NULL;
+ALTER TABLE ord_after_sale ADD COLUMN IF NOT EXISTS kitchen_status varchar(24) DEFAULT NULL;
+ALTER TABLE ord_after_sale ADD COLUMN IF NOT EXISTS refund_status varchar(24) DEFAULT NULL;
 ALTER TABLE ord_after_sale ADD COLUMN IF NOT EXISTS currency varchar(8) DEFAULT NULL;
 ALTER TABLE ord_after_sale ADD COLUMN IF NOT EXISTS origin_payment_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_after_sale ADD COLUMN IF NOT EXISTS return_coupon tinyint(1) DEFAULT NULL;
@@ -640,6 +642,8 @@ ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS deleted tinyint NOT N
 ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS version bigint NOT NULL DEFAULT 0;
 ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS created_by varchar(64) DEFAULT NULL;
 ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS updated_by varchar(64) DEFAULT NULL;
+ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS entity_no varchar(32) DEFAULT NULL;
+ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS store_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_store_order MODIFY COLUMN pay_group_no varchar(64) NULL;
 ALTER TABLE ord_item MODIFY COLUMN pay_group_no varchar(64) NULL;
 ALTER TABLE ord_after_sale MODIFY COLUMN pay_group_no varchar(64) NULL;
@@ -1362,26 +1366,7 @@ ALTER TABLE ent_use_intent ALTER COLUMN IF EXISTS discount_minor RENAME TO disco
 ALTER TABLE ent_use_intent ALTER COLUMN IF EXISTS reversed_discount_minor RENAME TO reversed_discount_amount;
 ALTER TABLE ent_usage ALTER COLUMN IF EXISTS amount_minor RENAME TO amount;
 ALTER TABLE mbr_reach_log ALTER COLUMN IF EXISTS ordered_amount_minor RENAME TO ordered_amount;
--- 旧结构对 total_minor 有检查约束，MySQL 不许改名，这里按新列名重建，其余照旧
-DROP TABLE IF EXISTS pmt_brand_cost_source;
-CREATE TABLE pmt_brand_cost_source (
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL DEFAULT 'MAIN',
-    source_type VARCHAR(16) NOT NULL,
-    source_no VARCHAR(64) NOT NULL,
-    resource_version VARCHAR(64) NOT NULL,
-    order_no VARCHAR(64) NOT NULL,
-    sub_order_no VARCHAR(64) NOT NULL,
-    consumer_entity_no VARCHAR(64) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    total_amount BIGINT NOT NULL,
-    basis_json TEXT NOT NULL,
-    refund_state_json TEXT NULL,
-    payload_hash CHAR(64) NOT NULL,
-    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    CONSTRAINT uk_brand_cost_source UNIQUE (tenant_no,source_type,source_no),
-    CHECK (total_amount>0)
-);
+-- 主库成本协议按 V652 保留 total_minor。会员库同名表的 V14 更名只适用于会员库。
 
 -- 会员营销库 V15：毫秒时间列换成 datetime(3)，存 UTC
 ALTER TABLE mbr_member MODIFY COLUMN first_order_at datetime(3) NULL;

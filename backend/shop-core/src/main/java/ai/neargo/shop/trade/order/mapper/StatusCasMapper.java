@@ -9,6 +9,7 @@ import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleStatus;
 import ai.neargo.shop.trade.support.IndustryFulfillmentCodes;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
@@ -93,16 +94,25 @@ public interface StatusCasMapper extends TradeSqlMapper {
             @Param("to") String to,
             @Param("now") LocalDateTime now);
 
+    /** 按原履约号锁定履约与行业来源。与下面的 CAS 共用调用方交易事务。 */
+    @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+    @Select("SELECT f.id FROM ord_fulfillment f JOIN ord_industry_order_source x ON x.tenant_no=f.tenant_no "
+            + "AND x.entity_no=f.entity_no AND x.store_no=f.store_no AND x.order_no=f.pay_group_no "
+            + "AND x.sub_order_no=f.store_order_no AND x.order_mode='CHANNEL' "
+            + "AND x.source_system=f.source_system AND x.source_type=f.source_type "
+            + "AND x.source_no=f.source_no AND x.source_version=f.source_version "
+            + "WHERE f.store_order_no=#{no} AND f.fulfillment_no=#{fulfillmentNo} AND f.fulfillment_kind=#{kind} "
+            + "AND f.stage='" + IndustryFulfillmentCodes.PROOF_VALIDATED + "' AND f.inventory_receipt_json IS NOT NULL "
+            + "LIMIT 1 FOR UPDATE")
+    Long lockChannelProof(@Param("no") String no, @Param("fulfillmentNo") String fulfillmentNo, @Param("kind") String kind);
+
     /** Only the transaction holding a validated original channel fulfillment may advance it. */
     @Update("UPDATE ord_store_order s SET s.status=#{to}, s.updated_at=#{now}, s.version=s.version+1, "
             + "s.completed_at=CASE WHEN #{to}='COMPLETED' AND s.completed_at IS NULL "
             + "THEN #{completedAt} ELSE s.completed_at END "
             + "WHERE s.store_order_no=#{no} AND s.status=#{from} AND s.deleted=0 "
             + "AND s.admission_kind='CHANNEL' AND s.customer_kind='CHANNEL' AND s.open_after_sale_no IS NULL "
-            + "AND EXISTS (SELECT 1 FROM ord_channel_import i WHERE i.tenant_no=s.tenant_no "
-            + "AND i.entity_no=s.entity_no AND i.store_no=s.store_no AND i.order_no=s.pay_group_no "
-            + "AND i.sub_order_no=s.store_order_no AND i.status='ACCEPTED' AND i.acceptance_receipt_ref IS NOT NULL) "
-            + "AND EXISTS (SELECT 1 FROM ord_fulfillment f WHERE f.tenant_no=s.tenant_no "
+            + "AND EXISTS (SELECT 1 FROM ord_fulfillment f WHERE f.id=#{proofId} AND f.tenant_no=s.tenant_no "
             + "AND f.entity_no=s.entity_no AND f.store_no=s.store_no AND f.store_order_no=s.store_order_no "
             + "AND f.pay_group_no=s.pay_group_no AND f.fulfillment_no=#{fulfillmentNo} AND f.fulfillment_kind=#{kind} "
             + "AND f.stage='" + IndustryFulfillmentCodes.PROOF_VALIDATED + "' AND f.inventory_receipt_json IS NOT NULL "
@@ -110,13 +120,8 @@ public interface StatusCasMapper extends TradeSqlMapper {
             + "AND i.entity_no=f.entity_no AND i.store_no=f.store_no AND i.order_no=f.pay_group_no "
             + "AND i.sub_order_no=f.store_order_no AND i.source_system=f.source_system "
             + "AND i.source_no=f.source_no AND i.source_version=f.source_version "
-            + "AND i.status='ACCEPTED' AND i.acceptance_receipt_ref IS NOT NULL) "
-            + "AND EXISTS (SELECT 1 FROM ord_industry_order_source x WHERE x.tenant_no=f.tenant_no "
-            + "AND x.entity_no=f.entity_no AND x.store_no=f.store_no AND x.order_no=f.pay_group_no "
-            + "AND x.sub_order_no=f.store_order_no AND x.order_mode='CHANNEL' "
-            + "AND x.source_system=f.source_system AND x.source_type=f.source_type "
-            + "AND x.source_no=f.source_no AND x.source_version=f.source_version))")
-    int casChannelFulfillment(@Param("no") String no, @Param("fulfillmentNo") String fulfillmentNo,
+            + "AND i.status='ACCEPTED' AND i.acceptance_receipt_ref IS NOT NULL))")
+    int casChannelFulfillment(@Param("proofId") long proofId, @Param("no") String no, @Param("fulfillmentNo") String fulfillmentNo,
             @Param("kind") String kind, @Param("from") String from, @Param("to") String to,
             @Param("now") LocalDateTime now, @Param("completedAt") long completedAt);
 

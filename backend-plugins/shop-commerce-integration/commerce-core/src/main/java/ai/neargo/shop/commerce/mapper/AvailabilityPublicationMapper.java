@@ -2,6 +2,6 @@ package ai.neargo.shop.commerce.mapper;
 
 import ai.neargo.shop.commerce.entity.CimAvailabilityPublication;
 
-import ai.neargo.shop.common.config.TradeTableMapper;
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 
-public interface AvailabilityPublicationMapper extends TradeTableMapper<CimAvailabilityPublication> {}
+public interface AvailabilityPublicationMapper extends BaseMapper<CimAvailabilityPublication> {}

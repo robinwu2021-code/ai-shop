@@ -6,6 +6,10 @@ import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort;
 import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort.Batch;
 import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort.Share;
 import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort.Status;
+import ai.neargo.shop.trade.entity.OrdOrder;
+import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.order.StoreOrderWriter;
+import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderProjectionMapper;
 import ai.neargo.shop.trade.service.MerchantOrderService;
 import ai.neargo.shop.trade.service.OrderPageQueryService;
@@ -45,6 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ActiveProfiles("test")
 class StoreOrderProjectionTest {
 
+    @Autowired private StoreOrderMapper orders;
     @Autowired private StoreOrderProjection projection;
     @Autowired private StoreOrderProjectionMapper mapper;
     @Autowired private JdbcTemplate jdbc;
@@ -64,6 +69,46 @@ class StoreOrderProjectionTest {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).as("不在收款事务里问餐饮").isFalse();
             return call.<List<String>>getArgument(2).stream().filter(shares::containsKey)
                     .map(no -> new Batch(no, shares.get(no))).toList();
+        });
+    }
+
+    @Test
+    void newPostpayProjectionMatchesRefresh() {
+        new TransactionTemplate(trade).executeWithoutResult(status -> {
+            for (boolean staff : List.of(false, true)) {
+                var group = new OrdOrder();
+                String no = group("WAIT_PAY");
+                jdbc.update("UPDATE ord_pay_group SET pay_deadline_at=NULL WHERE pay_group_no=?", no);
+                group.setPayGroupNo(no);
+                group.setTenantNo("MAIN");
+                group.setStatus(OrdOrder.WAIT_PAY);
+                group.setCurrency("JPY");
+                group.setClientOrderNo("C-" + no);
+                group.setPayScene("H5");
+                group.setPointsIntegrated(false);
+                var sub = new OrdSubOrder();
+                sub.setTenantNo("MAIN");
+                sub.setEntityNo("MERCHANT");
+                sub.setStoreNo("S" + no);
+                sub.setUserNo("USER");
+                sub.setIdentityRevision(1L);
+                sub.setStoreOrderNo("S" + no);
+                sub.setPayGroupNo(no);
+                sub.setOrderKind("DINE_BATCH");
+                sub.setStatus(OrdSubOrder.WAIT_PAY);
+                sub.setFulfillment("STORE_PICKUP");
+                sub.setCaller("FOOD");
+                sub.setCreatedAt(LocalDateTime.now());
+                sub.setUpdatedAt(sub.getCreatedAt());
+                StoreOrderWriter.insert(orders, projection, sub, staff, group);
+                var original = row(sub.getStoreOrderNo());
+                assertThat(original.get("PROGRESS")).isEqualTo(staff ? "NONE" : "NEW");
+                assertThat(original.get("PAY_STATE")).isEqualTo("UNPAID");
+                assertThat(original.get("CLIENT_ORDER_NO")).isEqualTo("C-" + no);
+                projection.storeOrder(sub.getStoreOrderNo());
+                assertThat(row(sub.getStoreOrderNo())).isEqualTo(original);
+            }
+            status.setRollbackOnly();
         });
     }
 
@@ -428,7 +473,8 @@ class StoreOrderProjectionTest {
     private String batch(String batchNo) {
         String g = group("WAIT_PAY");
         String s = store(g, "WAIT_FULFILL", "STORE", "DINE_IN", 0, 1000);
-        jdbc.update("UPDATE ord_store_order SET caller='FOOD', order_kind='DINE_BATCH' WHERE store_order_no=?", s);
+        jdbc.update("UPDATE ord_store_order SET caller='FOOD', order_kind='DINE_BATCH', dine_idem_key=?"
+                + " WHERE store_order_no=?", batchNo, s);
         jdbc.update("INSERT INTO ord_create_intent(pay_no,user_no,endpoint,idem_key,request_hash,stock_authority,"
                 + "stock_needs_json,status,next_attempt_at,created_at,updated_at) VALUES(?,'USER',?,?,'H','INVENTORY','[]',"
                 + "'COMMITTED',0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", g, "INDUSTRY_ORDER:" + g, batchNo);

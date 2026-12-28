@@ -161,7 +161,8 @@ class FoodEmbeddedStartupIT {
                         new org.springframework.core.io.ClassPathResource("db/n_industry/V8__line_portion_and_gift.sql"),
                         new org.springframework.core.io.ClassPathResource("db/n_industry/V9__queue_short_no.sql"),
                         new org.springframework.core.io.ClassPathResource("db/n_industry/V11__reservation_preorder.sql"),
-                        new org.springframework.core.io.ClassPathResource("db/n_industry/V12__fee_source_binding.sql"))
+                        new org.springframework.core.io.ClassPathResource("db/n_industry/V12__fee_source_binding.sql"),
+                        new org.springframework.core.io.ClassPathResource("db/n_industry/V13__delivery_and_channel.sql"))
                 .execute(source);
     }
 

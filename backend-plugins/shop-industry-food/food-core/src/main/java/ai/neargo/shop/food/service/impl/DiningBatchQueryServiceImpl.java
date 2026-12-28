@@ -16,6 +16,7 @@ import ai.neargo.shop.food.policy.OrderedSummary;
 import ai.neargo.shop.food.service.DiningBatchQueryService;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -60,23 +61,48 @@ public class DiningBatchQueryServiceImpl implements DiningBatchQueryService {
         if(TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Batch listing requires its own repeatable-read snapshot");
         return read.execute(tx -> {
-            long total=batches.count(entity,store,query);
-            var rows=batches.page(entity,store,query,(long)(page-1)*size,size);
+            List<DiningBatchQueryMapper.MembershipRow> candidates = null;
+            List<String> filter = null;
+            if (query.checkNo() != null) {
+                var owners = batches.checkCandidates(entity, store, List.of(query.checkNo()));
+                candidates = batches.visible(entity, store, owners);
+                filter = candidates.stream().filter(pair -> query.checkNo().equals(pair.checkNo()))
+                        .map(DiningBatchQueryMapper.MembershipRow::batchNo).distinct().toList();
+                if (filter.isEmpty()) return PageData.of(List.of(), 0, page, size);
+            }
+            // 只按当前账单查时，归属结果已经过门店与有效性校验，无需再用整批编号做一次计数。
+            boolean currentOnly = filter != null && query.originalCheckNo() == null && query.status() == null
+                    && query.businessDate() == null && query.orderSource() == null;
+            long total = currentOnly ? filter.size() : batches.count(entity, store, query, filter);
+            var rows=batches.page(entity,store,query,filter,(long)(page-1)*size,size);
             if(rows.size()>size || total<rows.size()) throw BizException.of(ErrorCode.CONFLICT);
             if(rows.isEmpty()) return PageData.of(List.of(),total,page,size);
             var numbers=rows.stream().map(DiningBatchQueryMapper.SourceRow::batchNo).toList();
-            var memberships=batches.currentChecks(entity,store,numbers);
+            var selected = Set.copyOf(numbers);
+            var memberships = candidates == null ? batches.currentChecks(entity, store, numbers)
+                    : candidates.stream().filter(pair -> selected.contains(pair.batchNo())).toList();
             var bindings=batches.bindings(entity,store,numbers);
             if(memberships.size()>10000 || bindings.size()>10000) throw BizException.of(ErrorCode.CONFLICT);
             var current=memberships.stream().collect(Collectors.groupingBy(DiningBatchQueryMapper.MembershipRow::batchNo,
                     Collectors.mapping(DiningBatchQueryMapper.MembershipRow::checkNo,Collectors.toList())));
+            // 当前桌与原桌不同就已有移动证据。相同或目标不可见时仍须查显式归属（包括同桌拆份）。
+            var authoritative = new HashSet<String>();
+            for (var row : rows) {
+                if (current.getOrDefault(row.batchNo(), List.of()).stream()
+                        .anyMatch(check -> !check.equals(row.originalCheckNo()))) {
+                    authoritative.add(row.batchNo());
+                }
+            }
+            var uncertain = numbers.stream().filter(number -> !authoritative.contains(number)).toList();
+            if (!uncertain.isEmpty()) authoritative.addAll(batches.authoritative(entity, uncertain));
             var original=bindings.stream().collect(Collectors.groupingBy(DiningBatchQueryMapper.BindingRow::batchNo,
                     Collectors.mapping(k -> new OriginalBindingVO(k.bindingNo(),k.paymentRootNo(),k.storeOrderNo(),
                             k.bindingStatus()),Collectors.toList())));
             var records=rows.stream().map(row -> { var ordered=OrderedSummary.read(row.frozenRequest());
                 return new DiningBatchSummaryVO(row.batchNo(),row.storeNo(),row.originalCheckNo(),
                     current.getOrDefault(row.batchNo(),List.of()).stream().distinct().sorted().toList(),
-                    row.membershipAuthoritative(),row.status(),row.orderSource(),row.businessDate(),row.fulfillment(),
+                    authoritative.contains(row.batchNo()), row.status(), row.orderSource(), row.businessDate(),
+                    row.fulfillment(),
                     row.payMode(),row.quoteNo(),row.quoteHash(),UtcTime.instant(row.createdAt()),UtcTime.instant(row.acceptedAt()),
                     UtcTime.instant(row.scheduledAt()),row.version(),original.getOrDefault(row.batchNo(),List.of()),
                     table(row.tableNo(),ordered.tableNo()),ordered.quotedAmountMinor(),ordered.currency(),ordered.items(),

@@ -5,6 +5,9 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.config.FoodFeatures;
 import java.util.Collections;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.Objects;
 import java.util.Arrays;
 import java.util.ArrayList;
 import ai.neargo.shop.food.entity.FnbBusinessSharePlan;
@@ -29,6 +32,7 @@ import javax.sql.DataSource;
  */
 public class FoodBusinessOperationsMapper {
     private final JdbcTemplate db;
+    private final JdbcDishOwnership ownership;
     private final JdbcTemplate trade;
     private final JdbcTemplate main;
     private final FoodFeatures features;
@@ -40,6 +44,7 @@ public class FoodBusinessOperationsMapper {
 
     public FoodBusinessOperationsMapper(DataSource industry, DataSource trade, DataSource main, FoodFeatures features) {
         this.db = new JdbcTemplate(industry);
+        this.ownership = new JdbcDishOwnership(db);
         this.trade = new JdbcTemplate(trade);
         this.main = new JdbcTemplate(main);
         this.features = features;
@@ -54,18 +59,6 @@ public class FoodBusinessOperationsMapper {
         all.addAll(values);
         return all.toArray();
     }
-
-    /** 一批菜现在归哪张预点单，规则见 {@link DishOwnership}；会有多行，取的时候要去重。 */
-    private static final String OWNED_BY_CHECK =
-            " FROM fnb_order_batch b LEFT JOIN fnb_order_line l ON l.tenant_no=b.tenant_no AND"
-                    + " l.entity_no=b.entity_no AND l.batch_no=b.batch_no AND l.deleted=0 LEFT JOIN"
-                    + " fnb_check_line_membership lm ON lm.tenant_no=b.tenant_no AND lm.entity_no=b.entity_no AND"
-                    + " lm.active_line_no=l.food_line_no AND lm.deleted=0 LEFT JOIN fnb_check_batch_membership bm ON"
-                    + " bm.tenant_no=b.tenant_no AND bm.entity_no=b.entity_no AND bm.batch_no=b.batch_no AND"
-                    + " bm.deleted=0 AND bm.detached_at IS NULL" + DishOwnership.JOIN_PORTIONS;
-    private static final String OWNED_WHERE =
-            " WHERE b.tenant_no='MAIN' AND b.entity_no=? AND b.store_no=? AND b.deleted=0 AND "
-                    + DishOwnership.OWNER + "=?";
 
     private static List<FoodBusinessOperationRow> rows(List<Map<String, Object>> rows) {
         return rows.stream().map(FoodBusinessOperationRow::new).toList();
@@ -129,46 +122,31 @@ public class FoodBusinessOperationsMapper {
                         status));
     }
 
-    public List<FoodBusinessOperationRow> checkBusinessGuardSelectOrderBatch(
-            String e, String store, String batch, String e2, String store2, String batch2) {
-        return rows(
-                db.queryForList(
-                        "SELECT b.check_no FROM fnb_order_batch b WHERE b.entity_no=? AND"
-                            + " b.store_no=? AND b.batch_no=? AND b.tenant_no='MAIN' AND b.deleted=0"
-                            + " AND NOT EXISTS(SELECT 1 FROM fnb_order_line ol WHERE ol.tenant_no=b.tenant_no"
-                            + " AND ol.entity_no=b.entity_no AND ol.batch_no=b.batch_no AND ol.deleted=0) UNION SELECT"
-                            + " " + DishOwnership.OWNER + " AS check_no FROM"
-                            + " fnb_order_batch b JOIN fnb_order_line l ON l.entity_no=b.entity_no"
-                            + " AND l.tenant_no=b.tenant_no AND l.deleted=0 AND l.batch_no=b.batch_no LEFT JOIN fnb_check_line_membership lm ON"
-                            + " lm.tenant_no=l.tenant_no AND lm.entity_no=l.entity_no AND lm.deleted=0 AND lm.active_line_no=l.food_line_no LEFT"
-                            + " JOIN fnb_check_batch_membership bm ON bm.tenant_no=b.tenant_no AND bm.entity_no=b.entity_no AND"
-                            + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0" + DishOwnership.JOIN_PORTIONS
-                            + " WHERE b.tenant_no='MAIN' AND b.deleted=0 AND b.entity_no=? AND b.store_no=? AND b.batch_no=? ORDER BY"
-                            + " check_no",
-                        e,
-                        store,
-                        batch,
-                        e2,
-                        store2,
-                        batch2));
+    /** 没有菜的送单只锁原桌，不能用整批归属替代原桌。 */
+    public List<FoodBusinessOperationRow> checkBusinessGuardSelectOrderBatch(String e, String store, String batch) {
+        var owners = ownership.batch(e, store, batch);
+        if (!owners.isEmpty() && owners.getFirst().foodLineNo() == null) {
+            return rows(db.queryForList("SELECT check_no FROM fnb_order_batch WHERE tenant_no='MAIN' AND entity_no=?"
+                    + " AND store_no=? AND batch_no=? AND deleted=0", e, store, batch));
+        }
+        return owners.stream().map(DishOwnership.Owner::checkNo).distinct()
+                .sorted(Comparator.nullsFirst(Comparator.naturalOrder()))
+                .map(check -> JdbcDishOwnership.ownerRow("check_no", check)).toList();
     }
 
     /** 这几道菜现在所在的帐单，按编号排序（锁的顺序）；给了份号时，分过份的菜只看那几份。 */
     public List<String> checkBusinessGuardDishChecks(String e, String store, String batch, Collection<String> dishes,
             Collection<String> portionNos) {
         if (dishes.isEmpty()) return List.of();
-        var values = new ArrayList<Object>(dishes);
-        values.addAll(portionNos);
-        return db.queryForList("SELECT DISTINCT " + DishOwnership.OWNER + " AS check_no" + OWNED_BY_CHECK
-                + " WHERE b.tenant_no='MAIN' AND b.deleted=0 AND b.entity_no=? AND b.store_no=? AND b.batch_no=? AND "
-                + DishOwnership.OWNER + " IS NOT NULL AND l.food_line_no IN " + marks(dishes)
-                + (portionNos.isEmpty() ? "" : " AND (p.id IS NULL OR p.portion_no IN " + marks(portionNos) + ")")
-                + " ORDER BY check_no", String.class, args(values, e, store, batch));
+        var wanted = new HashSet<>(dishes);
+        var parts = new HashSet<>(portionNos);
+        return ownership.batch(e, store, batch).stream().filter(row -> wanted.contains(row.foodLineNo()))
+                .filter(row -> parts.isEmpty() || row.portionNo() == null || parts.contains(row.portionNo()))
+                .map(DishOwnership.Owner::checkNo).filter(Objects::nonNull).distinct().sorted().toList();
     }
 
     public long checkBusinessGuardPendingReturns(String entity, String store, String check) {
-        var batches = db.queryForList("SELECT DISTINCT b.batch_no" + OWNED_BY_CHECK + OWNED_WHERE,
-                String.class, entity, store, check);
+        var batches = ownership.batches(entity, store, check, true);
         if (batches.isEmpty()) return 0;
         return trade.queryForObject("SELECT COUNT(*) FROM fnb_return WHERE tenant_no='MAIN' AND entity_no=? AND store_no=?"
                 + " AND deleted=0 AND status IN ('" + FnbReturn.BUSINESS_REQUESTED + "','" + FnbReturn.APPROVAL_PENDING
@@ -212,9 +190,11 @@ public class FoodBusinessOperationsMapper {
     /** 正在结账的明细：直接记着这张预点单，或者记着这张预点单名下批次的零售订单。 */
     public Long checkBusinessGuardCountSettlementItem(String entity, String store, String check) {
         // 后付不建零售订单的批次没有订单对应，靠结账明细自己的 check_no 命中
-        var roots = db.queryForList("SELECT DISTINCT k.payment_root_no" + OWNED_BY_CHECK
-                + " JOIN fnb_core_order_binding k ON k.entity_no=b.entity_no AND k.batch_no=b.batch_no" + OWNED_WHERE
-                + " AND k.payment_root_no IS NOT NULL", String.class, entity, store, check);
+        var batches = ownership.batches(entity, store, check, true);
+        var roots = DishOwnership.collect(batches, group -> db.queryForList(
+                "SELECT DISTINCT k.payment_root_no FROM fnb_core_order_binding k WHERE k.entity_no=?"
+                        + " AND k.payment_root_no IS NOT NULL AND k.batch_no IN " + marks(group),
+                String.class, args(group, entity)));
         return trade.queryForObject("SELECT COUNT(*) FROM fnb_settlement_item i JOIN fnb_settlement s ON"
                 + " s.entity_no=i.entity_no AND s.settlement_no=i.settlement_no WHERE i.entity_no=? AND s.store_no=?"
                 + " AND i.deleted=0 AND s.deleted=0 AND s.status IN ('FROZEN','COLLECTING') AND (i.check_no=?"
@@ -238,63 +218,21 @@ public class FoodBusinessOperationsMapper {
 
     public List<FoodBusinessOperationRow> checkCollaborationSelectOrderLine(
             String e, String store, String check) {
-        return rows(
-                db.queryForList(
-                        "SELECT l.food_line_no,l.source_line_ref,l.batch_no,l.qty,l.unit,l.version"
-                            + " AS line_version,l.seat_no,l.selection_version,b.status,b.version AS"
-                            + " batch_version,b.quote_ref,b.quote_hash,bm.membership_no,bm.version"
-                            + " AS membership_version,lm.membership_no AS"
-                            + " line_membership_no,lm.version AS line_membership_version FROM"
-                            + " fnb_order_line l JOIN fnb_order_batch b ON b.entity_no=l.entity_no"
-                            + " AND b.batch_no=l.batch_no LEFT JOIN fnb_check_line_membership lm ON"
-                            + " lm.tenant_no=l.tenant_no AND lm.entity_no=l.entity_no AND lm.deleted=0 AND lm.active_line_no=l.food_line_no LEFT"
-                            + " JOIN fnb_check_batch_membership bm ON bm.tenant_no=b.tenant_no AND bm.entity_no=b.entity_no AND"
-                            + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0"
-                            + " WHERE b.entity_no=? AND b.store_no=? AND l.deleted=0 AND"
-                            + " b.deleted=0 AND " + DishOwnership.HELD_BY
-                            + " ORDER BY l.batch_no,l.food_line_no FOR UPDATE",
-                        e,
-                        store,
-                        check,
-                        check));
+        return ownership.locked(e, store, check);
     }
 
     public List<FoodBusinessOperationRow> checkCollaborationSelectOrderLine2(
             String e, String store, String line) {
-        return rows(
-                db.queryForList(
-                        "SELECT DISTINCT " + DishOwnership.OWNER + " AS current_check_no"
-                            + " FROM fnb_order_line l JOIN fnb_order_batch b ON"
-                            + " b.entity_no=l.entity_no AND b.batch_no=l.batch_no LEFT JOIN"
-                            + " fnb_check_line_membership lm ON lm.entity_no=l.entity_no AND"
-                            + " lm.active_line_no=l.food_line_no LEFT JOIN"
-                            + " fnb_check_batch_membership bm ON bm.entity_no=b.entity_no AND"
-                            + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0" + DishOwnership.JOIN_PORTIONS
-                            + " WHERE b.entity_no=? AND b.store_no=? AND l.food_line_no=? AND"
-                            + " l.deleted=0 AND b.deleted=0",
-                        e,
-                        store,
-                        line));
+        return ownership.line(e, store, line).stream().map(DishOwnership.Owner::checkNo).distinct()
+                .map(owner -> JdbcDishOwnership.ownerRow("current_check_no", owner)).toList();
     }
 
     /** 这桌现在的菜，不加锁：放台已锁住帐单行，下单、退菜、移菜都要先过那一行。 */
     public List<FoodBusinessOperationRow> checkCollaborationSelectOrderLine3(
             String e, String store, String check) {
-        return rows(
-                db.queryForList(
-                        "SELECT l.food_line_no FROM fnb_order_line l JOIN fnb_order_batch b ON"
-                            + " b.entity_no=l.entity_no AND b.batch_no=l.batch_no LEFT JOIN"
-                            + " fnb_check_line_membership lm ON lm.entity_no=l.entity_no AND"
-                            + " lm.active_line_no=l.food_line_no LEFT JOIN"
-                            + " fnb_check_batch_membership bm ON bm.entity_no=b.entity_no AND"
-                            + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0"
-                            + " WHERE b.entity_no=? AND b.store_no=? AND l.deleted=0 AND"
-                            + " b.deleted=0 AND " + DishOwnership.HELD_BY
-                            + " ORDER BY l.food_line_no",
-                        e,
-                        store,
-                        check,
-                        check));
+        return ownership.owned(e, store, check).stream().map(DishOwnership.Owner::foodLineNo)
+                .filter(Objects::nonNull).distinct().sorted()
+                .map(line -> new FoodBusinessOperationRow(Map.of("food_line_no", line))).toList();
     }
 
     /** 还没有结果的送单；被拒的（FAILED）没有送成，不算 */
@@ -1201,24 +1139,12 @@ public class FoodBusinessOperationsMapper {
                         until));
     }
 
-    public List<FoodBusinessOperationRow> currentCoreBindings(
-            String e, String store, String check) {
-        return rows(
-                db.queryForList(
-                        "SELECT DISTINCT b.batch_no,k.payment_root_no,k.store_order_no FROM"
-                            + " fnb_order_batch b JOIN fnb_core_order_binding k ON"
-                            + " k.entity_no=b.entity_no AND k.batch_no=b.batch_no AND"
-                            + " k.status='BOUND' AND k.deleted=0 JOIN fnb_order_line l ON"
-                            + " l.entity_no=b.entity_no AND l.batch_no=b.batch_no AND l.deleted=0"
-                            + " LEFT JOIN fnb_check_line_membership lm ON lm.entity_no=l.entity_no"
-                            + " AND lm.active_line_no=l.food_line_no LEFT JOIN"
-                            + " fnb_check_batch_membership bm ON bm.entity_no=b.entity_no AND"
-                            + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0" + DishOwnership.JOIN_PORTIONS
-                            + " WHERE b.entity_no=? AND b.store_no=? AND b.deleted=0 AND "
-                            + DishOwnership.OWNER + "=? ORDER BY b.batch_no",
-                        e,
-                        store,
-                        check));
+    public List<FoodBusinessOperationRow> currentCoreBindings(String e, String store, String check) {
+        var batches = ownership.batches(e, store, check, false);
+        return DishOwnership.collect(batches, group -> rows(db.queryForList(
+                "SELECT DISTINCT batch_no,payment_root_no,store_order_no FROM fnb_core_order_binding"
+                        + " WHERE entity_no=? AND status='BOUND' AND deleted=0 AND batch_no IN " + marks(group)
+                        + " ORDER BY batch_no", args(group, e))));
     }
 
     /** 来源（购物车）已接单的批次：容量绑定补做用。 */

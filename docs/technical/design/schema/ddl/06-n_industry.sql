@@ -543,30 +543,6 @@ CREATE TABLE `fnb_course` (
   KEY `ix_food_audit` (`entity_no`,`created_at`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='上菜道次：前菜、主菜、甜品，控制上菜顺序';
 
-CREATE TABLE `fnb_banquet_plan` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
-  `entity_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '所属主体编号',
-  `plan_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '宴会方案编号',
-  `reservation_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '关联的预约单号（门店交易库）',
-  `menu_snapshot` json NOT NULL COMMENT '确认的菜单版本明细快照',
-  `guaranteed_persons` int NOT NULL COMMENT '保底人数',
-  `actual_persons` int NOT NULL DEFAULT '0' COMMENT '实到人数',
-  `core_quote_ref` varchar(64) NOT NULL COMMENT '合同报价编号',
-  `deposit_ref` varchar(64) DEFAULT NULL COMMENT '订金单号（门店交易库）',
-  `status` varchar(24) NOT NULL COMMENT '状态：DRAFT 草稿、CONFIRMED 已确认、EXECUTING 执行中、CLOSED 已结束',
-  `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除：0 = 正常，1 = 已删除',
-  `version` bigint NOT NULL DEFAULT '0' COMMENT '乐观锁版本号，每次修改加 1',
-  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
-  `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
-  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
-  `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_food_1` (`plan_no`),
-  KEY `ix_food_audit` (`entity_no`,`created_at`,`id`),
-  KEY `ix_food_ref_1` (`entity_no`,`reservation_no`,`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='宴会方案：保底人数、菜单、预算，关联预约单';
-
 CREATE TABLE `fnb_banquet_attendance_confirmation` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
@@ -1084,6 +1060,7 @@ CREATE TABLE `bty_service_submission` (
   KEY `idx_bty_service_submission_store_order` (`tenant_no`,`entity_no`,`store_order_no`),
   KEY `idx_bty_service_submission_appointment` (`tenant_no`,`entity_no`,`appointment_no`),
   KEY `idx_bty_service_submission_fulfillment` (`tenant_no`,`trade_state`,`fulfilled_at`,`trade_observed_at`),
+  KEY `idx_bty_submission_prepay` (`tenant_no`,`work_order_no`,`action`,`trade_state`,`trade_observed_at`),
   CONSTRAINT `ck_bty_service_submission_1` CHECK ((`version` >= 0)),
   CONSTRAINT `ck_bty_service_submission_2` CHECK ((`deleted` in (0,1))),
   CONSTRAINT `ck_bty_service_submission_trade` CHECK (((`trade_state` is null) or (`trade_state` in (_latin1'PLACING',_latin1'UNKNOWN',_latin1'REJECTED',_latin1'AWAITING_PAYMENT',_latin1'CANCELLING',_latin1'PAID',_latin1'CANCELLED',_latin1'REFUNDED'))))
@@ -1114,6 +1091,7 @@ CREATE TABLE `bty_trade_binding` (
   UNIQUE KEY `uk_bty_trade_binding_1` (`tenant_no`,`entity_no`,`binding_no`),
   UNIQUE KEY `uk_bty_trade_binding_2` (`tenant_no`,`entity_no`,`task_no`,`binding_revision`,`source_kind`,`source_no`,`source_line_ref`),
   KEY `idx_bty_trade_binding_1` (`tenant_no`,`entity_no`,`source_kind`,`source_no`,`source_line_ref`),
+  KEY `idx_bty_binding_submission` (`tenant_no`,`entity_no`,`submission_no`),
   CONSTRAINT `ck_bty_trade_binding_1` CHECK ((`version` >= 0)),
   CONSTRAINT `ck_bty_trade_binding_2` CHECK ((`deleted` in (0,1))),
   CONSTRAINT `ck_bty_trade_binding_3` CHECK ((`qty` > 0)),
@@ -1185,7 +1163,7 @@ CREATE TABLE `bty_customer_allergy` (
   `created_by` varchar(64) DEFAULT NULL COMMENT '第一次填的人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
   `updated_by` varchar(64) DEFAULT NULL COMMENT '最后改的人',
-  `version` bigint NOT NULL DEFAULT '1' COMMENT '版本，每改一次加一',
+  `version` bigint NOT NULL DEFAULT '0' COMMENT '版本，每改一次加一',
   `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '固定为 0：删除是删掉整行，不打标记',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_bty_customer_allergy_identity` (`tenant_no`, `entity_no`, `identity_kind`, `identity_ref`),
@@ -1197,8 +1175,8 @@ CREATE TABLE `bty_work_order_pass` (
   `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `entity_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '所属主体',
   `store_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '门店',
-  `pass_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '码的编号，不是码本身',
-  `work_order_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '能看的那一张服务单',
+  `pass_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '码的编号，不是码本身',
+  `work_order_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '能看的那一张服务单',
   `code_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '码的 SHA-256 摘要，不存原文',
   `issued_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '出码的店员',
   `issued_at` datetime(3) NOT NULL COMMENT '出码时刻（UTC）',
@@ -1211,7 +1189,7 @@ CREATE TABLE `bty_work_order_pass` (
   `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
   `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
-  `version` bigint NOT NULL DEFAULT '1' COMMENT '版本',
+  `version` bigint NOT NULL DEFAULT '0' COMMENT '版本',
   `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_bty_work_order_pass_no` (`tenant_no`, `pass_no`),
@@ -1225,20 +1203,20 @@ CREATE TABLE `bty_item_proposal` (
   `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `entity_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '所属主体',
   `store_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '门店',
-  `proposal_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '待确认加项号',
-  `work_order_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '要加到哪一张服务单',
-  `appointment_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '服务单所属的预约',
-  `sku_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '要加的服务',
-  `goods_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '要加的服务所属商品，显示名称用',
-  `personnel_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '店员指定的技师，没指定为空',
-  `requested_personnel_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '顾客指定的技师，没指定为空',
-  `start_at` datetime DEFAULT NULL COMMENT '店员指定的开始时间（UTC），没指定为空，接在正在做的后面',
+  `proposal_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '待确认加项号',
+  `work_order_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '要加到哪一张服务单',
+  `appointment_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '服务单所属的预约',
+  `sku_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '要加的服务',
+  `goods_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '要加的服务所属商品，显示名称用',
+  `personnel_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '店员指定的技师，没指定为空',
+  `requested_personnel_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '顾客指定的技师，没指定为空',
+  `start_at` datetime(3) DEFAULT NULL COMMENT '店员指定的开始时间（UTC），没指定为空，接在正在做的后面',
   `price_minor` bigint NOT NULL COMMENT '顾客看到的价格，最小货币单位',
   `currency` char(3) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '币种',
   `added_minutes` int NOT NULL COMMENT '顾客看到的增加分钟数',
-  `planned_end_at` datetime NOT NULL COMMENT '发起时预计这一项做完的时刻（UTC）',
-  `status` varchar(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'PENDING 等确认、CONFIRMED 已加、DECLINED 不加、EXPIRED 过期、WITHDRAWN 店员收回',
-  `open_key` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '等确认时填服务单号，其余为空：一张服务单同时只有一条',
+  `planned_end_at` datetime(3) NOT NULL COMMENT '发起时预计这一项做完的时刻（UTC）',
+  `status` varchar(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'PENDING 等确认、CONFIRMED 已加、DECLINED 不加、EXPIRED 过期、WITHDRAWN 店员收回',
+  `open_key` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '等确认时填服务单号，其余为空：一张服务单同时只有一条',
   `expires_at` datetime(3) NOT NULL COMMENT '过了这个时刻没确认就作废（UTC）',
   `decided_kind` varchar(16) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT 'CUSTOMER 顾客本人、STAFF 店员；没处理或过期为空',
   `decided_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '谁确认、拒绝或收回的',
@@ -1251,7 +1229,7 @@ CREATE TABLE `bty_item_proposal` (
   `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
   `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
-  `version` bigint NOT NULL DEFAULT '1' COMMENT '版本',
+  `version` bigint NOT NULL DEFAULT '0' COMMENT '版本',
   `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_bty_item_proposal_no` (`tenant_no`, `proposal_no`),
@@ -1494,7 +1472,10 @@ CREATE TABLE `rsv_booking_segment` (
   `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
+  `source_appointment_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '未结束段所属有效预约占用的来源单号',
+  `resource_personnel_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '未结束段当前有效资源的技师号，区别于开段快照',
   PRIMARY KEY (`id`),
+  KEY `idx_rcs_overdue` (`tenant_no`,`deleted`,`actual_end_at`,`expected_end_at` DESC,`id`,`entity_no`,`source_appointment_no`,`resource_personnel_no`,`source_group_ref`) INVISIBLE,
   KEY `idx_rcs_resource` (`tenant_no`, `entity_no`, `resource_no`, `actual_start_at`),
   UNIQUE KEY `uk_rcs_group` (`tenant_no`, `entity_no`, `occupation_no`, `segment_no`, `logical_demand_no`),
   UNIQUE KEY `uk_rcs_no` (`tenant_no`, `entity_no`, `segment_no`)
@@ -1836,3 +1817,216 @@ CREATE TABLE `fnb_line_gift` (
   CONSTRAINT `ck_fnb_line_gift_1` CHECK (`qty` > 0 AND `gift_amount` >= 0),
   CONSTRAINT `ck_fnb_line_gift_2` CHECK ((`status` = 'ACTIVE' AND `active_portion_no` IS NOT NULL AND `active_portion_no` = `portion_no` AND `revoked_by` IS NULL AND `revoked_at` IS NULL) OR (`status` = 'REVOKED' AND `active_portion_no` IS NULL AND `revoked_by` IS NOT NULL AND `revoked_at` IS NOT NULL AND `revoke_reason` IS NOT NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='赠菜记录：赠了哪一份、免了多少、谁赠谁授权；撤销后留作历史';
+
+-- 仅维护未结束的使用段。
+DELIMITER $$
+CREATE TRIGGER bty_segment_scope_bi BEFORE INSERT ON rsv_booking_segment FOR EACH ROW
+BEGIN
+  IF NEW.actual_end_at IS NOT NULL OR NEW.deleted=1 THEN
+    SET NEW.source_appointment_no=NULL, NEW.resource_personnel_no=NULL;
+  ELSE
+    SET NEW.source_appointment_no=(SELECT source_no FROM rsv_booking WHERE tenant_no=NEW.tenant_no
+      AND entity_no=NEW.entity_no AND hold_no=NEW.occupation_no AND source_type='APPOINTMENT' AND deleted=0 FOR SHARE);
+    SET NEW.resource_personnel_no=(SELECT personnel_no FROM rsv_resource WHERE tenant_no=NEW.tenant_no
+      AND entity_no=NEW.entity_no AND resource_no=NEW.resource_no AND deleted=0 FOR SHARE);
+  END IF;
+END$$
+
+CREATE TRIGGER bty_segment_scope_bu BEFORE UPDATE ON rsv_booking_segment FOR EACH ROW
+BEGIN
+  IF NEW.actual_end_at IS NOT NULL OR NEW.deleted=1 THEN
+    SET NEW.source_appointment_no=NULL, NEW.resource_personnel_no=NULL;
+  ELSEIF OLD.actual_end_at IS NOT NULL OR OLD.deleted=1 OR OLD.tenant_no<>NEW.tenant_no
+      OR OLD.entity_no<>NEW.entity_no OR OLD.occupation_no<>NEW.occupation_no OR OLD.resource_no<>NEW.resource_no THEN
+    SET NEW.source_appointment_no=(SELECT source_no FROM rsv_booking WHERE tenant_no=NEW.tenant_no
+      AND entity_no=NEW.entity_no AND hold_no=NEW.occupation_no AND source_type='APPOINTMENT' AND deleted=0 FOR SHARE);
+    SET NEW.resource_personnel_no=(SELECT personnel_no FROM rsv_resource WHERE tenant_no=NEW.tenant_no
+      AND entity_no=NEW.entity_no AND resource_no=NEW.resource_no AND deleted=0 FOR SHARE);
+  END IF;
+END$$
+
+CREATE TRIGGER bty_booking_segment_ai AFTER INSERT ON rsv_booking FOR EACH ROW
+BEGIN
+  UPDATE rsv_booking_segment SET source_appointment_no=IF(NEW.deleted=0 AND NEW.source_type='APPOINTMENT',NEW.source_no,NULL), updated_at=updated_at
+  WHERE tenant_no=NEW.tenant_no AND entity_no=NEW.entity_no AND occupation_no=NEW.hold_no
+    AND actual_end_at IS NULL AND deleted=0;
+END$$
+
+CREATE TRIGGER bty_booking_segment_au AFTER UPDATE ON rsv_booking FOR EACH ROW
+BEGIN
+  DECLARE moved BOOLEAN;
+  SET moved=OLD.tenant_no<>NEW.tenant_no OR NOT (OLD.entity_no <=> NEW.entity_no) OR NOT (OLD.hold_no <=> NEW.hold_no);
+  IF moved THEN
+    UPDATE rsv_booking_segment SET source_appointment_no=NULL, updated_at=updated_at
+    WHERE tenant_no=OLD.tenant_no AND entity_no=OLD.entity_no AND occupation_no=OLD.hold_no
+      AND actual_end_at IS NULL AND deleted=0;
+  END IF;
+  IF moved OR OLD.deleted<>NEW.deleted OR OLD.source_type<>NEW.source_type OR OLD.source_no<>NEW.source_no THEN
+    UPDATE rsv_booking_segment SET source_appointment_no=IF(NEW.deleted=0 AND NEW.source_type='APPOINTMENT',NEW.source_no,NULL), updated_at=updated_at
+    WHERE tenant_no=NEW.tenant_no AND entity_no=NEW.entity_no AND occupation_no=NEW.hold_no
+      AND actual_end_at IS NULL AND deleted=0;
+  END IF;
+END$$
+
+CREATE TRIGGER bty_booking_segment_ad AFTER DELETE ON rsv_booking FOR EACH ROW
+BEGIN
+  UPDATE rsv_booking_segment SET source_appointment_no=NULL, updated_at=updated_at
+  WHERE tenant_no=OLD.tenant_no AND entity_no=OLD.entity_no AND occupation_no=OLD.hold_no
+    AND actual_end_at IS NULL AND deleted=0;
+END$$
+
+CREATE TRIGGER bty_resource_segment_ai AFTER INSERT ON rsv_resource FOR EACH ROW
+BEGIN
+  UPDATE rsv_booking_segment SET resource_personnel_no=IF(NEW.deleted=0,NEW.personnel_no,NULL), updated_at=updated_at
+  WHERE tenant_no=NEW.tenant_no AND entity_no=NEW.entity_no AND resource_no=NEW.resource_no
+    AND actual_end_at IS NULL AND deleted=0;
+END$$
+
+CREATE TRIGGER bty_resource_segment_au AFTER UPDATE ON rsv_resource FOR EACH ROW
+BEGIN
+  DECLARE moved BOOLEAN;
+  SET moved=OLD.tenant_no<>NEW.tenant_no OR NOT (OLD.entity_no <=> NEW.entity_no) OR NOT (OLD.resource_no <=> NEW.resource_no);
+  IF moved THEN
+    UPDATE rsv_booking_segment SET resource_personnel_no=NULL, updated_at=updated_at
+    WHERE tenant_no=OLD.tenant_no AND entity_no=OLD.entity_no AND resource_no=OLD.resource_no
+      AND actual_end_at IS NULL AND deleted=0;
+  END IF;
+  IF moved OR OLD.deleted<>NEW.deleted OR NOT (OLD.personnel_no <=> NEW.personnel_no) THEN
+    UPDATE rsv_booking_segment SET resource_personnel_no=IF(NEW.deleted=0,NEW.personnel_no,NULL), updated_at=updated_at
+    WHERE tenant_no=NEW.tenant_no AND entity_no=NEW.entity_no AND resource_no=NEW.resource_no
+      AND actual_end_at IS NULL AND deleted=0;
+  END IF;
+END$$
+
+CREATE TRIGGER bty_resource_segment_ad AFTER DELETE ON rsv_resource FOR EACH ROW
+BEGIN
+  UPDATE rsv_booking_segment SET resource_personnel_no=NULL, updated_at=updated_at
+  WHERE tenant_no=OLD.tenant_no AND entity_no=OLD.entity_no AND resource_no=OLD.resource_no
+    AND actual_end_at IS NULL AND deleted=0;
+END$$
+
+DELIMITER ;
+
+DELIMITER $$
+-- 调用方已有事务时不提交、不回滚。自动提交时先设置下一笔隔离级别。
+-- 若外部使用了显式 START TRANSACTION 但未切换自动提交，SET TRANSACTION 返回 1568，此时沿用外部事务。
+CREATE PROCEDURE bty_current_binding(IN p_entity VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
+    IN p_store VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin, IN p_order VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin)
+READS SQL DATA SQL SECURITY INVOKER
+BEGIN
+  DECLARE validOrder BOOLEAN;
+  DECLARE started BOOLEAN DEFAULT FALSE;
+  DECLARE caller_active BOOLEAN DEFAULT FALSE;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    IF started THEN ROLLBACK; END IF;
+    RESIGNAL;
+  END;
+  IF @@autocommit THEN
+    BEGIN
+      DECLARE CONTINUE HANDLER FOR 1568 SET caller_active=TRUE;
+      SET TRANSACTION ISOLATION LEVEL REPEATABLE READ;
+    END;
+    IF NOT caller_active THEN
+      START TRANSACTION READ ONLY;
+      SET started=TRUE;
+    END IF;
+  END IF;
+  SELECT EXISTS (SELECT 1 FROM bty_work_order WHERE tenant_no='MAIN' AND entity_no=p_entity
+             AND store_no=p_store AND work_order_no=p_order AND deleted=0) INTO validOrder;
+  IF validOrder THEN
+    SELECT /*+ JOIN_FIXED_ORDER() JOIN_INDEX(t idx_bty_service_task_1) JOIN_INDEX(b uk_bty_trade_binding_2) */
+           b.* FROM bty_service_task t
+    JOIN bty_trade_binding b ON b.tenant_no=t.tenant_no AND b.entity_no=t.entity_no
+      AND b.task_no=t.task_no AND b.binding_revision=t.binding_revision AND b.deleted=0
+    JOIN bty_service_submission s ON s.tenant_no=b.tenant_no AND s.entity_no=b.entity_no
+      AND s.submission_no=b.submission_no AND s.deleted=0 AND s.store_no=p_store
+      AND s.work_order_no=t.work_order_no
+    WHERE t.tenant_no='MAIN' AND t.entity_no=p_entity AND t.deleted=0 AND t.work_order_no=p_order
+    ORDER BY b.source_no,b.source_line_ref,b.task_no,b.binding_no;
+  ELSE
+    SELECT * FROM bty_trade_binding WHERE FALSE;
+  END IF;
+  IF started THEN COMMIT; END IF;
+END$$
+DELIMITER ;
+
+DELIMITER $$
+-- 未挂单预付与已挂单候选互斥。每批最多 100 个键，按时间与主键续取。
+-- 先按父记录筛选，再从本批键检查任务版本，最后只读入选送审的完整行。
+CREATE PROCEDURE bty_due(IN p_before DATETIME(6), IN p_open DATETIME(6), IN p_up DATETIME(6), IN p_limit INT)
+READS SQL DATA SQL SECURITY INVOKER
+BEGIN
+  DECLARE started BOOLEAN DEFAULT FALSE;
+  DECLARE caller_active BOOLEAN DEFAULT FALSE;
+  DECLARE candidates JSON;
+  DECLARE valid_ids JSON DEFAULT JSON_ARRAY();
+  DECLARE page_ids JSON;
+  DECLARE stamp DATETIME(3);
+  DECLARE next_stamp DATETIME(3);
+  DECLARE last_id BIGINT UNSIGNED DEFAULT 0;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    IF started THEN ROLLBACK; END IF;
+    RESIGNAL;
+  END;
+  IF @@autocommit THEN
+    BEGIN
+      DECLARE CONTINUE HANDLER FOR 1568 SET caller_active=TRUE;
+      SET TRANSACTION ISOLATION LEVEL REPEATABLE READ;
+    END;
+    IF NOT caller_active THEN
+      START TRANSACTION READ ONLY;
+      SET started=TRUE;
+    END IF;
+  END IF;
+  IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN SET p_limit=0; END IF;
+  scan_page: WHILE JSON_LENGTH(valid_ids)<p_limit DO
+    SELECT JSON_ARRAYAGG(JSON_ARRAY(d.id,d.entity_no,d.submission_no,d.work_order_no)),MAX(d.trade_observed_at)
+      INTO candidates,next_stamp
+    FROM (
+      SELECT s.id,s.entity_no,s.submission_no,s.work_order_no,s.trade_observed_at
+      FROM bty_work_order w JOIN bty_service_submission s ON s.tenant_no=w.tenant_no
+        AND s.entity_no=w.entity_no AND s.work_order_no=w.work_order_no
+      WHERE w.tenant_no='MAIN' AND w.deleted=0 AND w.scope_frozen=0 AND w.status IN ('OPEN','IN_SERVICE')
+        AND w.created_at>=p_open AND s.deleted=0 AND s.trade_state='PAID' AND s.trade_observed_at<=p_before
+        AND s.action IN ('APPOINTMENT_PREPAY','STORE_SALE')
+        AND (stamp IS NULL OR (s.trade_observed_at,s.id)>(stamp,last_id))
+      UNION ALL
+      SELECT s.id,s.entity_no,s.submission_no,s.work_order_no,s.trade_observed_at
+      FROM bty_service_submission s
+      WHERE s.tenant_no='MAIN' AND s.deleted=0 AND s.work_order_no IS NULL
+        AND s.action='APPOINTMENT_PREPAY' AND s.trade_state='PAID' AND s.trade_observed_at<=p_before
+        AND (stamp IS NULL OR (s.trade_observed_at,s.id)>(stamp,last_id))
+        AND (EXISTS (SELECT 1 FROM bty_work_order w WHERE w.tenant_no=s.tenant_no AND w.entity_no=s.entity_no
+             AND w.appointment_no=s.appointment_no AND w.store_no=s.store_no AND w.deleted=0
+             AND w.scope_frozen=0 AND w.status IN ('OPEN','IN_SERVICE'))
+          OR (s.trade_observed_at<=p_up AND EXISTS (SELECT 1 FROM bty_appointment a WHERE a.tenant_no=s.tenant_no
+             AND a.entity_no=s.entity_no AND a.appointment_no=s.appointment_no AND a.deleted=0 AND a.status='CONFIRMED')))
+      ORDER BY trade_observed_at,id LIMIT 100
+    ) d;
+    IF candidates IS NULL THEN LEAVE scan_page; END IF;
+
+    SELECT JSON_ARRAYAGG(c.id) INTO page_ids
+    FROM JSON_TABLE(candidates,'$[*]' COLUMNS (
+      id BIGINT UNSIGNED PATH '$[0]', entity_no VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin PATH '$[1]',
+      submission_no VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin PATH '$[2]',
+      work_order_no VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin PATH '$[3]')) c
+    WHERE c.work_order_no IS NULL OR EXISTS (
+      SELECT 1 FROM bty_trade_binding b JOIN bty_service_task t ON t.tenant_no=b.tenant_no
+        AND t.entity_no=b.entity_no AND t.task_no=b.task_no AND t.binding_revision=b.binding_revision AND t.deleted=0
+      WHERE b.tenant_no='MAIN' AND b.entity_no=c.entity_no AND b.submission_no=c.submission_no
+        AND b.deleted=0 AND t.work_order_no=c.work_order_no AND t.status='PENDING');
+    IF page_ids IS NOT NULL THEN SET valid_ids=JSON_MERGE_PRESERVE(valid_ids,page_ids); END IF;
+    IF JSON_LENGTH(candidates)<100 OR JSON_LENGTH(valid_ids)>=p_limit THEN LEAVE scan_page; END IF;
+    SET stamp=next_stamp;
+    SELECT MAX(s.id) INTO last_id FROM bty_service_submission s
+      JOIN JSON_TABLE(candidates,'$[*]' COLUMNS (id BIGINT UNSIGNED PATH '$[0]')) c ON c.id=s.id
+      WHERE s.trade_observed_at=stamp;
+  END WHILE;
+  SELECT s.* FROM bty_service_submission s JOIN JSON_TABLE(valid_ids,'$[*]' COLUMNS (
+    id BIGINT UNSIGNED PATH '$')) v ON s.id=v.id
+  WHERE s.tenant_no='MAIN' ORDER BY s.trade_observed_at,s.id LIMIT p_limit;
+  IF started THEN COMMIT; END IF;
+END$$
+DELIMITER ;

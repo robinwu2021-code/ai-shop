@@ -15,9 +15,11 @@ import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
 import ai.neargo.shop.trade.order.mapper.RefundObligationMapper;
 import ai.neargo.shop.trade.payment.StoreRefundCodes;
 import ai.neargo.shop.trade.payment.StoreRefundCodes.Sql;
+import ai.neargo.shop.trade.support.BatchNumberDriver;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
+import org.apache.ibatis.annotations.Lang;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
@@ -33,7 +35,7 @@ public interface StoreRefundListMapper extends TradeSqlMapper {
             + " WHEN t.status='UNKNOWN' OR t.fail_code='" + StoreRefundCodes.MANUAL_CONFIRM + "' THEN " + Sql.TO_CONFIRM
             + " WHEN t.status='PREPARED' THEN " + Sql.TERMINAL_REQUIRED + " ELSE " + Sql.PROCESSING + " END";
 
-    String IN_NOS = " IN <foreach collection='nos' item='no' open='(' separator=',' close=')'>#{no}</foreach>";
+    String IN_NOS = " IN " + BatchNumberDriver.NUMBERS;
     String FROM_DAY = "created_at &gt;= #{days.startLocal}";
     String TO_DAY = "created_at &lt; #{days.endLocal}</if>";
 
@@ -58,14 +60,13 @@ public interface StoreRefundListMapper extends TradeSqlMapper {
     @Select("SELECT o.id, o.after_sale_no, " + LINES_OF + "o.execution_no) AS refund_lines, "
             + LINES_OF + "n.execution_no) AS later_lines"
             + " FROM ord_refund_obligation o"
-            + " JOIN ord_store_order s ON s.tenant_no='MAIN' AND s.store_order_no=o.store_order_no"
             + " JOIN ord_refund_obligation n ON n.tenant_no='MAIN' AND n.store_order_no=o.store_order_no AND n.id>o.id"
             + " AND n.execution_no<>o.execution_no AND n.deleted=0"
             + " AND n.execution_no LIKE '" + StoreOrderRefundMapper.PREFIX + "%'"
             + " AND (n.after_sale_no=o.after_sale_no OR n.after_sale_no IS NULL AND o.after_sale_no IS NULL"
             + " AND n.source_no=o.source_no AND n.amount_minor=o.amount_minor"
             + " AND n.state='" + OrdRefundExecution.SUCCEEDED + "')"
-            + " WHERE o.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo} AND o.deleted=0"
+            + " WHERE o.tenant_no='MAIN' AND o.entity_no=#{entityNo} AND o.store_no=#{storeNo} AND o.deleted=0"
             + " AND o.execution_no LIKE '" + StoreOrderRefundMapper.PREFIX + "%'"
             + " AND o.state='" + OrdRefundExecution.FAILED + "'"
             + " AND o.created_at>=#{days.startLocal} AND o.created_at<#{days.endLocal}")
@@ -81,11 +82,10 @@ public interface StoreRefundListMapper extends TradeSqlMapper {
             + " END AS state, o.error_code AS fail_code, o.created_by AS operator_no, o.created_at AS requested_at,"
             + " o.finished_at AS finished_millis, NULL AS settled_at, NULL AS received_at"
             + " FROM ord_refund_obligation o"
-            + " JOIN ord_store_order s ON s.tenant_no='MAIN' AND s.store_order_no=o.store_order_no"
             + " LEFT JOIN ord_payment p ON p.tenant_no='MAIN' AND p.record_no=o.source_no"
             + " LEFT JOIN ord_terminal_refund t ON o.kind='CARD' AND t.tenant_no='MAIN'"
             + " AND t.refund_attempt_no=o.authority_proof"
-            + " WHERE o.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo} AND o.deleted=0"
+            + " WHERE o.tenant_no='MAIN' AND o.entity_no=#{entityNo} AND o.store_no=#{storeNo} AND o.deleted=0"
             + " AND o.execution_no LIKE '" + StoreOrderRefundMapper.PREFIX + "%' AND o.state&lt;&gt;'"
             + RefundObligationMapper.SKIPPED + "'" + NOT_TAKEN_OVER + " <if test='days != null'> AND o." + FROM_DAY + " AND o." + TO_DAY
             + " <if test='nos != null'> AND o.execution_no" + IN_NOS + "</if>"
@@ -149,6 +149,7 @@ public interface StoreRefundListMapper extends TradeSqlMapper {
     record PayRefund(String refundNo, String storeOrderNo, String payOrderNo) { }
 
     /** near-pay 的退款单号属于哪张门店订单、退的是哪笔支付：退成的看流水，在途与失败的看退款单，刷卡的看终端退款 */
+    @Lang(BatchNumberDriver.class)
     @Select("<script>SELECT p.request_key AS refund_no, p.store_order_no, q.pay_order_no FROM ord_payment p"
             + " LEFT JOIN ord_payment q ON q.tenant_no='MAIN' AND q.record_no=p.corrects_record_no"
             + " WHERE p.entity_no=#{entityNo} AND p.source IN (" + STORE_COLLECT + "," + ONLINE + ") AND p.request_key" + IN_NOS
@@ -156,8 +157,8 @@ public interface StoreRefundListMapper extends TradeSqlMapper {
             + " UNION SELECT t.refund_no, t.store_order_no, t.pay_order_no FROM ord_terminal_refund t"
             + " WHERE t.tenant_no='MAIN' AND t.entity_no=#{entityNo} AND t.refund_no" + IN_NOS
             + " UNION SELECT o.authority_proof, o.store_order_no, o.payload_json FROM ord_refund_obligation o"
-            + " JOIN ord_store_order s ON s.tenant_no='MAIN' AND s.store_order_no=o.store_order_no AND s.entity_no=#{entityNo}"
-            + " WHERE o.tenant_no='MAIN' AND o.state IN ('PROCESSING','FAILED') AND o.kind='COLLECT' AND o.deleted=0"
+            + " WHERE o.entity_no=#{entityNo}"
+            + " AND o.tenant_no='MAIN' AND o.state IN ('PROCESSING','FAILED') AND o.kind='COLLECT' AND o.deleted=0"
             + " AND o.authority_proof" + IN_NOS + "</script>")
     List<PayRefund> payRefunds(@Param("entityNo") String entityNo, @Param("nos") Collection<String> refundNos);
 }

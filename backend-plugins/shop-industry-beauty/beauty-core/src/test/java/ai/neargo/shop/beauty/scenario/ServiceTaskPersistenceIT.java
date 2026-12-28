@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
+import java.sql.SQLException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -11,6 +12,7 @@ import org.springframework.beans.BeanWrapperImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationContext;
+import org.springframework.transaction.IllegalTransactionStateException;
 
 class ServiceTaskPersistenceIT extends BeautyExecutionFixture {
     @BeforeEach
@@ -42,6 +44,19 @@ class ServiceTaskPersistenceIT extends BeautyExecutionFixture {
                 "employment_assignment_no", "EMPLOYMENT", "role_code", "TECH", "started_at", T0,
                 "skill_snapshot", "{}");
     }
+    @Test
+    void splitWritesRequireIndustryTransactionEvenIfAnotherDatabaseHasOne() {
+        runner().run(context -> {
+            assertThatThrownBy(() -> completion(context, 0, 1, "1"))
+                    .isInstanceOf(IllegalTransactionStateException.class);
+            if (BeautySchemaMigrationIT.SEPARATE_INDUSTRY) {
+                assertThatThrownBy(() -> tx(context, () -> completion(context, 0, 1, "1")))
+                        .isInstanceOf(IllegalTransactionStateException.class);
+            }
+            assertThat(sql.queryForObject("SELECT version FROM bty_service_task", Long.class)).isZero();
+        });
+    }
+
     @Test
     void rejectsOverCompletionAndStaleBindingAndKeepsPartialWorkOpen() {
         step("SERVICE", 0, "DONE");
@@ -111,6 +126,27 @@ class ServiceTaskPersistenceIT extends BeautyExecutionFixture {
             assertThat(sql.queryForObject("SELECT COUNT(*) FROM bty_trade_binding", Integer.class)).isEqualTo(2);
         });
     }
+    @Test
+    void closeKeepsAllocationAndParticipationLockedUntilCommit() {
+        participation();
+        step("STEP", 0, "DONE");
+        sql.update("UPDATE bty_work_order SET status='FINISHED',finished_at=started_at+INTERVAL 1 HOUR,"
+                + "scope_frozen=1");
+        sql.update("UPDATE bty_service_task SET status='DONE',done_qty=qty,finished_at=started_at+INTERVAL 1 HOUR");
+        sql.update("UPDATE ind_assignment SET ended_at=started_at");
+        runner().run(context -> industryTx(context, () -> {
+            assertThat(close(context)).isEqualTo(1);
+            // 夹具的直连数据源与应用事务池独立；NOWAIT 能区分持锁和仅仅在查询时看到了当时的值。
+            assertThatThrownBy(() -> sql.queryForObject("SELECT id FROM bty_trade_binding FOR UPDATE NOWAIT",
+                    Long.class)).rootCause().isInstanceOfSatisfying(SQLException.class,
+                            failure -> assertThat(failure.getErrorCode()).isEqualTo(3572));
+            assertThatThrownBy(() -> sql.queryForObject("SELECT id FROM ind_assignment FOR UPDATE NOWAIT",
+                    Long.class)).rootCause().isInstanceOfSatisfying(SQLException.class,
+                            failure -> assertThat(failure.getErrorCode()).isEqualTo(3572));
+            return null;
+        }));
+    }
+
     @Test
     void closeRechecksRealChildrenAndCurrentBindingInsteadOfOnlyParentCounters() {
         participation();

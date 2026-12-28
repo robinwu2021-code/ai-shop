@@ -7,6 +7,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
 import ai.neargo.shop.trade.order.mapper.CanonicalRefundExecutionMapper;
 import ai.neargo.shop.trade.order.mapper.CanonicalRefundExecutionMapper.CashRow;
+import ai.neargo.shop.trade.order.mapper.RefundExecutionMapper;
 import ai.neargo.shop.trade.order.refund.model.RefundLine;
 import ai.neargo.shop.trade.order.refund.model.RefundPlan;
 import ai.neargo.shop.trade.order.refund.service.CanonicalRefundExecutionJournal;
@@ -42,6 +43,10 @@ class RefundExecutionStorageTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_refund_obligation", Long.class)).isZero();
         var configuration = new MybatisConfiguration();
         configuration.addMapper(CanonicalRefundExecutionMapper.class);
+        configuration.addMapper(RefundExecutionMapper.class);
+        String namespace = RefundExecutionMapper.class.getName();
+        assertThat(configuration.hasStatement(namespace + ".lockSub")).isTrue();
+        assertThat(configuration.hasStatement(namespace + ".insert")).isFalse();
         var factory = new MybatisSqlSessionFactoryBean();
         factory.setDataSource(dataSource);
         factory.setConfiguration(configuration);

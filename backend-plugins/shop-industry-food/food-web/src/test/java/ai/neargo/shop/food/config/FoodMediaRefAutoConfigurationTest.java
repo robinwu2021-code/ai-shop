@@ -10,6 +10,6 @@ class FoodMediaRefAutoConfigurationTest {
     void declaresRevisionImagesOnTheIndustryHandle() {
         var refs = new FoodMediaRefAutoConfiguration().foodMediaRefDeclaration().refs();
         assertThat(refs.stream().map(r -> r.module() + ":" + r.table() + "." + r.column() + "#" + r.keyColumn()))
-                .containsExactly("industry:fnb_config_revision.definition_snapshot#revision_no");
+                .containsExactly("industry:ind_config_revision.definition_snapshot#policy_version_no");
     }
 }

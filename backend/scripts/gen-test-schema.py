@@ -428,6 +428,10 @@ def main():
                         key=lambda p: int(re.match(r"V(\d+)", p.name).group(1))):
             replay(f.read_text(), tables, order, seeds, renames, altered)
 
+    # 分拣调度已读交易设计表。建库和种子同时切换，重放时旧表不会再生。
+    if src_dir == MIGRATION_DIR and "ful_batch" in tables:
+        replay("ALTER TABLE ful_batch RENAME TO cmt_arrival_batch;", tables, order, seeds, renames, altered)
+
     # MySQL scopes index names to a table; H2 scopes named constraints to the schema.
     # Rename only collisions in the generated fixture, preserving production migrations.
     constraint_names = {}

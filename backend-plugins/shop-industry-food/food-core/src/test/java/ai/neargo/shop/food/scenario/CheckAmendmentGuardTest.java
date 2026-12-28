@@ -45,7 +45,8 @@ public class CheckAmendmentGuardTest {
                     + " VARCHAR(32),food_line_no VARCHAR(32),deleted INT)");
         PortionTable.create(db);
         db.execute(
-                "CREATE TABLE fnb_check_line_membership(tenant_no VARCHAR(32),entity_no"
+                "CREATE TABLE fnb_check_line_membership(store_no VARCHAR(32) DEFAULT 'S',tenant_no VARCHAR(32),"
+                    + "entity_no"
                     + " VARCHAR(32),batch_no VARCHAR(32),active_line_no VARCHAR(32),check_no"
                     + " VARCHAR(32),deleted INT)");
         db.execute(
@@ -78,11 +79,61 @@ public class CheckAmendmentGuardTest {
                     + " VARCHAR(32),updated_at TIMESTAMP,version BIGINT)");
         db.update("INSERT INTO fnb_order_batch VALUES('MAIN','E','S','B','OLD',0)");
         db.update("INSERT INTO fnb_order_line VALUES('MAIN','E','B','L',0)");
-        db.update("INSERT INTO fnb_check_line_membership VALUES('MAIN','E','B','L','NEW',0)");
+        db.update("INSERT INTO fnb_check_line_membership VALUES('S','MAIN','E','B','L','NEW',0)");
         db.update(
                 "INSERT INTO fnb_check"
                     + " VALUES('MAIN','E','S','OLD',0,'CLOSED','CLOSED'),('MAIN','E','S','NEW',0,'OPEN','OPEN')");
         guard = new CheckBusinessGuardServiceImpl(new FoodBusinessOperationsMapper(ds));
+    }
+
+    @Test
+    void pendingReturnUsesCurrentPortionAndBatchesGuardQueries() {
+        for (int i = 1; i <= 80; i++) {
+            db.update("INSERT INTO fnb_order_batch VALUES('MAIN','E','S',?,'OLD',0)", "B" + i);
+            db.update("INSERT INTO fnb_order_line VALUES('MAIN','E',?,?,0)", "B" + i, "L" + i);
+        }
+        db.update("INSERT INTO fnb_order_line_portion(entity_no,store_no,batch_no,food_line_no,portion_no,"
+                + "check_no,status) VALUES('E','S','B80','L80','P','NEW','ACTIVE')");
+        db.update("INSERT INTO fnb_return VALUES('MAIN','E','S','B80',0,'APPROVAL_UNKNOWN')");
+        var mapper = new FoodBusinessOperationsMapper(db.getDataSource());
+        db.execute("SET QUERY_STATISTICS TRUE");
+        long start = System.nanoTime();
+        assertThat(mapper.checkBusinessGuardPendingReturns("E", "S", "OLD")).isZero();
+        assertThat(mapper.checkBusinessGuardPendingReturns("E", "S", "NEW")).isOne();
+        var reads = db.queryForList("SELECT SQL_STATEMENT FROM INFORMATION_SCHEMA.QUERY_STATISTICS "
+                + "WHERE UPPER(SQL_STATEMENT) LIKE 'SELECT %FNB_%'", String.class);
+        assertThat(reads).isNotEmpty();
+        int count = db.queryForObject("SELECT SUM(EXECUTION_COUNT) FROM INFORMATION_SCHEMA.QUERY_STATISTICS "
+                + "WHERE UPPER(SQL_STATEMENT) LIKE 'SELECT %FNB_%' AND SQL_STATEMENT NOT LIKE '%QUERY_STATISTICS%'",
+                Integer.class);
+        assertThat(count).isLessThanOrEqualTo(10);
+        System.out.printf("guard 81 batches %d SQL, %.2f ms%n", count, (System.nanoTime() - start) / 1e6);
+        reads.forEach(FoodReadBudget::verifyTables);
+    }
+
+    @Test
+    void lockedEvidenceKeepsMembershipVersionsOrderAndNullsAfterPortionMoves() {
+        db.execute("ALTER TABLE fnb_order_batch ADD (version BIGINT DEFAULT 7, status VARCHAR(32),"
+                + " quote_ref VARCHAR(32),quote_hash VARCHAR(32))");
+        db.execute("ALTER TABLE fnb_order_line ADD (version BIGINT DEFAULT 8,qty DECIMAL(18,6),unit VARCHAR(16),"
+                + "source_line_ref VARCHAR(32),seat_no VARCHAR(32),selection_version BIGINT DEFAULT 9)");
+        db.execute("ALTER TABLE fnb_check_batch_membership ADD (membership_no VARCHAR(32),version BIGINT)");
+        db.execute("ALTER TABLE fnb_check_line_membership ADD (membership_no VARCHAR(32),version BIGINT)");
+        db.update("UPDATE fnb_check_line_membership SET membership_no='LM',version=2");
+        db.update("INSERT INTO fnb_check_batch_membership VALUES('MAIN','E','B','OLD',0,NULL,'BM',3)");
+        db.update("INSERT INTO fnb_order_line_portion(entity_no,store_no,batch_no,food_line_no,portion_no,"
+                + "check_no,status) VALUES('E','S','B','L','P','OLD','ACTIVE')");
+        var mapper = new FoodBusinessOperationsMapper(db.getDataSource());
+        assertThat(mapper.checkCollaborationSelectOrderLine("E", "S", "NEW")).isEmpty();
+        var found = mapper.checkCollaborationSelectOrderLine("E", "S", "OLD");
+        assertThat(found).hasSize(1);
+        var snapshot = found.getFirst().snapshot();
+        assertThat(snapshot.keySet()).containsExactly("food_line_no", "source_line_ref", "batch_no", "qty",
+                "unit", "line_version", "seat_no", "selection_version", "status", "batch_version", "quote_ref",
+                "quote_hash", "membership_no", "membership_version", "line_membership_no", "line_membership_version");
+        assertThat(snapshot).containsEntry("membership_no", "BM").containsEntry("membership_version", 3L)
+                .containsEntry("line_membership_no", "LM").containsEntry("line_membership_version", 2L)
+                .containsEntry("seat_no", null);
     }
 
     @Test
@@ -113,8 +164,9 @@ public class CheckAmendmentGuardTest {
     /** 一道菜按份拆到两桌：退哪一份只看那份在的桌 */
     @Test
     void aClosedTableDoesNotBlockAPortionOnAnotherTable() {
-        db.update("INSERT INTO fnb_order_line_portion(entity_no,food_line_no,portion_no,check_no,status) VALUES"
-                + "('E','L','P1','OLD','ACTIVE'),('E','L','P2','NEW','ACTIVE'),('E','L','P0','NEW','REPLACED')");
+        db.update("INSERT INTO fnb_order_line_portion(entity_no,batch_no,food_line_no,portion_no,check_no,status)"
+                + " VALUES('E','B','L','P1','OLD','ACTIVE'),('E','B','L','P2','NEW','ACTIVE'),"
+                + "('E','B','L','P0','NEW','REPLACED')");
         assertThatCode(() -> guard.lockDishChecks("E", "S", "B", List.of("L"), List.of("P2")))
                 .doesNotThrowAnyException();
         assertThatThrownBy(() -> guard.lockDishChecks("E", "S", "B", List.of("L"), List.of("P1")))

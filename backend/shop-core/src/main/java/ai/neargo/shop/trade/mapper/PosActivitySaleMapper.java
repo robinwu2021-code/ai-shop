@@ -7,10 +7,17 @@ import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.REVERSED;
 import ai.neargo.shop.common.config.TradeSqlMapper;
 import ai.neargo.shop.trade.policy.PriceQuoteAllocationCodes;
 import ai.neargo.shop.trade.service.CounterQuoteService;
+import ai.neargo.shop.trade.support.BatchNumberDriver;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Lang;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
@@ -260,8 +267,7 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
     List<Coverage> canonicalCoverage(String tenant, String entity, String store, long end);
 
     String SELECTED_ACTIVITY = """
-        a.tenant_no=q.tenant_no AND a.quote_no=q.quote_no AND a.store_order_no=s.store_order_no
-        AND a.benefit_ref=#{activity} AND a.deleted=0
+        a.benefit_ref=#{activity} AND a.deleted=0
         AND a.allocation_kind=""" + PriceQuoteAllocationCodes.Sql.ACTIVITY + " AND a.status="
         + PriceQuoteAllocationCodes.Sql.COMMITTED + "\n";
 
@@ -298,55 +304,138 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
         """)
     List<CounterRefund> counterRefunds(String tenant, String entity, String store, long start, long end);
 
+    record Item(String subNo, long itemId, String lineNo, int qty, long paid, String currency,
+                long paidAt, String quoteNo, String retainedRef, boolean full, LocalDateTime firstReversal) {}
+    record QuoteKey(String quoteNo, String retainedRef) {}
+    record Discount(String quoteNo, String retainedRef, String membership, String subNo, String lineNo, long amount) {}
+    record LineKey(String subNo, String lineNo) {}
+    record RefundKey(String subNo, long itemId) {}
+    record Return(String subNo, Long itemId, long qty, long amount, boolean missing) {}
+
+    String ORDER_NOS = BatchNumberDriver.NUMBERS + " ";
+
     @Select("""
-        SELECT s.store_order_no sub_no,i.id item_id,s.currency,s.paid_at,
-          CASE
-        """ + MEMBERSHIP + """
-          WHEN '1' THEN TRUE WHEN '0' THEN FALSE END member_at_payment,
-          i.qty,i.paid_share_minor paid,COALESCE((
-            SELECT SUM(a.amount_minor) FROM ord_price_quote_allocation a
-            JOIN ord_price_quote_line l ON l.tenant_no=a.tenant_no AND l.quote_no=a.quote_no
-              AND l.quote_line_no=a.quote_line_no AND l.source_line_no=i.line_no AND l.deleted=0
-            WHERE
-        """ + SELECTED_ACTIVITY + """
-          ),0) discount,
-          COALESCE((SELECT SUM(r.qty) FROM ord_after_sale_item r JOIN ord_after_sale a
-            ON a.tenant_no=r.tenant_no AND a.after_sale_no=r.after_sale_no AND a.store_order_no=r.store_order_no
-            WHERE r.tenant_no=s.tenant_no AND r.store_order_no=s.store_order_no AND r.item_id=i.id AND r.deleted=0
-            AND a.deleted=0 AND a.refunded_at < #{end} AND a.status='REFUNDED'
-            AND COALESCE(a.refund_mode,'CASH')='CASH'),0) refund_qty,
-          COALESCE((SELECT SUM(r.refund_minor) FROM ord_after_sale_item r JOIN ord_after_sale a
-            ON a.tenant_no=r.tenant_no AND a.after_sale_no=r.after_sale_no AND a.store_order_no=r.store_order_no
-            WHERE r.tenant_no=s.tenant_no AND r.store_order_no=s.store_order_no AND r.item_id=i.id AND r.deleted=0
-            AND a.deleted=0 AND a.refunded_at < #{end} AND a.status='REFUNDED'
-            AND COALESCE(a.refund_mode,'CASH')='CASH'),0) refund_minor,
-          EXISTS(SELECT 1
+        SELECT /*+ JOIN_ORDER(s,i) JOIN_INDEX(s idx_order_store_paid) */
+               i.store_order_no,i.id,i.line_no,i.qty,i.paid_share_minor,s.currency,s.paid_at,s.quote_no,
+               COALESCE(s.pay_group_no,s.store_order_no) AS retained_ref,s.refund_progress='FULL' AS fully_refunded,
+               (SELECT MIN(r.received_at)
         """ + CASH_RETURN + """
-            AND r.received_at < #{endUtc}) cash_returned,
-          (EXISTS(SELECT 1 FROM ord_after_sale a WHERE a.tenant_no=s.tenant_no AND a.store_order_no=s.store_order_no
-            AND a.deleted=0 AND a.status='REFUNDED' AND COALESCE(a.refund_mode,'CASH')='CASH'
-            AND (a.refunded_at IS NULL OR (a.refunded_at < #{end} AND NOT EXISTS (
-              SELECT 1 FROM ord_after_sale_item r WHERE r.tenant_no=a.tenant_no AND r.after_sale_no=a.after_sale_no
-              AND r.store_order_no=a.store_order_no AND r.deleted=0))))
-          OR (s.refund_progress='FULL' AND NOT EXISTS(SELECT 1
-        """ + CASH_RETURN + """
-            AND r.received_at IS NOT NULL) AND NOT EXISTS(
-              SELECT 1 FROM ord_after_sale a WHERE a.tenant_no=s.tenant_no AND a.store_order_no=s.store_order_no
-              AND a.deleted=0 AND a.status='REFUNDED') AND NOT EXISTS(
-              SELECT 1 FROM ord_refund_obligation o WHERE o.tenant_no=s.tenant_no AND o.store_order_no=s.store_order_no
-              AND o.state='SUCCEEDED' AND
-        """ + COUNTER_REFUND + """
-          ))) missing_return
-        """ + SCOPED_SALE + """
-        JOIN ord_item i ON i.tenant_no=s.tenant_no AND i.store_order_no=s.store_order_no AND i.deleted=0
+               ) first_reversal
+        FROM ord_store_order s JOIN ord_item i
+          ON s.store_order_no=i.store_order_no AND s.tenant_no=i.tenant_no AND i.deleted=0
         """ + SCOPED_FILTER + """
-        AND s.paid_at >= #{start} AND (
-        """ + MEMBERSHIP + """
-          IS NULL OR EXISTS(SELECT 1 FROM ord_price_quote_allocation a WHERE
-        """ + SELECTED_ACTIVITY + """
-          ))
+          AND s.paid_at >= #{start}
         ORDER BY s.paid_at,s.store_order_no,i.id
         """)
-    List<Line> canonicalLines(String tenant, String entity, String store, String activity, long start, long end,
-                              LocalDateTime endUtc);
+    List<Item> paidItems(String tenant, String entity, String store, long start, long end);
+
+    /** 保留无会员快照或无分摊的报价。原单有会员快照时，只有选中活动的订单进入统计。 */
+    @Lang(BatchNumberDriver.class)
+    @Select("""
+        <script>
+        SELECT q.quote_no,q.retained_ref,
+        """ + MEMBERSHIP + """
+               AS membership,a.store_order_no,l.source_line_no,COALESCE(a.amount_minor,0)
+        FROM ord_price_quote q LEFT JOIN ord_price_quote_allocation a
+          ON a.tenant_no=q.tenant_no AND a.quote_no=q.quote_no AND
+        """ + SELECTED_ACTIVITY + """
+        LEFT JOIN ord_price_quote_line l ON l.tenant_no=a.tenant_no AND l.quote_no=a.quote_no
+          AND l.quote_line_no=a.quote_line_no AND l.deleted=0
+        WHERE q.tenant_no=#{tenant} AND q.entity_no=#{entity} AND q.store_no=#{store} AND q.deleted=0
+          AND q.engine_spec_version IN
+        """ + SALE_ENGINES + " AND q.quote_no IN " + ORDER_NOS + "</script>")
+    List<Discount> discounts(@Param("tenant") String tenant, @Param("entity") String entity,
+            @Param("store") String store, @Param("nos") List<String> nos, @Param("activity") String activity);
+
+    // 非现金及窗口外的售后仍证明原单有退款记录，但不能冲减本期金额。
+    String IN_PERIOD = "COALESCE(a.refund_mode,'CASH')='CASH' AND a.refunded_at &lt; #{end}";
+    @Lang(BatchNumberDriver.class)
+    @Select("""
+        <script>
+        SELECT a.store_order_no,r.item_id,
+          COALESCE(SUM(CASE WHEN
+        """ + IN_PERIOD + """
+          THEN r.qty END),0) AS qty,
+          COALESCE(SUM(CASE WHEN
+        """ + IN_PERIOD + """
+          THEN r.refund_minor END),0) AS amount,
+          MAX(CASE WHEN COALESCE(a.refund_mode,'CASH')='CASH'
+            AND (a.refunded_at IS NULL OR (a.refunded_at &lt; #{end} AND r.id IS NULL)) THEN 1 ELSE 0 END) missing
+        FROM ord_after_sale a LEFT JOIN ord_after_sale_item r
+          ON r.tenant_no=a.tenant_no AND r.after_sale_no=a.after_sale_no AND r.store_order_no=a.store_order_no AND r.deleted=0
+        WHERE a.tenant_no=#{tenant} AND a.deleted=0 AND a.status='REFUNDED' AND a.store_order_no IN
+        """ + ORDER_NOS + """
+        GROUP BY a.store_order_no,r.item_id
+          UNION ALL
+          SELECT DISTINCT o.store_order_no,NULL,0,0,0 FROM ord_refund_obligation o
+          WHERE o.tenant_no=#{tenant} AND o.state='SUCCEEDED' AND
+        """ + COUNTER_REFUND + """
+          AND o.store_order_no IN
+        """ + BatchNumberDriver.FULL + "</script>")
+    List<Return> returns(@Param("tenant") String tenant, @Param("nos") List<String> nos,
+            @Param("full") List<String> full, @Param("end") long end);
+
+    /** 同一交易快照。以原单排序为准，报价按原行号，退款按原商品行主键，避免两组一对多相乘。 */
+    default List<Line> canonicalLines(String tenant, String entity, String store, String activity, long start, long end,
+            LocalDateTime endUtc) {
+        var items = paidItems(tenant, entity, store, start, end);
+        var result = new ArrayList<Line>(items.size());
+        for (int i = 0; i < items.size();) {
+            int last = Math.min(i + 512, items.size());
+            // 同一订单不能跨批，退款和报价都按订单缓存。
+            while (last < items.size() && items.get(last - 1).subNo().equals(items.get(last).subNo())) last++;
+            var batch = items.subList(i, last);
+            i = last;
+            var quotes = batch.stream().map(Item::quoteNo).filter(Objects::nonNull).distinct().toList();
+            var membership = new HashMap<String, String>();
+            var selected = new HashSet<String>();
+            var amounts = new HashMap<LineKey, Long>();
+            if (!quotes.isEmpty()) {
+                var orderQuotes = new HashMap<String, QuoteKey>();
+                var members = new HashMap<QuoteKey, String>();
+                for (var item : batch) orderQuotes.put(item.subNo(), new QuoteKey(item.quoteNo(), item.retainedRef()));
+                for (var d : discounts(tenant, entity, store, quotes, activity)) {
+                    var key = new QuoteKey(d.quoteNo(), d.retainedRef());
+                    if (d.membership() != null) members.put(key, d.membership());
+                    if (key.equals(orderQuotes.get(d.subNo()))) {
+                        selected.add(d.subNo());
+                        if (d.lineNo() != null) {
+                            amounts.merge(new LineKey(d.subNo(), d.lineNo()), d.amount(), Math::addExact);
+                        }
+                    }
+                }
+                orderQuotes.forEach((sub, key) -> membership.put(sub, members.get(key)));
+            }
+            var nos = batch.stream().map(Item::subNo).distinct()
+                    .filter(sub -> membership.get(sub) == null || selected.contains(sub)).toList();
+            if (nos.isEmpty()) continue;
+            var refunded = new HashSet<String>();
+            var missing = new HashSet<String>();
+            var byItem = new HashMap<RefundKey, Return>();
+            var full = batch.stream().filter(Item::full).map(Item::subNo).distinct().toList();
+            for (var r : returns(tenant, nos, full, end)) {
+                refunded.add(r.subNo());
+                if (r.missing()) missing.add(r.subNo());
+                if (r.itemId() != null) byItem.put(new RefundKey(r.subNo(), r.itemId()), r);
+            }
+            for (var item : batch) {
+                String sub = item.subNo();
+                String member = membership.get(sub);
+                if (member != null && !selected.contains(sub)) continue;
+                Boolean active = switch (member) {
+                    case "1" -> Boolean.TRUE;
+                    case "0" -> Boolean.FALSE;
+                    case null, default -> null;
+                };
+                boolean incomplete = missing.contains(sub)
+                        || (item.full() && item.firstReversal() == null && !refunded.contains(sub));
+                var refund = byItem.get(new RefundKey(sub, item.itemId()));
+                result.add(new Line(sub, item.itemId(), item.currency(), item.paidAt(), active, item.qty(),
+                        item.paid(), amounts.getOrDefault(new LineKey(sub, item.lineNo()), 0L),
+                        refund != null ? refund.qty() : 0, refund != null ? refund.amount() : 0,
+                        item.firstReversal() != null && item.firstReversal().isBefore(endUtc), incomplete));
+            }
+        }
+        return result;
+    }
 }

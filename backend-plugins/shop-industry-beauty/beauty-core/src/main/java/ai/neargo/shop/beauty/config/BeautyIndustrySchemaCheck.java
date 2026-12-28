@@ -65,9 +65,32 @@ public final class BeautyIndustrySchemaCheck {
                     + new TreeSet<>(entities.keySet()));
         List<String> failures = new ArrayList<>();
         try (Connection connection = industry.getConnection(); var statement = connection.createStatement()) {
+            try (var rows = statement.executeQuery("""
+                    SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema=DATABASE()
+                      AND routine_type='PROCEDURE' AND security_type='INVOKER' AND sql_data_access='READS SQL DATA'
+                      AND routine_name IN ('bty_current_binding','bty_due')
+                    """)) {
+                if (!rows.next() || rows.getInt(1) != 2) {
+                    failures.add("bty_current_binding / bty_due (V19): verify installation and EXECUTE grants");
+                }
+            }
+            // 该索引含可变列，不能让改派和换技师的更新经此索引锁回段主键。
+            try (var rows = statement.executeQuery("""
+                    SELECT COUNT(*) FROM information_schema.statistics
+                    WHERE table_schema=DATABASE() AND table_name='rsv_booking_segment'
+                      AND index_name='idx_rcs_overdue' AND is_visible='NO'
+                    """)) {
+                if (!rows.next() || rows.getInt(1) != 9) {
+                    failures.add("idx_rcs_overdue (V20): expected invisible covering index");
+                }
+            }
             for (var entry : entities.entrySet()) {
                 try {
-                    statement.executeQuery("SELECT " + String.join(",", columns(entry.getValue())) + " FROM "
+                    var required = columns(entry.getValue());
+                    if (entry.getKey().equals("rsv_booking_segment")) {
+                        required.addAll(List.of("source_appointment_no", "resource_personnel_no"));
+                    }
+                    statement.executeQuery("SELECT " + String.join(",", required) + " FROM "
                             + entry.getKey() + " WHERE 1=0").close();
                 } catch (SQLException missing) {
                     failures.add(entry.getKey() + ": " + missing.getMessage());
