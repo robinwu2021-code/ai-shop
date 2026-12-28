@@ -78,6 +78,8 @@ class BeautyBookingIT {
         int joinedWrites;
         int bucketUpdatesById;
         int rangeWrites;
+        int statementClocks;
+        int reusedCreationTimes;
         int segmentReads;
         boolean boundedUnits;
         boolean scopedExceptions;
@@ -99,6 +101,12 @@ class BeautyBookingIT {
             if (statement.startsWith("UPDATE") && statement.contains(" JOIN ")) joinedWrites++;
             boolean range = statement.startsWith("UPDATE") && statement.contains("id BETWEEN");
             if (range) rangeWrites++;
+            if (statement.startsWith("INSERT") && statement.contains("CURRENT_TIMESTAMP(3),created_at")) {
+                reusedCreationTimes++;
+            }
+            if (statement.startsWith("UPDATE") && statement.contains("SELECT MAX(CURRENT_TIMESTAMP(3))")) {
+                statementClocks++;
+            }
             if (statement.startsWith("UPDATE rsv_resource_bucket") && (statement.contains("id IN") || range)) {
                 bucketUpdatesById++;
             }
@@ -251,12 +259,37 @@ class BeautyBookingIT {
     }
 
     @Test
+    void batchAuditTimesFollowMysqlStatementClock() {
+        var plan = room("ROOM1", 600, 660);
+        var source = src("AUDIT");
+        // 每个事务固定不同的数据库时间，业务时钟仍按预约计划推进。
+        checkAuditTime(0, () -> booking.reserve(S, source, "AUDIT", plan));
+        checkAuditTime(1, () -> booking.confirm(S, source, new Target("AUDIT", 1), plan));
+        clock.set(at(610));
+        checkAuditTime(2, () -> booking.start(S, source, new Target("AUDIT", 2), plan, "L1"));
+    }
+
+    private void checkAuditTime(int step, Supplier<Outcome> action) {
+        tx.executeWithoutResult(status -> {
+            sql.execute("SET time_zone = '+05:30'");
+            sql.execute("SET timestamp = " + (1800000000 + step) + ".375");
+            assertThat(action.get().succeeded()).isTrue();
+            for (String table : List.of("rsv_resource_bucket", "rsv_booking_unit")) {
+                assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table
+                        + " WHERE resource_no='ROOM1' AND created_at=FROM_UNIXTIME(1800000000.375)"
+                        + " AND updated_at=CURRENT_TIMESTAMP(3)", Integer.class)).as(table).isEqualTo(12);
+            }
+        });
+    }
+
+    @Test
     void reserveConfirmStartEnd() {
         clock.set(NOW.plusNanos(123_999_999));
         var held = write(() -> booking.reserve(S, src("A1"), "H1", room("ROOM1", 600, 660)));
         assertThat(trace.rereads).as("预留复用已插入的占用").isZero();
         assertThat(held.hold()).isEqualTo(booking.hold(S, "H1").orElseThrow());
         assertThat(trace.calls).as("预留复用容量核验读到的桶，只读一次并批量写入").isEqualTo(2);
+        assertThat(trace.reusedCreationTimes).as("桶和单元复用本行创建时间").isEqualTo(2);
         assertThat(trace.unitWrites).as("十二格预约一次写入").isOne();
         assertThat(held.rejection()).isNull();
         assertThat(held.hold().status()).isEqualTo("HELD");
@@ -267,6 +300,7 @@ class BeautyBookingIT {
         trace.calls = 0;
         trace.rereads = 0;
         var confirmed = write(() -> booking.confirm(S, src("A1"), new Target("H1", 1), room("ROOM1", 600, 660)));
+        assertThat(trace.statementClocks).as("确认的桶和单元各取一次数据库时间").isEqualTo(2);
         assertThat(trace.bucketUpdatesById).as("确认按已核验的桶主键写入").isOne();
         assertThat(trace.calls).as("确认复用准入的桶和单元，只读一次、更新一次").isEqualTo(2);
         assertThat(trace.rereads).as("确认复用占用锁的状态").isZero();
@@ -282,6 +316,7 @@ class BeautyBookingIT {
         trace.startWrites = 0;
         var started = write(() -> booking.start(S, src("A1"), new Target("H1", 2), room("ROOM1", 600, 660), "L1"));
         assertThat(trace.calls).as("一个资源的十二个时段应批量检查和扣减").isEqualTo(2);
+        assertThat(trace.statementClocks).as("开工的桶和单元也各取一次数据库时间").isEqualTo(4);
         assertThat(trace.joinedWrites).as("确认和开工都不做多表更新").isZero();
         assertThat(trace.bucketUpdatesById).as("开工沿用桶主键").isEqualTo(2);
         assertThat(trace.rangeWrites).as("连续桶和单一来源单元各使用一次主键区间").isEqualTo(2);

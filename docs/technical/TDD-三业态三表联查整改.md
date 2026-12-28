@@ -37,6 +37,8 @@
 |AC31 开工扣减必须只影响核验过的行|BeautyBookingServiceImpl 与 BookingMappers，时段容量、预约单元和占用均沿用现有表|
 |AC32 对照两版的吞吐、尾延迟、行锁和一致性|BookingWriteComparison、BookingContention、compare-writes.sh 和 WriteBaseline.java.in|
 |AC33 隔离行业库连接选项，验证复用安全|beauty81/run.sh、BeautyBookingIT、test-beauty81-pool.py|
+|AC34 确认与开工在同一 SQL 内复用数据库毫秒时间|BookingMappers、BeautyBookingIT|
+|AC35 两项尾延迟分别按原对照和已推送代码验证|compare-writes.sh、WriteBaseline.java.in、BookingWriteComparison|
 
 ## §1 设计
 
@@ -107,6 +109,9 @@ beauty81 的行业库连接只缓存 JDBC 会话状态和预编译解析结果�
 - [x] AC31 保留占用和资源根锁、资格及容量检查。复用本次核验取得的主键，只有能证明连续的批次改用区间条件。稀疏主键、多个来源及跨批次要验证不误扣，所有更新继续核对影响行数。
 - [x] AC32 两个对照版本分别交替压测，覆盖 4 / 8 并发独立房间和 8 并发热点。检查计划、临时表、锁等待、死锁、超时、版本及数量，逐批记录退化。只在本机隔离 MySQL 9 操作，不修改共享实例。
 - [x] AC33 对照 beauty81 的行业库专用 4 连接设置和原 8 连接设置，测试 Connector/J 缓存连接自身的会话状态和预编译解析结果。将连接借用等待计入耗时，验证同一物理连接复用时的隔离级别、只读状态、提交与回滚。只在测出收益时采用，保留显式回退方式，不触及会员库、主库或已部署实例。
+
+- [ ] AC34 先复现批量写的时间转换成本。保持会话时区、数据库语句时间、锁序和影响行数校验。覆盖毫秒、跨时区、稀疏主键、窗口外多余单元及失败回滚。
+- [ ] AC35 保留历史对照，增加本次推送代码同连接配置的对照。分批采集 4 / 8 并发、两种池上限、锁和借连接等待、混合读写、最终状态及执行计划。
 
 ## §3 兼容与回退
 
