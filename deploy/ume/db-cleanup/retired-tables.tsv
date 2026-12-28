@@ -1,0 +1,56 @@
+batch	database	table	reason
+1	n_member	ent_template_scope	适用范围并入 pmt_activity_scope
+1	n_member	ent_use_allocation	分摊并入 ent_use_intent
+1	n_member	mbr_store_view	取消门店浏览足迹设计
+1	n_member	pmt_command_dedup	使用 sys_idempotent
+1	n_member	pmt_topic	专题由交易库维护
+1	n_member	pmt_topic_goods	专题商品由交易库维护
+1	n_service	prn_print_fact	使用 n_trade_full.biz_print_fact
+1	n_service	prn_route_rule	路由规则存入 prn_route_catalog
+2	n_member	cnt_content	取消会员库内容预留
+2	n_member	mbr_organization	取消会员库组织预留
+3	n_base	usr_store_favorite	使用 n_member.mbr_favorite
+3	n_industry	fnb_banquet_plan	已列入 FoodIndustryTables 退役集合
+4	n_base	commerce_outbox	商城副本，保留 n_mall 同名表
+4	n_base	mall_catalog_change	商城副本，保留 n_mall 同名表
+4	n_base	mall_category	商城副本，保留 n_mall 同名表
+4	n_base	mall_end_entitlement	商城副本，保留 n_mall 同名表
+4	n_base	mall_fulfillment_task	商城副本，保留 n_mall 同名表
+4	n_base	mall_offline_evidence	商城副本，保留 n_mall 同名表
+4	n_base	mall_offline_payment	商城副本，保留 n_mall 同名表
+4	n_base	mall_order	商城副本，保留 n_mall 同名表
+4	n_base	mall_order_component	商城副本，保留 n_mall 同名表
+4	n_base	mall_order_item	商城副本，保留 n_mall 同名表
+4	n_base	mall_payment_ref	商城副本，保留 n_mall 同名表
+4	n_base	mall_product	商城副本，保留 n_mall 同名表
+4	n_base	mall_refund	商城副本，保留 n_mall 同名表
+4	n_base	mall_refund_item	商城副本，保留 n_mall 同名表
+4	n_base	mall_shipment	商城副本，保留 n_mall 同名表
+4	n_base	mall_shipment_item	商城副本，保留 n_mall 同名表
+4	n_base	mall_sku	商城副本，保留 n_mall 同名表
+4	n_base	mall_sku_component	商城副本，保留 n_mall 同名表
+4	n_base	mall_sku_version	商城副本，保留 n_mall 同名表
+4	n_base	mch_service_area	使用 mch_store_service_area
+4	n_base	mch_subscription_conversion	商城副本，保留 n_mall 同名表
+4	n_base	mch_subscription_conversion_item	商城副本，保留 n_mall 同名表
+4	n_base	mch_subscription_credit_account	商城副本，保留 n_mall 同名表
+4	n_base	mch_subscription_credit_ledger	商城副本，保留 n_mall 同名表
+4	n_base	mch_subscription_credit_lot	商城副本，保留 n_mall 同名表
+4	n_base	mch_subscription_reservation	商城副本，保留 n_mall 同名表
+4	n_base	mkt_coupon	旧券链已退出
+4	n_base	sys_industry_plan	商城副本，保留 n_mall 同名表
+4	n_base	sys_plan_version_end	商城副本，保留 n_mall 同名表
+4	n_member	prd_topic	使用 n_trade_full.prd_topic
+4	n_member	prd_topic_goods	使用 n_trade_full.prd_topic_goods
+5	n_base	mch_store_setting	门店设置使用 mch_store
+5	n_base	sys_outbox_attempt	投递次数由 sys_outbox_delivery 维护
+6	n_base	mch_store_code	门店码使用 mch_store.store_code
+6	n_base	sys_open_app_grant	支付授权使用 n_pay_acquiring.mer_app_store_grant
+7	n_base	agr_agreement_consent	预留同意记录，未接入业务
+7	n_base	agr_agreement_version	预留协议版本，未接入业务
+7	n_base	mch_attendance	打卡预留，启用前需补正式迁移
+7	n_base	usr_guest_session	餐饮实体映射 fnb_guest_session
+7	n_industry	ind_commission_rule	设计预留，未启用提成规则
+7	n_service	file_short_link	短链实体映射 lnk_short
+7	n_service	geo_community	社区实体映射 cmt_community
+7	n_service	notify_faq	帮助中心实体映射 msg_faq

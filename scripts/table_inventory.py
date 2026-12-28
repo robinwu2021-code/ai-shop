@@ -152,6 +152,38 @@ def moved(path):
             yield parts[0], f'{path}#L{line}'
 
 
+RETIREMENTS = DEPLOY / 'db-cleanup/retired-tables.tsv'
+POSTCHECK = DEPLOY / 'db-cleanup/check-retired.sql'
+
+
+def retired_objects():
+    objects = {}
+    for row in csv.DictReader(read(RETIREMENTS).splitlines(), delimiter='\t'):
+        db, name = row['database'], row['table']
+        if (db not in SCHEMAS or not re.fullmatch(r'[a-z][a-z0-9_]*', name)
+                or not row['reason'].strip() or not row['batch'].isdigit()
+                or (db, name) in objects):
+            raise ValueError(f'请核对退役记录 {db}.{name}')
+        objects[db, name] = row['reason']
+    if not objects:
+        raise ValueError('退役清单为空')
+    return objects
+
+
+def check_retired(rows, objects):
+    for db, name in objects:
+        if name in rows.get(db, {}):
+            raise ValueError(f'{db}.{name} 已退役，请核对部署路由和迁移')
+
+
+def postcheck_sql(objects):
+    pairs = ',\n'.join(f"  ('{db}', '{name}')" for db, name in sorted(objects))
+    return ("-- 由 scripts/table_inventory.py 生成。只读，正常返回零行。\n"
+            "SELECT table_schema, table_name, table_type FROM information_schema.tables\n"
+            "WHERE (table_schema, table_name) IN (\n" + pairs +
+            "\n) ORDER BY table_schema, table_name;\n")
+
+
 def collect():
     paths = list(source_files())
     refs, constants, routes = scan_java(paths)
@@ -200,8 +232,12 @@ def collect():
         if name in refs or name in constants:
             base.setdefault(name, ('合库脚本', src))
     for name, src in moved(DEPLOY / 'n-mall-split/tables.tsv'):
-        base.pop(name, None)
+        # Store creation still writes its own inbox through PLATFORM_DATA_SOURCE.
+        if name != 'commerce_event_inbox':
+            base.pop(name, None)
         rows['n_mall'][name] = ('商城迁移', src)
+    # Added in platstore after the original move list. Never rename the platform dictionary.
+    rows['n_mall']['sys_dict_item'] = ('外仓迁移', 'docs/technical/reference/正式数据库清单.md')
     for path in sorted((ROOT / DEPLOY / 'n-base-four-domains').glob('*.sql')):
         if 'rollback' not in path.name:
             for name, src in create_tables(path.relative_to(ROOT)):
@@ -265,7 +301,9 @@ def collect():
         for name, (kind, src) in list(items.items()):
             if name in excluded:
                 raise ValueError(f'{db}.{name} is both active and excluded')
-            if name in refs:
+            if db == 'n_mall':
+                items[name] = (kind, '', src)
+            elif name in refs:
                 items[name] = (kind + ' + 代码', refs[name], src)
             elif name in constants:
                 items[name] = (kind + ' + 常量', constants[name], src)
@@ -274,6 +312,7 @@ def collect():
     for name in sorted(set(refs) - assigned - set(excluded)):
         if not name.startswith('local_'):
             excluded[name] = ('代码有引用，需核对库归属或启用条件', refs[name])
+    check_retired(rows, retired_objects())
     return rows, excluded
 
 
@@ -417,13 +456,13 @@ STATES = ('有调用', '配置使用', '仅映射', '未见调用', '外仓待�
 
 
 def status(db, name, ref, calls):
+    if db == 'n_mall':
+        return '外仓待核', 'platstore 维护', ''
     if name in calls:
         kind, src = calls[name]
         return ('有调用' if kind in ('SQL', 'Mapper 调用') else '配置使用', kind, src)
     if name in RESERVED:
         return ('仅映射' if ref else '未见调用', RESERVED[name], ref)
-    if db == 'n_mall':
-        return '外仓待核', '商城迁移', ref
     if ref:
         return '仅映射', '映射或常量', ref
     return '未见调用', '仅建表定义', ''
@@ -449,7 +488,9 @@ def inventory_doc(rows, calls, titles):
               '渠道插件按 Mapper 分库，行业表按插件路由归集，物流运单和轨迹按物流模块归集。',
               '- [部署清单](../../../deploy/ume/db-cleanup/databases.tsv)还列出'
               + '、'.join(f'`{k}`（{v}）' for k, v in EXTERNAL.items()) + '，本仓无完整表定义。'
-              '商城依据[搬表清单](../../../deploy/ume/n-mall-split/tables.tsv)列出。',
+              '商城依据[搬表清单](../../../deploy/ume/n-mall-split/tables.tsv)列出。'
+              '开店防重通过平台数据源访问 n_base.commerce_event_inbox。商城行业字典来自 platstore 的 V2 迁移，与平台字典分开。',
+              '- [部署退役记录](../../../deploy/ume/db-cleanup/retired-tables.tsv)按库名、表名核对，不含其他库的同名对象。',
               '- [21 张未调用表复核](../design/TDD-v2未调用表复核.md)说明保留理由与替代实现。已替代仅指当前业务路径，不说明旧库已删表或已搬数据。',
               '- 使用 `python3 scripts/table_inventory.py` 更新两份清单，追加 `--check` 校验。']
     for db, tables in rows.items():
@@ -457,7 +498,12 @@ def inventory_doc(rows, calls, titles):
                   '|---|---|---|---|---|---|']
         for name, (_, ref, src) in sorted(tables.items()):
             state, kind, proof = status(db, name, ref, calls)
-            lines.append(f'| `{name}` | {titles[name]} | {state} | {kind} | {link(proof)} | {link(src)} |')
+            title = titles[name]
+            if db == 'n_mall' and name == 'sys_dict_item':
+                title = '商城行业目录及版本'
+            elif db == 'n_base' and name == 'commerce_event_inbox':
+                title = '开店命令防重与重试结果查询'
+            lines.append(f'| `{name}` | {title} | {state} | {kind} | {link(proof)} | {link(src)} |')
     return '\n'.join(lines) + '\n'
 
 
@@ -505,8 +551,11 @@ def review_doc(extra, calls, titles):
              '未定位来源的记录单独列出。', '',
              '运行 `python3 scripts/table_inventory.py` 更新，追加 `--check` 校验。']
     groups = defaultdict(list)
+    retired = retired_objects()
     for name, (db, reason, src) in sorted(extra.items()):
         state = review_status(name, reason, calls)
+        if (db, name) in retired and name not in RETIRED:
+            state, reason = '已退役', retired[db, name]
         proof = calls.get(name, ('', ''))[1]
         if name in RETIRED:
             proof = replacement_proof(name)
@@ -526,6 +575,8 @@ def main():
     calls, titles = usage(), purposes()
     files = {'inventory': (DOC, inventory_doc(rows, calls, titles)),
              'review': (REVIEW, review_doc(history(rows, excluded), calls, titles))}
+    if not args.only:
+        files['postcheck'] = (ROOT / POSTCHECK, postcheck_sql(retired_objects()))
     stale = []
     for key, (target, content) in files.items():
         if args.only and args.only != key:

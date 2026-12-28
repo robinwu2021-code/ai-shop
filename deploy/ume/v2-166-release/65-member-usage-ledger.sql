@@ -54,7 +54,7 @@ ALTER TABLE n_member.rvw_review_like ALTER COLUMN tenant_no SET DEFAULT 'MAIN';
 -- ALTER TABLE n_member.ent_issue_batch ADD COLUMN audience_snapshot json NULL COMMENT '定向发放当时的受众条件快照';
 -- ALTER TABLE n_member.pmt_activity_scope ADD COLUMN rule_snapshot json NULL COMMENT '发布当时的人群规则快照，仅 AUDIENCE 维度有值';
 
--- 5 执行后核对（只读）：第 1 步的前两条重跑，键都在；下面这条只应剩代码不用的表（ent_code_token、mbr_organization、pmt_topic_goods）。
+-- 5 执行后核对（只读）：第 1 步的前两条重跑，键都在；下方查询列出仍未配置默认值的表，按现行清单核实，不要求已退役表存在。
 SELECT table_name FROM information_schema.columns
 WHERE table_schema = 'n_member' AND column_name = 'tenant_no' AND is_nullable = 'NO' AND column_default IS NULL
 ORDER BY table_name;

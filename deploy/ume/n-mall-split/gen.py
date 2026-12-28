@@ -134,7 +134,7 @@ def build(by):
                       "SELECT 'preflight passed' AS result;"]),
         '02-archive.sql': script(
             f'归档：{MALL} 现有 30 张旧表整批移到 {ARCHIVE}，不删数据。只执行一次。',
-            ARCHIVE, [plan(by), *archive_checks(), *moved(by['archive'], MALL, ARCHIVE, 'archived')]),
+            ARCHIVE, [plan(by), *archive_checks(), *source_checks(FOUNDATION), *moved(by['archive'], MALL, ARCHIVE, 'archived')]),
         '03-move.sql': script(
             f'搬表：商城 30 张表 {FOUNDATION} → {MALL}，一条 RENAME TABLE（原子），比对行数。'
             f'\n-- 前提：02 已执行；所有读写这些表的应用已停。之后在 {MALL} 执行 db/mall/order/V2__mall_store_writer.sql。',
