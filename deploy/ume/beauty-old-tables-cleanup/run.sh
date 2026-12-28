@@ -26,7 +26,7 @@ OLD=$(echo $OLD); IN=$(printf "'%s'," $OLD); IN=${IN%,}
 common() {
   one 主库可写 "SELECT @@global.read_only" 0
   one 没有5秒以上事务 "SELECT COUNT(*) FROM information_schema.innodb_trx WHERE trx_started<NOW()-INTERVAL 5 SECOND" 0
-  [ -z "${M:-}" ] || { echo '（演练，不查内存）'; return; }
+  [ -z "${M:-}" ] || { echo '（自定义客户端，未读取容器内存）'; return; }
   local m # 容器只有 2 GB，2026-12-22 并行备份撑爆重启过
   m=$($DOCKER stats --no-stream --format '{{.MemUsage}}' mysql9 | awk '{v=$1; if (v ~ /GiB/) printf "%d", v*1024; else printf "%d", v}')
   [[ $m =~ ^[0-9]+$ ]] || stop '读不到 mysql9 的内存'; [ "$m" -lt 1500 ] || stop "mysql9 已用 ${m}MB，等降到 1500MB 以下"; echo "ok 内存 ${m}MB"
@@ -155,6 +155,21 @@ restore_o() { saved orders; common; local ids tasks; read -r ids tasks < orders-
 case "${2:-}" in ''|orders|V9|V10|tables) ;; *) echo "没有这一步：$2（只有 orders、V9、V10、tables）"; exit 1;; esac
 case "${1:-check}" in backup|apply|verify|restore) [ -n "${2:-}" ] || { sed -n '3,9p' "$0"; exit 1; };; esac
 case "${1:-check}" in apply|restore) [ "${3:-}" = --confirmed ] || { echo "$1 $2 会改正式库。用户批准这一步以后，在后面加 --confirmed"; exit 3; };; esac
+# 当前批次须用名单生成的包。缺少名单时拒绝对部分退役的库使用旧流程。
+case "${2:-}" in
+  orders|tables)
+    if [ -f current.sha256 ]; then
+      sha -c current.sha256 >/dev/null || stop "执行包校验失败"
+      source ./current.sh
+      source ./instance.conf
+      current_run "${1:-check}" "$2"
+      exit
+    fi
+    if [ "$2" = orders ] && [ "$(left)" != 18 ]; then
+      stop '旧批次不完整，请按 README 使用 current 包'
+    fi
+    if [ "$(left)" = 11 ]; then stop '七张已退役，请按 README 生成 current 执行包'; fi ;;
+esac
 case "${1:-check}:${2:-}" in
 check:) for s in orders V9 V10 tables; do echo "== $s"; bash ./run.sh check $s || true; done ;;
 check:orders) check_o ;; check:tables) check_t ;; check:*) check_v "$2" ;;

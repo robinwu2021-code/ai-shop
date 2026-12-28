@@ -22,6 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.ByteArrayInputStream;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import javax.sql.DataSource;
 
@@ -33,6 +34,14 @@ import javax.sql.DataSource;
 @Profile({"api", "ops"})
 @ConditionalOnProperty(name = "shop.commerce.mall.host-signing-key")
 final class InternalPlatstoreHostController {
+    private static final Set<String> MONEY_COMMANDS = Set.of(
+            "collection/confirm", "collection/reconcile", "collection/payout", "payment/refund");
+    private static final Set<String> REFUSALS = Set.of(
+            "OFFLINE_RECEIVER_MISMATCH", "OFFLINE_AMOUNT_MISMATCH", "OFFLINE_BANK_REFERENCE_CONFLICT",
+            "OFFLINE_PAYOUT_AMOUNT_MISMATCH", "OFFLINE_REFUND_REJECTED", "OFFLINE_RECONCILIATION_CONFLICT",
+            "OFFLINE_PROOF_INVALID", "OFFLINE_PROOF_REQUIRED", "OFFLINE_METHOD_MISMATCH",
+            "OFFLINE_HISTORICAL_MODE_REQUIRED", "OFFLINE_UNMATCHED_DISPOSITION_REQUIRED");
+
     private final StoreDirectoryPort stores;
     private final OfflineCollectionPort collection;
     private final BusinessEndReadinessPort deployments;
@@ -100,106 +109,116 @@ final class InternalPlatstoreHostController {
         }
         // Orders live in platstore: its signature names the store the order belongs to.
         if (orderNo != null && caller.storeNo() == null) throw denied();
-        Object result =
-                switch (operation) {
-                    case "deployment/verified" ->
-                            deployments.verified(
-                                    tenant, read(args.path(1), BusinessEndDraft.class));
-                    case "store/find" -> stores.find(read(first, StoreRef.class)).orElse(null);
-                    case "collection/terms" ->
-                            collection.terms(tenant, text(args, 1), text(args, 2)).orElse(null);
-                    case "collection/profile" ->
-                            collection.profile(tenant, text(args, 1), text(args, 2)).orElse(null);
-                    case "collection/configure" ->
-                            collection.configure(
-                                    tenant,
-                                    text(args, 1),
-                                    read(args.path(2), ProfileCommand.class));
-                    case "collection/collectors" ->
-                            collection.collectors(read(first, StoreRef.class));
-                    case "collection/receipts" -> collection.receipts(tenant, text(args, 1));
-                    case "collection/confirm" ->
-                            collection.confirm(
-                                    read(first, OfflineCollectionPort.ManualPayment.class));
-                    case "collection/reconcile" -> {
-                        collection.reconcile(
-                                read(first, OfflineCollectionPort.Reconciliation.class));
-                        yield null;
-                    }
-                    case "collection/payout" -> {
-                        collection.payout(read(first, OfflineCollectionPort.RefundPayout.class));
-                        yield null;
-                    }
-                    case "payment/create" ->
-                            payments.create(read(first, PaymentIntentCommand.class));
-                    case "payment/query" -> payments.query(read(first, PaymentQuery.class));
-                    case "payment/close" -> payments.close(read(first, PaymentQuery.class));
-                    case "payment/refund" ->
-                            payments.refund(read(first, PaymentRefundCommand.class));
-                    case "payment/queryRefund" ->
-                            payments.queryRefund(read(first, PaymentRefundQuery.class));
-                    case "inventory/reserve" ->
-                            inventory.reserve(read(first, InventoryCommand.class));
-                    case "inventory/query" -> inventory.query(read(first, InventoryQuery.class));
-                    case "inventory/release" ->
-                            inventory.release(read(first, InventoryQuery.class));
-                    case "inventory/ship" -> inventory.ship(read(first, InventoryCommand.class));
-                    case "paid-store/activate" -> {
-                        paidStore.activate(
-                                read(first, StoreRef.class),
-                                text(args, 1),
-                                text(args, 2),
-                                args.get(3).asLong(),
-                                args.get(4).asLong());
-                        yield null;
-                    }
-                    case "grant/grantStates" -> grants.grantStates(read(first, StoreRef.class));
-                    case "grant/activated" ->
-                            grants.activated(read(first, StoreRef.class), text(args, 1));
-                    case "grant/legacySegments" ->
-                            grants.legacySegments(read(first, StoreRef.class), text(args, 1));
-                    case "grant/legacyServiceSegments" ->
-                            grants.legacyServiceSegments(read(first, StoreRef.class));
-                    case "grant/applyAll" -> {
-                        var store = read(first, StoreRef.class);
-                        var tasks = read(args.path(1), Task[].class);
-                        for (var task : tasks) {
-                            var change = task.change();
-                            if (!store.storeNo().equals(change.store())
-                                    || change.segments().stream()
-                                            .anyMatch(
-                                                    s ->
-                                                            !Objects.equals(
-                                                                    s.entitlementCode(),
-                                                                    change.code()))) throw denied();
-                        }
-                        grants.applyAll(store, List.of(tasks));
-                        yield null;
-                    }
-                    case "evidence/stored" ->
-                            evidence.stored(
-                                    read(first, PrivateEvidencePort.Scope.class), text(args, 1));
-                    case "evidence/signedRead" ->
-                            evidence.signedRead(
-                                    read(first, PrivateEvidencePort.Scope.class), text(args, 1));
-                    case "evidence/store" -> {
-                        var image = read(args.path(2), ImageBytes.class);
-                        if (image.bytes() == null
-                                || image.bytes().length == 0
-                                || image.bytes().length > 10 * 1024 * 1024)
-                            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-                        evidence.store(
-                                read(first, PrivateEvidencePort.Scope.class),
-                                text(args, 1),
-                                new PrivateEvidencePort.Upload(
-                                        () -> new ByteArrayInputStream(image.bytes()),
-                                        image.bytes().length,
-                                        image.contentType()));
-                        yield null;
-                    }
-                    default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-                };
-        return result == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(result);
+        try {
+            Object result = dispatch(operation, args, first, tenant);
+            return result == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(result);
+        } catch (IllegalArgumentException refused) {
+            String code = refused.getMessage();
+            if (!MONEY_COMMANDS.contains(operation) || code == null || !REFUSALS.contains(code))
+                throw refused;
+            return ResponseEntity.status(422).header("X-Platstore-Refusal", code).build();
+        }
+    }
+
+    private Object dispatch(String operation, JsonNode args, JsonNode first, String tenant) {
+        return switch (operation) {
+            case "deployment/verified" ->
+                    deployments.verified(
+                            tenant, read(args.path(1), BusinessEndDraft.class));
+            case "store/find" -> stores.find(read(first, StoreRef.class)).orElse(null);
+            case "collection/terms" ->
+                    collection.terms(tenant, text(args, 1), text(args, 2)).orElse(null);
+            case "collection/profile" ->
+                    collection.profile(tenant, text(args, 1), text(args, 2)).orElse(null);
+            case "collection/configure" ->
+                    collection.configure(
+                            tenant,
+                            text(args, 1),
+                            read(args.path(2), ProfileCommand.class));
+            case "collection/collectors" ->
+                    collection.collectors(read(first, StoreRef.class));
+            case "collection/receipts" -> collection.receipts(tenant, text(args, 1));
+            case "collection/confirm" ->
+                    collection.confirm(
+                            read(first, OfflineCollectionPort.ManualPayment.class));
+            case "collection/reconcile" -> {
+                collection.reconcile(
+                        read(first, OfflineCollectionPort.Reconciliation.class));
+                yield null;
+            }
+            case "collection/payout" -> {
+                collection.payout(read(first, OfflineCollectionPort.RefundPayout.class));
+                yield null;
+            }
+            case "payment/create" ->
+                    payments.create(read(first, PaymentIntentCommand.class));
+            case "payment/query" -> payments.query(read(first, PaymentQuery.class));
+            case "payment/close" -> payments.close(read(first, PaymentQuery.class));
+            case "payment/refund" ->
+                    payments.refund(read(first, PaymentRefundCommand.class));
+            case "payment/queryRefund" ->
+                    payments.queryRefund(read(first, PaymentRefundQuery.class));
+            case "inventory/reserve" ->
+                    inventory.reserve(read(first, InventoryCommand.class));
+            case "inventory/query" -> inventory.query(read(first, InventoryQuery.class));
+            case "inventory/release" ->
+                    inventory.release(read(first, InventoryQuery.class));
+            case "inventory/ship" -> inventory.ship(read(first, InventoryCommand.class));
+            case "paid-store/activate" -> {
+                paidStore.activate(
+                        read(first, StoreRef.class),
+                        text(args, 1),
+                        text(args, 2),
+                        args.get(3).asLong(),
+                        args.get(4).asLong());
+                yield null;
+            }
+            case "grant/grantStates" -> grants.grantStates(read(first, StoreRef.class));
+            case "grant/activated" ->
+                    grants.activated(read(first, StoreRef.class), text(args, 1));
+            case "grant/legacySegments" ->
+                    grants.legacySegments(read(first, StoreRef.class), text(args, 1));
+            case "grant/legacyServiceSegments" ->
+                    grants.legacyServiceSegments(read(first, StoreRef.class));
+            case "grant/applyAll" -> {
+                var store = read(first, StoreRef.class);
+                var tasks = read(args.path(1), Task[].class);
+                for (var task : tasks) {
+                    var change = task.change();
+                    if (!store.storeNo().equals(change.store())
+                            || change.segments().stream()
+                                    .anyMatch(
+                                            s ->
+                                                    !Objects.equals(
+                                                            s.entitlementCode(),
+                                                            change.code()))) throw denied();
+                }
+                grants.applyAll(store, List.of(tasks));
+                yield null;
+            }
+            case "evidence/stored" ->
+                    evidence.stored(
+                            read(first, PrivateEvidencePort.Scope.class), text(args, 1));
+            case "evidence/signedRead" ->
+                    evidence.signedRead(
+                            read(first, PrivateEvidencePort.Scope.class), text(args, 1));
+            case "evidence/store" -> {
+                var image = read(args.path(2), ImageBytes.class);
+                if (image.bytes() == null
+                        || image.bytes().length == 0
+                        || image.bytes().length > 10 * 1024 * 1024)
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+                evidence.store(
+                        read(first, PrivateEvidencePort.Scope.class),
+                        text(args, 1),
+                        new PrivateEvidencePort.Upload(
+                                () -> new ByteArrayInputStream(image.bytes()),
+                                image.bytes().length,
+                                image.contentType()));
+                yield null;
+            }
+            default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        };
     }
 
     @ExceptionHandler(ResponseStatusException.class)
