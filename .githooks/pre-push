@@ -119,9 +119,9 @@ if ! gate_run python3 scripts/gen-inv-ui-inventory.py --check; then
   exit 1
 fi
 
-# 新增或改动的联查最多三表，存量见数据库 v2 的 11 清单。
-if ! gate_run python3 scripts/workflow_joins.py; then
-  echo "  请按页缓存或维护同事务冗余字段，再运行 python3 scripts/workflow_joins.py"
+# 联查最多三表，历史清单不得作为豁免。
+if ! gate_run python3 scripts/workflow_joins.py --strict; then
+  echo "  请按页缓存或维护同事务冗余字段，再运行 python3 scripts/workflow_joins.py --strict"
   exit 1
 fi
 

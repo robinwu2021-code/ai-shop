@@ -37,7 +37,8 @@ class DispositionTest(unittest.TestCase):
 
     def test_ledger(self):
         for file, count, key in [('09-Mapper逐项处置.tsv', 75, ('文件', '位置', '表', '列')),
-                                 ('10-字段分类.tsv', 4008, ('库', '表', '列'))]:
+                                 ('10-字段分类.tsv', 4008, ('库', '表', '列')),
+                                 ('13-联查逐项整改.tsv', 52, ('文件', '位置'))]:
             items = rows(file)
             self.assertEqual(list(range(1, count + 1)), [int(r['序号']) for r in items])
             self.assertEqual(count, len({tuple(r[k] for k in key) for r in items}))
@@ -85,10 +86,11 @@ class DispositionTest(unittest.TestCase):
             "SELECT 'JOIN fake_source' FROM ord_item i JOIN ord_payment p ON i.id=p.id"))
         self.assertEqual(3, workflow_joins.relations(
             "SELECT * FROM ord_item a JOIN ord_item b JOIN ord_item c JOIN ord_item d")[1])
-        for item in rows('11-联查超限.tsv'):
+        self.assertEqual([], rows('11-联查超限.tsv'))
+        self.assertIn('scripts/workflow_joins.py --strict', (ROOT / '.githooks/pre-push').read_text())
+        for item in rows('13-联查逐项整改.tsv'):
+            self.assertTrue((ROOT / item['文件']).is_file())
             self.assertNotEqual('新增未归类', item['方案'])
-            self.assertNotIn(Path(item['文件']).stem, {
-                'OpsChainMapper', 'StoreChainPortImpl', 'CommerceStatisticsMappers', 'CommerceMappers'})
 
     def test_replay_does_not_shrink_or_lose_existing_values(self):
         spec = util.spec_from_file_location('ddl', ROOT / 'scripts/check-ddl-vs-flyway.py')

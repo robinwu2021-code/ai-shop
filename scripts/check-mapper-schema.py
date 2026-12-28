@@ -33,7 +33,8 @@ MARKERS = {'PlatformTableMapper': 'platform', 'PlatformSqlMapper': 'platform', '
            'MemberMarketingTableMapper': 'memberMarketing', 'MemberMarketingSqlMapper': 'memberMarketing',
            'CommonTableMapper': 'common', 'RiskTableMapper': 'risk', 'JobTableMapper': 'job',
            'MediaTableMapper': 'media'}
-EXPLICIT = {'ConfigRevisionMapper': 'industry', 'FoodProductionEvidenceMapper': 'industry'}  # 配置类里用 MapperFactoryBean 单独注册的
+# 单独注册的 Mapper 和只通过行业 Mapper 继承的查询接口。
+EXPLICIT = {'ConfigRevisionMapper': 'industry', 'FoodProductionEvidenceMapper': 'industry', 'DishOwnership': 'industry'}
 MODE_SWITCH = {'AuditLogMapper'}  # 旧结构映射，按 schema-mode 切换，设计库走 AuditRecordMapper
 SKIP = ('backend/pay/', 'backend/inventory/')
 
@@ -129,6 +130,24 @@ def static(sql):
     return None if '${' in sql or '/*?*/' in sql or '%s' in sql else re.sub(r'\s+', ' ', sql).strip().rstrip(';')
 
 
+def partial_sql(raw, per_file, shared, owners):
+    # 部分 SQL 常量含外部枚举，仍需展开可见表名供联查审查，但不能作为可 PREPARE 的 SQL。
+    partial = collections.defaultdict(dict)
+    qualified = {}
+    for _ in range(4):
+        for f, n, t, i in raw:
+            if n.isupper() and n not in per_file[f]:
+                v, _, _ = expr(t, i, collections.ChainMap(per_file[f], shared, partial[f], qualified))
+                if re.search(r'\b(?:FROM|JOIN|UPDATE|INTO)\s+[a-z]+_', v, re.I):
+                    if len(v) > 100_000:
+                        raise ValueError(f'请检查循环引用的 SQL 常量 {f} {n}')
+                    partial[f][n] = v
+                    owner = Path(f).stem
+                    if owners[owner] == 1:
+                        qualified[f'{owner}.{n}'] = v
+    return partial, qualified
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--columns', required=True)
@@ -184,6 +203,8 @@ def main():
                 if owners[owner] == 1:
                     shared[f'{owner}.{n}'] = v
 
+    partial, qualified = partial_sql(raw, per_file, shared, owners)
+
     bindings = []
     problems, stmts, mappers = [], [], 0
     iface = re.compile(r'\binterface\s+(\w+)\s*(?:<[^{]*?>)?\s*(?:extends\s+([^{]+))?\{')
@@ -225,7 +246,10 @@ def main():
             for x in re.finditer(r'@(Select|Update|Insert|Delete)\(\s*(?:value\s*=\s*)?(\{)?', body):
                 i, parts, ok = x.end(), [], True
                 while True:
+                    start = i
                     s, i, o = expr(body, i, const)
+                    if not o:
+                        s, _, _ = expr(body, start, collections.ChainMap(const, partial[f], qualified))
                     parts.append(s)
                     ok &= o
                     if x.group(2) and i < len(body) and body[i] == ',':
@@ -245,6 +269,8 @@ def main():
                 if x.start() < last or any(p <= x.start() < q for p, q in spans):
                     continue
                 s, e, ok = expr(t, x.start(), const)
+                if not ok:
+                    s, _, _ = expr(t, x.start(), collections.ChainMap(const, partial[f], qualified))
                 last = max(e, x.end())
                 if re.match(r'\s*(SELECT\b.*\bFROM|INSERT\s+(IGNORE\s+)?INTO|UPDATE\s+\w+.*\bSET|DELETE\s+FROM)\b', s, re.I | re.S):
                     fragments.append(s)

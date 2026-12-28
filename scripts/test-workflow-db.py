@@ -130,6 +130,17 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(('c.check_no', True), expr('DishOwnership.OWNER)', 0, constants)[::2])
         self.assertFalse(expr('Other.OWNER)', 0, constants)[2])
 
+    def test_incomplete_constant_does_not_hide_join(self):
+        scan = module('check-mapper-schema.py')
+        raw = [('A.java', 'ROWS', '"SELECT * FROM ord_item JOIN ord_payment ON " + Enum.UNKNOWN;', 0),
+               ('A.java', 'PAGE', 'ROWS + " JOIN ord_after_sale JOIN ord_store_order";', 0)]
+        local, qualified = scan.partial_sql(raw, {'A.java': {}}, {}, {'A': 1})
+        self.assertFalse(scan.expr('PAGE)', 0, {})[2])
+        self.assertIn('ord_payment', local['A.java']['PAGE'])
+        self.assertIn('ord_store_order', qualified['A.PAGE'])
+        self.assertNotIn('PAGE', qualified)
+        self.assertFalse(scan.expr('Other.PAGE)', 0, qualified)[2])
+
     def test_missing_trade_tables_have_traceable_origins(self):
         pending = (module('review-workflow-db.py').OUT / '08-Mapper待核.tsv').read_text().splitlines()
         self.assertIn('历史建表来源', pending[0])
