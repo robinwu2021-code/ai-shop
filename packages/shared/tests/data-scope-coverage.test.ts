@@ -377,6 +377,12 @@ function tableColumns(): Map<string, Set<string>> {
       out.delete(m[1]!.toLowerCase());
     }
   }
+  // 与 gen-test-schema.py 的到货批次改名一致，沿用原归属列，继续检查现用表的登记。
+  const batch = out.get("ful_batch");
+  if (batch && !out.has("cmt_arrival_batch")) {
+    out.set("cmt_arrival_batch", batch);
+    out.delete("ful_batch");
+  }
   return out;
 }
 
@@ -388,6 +394,11 @@ function registered(): Set<string> {
 describe("数据域表册覆盖", () => {
   const cols = tableColumns();
   const reg = registered();
+
+  it("到货批次按现用交易表的自提点列裁剪", () => {
+    expect(cols.get("cmt_arrival_batch")?.has("pickup_no")).toBe(true);
+    expect(readScopeRegistrations(ROOT).get("cmt_arrival_batch")).toEqual({ PICKUP: "pickup_no" });
+  });
 
   it("两个源都读得到（正则失效时不要静默通过）", () => {
     if (!existsSync(MIGRATION_DIR)) return; // 只装前端的场景
