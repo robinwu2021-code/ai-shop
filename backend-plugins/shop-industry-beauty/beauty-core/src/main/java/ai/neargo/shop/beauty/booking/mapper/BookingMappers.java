@@ -436,12 +436,14 @@ public final class BookingMappers {
         record Occupation(boolean held, String holdNo, String resourceNo, String personnelNo, String itemNo,
                 LocalDateTime startAt, LocalDateTime endAt, LocalDateTime expectedEndAt, int qty, int copies) {}
 
+        // 资源主键唯一决定资源和技师。二次分组只比较主键，避免重复比较两个长字符串。
         @Select("""
                 <script>
-                SELECT 1 AS held, hold_no, resource_no, personnel_no, item_no, start_at, end_at,
+                SELECT 1 AS held, hold_no, ANY_VALUE(resource_no) AS resource_no,
+                       ANY_VALUE(personnel_no) AS personnel_no, item_no, start_at, end_at,
                        NULL AS expected_end_at, qty, COUNT(*) AS copies
                 FROM (
-                  SELECT u.hold_no, r.resource_no, r.personnel_no,
+                  SELECT u.hold_no, r.id AS resource_id, r.resource_no, r.personnel_no,
                          SUBSTRING_INDEX(u.source_line_ref,':',1) COLLATE utf8mb4_bin AS item_no,
                          MIN(u.start_at) AS start_at, MAX(u.end_at) AS end_at, MAX(u.qty) AS qty
                   FROM rsv_booking_unit u
@@ -452,9 +454,9 @@ public final class BookingMappers {
                     <foreach collection="resources" item="r" open="(" separator="," close=")">#{r}</foreach>
                     AND u.start_at &gt; #{from} - INTERVAL 5 MINUTE AND u.start_at &lt; #{to} AND u.end_at &gt; #{from}
                     AND u.released_at IS NULL AND u.consumed_at IS NULL AND u.source_appointment_no IS NOT NULL
-                  GROUP BY u.hold_no, u.source_line_ref, r.id, item_no
+                  GROUP BY u.hold_no, item_no, u.source_line_ref, r.id
                 ) g
-                GROUP BY hold_no, resource_no, personnel_no, item_no, start_at, end_at, qty
+                GROUP BY hold_no, resource_id, item_no, start_at, end_at, qty
                 UNION ALL
                 SELECT 0 AS held, s.occupation_no AS hold_no, s.resource_no, NULL AS personnel_no,
                        SUBSTRING_INDEX(s.source_group_ref,':',1) COLLATE utf8mb4_bin AS item_no,
@@ -673,7 +675,8 @@ public final class BookingMappers {
                 JOIN bty_appointment a ON a.tenant_no=s.tenant_no AND a.entity_no=s.entity_no
                   AND a.appointment_no=s.source_appointment_no AND a.deleted=0
                 WHERE s.tenant_no=#{tenant} AND s.deleted=0 AND s.actual_end_at IS NULL
-                  AND s.expected_end_at>#{from} AND s.expected_end_at<=#{to} AND s.resource_personnel_no IS NOT NULL
+                  AND s.expected_end_at>#{from} AND s.expected_end_at<=#{to}
+                  AND s.resource_personnel_no IS NOT NULL AND s.source_appointment_no IS NOT NULL
                 ORDER BY s.expected_end_at DESC, s.id LIMIT #{limit}
                 """)
         @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)

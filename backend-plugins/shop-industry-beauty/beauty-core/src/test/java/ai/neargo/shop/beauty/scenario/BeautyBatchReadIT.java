@@ -131,6 +131,22 @@ class BeautyBatchReadIT extends BeautyExecutionFixture {
         });
     }
 
+    @Test
+    void boardKeepsBothResourcesForTheSameItemAndTime() throws Exception {
+        seedBoard();
+        BookingSeed.technician(sql, 2);
+        sql.update("UPDATE rsv_booking_unit SET resource_no='R2' WHERE bucket_no IN ('351','352')");
+        runner().run(context -> {
+            var units = context.getBean(BookingMappers.UnitMapper.class);
+            var held = units.selectBoardSpans("MAIN", "E", "S", List.of("R1", "R2"), T0, T0.plusHours(1)).held();
+            assertThat(held).hasSize(400);
+            assertThat(held).filteredOn(row -> "R2".equals(row.resourceNo())).hasSize(2)
+                    .allMatch(row -> "P2".equals(row.personnelNo()) && "SKU".equals(row.skuNo()));
+            assertThat(held).filteredOn(row -> "R1".equals(row.resourceNo())).hasSize(398)
+                    .allMatch(row -> "P1".equals(row.personnelNo()));
+        });
+    }
+
     void seedPaid() throws Exception {
         initialize();
         workOrder("W", "S");
