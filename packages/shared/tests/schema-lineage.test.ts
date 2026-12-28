@@ -250,14 +250,22 @@ describe("对账血缘", () => {
     const invoiceHistory = "backend/invoice/invoice-domain/src/main/resources/db/invoice";
     const fixtureSchema = readColumnNames(ROOT, ["backend/shop-app/src/main/resources/db/migration", payHistory,
       ...[secretHistory, invoiceHistory].filter((h) => existsSync(join(ROOT, h)))]) as Map<string, { cols: string[] }>;
+    // gen-test-schema.py 将到货批次和种子一起改名。两侧都必须只有对应阶段的表名。
+    expect(fixtureSchema.has("ful_batch")).toBe(true);
+    expect(fixtureSchema.has("cmt_arrival_batch")).toBe(false);
+    expect(inH2.has("ful_batch")).toBe(false);
+    expect(inH2.has("cmt_arrival_batch")).toBe(true);
+    const expected = new Set(fixtureSchema.keys());
+    expected.delete("ful_batch");
+    expected.add("cmt_arrival_batch");
     // Exact native-owner omissions belong to the shared H2 policy, never an ad hoc table exemption.
     const projectionPolicy = JSON.parse(readFileSync(join(ROOT, "backend/scripts/h2-fixture-policy.json"), "utf8"));
     const nativeAbsent = new Set<string>(projectionPolicy.entries
       .filter((entry: any) => entry.datasource === "PRIMARY"
         && ["NATIVE_OWNER_ABSENT", "NATIVE_OWNER_ABSENT_WITH_COMMON_ALTERS"].includes(entry.mode))
       .flatMap((entry: any) => entry.absentTables));
-    const onlyJs = [...fixtureSchema.keys()].filter((t) => !inH2.has(t) && !nativeAbsent.has(t));
-    const onlyPy = [...inH2].filter((t) => !fixtureSchema.has(t));
+    const onlyJs = [...expected].filter((t) => !inH2.has(t) && !nativeAbsent.has(t));
+    const onlyPy = [...inH2].filter((t) => !expected.has(t));
     const unexpectedNative = [...nativeAbsent].filter((t) => inH2.has(t));
     expect(
       { onlyJs, onlyPy, unexpectedNative },
