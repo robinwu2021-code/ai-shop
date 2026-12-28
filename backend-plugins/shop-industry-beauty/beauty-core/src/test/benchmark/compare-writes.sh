@@ -3,7 +3,8 @@
 set -euo pipefail
 url=${1:?需要本机临时 MySQL}
 [[ $url == jdbc:mysql://127.0.0.1:*/mysql\?* ]] || exit 2
-case ${4:-19} in 19|20) ;; *) exit 2 ;; esac
+# hot 对照 47a5d3ea37 的同资源争抢、技能和混合流量。control 对照同一版本的独立房间，paired 逐动作交替。
+case ${4:-19} in 19|20|hot|control|paired) ;; *) exit 2 ;; esac
 bench=$(mktemp -d "$PWD/target/booking-write.XXXXXX")
 trap 'rm -rf "$bench"' EXIT
 cp=$(python3 - <<'PY'
@@ -13,7 +14,9 @@ print(xml.parse(report).find(".//property[@name='java.class.path']").attrib["val
 PY
 )
 pkg=ai/neargo/shop/beauty/booking
-base=fdc5c103da:backend-plugins/shop-industry-beauty/beauty-core/src/main/java/$pkg
+revision=fdc5c103da
+if [[ ${4:-19} == hot || ${4:-19} == control || ${4:-19} == paired ]]; then revision=47a5d3ea37; fi
+base=$revision:backend-plugins/shop-industry-beauty/beauty-core/src/main/java/$pkg
 prior() {
     sed -e 's/BookingMappers/PriorBookingMappers/g' \
         -e 's/BeautyBookingServiceImpl/PriorBeautyBookingServiceImpl/g' \
@@ -29,6 +32,6 @@ sed -e 's/private //g' -e '/configuration.addInterceptor(trace);/d' \
     "src/test/java/$pkg/BeautyBookingIT.java" > "$bench/BeautyBookingIT.java"
 prior < "$bench/BeautyBookingIT.java" > "$bench/PriorBeautyBookingIT.java"
 "$JAVA_HOME/bin/javac" -J-Xmx256m -proc:none -parameters -cp "$cp" -d "$bench" \
-    "$bench"/*.java src/test/benchmark/BookingWriteComparison.java
+    "$bench"/*.java src/test/benchmark/{BookingWriteComparison,BookingContention}.java
 "$JAVA_HOME/bin/java" -Xmx512m -cp "$bench:$cp" "-Dbeauty.test.admin-url=$url" \
     ai.neargo.shop.beauty.booking.BookingWriteComparison "${2:-8}" "${3:-35}" "${4:-19}"
