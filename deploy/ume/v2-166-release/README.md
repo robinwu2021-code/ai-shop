@@ -2,14 +2,17 @@
 
 总清单见 [数据库更新清单](数据库更新清单.md)。本目录只放 RobinWu 的 [`industry-release`](../industry-release/README.md) 套件里没有、而 v2 在验收库上启动又需要的增量。是否已在 .61 执行看各行；执行前先把 SQL 给用户看、先备份、root 执行（经 .61 `~/deploy/*/mysqlw`），执行后在本文末尾登记。
 
+**历史脚本**（仅用于旧版本回放，不在当前库执行）
+
+- [02 提成规则](history/02-industry-commission-rule.sql)只用于隔离回放。行业字段对齐脚本也基于这份旧结构。
+- [07 平台补充](history/07-platform-supplement-pending.sql)针对合库前的 n_platform。不能在当前 n_base 上重放协议与访客会话的 ALTER。
+
 | 文件 | 目标库 | 内容 | 可重复执行 | 前置 |
 |---|---|---|---|---|
 | `01-beauty-tenant-default.sql` | `n_industry` | `bty_service_step.tenant_no` 默认 `MAIN`（只改默认值） | 是 | — |
-| `02-industry-commission-rule.sql` | `n_industry` | 补建设计 DDL 有、.61 没有的 `ind_commission_rule`（无代码读写，只为与设计一致） | 是（`IF NOT EXISTS`） | — |
 | `03-food-remaining-tables.sql` | `n_trade_v2` | 餐饮校验要求、但不在 `industry-release/02-food-trade.sql`（2026-12-24 已作废）里的 60 张餐饮表，从 `ai_shop_ume` 取定义、不搬数据 | 否（执行一次） | 02 已执行；旧库这 60 张为 0 行（11-29 只读核对）；目标库无同名表 |
 | `04-food-flyway-history.sql` | `n_trade_v2` | 建 `fnb_flyway_history` 并补登基线 + V1–V37，校验和取自按冻结脚本真实执行的结果 | 否 | 03 已执行 |
 | `05-beauty-private-schema.sql` | `n_trade_v2` | 美业私有迁移 V1–V11（含 V9.1）的结果：30 张私有表、5 个触发器、`bty_flyway_history` 12 行 | 否 | 目标库无 `bty_` 表；含 DELIMITER，用 mysql 客户端 |
-| `07-platform-supplement-pending.sql` | `n_platform` | 平台换表第 2 步补充里 .61 上未满足的 103 条（逐条判定见 `07-platform-supplement-report.tsv`） | 否（执行前重新判定） | 先执行 `industry-release/03-store-role-backfill.sql` |
 | `14-trade-full-audit-columns.sql` | `n_trade_full` | 4 张表补审计列（`prd_sku_barcode.version`；`ord_split_share`、`ord_visit_attendee` 的 `deleted`；`ord_refund_obligation` 的 `tenant_no`/`deleted`/`version`），使交易库实体统一继承 `BaseEntity` | 否（列已存在会报错） | 已于 2026-12-01 在 .61 执行（见执行记录） |
 | `09-beauty-retire-private-tables.sql` | `n_trade_v2` | 美业私有迁移退役后删 05 建的 30 张（保留预约操作） | 否 | 包含美业第 15 项的包；29 张业务表为空 |
 | `06-trade-request-receipt.sql` | `n_trade_v2` | 主库自己的请求回执表 `sys_idempotent`（结构取 `n_platform`），空表 | 是（`IF NOT EXISTS`） | `n_platform.sys_idempotent` 已存在 |
@@ -75,7 +78,7 @@
 ### .61 · 2026-11-28 22:27:19–22:27:42Z（UTC，北京时间 11-29 06:27）· 平台角色回填、平台补充、发票补充
 
 - 依据：用户 2026-11-29「执行平台和发票」。执行人：本会话，经 `mysqlw`（root），不加 `--force`，遇错即停。
-- 脚本（上传后 sha256 与仓库一致）：`p03` = `industry-release/03-store-role-backfill.sql`；`p07` = 本目录 `07-platform-supplement-pending.sql`；`p08` = `backend/invoice/invoice-domain/src/test/resources/db/n_service/V2__ivc_supplement.sql`。
+- 脚本（上传后 sha256 与仓库一致）：`p03` = `industry-release/03-store-role-backfill.sql`；`p07` = 本目录 `history/07-platform-supplement-pending.sql`；`p08` = `backend/invoice/invoice-domain/src/test/resources/db/n_service/V2__ivc_supplement.sql`。
 - 执行前：22:26Z 只读复核——发票三组唯一键无重复（申请 4 行、税制档案 1 行、通道账号 0 行）；`n_platform` 21:59 后无新建表；无在跑的业务语句；平台补充重新判定仍为 103 条待执行。`03` 只读预演：生效 ROLE 授权 9 = 旧库门店角色 9 = 可匹配 9，无坏行。
 - 备份：`.61:~/backup/v2-166-platform-invoice-20261128T222708Z/`——`n_platform` 全量（含数据，74 张）、`n_service` 结构与 `ivc_invoice_application`/`ivc_regime_profile`/`ivc_channel_account` 数据、执行前表与行数、`SHA256SUMS`。
 - 结果：三份全部成功。

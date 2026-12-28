@@ -1,4 +1,14 @@
-# .61 清理没用的库
+# 数据库和表清理
+
+## 表级核查
+
+[退役清单](retired-tables.tsv)按批次、库名、表名登记退役原因，详见[清理设计](../../../docs/technical/design/TDD-v2部署表清理.md)。在仓库根目录执行 `python3 scripts/table_inventory.py --check` 检查清单和查询文件。修改登记后用 `python3 scripts/table_inventory.py` 重新生成。
+
+在具有七库元数据可见性的连接上执行 [check-retired.sql](check-retired.sql)。查询结果应为空；有返回行时先调查重建来源。查询不执行删除，也不能代替备份、依赖核对和恢复验证。
+
+同名表按库隔离。保留 n_mall 的商城对象、n_trade_full 的商品专题和 n_base 的开店防重。历史合库、迁移、回退及设计基线保留当时的表定义，仅用于复现对应版本。以下整库操作和表级核查分开执行。
+
+## 旧库清理记录
 
 状态：**2026-12-22 已删 59 个库**（用户确认）；还有 8 个等重新备份后再问用户。创建：2026-12-22。
 正式库清单：[正式数据库清单](../../../docs/technical/reference/正式数据库清单.md)。

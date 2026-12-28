@@ -109,6 +109,48 @@ DROP TEMPORARY TABLE IF EXISTS nm_ok_no_old_refs;
 CREATE TEMPORARY TABLE nm_ok_no_old_refs (passed TINYINT NOT NULL, CONSTRAINT nm_ok_no_old_refs CHECK (passed = 1)) ENGINE = InnoDB;
 INSERT INTO nm_ok_no_old_refs SELECT NOT EXISTS (SELECT 'views' AS kind, table_schema AS db, table_name AS name FROM information_schema.views WHERE table_schema = 'n_mall' OR INSTR(view_definition, 'n_mall') > 0 UNION ALL SELECT 'routines' AS kind, routine_schema AS db, routine_name AS name FROM information_schema.routines WHERE routine_schema = 'n_mall' OR INSTR(routine_definition, 'n_mall') > 0 UNION ALL SELECT 'triggers' AS kind, trigger_schema AS db, trigger_name AS name FROM information_schema.triggers WHERE trigger_schema = 'n_mall' OR INSTR(action_statement, 'n_mall') > 0 UNION ALL SELECT 'events' AS kind, event_schema AS db, event_name AS name FROM information_schema.events WHERE event_schema = 'n_mall' OR INSTR(event_definition, 'n_mall') > 0);
 
+-- nm_ok_moving_tables_present：不过时下面这条会列出违例
+SELECT p.tbl FROM nb_plan p LEFT JOIN information_schema.tables t ON t.table_schema = 'n_base' AND t.table_name = p.tbl AND t.table_type = 'BASE TABLE' WHERE p.action = 'move' AND t.table_name IS NULL;
+DROP TEMPORARY TABLE IF EXISTS nm_ok_moving_tables_present;
+CREATE TEMPORARY TABLE nm_ok_moving_tables_present (passed TINYINT NOT NULL, CONSTRAINT nm_ok_moving_tables_present CHECK (passed = 1)) ENGINE = InnoDB;
+INSERT INTO nm_ok_moving_tables_present SELECT NOT EXISTS (SELECT p.tbl FROM nb_plan p LEFT JOIN information_schema.tables t ON t.table_schema = 'n_base' AND t.table_name = p.tbl AND t.table_type = 'BASE TABLE' WHERE p.action = 'move' AND t.table_name IS NULL);
+
+-- nm_ok_no_triggers：不过时下面这条会列出违例
+SELECT g.trigger_name, g.event_object_table FROM information_schema.triggers g JOIN nb_plan p ON p.tbl = g.event_object_table AND p.action = 'move' WHERE g.event_object_schema = 'n_base';
+DROP TEMPORARY TABLE IF EXISTS nm_ok_no_triggers;
+CREATE TEMPORARY TABLE nm_ok_no_triggers (passed TINYINT NOT NULL, CONSTRAINT nm_ok_no_triggers CHECK (passed = 1)) ENGINE = InnoDB;
+INSERT INTO nm_ok_no_triggers SELECT NOT EXISTS (SELECT g.trigger_name, g.event_object_table FROM information_schema.triggers g JOIN nb_plan p ON p.tbl = g.event_object_table AND p.action = 'move' WHERE g.event_object_schema = 'n_base');
+
+-- nm_ok_no_unplanned_tables：不过时下面这条会列出违例
+SELECT t.table_name FROM information_schema.tables t LEFT JOIN nb_plan p ON p.tbl = t.table_name AND p.action IN ('move', 'stay') WHERE t.table_schema = 'n_base' AND p.tbl IS NULL AND (t.table_name LIKE 'mall\_%' OR t.table_name LIKE 'mch\_subscription\_%' OR t.table_name LIKE 'commerce\_%');
+DROP TEMPORARY TABLE IF EXISTS nm_ok_no_unplanned_tables;
+CREATE TEMPORARY TABLE nm_ok_no_unplanned_tables (passed TINYINT NOT NULL, CONSTRAINT nm_ok_no_unplanned_tables CHECK (passed = 1)) ENGINE = InnoDB;
+INSERT INTO nm_ok_no_unplanned_tables SELECT NOT EXISTS (SELECT t.table_name FROM information_schema.tables t LEFT JOIN nb_plan p ON p.tbl = t.table_name AND p.action IN ('move', 'stay') WHERE t.table_schema = 'n_base' AND p.tbl IS NULL AND (t.table_name LIKE 'mall\_%' OR t.table_name LIKE 'mch\_subscription\_%' OR t.table_name LIKE 'commerce\_%'));
+
+-- nm_ok_no_views：不过时下面这条会列出违例
+SELECT DISTINCT x.table_schema, x.table_name FROM information_schema.views x JOIN nb_plan p ON p.action = 'move' AND INSTR(x.view_definition, p.tbl) > 0 WHERE x.table_schema NOT IN ('sys', 'mysql', 'information_schema', 'performance_schema');
+DROP TEMPORARY TABLE IF EXISTS nm_ok_no_views;
+CREATE TEMPORARY TABLE nm_ok_no_views (passed TINYINT NOT NULL, CONSTRAINT nm_ok_no_views CHECK (passed = 1)) ENGINE = InnoDB;
+INSERT INTO nm_ok_no_views SELECT NOT EXISTS (SELECT DISTINCT x.table_schema, x.table_name FROM information_schema.views x JOIN nb_plan p ON p.action = 'move' AND INSTR(x.view_definition, p.tbl) > 0 WHERE x.table_schema NOT IN ('sys', 'mysql', 'information_schema', 'performance_schema'));
+
+-- nm_ok_no_routines：不过时下面这条会列出违例
+SELECT DISTINCT x.routine_schema, x.routine_name FROM information_schema.routines x JOIN nb_plan p ON p.action = 'move' AND INSTR(x.routine_definition, p.tbl) > 0 WHERE x.routine_schema NOT IN ('sys', 'mysql', 'information_schema', 'performance_schema');
+DROP TEMPORARY TABLE IF EXISTS nm_ok_no_routines;
+CREATE TEMPORARY TABLE nm_ok_no_routines (passed TINYINT NOT NULL, CONSTRAINT nm_ok_no_routines CHECK (passed = 1)) ENGINE = InnoDB;
+INSERT INTO nm_ok_no_routines SELECT NOT EXISTS (SELECT DISTINCT x.routine_schema, x.routine_name FROM information_schema.routines x JOIN nb_plan p ON p.action = 'move' AND INSTR(x.routine_definition, p.tbl) > 0 WHERE x.routine_schema NOT IN ('sys', 'mysql', 'information_schema', 'performance_schema'));
+
+-- nm_ok_no_trigger_refs：不过时下面这条会列出违例
+SELECT DISTINCT x.trigger_schema, x.trigger_name FROM information_schema.triggers x JOIN nb_plan p ON p.action = 'move' AND INSTR(x.action_statement, p.tbl) > 0 WHERE x.trigger_schema NOT IN ('sys', 'mysql', 'information_schema', 'performance_schema');
+DROP TEMPORARY TABLE IF EXISTS nm_ok_no_trigger_refs;
+CREATE TEMPORARY TABLE nm_ok_no_trigger_refs (passed TINYINT NOT NULL, CONSTRAINT nm_ok_no_trigger_refs CHECK (passed = 1)) ENGINE = InnoDB;
+INSERT INTO nm_ok_no_trigger_refs SELECT NOT EXISTS (SELECT DISTINCT x.trigger_schema, x.trigger_name FROM information_schema.triggers x JOIN nb_plan p ON p.action = 'move' AND INSTR(x.action_statement, p.tbl) > 0 WHERE x.trigger_schema NOT IN ('sys', 'mysql', 'information_schema', 'performance_schema'));
+
+-- nm_ok_no_events：不过时下面这条会列出违例
+SELECT DISTINCT x.event_schema, x.event_name FROM information_schema.events x JOIN nb_plan p ON p.action = 'move' AND INSTR(x.event_definition, p.tbl) > 0 WHERE x.event_schema NOT IN ('sys', 'mysql', 'information_schema', 'performance_schema');
+DROP TEMPORARY TABLE IF EXISTS nm_ok_no_events;
+CREATE TEMPORARY TABLE nm_ok_no_events (passed TINYINT NOT NULL, CONSTRAINT nm_ok_no_events CHECK (passed = 1)) ENGINE = InnoDB;
+INSERT INTO nm_ok_no_events SELECT NOT EXISTS (SELECT DISTINCT x.event_schema, x.event_name FROM information_schema.events x JOIN nb_plan p ON p.action = 'move' AND INSTR(x.event_definition, p.tbl) > 0 WHERE x.event_schema NOT IN ('sys', 'mysql', 'information_schema', 'performance_schema'));
+
 DROP TEMPORARY TABLE IF EXISTS nb_rows_before;
 CREATE TEMPORARY TABLE nb_rows_before (tbl VARCHAR(64) PRIMARY KEY, n BIGINT NOT NULL) ENGINE = InnoDB;
 INSERT INTO nb_rows_before (tbl, n)

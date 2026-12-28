@@ -38,8 +38,8 @@ PERM_CLASSES = [ROOT / 'backend/shop-base-auth/src/main/java/ai/neargo/shop/auth
 DOMAINS = {
     'D1 商户组织': 'mch_group mch_entity mch_qualification mch_category_license mch_brand '
                   'mch_brand_store_binding mch_operating_entity',
-    'D2 门店': 'mch_store mch_store_setting mch_store_code mch_store_fulfillment mch_store_service_area '
-              'mch_hq_release mch_hq_release_store mch_settlement_designation mch_service_area mch_service_area_cell',
+    'D2 门店': 'mch_store mch_store_fulfillment mch_store_service_area '
+              'mch_hq_release mch_hq_release_store mch_settlement_designation mch_service_area_cell',
     'D5 B端角色与授权': 'mch_role mch_role_point mch_grant mch_store_role mch_management_grant',
     'D9 运营端账号与权限': 'ops_staff ops_session ops_login_log sys_role sys_role_point sys_grant sys_role_member '
                        'sys_function sys_function_point sys_api_resource sys_api_resource_point sys_ops_staff',
@@ -70,7 +70,10 @@ def n_base_tables():
         f = line.split('\t')
         if len(f) >= 3 and f[2] == 'move':
             tables.add(f[0])
-    return tables | set(TABLE_DOMAIN)
+    with (ROOT / 'deploy/ume/db-cleanup/retired-tables.tsv').open(encoding='utf-8') as records:
+        retired = {row['table'] for row in csv.DictReader(records, delimiter='\t')
+                   if row['database'] == 'n_base'}
+    return (tables | set(TABLE_DOMAIN)) - retired
 
 
 def mapper_tables():

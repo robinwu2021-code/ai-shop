@@ -80,6 +80,31 @@ class InventoryTest(unittest.TestCase):
         self.assertFalse(set(extra) & set().union(*self.rows.values()))
         self.assertFalse(set(extra) - labels().keys())
 
+    def test_mall_ownership(self):
+        from table_inventory import status
+        inbox = 'commerce_event_inbox'
+        self.assertIn(inbox, self.rows['n_base'])
+        self.assertIn(inbox, self.rows['n_mall'])
+        calls = {inbox: ('SQL', 'HostStoreCreationAuthority.java')}
+        self.assertEqual(status('n_base', inbox, '', calls)[0], '有调用')
+        self.assertEqual(status('n_mall', inbox, '', calls)[0], '外仓待核')
+        self.assertFalse(self.rows['n_mall'][inbox][1])
+        self.assertIn('sys_dict_item', self.rows['n_base'])
+        self.assertIn('sys_dict_item', self.rows['n_mall'])
+        self.assertFalse(self.rows['n_mall']['sys_dict_item'][1])
+
+    def test_cleanup_scope(self):
+        from table_inventory import retired_objects, check_retired
+        objects = retired_objects()
+        self.assertIn(('n_base', 'mall_order'), objects)
+        self.assertNotIn(('n_mall', 'mall_order'), objects)
+        self.assertIn(('n_member', 'prd_topic'), objects)
+        self.assertNotIn(('n_trade_full', 'prd_topic'), objects)
+        self.assertFalse(any(name == 'commerce_event_inbox' for _, name in objects))
+        check_retired(self.rows, objects)
+        with self.assertRaisesRegex(ValueError, 'n_base.mall_order'):
+            check_retired({'n_base': {'mall_order': None}}, objects)
+
     def test_sql(self):
         source = '// FROM gone_table\nString q = "INSERT INTO real_table VALUES(1) ON DUPLICATE KEY UPDATE some_col = 2";'
         self.assertEqual(set(java_references(source)), {'real_table'})

@@ -26,7 +26,7 @@ echo "== 行业库基线（.61 已执行过的那几份）"
 awk '/^CREATE TABLE `ind_(store_policy|config_revision)`/{p=1} p{print} p&&/;$/{p=0}' food-industry-cutover/final-tables.sql > "$TMP/shared.sql"
 run "$IND" "$TMP/shared.sql"
 for f in food-industry-cutover/02-rebuild-food-tables food-industry-cutover/03-alter-shared-tables food-print-fact/01-create \
-         food-notice/01-create beauty-industry-cutover/03-alter-shared-table v2-166-release/02-industry-commission-rule industry-standard/01-align; do run "$IND" "$f.sql"; echo "   $f"; done
+         food-notice/01-create beauty-industry-cutover/03-alter-shared-table v2-166-release/history/02-industry-commission-rule industry-standard/01-align; do run "$IND" "$f.sql"; echo "   $f"; done
 echo "== 交易库基线：只取餐饮脚本要改的两张零售表"
 # 10-trade-full-create.sql 自带建库与 USE，不能整份执行；建表稿里已并入 claim_qty，这里去掉，还原到 06 之前
 awk '/^CREATE TABLE `prd_stock_lock`/{p=1} p&&!/`claim_qty`/{print} p&&/;$/{exit}' v2-166-release/10-trade-full-create.sql > "$TMP/trade.sql"

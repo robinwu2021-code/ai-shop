@@ -48,7 +48,7 @@
         "deploy/ume/food-print-fact/01-create.sql",
         "deploy/ume/food-notice/01-create.sql",
         "deploy/ume/food-tables/05-n_industry-occupancy-history.sql",
-        "deploy/ume/v2-166-release/02-industry-commission-rule.sql"
+        "deploy/ume/v2-166-release/history/02-industry-commission-rule.sql"
       ],
       "sequences": [
         "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food",
