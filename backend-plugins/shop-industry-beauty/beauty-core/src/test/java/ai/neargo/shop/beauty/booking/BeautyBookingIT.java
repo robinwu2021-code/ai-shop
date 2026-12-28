@@ -928,6 +928,21 @@ class BeautyBookingIT {
     }
 
     @Test
+    void singleRosterRebindsAfterScheduleChanges() {
+        assertThat(booking.windows(S, Set.of("ROOM1"), at(600), at(660)))
+                .singleElement().satisfies(w -> assertThat(w.resourceNo()).isEqualTo("ROOM1"));
+        assertThat(trace.fixedWindows).as("单资源周排班").isOne();
+        sql.update("UPDATE rsv_schedule_rule SET status='INACTIVE' WHERE resource_no='ROOM1'");
+        assertThat(booking.windows(S, Set.of("ROOM1"), at(600), at(660))).isEmpty();
+        assertThat(booking.windows(S, Set.of("ROOM2"), at(600), at(660)))
+                .singleElement().satisfies(w -> assertThat(w.resourceNo()).isEqualTo("ROOM2"));
+        assertThat(trace.fixedWindows).isEqualTo(3);
+        assertThat(booking.windows(S, Set.of("ROOM1", "ROOM2"), at(600), at(660)))
+                .singleElement().satisfies(w -> assertThat(w.resourceNo()).isEqualTo("ROOM2"));
+        assertThat(trace.fixedWindows).isEqualTo(3);
+    }
+
+    @Test
     void exceptionScopeIncludesStoreAndTarget() {
         sql.update("""
                 INSERT INTO rsv_schedule_rule(tenant_no,entity_no,rule_no,rule_type,resource_no,store_no,timezone,

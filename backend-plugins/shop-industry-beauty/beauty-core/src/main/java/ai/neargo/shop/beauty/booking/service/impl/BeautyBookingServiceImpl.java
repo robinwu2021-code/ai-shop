@@ -1268,7 +1268,7 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
         var start = UtcTime.of(from);
         var until = UtcTime.of(to);
         var rows = platform.windowRules(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
-                tables.rules().selectWindowRuleRows(scope.tenantNo(), scope.entityNo(), resourceNos,
+                tables.rules().selectWindowRuleRows(scope.tenantNo(), scope.entityNo(), List.copyOf(resourceNos),
                         start.toLocalDate().minusDays(2), until.toLocalDate().plusDays(2)), start, until);
         if (rows.size() > 2000) {
             throw new IllegalStateException("too many schedule employment rows");
