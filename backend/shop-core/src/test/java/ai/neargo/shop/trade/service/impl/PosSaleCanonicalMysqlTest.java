@@ -21,7 +21,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 /** Uses the canonical DDL in a disposable, explicitly configured MySQL 9 schema. */
 @EnabledIfSystemProperty(named = "pos.sale.mysql.url",
-        matches = "jdbc:mysql://127\\.0\\.0\\.1:3308/pos_sale_[a-z0-9_]+\\?.*")
+        matches = "jdbc:mysql://127\\.0\\.0\\.1:330[89]/pos_sale_[a-z0-9_]+\\?.*")
 class PosSaleCanonicalMysqlTest {
 
     @Test
@@ -33,7 +33,7 @@ class PosSaleCanonicalMysqlTest {
         var ddl = Files.readString(Path.of("../../docs/technical/design/schema/ddl/05-n_trade.sql"));
         for (String table : List.of("ord_store_order", "ord_item", "ord_price_quote",
                 "ord_price_quote_line", "ord_price_quote_allocation", "ord_payment",
-                "ord_after_sale", "ord_after_sale_item")) {
+                "ord_after_sale", "ord_after_sale_item", "ord_refund_obligation")) {
             String prefix = "CREATE TABLE `" + table + "` (";
             int start = ddl.indexOf(prefix);
             int end = ddl.indexOf("\n\n", start);

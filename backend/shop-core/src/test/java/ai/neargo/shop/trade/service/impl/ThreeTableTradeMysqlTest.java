@@ -1,0 +1,208 @@
+package ai.neargo.shop.trade.service.impl;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import ai.neargo.shop.product.mapper.StoreSnapshotSqlMapper;
+import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
+import ai.neargo.shop.trade.mapper.StoreRefundListMapper;
+import ai.neargo.shop.trade.order.mapper.DineBatchMapper;
+import ai.neargo.shop.trade.order.mapper.StatusCasMapper;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import java.sql.Connection;
+import java.time.LocalDateTime;
+import java.util.Arrays;
+import java.util.List;
+import java.util.function.Supplier;
+import java.util.stream.IntStream;
+import org.apache.ibatis.executor.statement.StatementHandler;
+import org.apache.ibatis.mapping.Environment;
+import org.apache.ibatis.plugin.Interceptor;
+import org.apache.ibatis.plugin.Intercepts;
+import org.apache.ibatis.plugin.Invocation;
+import org.apache.ibatis.plugin.Signature;
+import org.apache.ibatis.session.SqlSessionFactoryBuilder;
+import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+
+/** 只接本机独立 V2 迁移库。复用连接，预热后每次清一级缓存，测试结束回滚。 */
+@EnabledIfEnvironmentVariable(named = "TRADE_V2_MYSQL_URL",
+        matches = "jdbc:mysql://127\\.0\\.0\\.1:330[89]/cm_trade_v2_[a-z0-9_]+\\?.*")
+class ThreeTableTradeMysqlTest {
+    @Intercepts(@Signature(type = StatementHandler.class, method = "prepare", args = {Connection.class, Integer.class}))
+    static class Count implements Interceptor {
+        int calls;
+
+        public Object intercept(Invocation invocation) throws Throwable {
+            calls++;
+            return invocation.proceed();
+        }
+    }
+
+    private final Count count = new Count();
+
+    @Test
+    void batchFacts() throws Exception {
+        var ds = new DriverManagerDataSource(System.getenv("TRADE_V2_MYSQL_URL"),
+                System.getenv("TRADE_PREPARE_MYSQL_USER"), System.getenv("TRADE_PREPARE_MYSQL_PASSWORD"));
+        var config = new MybatisConfiguration();
+        config.setEnvironment(new Environment("local", new JdbcTransactionFactory(), ds));
+        config.setMapUnderscoreToCamelCase(true);
+        config.addInterceptor(count);
+        config.addMapper(DineBatchMapper.class);
+        config.addMapper(StatusCasMapper.class);
+        config.addMapper(StoreSnapshotSqlMapper.class);
+        config.addMapper(StoreRefundListMapper.class);
+        config.addMapper(PosActivitySaleMapper.class);
+        try (var session = new SqlSessionFactoryBuilder().build(config).openSession(false)) {
+            var db = new JdbcTemplate(new SingleConnectionDataSource(session.getConnection(), true));
+            var dine = session.getMapper(DineBatchMapper.class);
+            var products = session.getMapper(StoreSnapshotSqlMapper.class);
+            var refunds = session.getMapper(StoreRefundListMapper.class);
+            var sales = session.getMapper(PosActivitySaleMapper.class);
+            try {
+                db.execute("CREATE TEMPORARY TABLE sample AS WITH RECURSIVE n(i) AS "
+                        + "(SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<100) SELECT i FROM n");
+                db.update("""
+                        INSERT INTO ord_create_intent(user_no,pay_no,endpoint,idem_key,request_hash,stock_authority,stock_needs_json,
+                            status,next_attempt_at,created_at,updated_at)
+                        SELECT 'U',CONCAT('P',i),'TEST',CONCAT('B',i),'h','test','[]','OK',0,NOW(),NOW() FROM sample
+                        """);
+                db.update("""
+                        INSERT INTO ord_store_order(store_order_no,pay_group_no,store_no,entity_no,order_kind,pay_state)
+                        SELECT CONCAT('A',i),CONCAT('P',i),'S','E','DINE_BATCH','UNPAID' FROM sample
+                        """);
+                db.update("""
+                        INSERT INTO ord_store_order(store_order_no,store_no,entity_no,order_kind,order_channel,fulfillment,pay_state)
+                        VALUES ('BILL','S','E','NORMAL','STORE','DINE_IN','REFUNDED'),
+                               ('OTHER','T','E','NORMAL','STORE','DINE_IN','PAID')
+                        """);
+                db.update("INSERT INTO ord_item(store_order_no,source_batch_no) SELECT 'BILL',CONCAT('B',i) FROM sample");
+                db.update("INSERT INTO ord_item(store_order_no,source_batch_no) VALUES ('BILL','B1'),('OTHER','B1')");
+                var batchNos = IntStream.rangeClosed(1, 100).mapToObj(i -> "A" + i).toList();
+                check("unpaid", session::clearCache, () -> dine.unpaidOf("BILL"), 100, 2);
+                check("paid", session::clearCache, () -> dine.paidBillsOf(batchNos), 100, 2);
+                db.update("INSERT INTO prd_category(category_no,name) VALUES ('C','Tea')");
+                db.update("INSERT INTO prd_goods(goods_no,store_no,entity_no,category_no) VALUES ('G','S','E','C')");
+                db.update("INSERT INTO prd_sku(sku_no,goods_no,market) SELECT CONCAT('K',i),'G','TW' FROM sample");
+                var page = check("sku", session::clearCache, () -> products.page("MAIN","E","S","TW",null,null,
+                        true,true,null,null,null,100), 100, 2);
+                assertThat(page).allMatch(r -> "Tea".equals(r.categoryName()));
+                db.update("""
+                        INSERT INTO ord_refund_obligation(execution_no,store_order_no,authority_proof,kind,state,payload_json)
+                        SELECT CONCAT('SRX',i),CONCAT('A',i),CONCAT('R',i),'COLLECT','FAILED','PAY' FROM sample
+                        """);
+                var refs = IntStream.rangeClosed(1, 100).mapToObj(i -> "R" + i).toList();
+                check("refund", session::clearCache, () -> refunds.payRefunds("E", refs), 100, 2);
+                check("heads", session::clearCache, () -> refunds.page("E","S",null,null,null,null,null,null,50), 50, 2);
+                check("legs", session::clearCache, () -> refunds.legs("E","S",null,null,null), 100, 2);
+                db.update("""
+                        INSERT INTO ord_store_order(store_order_no,entity_no,store_no,admission_kind,paid_at,currency)
+                        SELECT CONCAT('POS',i),'E','S','STORE_SALE',1000,'TWD' FROM sample
+                        """);
+                db.update("INSERT INTO ord_item(store_order_no,qty,paid_share_minor) SELECT CONCAT('POS',i),1,20 FROM sample");
+                db.update("UPDATE ord_store_order SET refund_progress='FULL' WHERE store_order_no='POS1'");
+                var end = LocalDateTime.of(2026,12,25,0,0);
+                var lines = check("pos", session::clearCache,
+                        () -> sales.canonicalLines("MAIN","E","S","ACT",0,2000,end), 100, 3);
+                assertThat(lines).filteredOn(PosActivitySaleMapper.Line::missingReturn)
+                        .extracting(PosActivitySaleMapper.Line::subNo).containsExactly("POS1");
+                db.update("""
+                        INSERT INTO ord_after_sale(after_sale_no,store_order_no,status,refunded_at,refund_mode) VALUES
+                        ('F1','POS2','REFUNDED',1999,'CASH'),('F2','POS2','REFUNDED',2000,'CASH'),
+                        ('F3','POS2','REFUNDED',1999,'POINTS'),('F4','POS3','REFUNDED',1999,'CASH'),
+                        ('F5','POS4','REFUNDED',NULL,'CASH')
+                        """);
+                for (String no : List.of("F1", "F2", "F3")) {
+                    db.update("""
+                            INSERT INTO ord_after_sale_item(tenant_no,after_sale_no,store_order_no,item_id,qty,refund_minor)
+                            SELECT 'MAIN',?,store_order_no,id,1,15 FROM ord_item WHERE store_order_no='POS2'
+                            """, no);
+                }
+                db.update("UPDATE ord_store_order SET pay_amount=20,refund_progress='FULL' WHERE store_order_no IN ('POS5','POS6','POS7')");
+                db.update("""
+                        INSERT INTO ord_payment(record_no,corrects_record_no,entity_no,store_no,store_order_no,
+                            currency,source,method,status,amount_minor,received_at)
+                        VALUES ('P5',NULL,'E','S','POS5','TWD','OFFLINE','CASH','REVERSED',20,NULL),
+                               ('P6',NULL,'E','S','POS6','TWD','OFFLINE','CASH','REVERSED',20,NULL),
+                               ('R5','P5','E','S','POS5','TWD','OFFLINE','CASH','CONFIRMED',-20,?),
+                               ('R6','P6','E','S','POS6','TWD','OFFLINE','CASH','CONFIRMED',-20,?)
+                        """, end.minusSeconds(1), end);
+                db.update("""
+                        INSERT INTO ord_refund_obligation(execution_no,store_order_no,state)
+                        VALUES ('SRX-POS','POS7','SUCCEEDED')
+                        """);
+                session.clearCache();
+                var adjusted = sales.canonicalLines("MAIN","E","S","ACT",0,2000,end);
+                assertThat(adjusted).filteredOn(PosActivitySaleMapper.Line::missingReturn)
+                        .extracting(PosActivitySaleMapper.Line::subNo).containsExactly("POS1","POS3","POS4");
+                assertThat(adjusted).filteredOn(l -> l.subNo().equals("POS2")).singleElement().satisfies(l -> {
+                    assertThat(l.refundQty()).isOne();
+                    assertThat(l.refundMinor()).isEqualTo(15);
+                });
+                assertThat(adjusted).filteredOn(PosActivitySaleMapper.Line::cashReturned)
+                        .extracting(PosActivitySaleMapper.Line::subNo).containsExactly("POS5");
+                channelProof(db, session.getMapper(StatusCasMapper.class));
+            } finally {
+                session.rollback(true);
+            }
+        }
+    }
+
+    private void channelProof(JdbcTemplate db, StatusCasMapper mapper) {
+        // 未启用的渠道接单表只在此连接模拟，不写进 V2。
+        db.execute("""
+                CREATE TEMPORARY TABLE ord_channel_import(tenant_no VARCHAR(32), entity_no VARCHAR(32),
+                    store_no VARCHAR(32), order_no VARCHAR(32), sub_order_no VARCHAR(32), source_system VARCHAR(32),
+                    source_no VARCHAR(32), source_version BIGINT, status VARCHAR(32), acceptance_receipt_ref VARCHAR(32))
+                """);
+        db.update("""
+                INSERT INTO ord_store_order(store_order_no,pay_group_no,store_no,entity_no,admission_kind,customer_kind,status)
+                VALUES ('CH','GR','S','E','CHANNEL','CHANNEL','WAIT_FULFILL')
+                """);
+        db.update("""
+                INSERT INTO ord_fulfillment(tenant_no,entity_no,store_no,pay_group_no,store_order_no,fulfillment_no,
+                    fulfillment_kind,stage,inventory_receipt_json,source_system,source_type,source_no,source_version)
+                VALUES ('MAIN','E','S','GR','CH','FUL','PICKUP','PROOF_VALIDATED','{}','APP','ORDER','SOURCE',2)
+                """);
+        assertThat(mapper.lockChannelProof("CH","FUL","PICKUP")).isNull();
+        db.update("""
+                INSERT INTO ord_industry_order_source(tenant_no,order_no,sub_order_no,entity_no,store_no,buyer_no,
+                    actor_no,source_system,source_type,source_no,source_version,source_hash,quote_no,confirmation_digest,
+                    request_hash,order_mode,status,created_at,updated_at)
+                VALUES ('MAIN','GR','CH','E','S','B','ACT','APP','ORDER','SOURCE',2,'h','Q','c','r','CHANNEL','OK',NOW(),NOW())
+                """);
+        Long proof = mapper.lockChannelProof("CH","FUL","PICKUP");
+        assertThat(proof).isNotNull();
+        var now = LocalDateTime.now();
+        Supplier<Integer> advance = () -> mapper.casChannelFulfillment(proof, "CH", "FUL", "PICKUP",
+                "WAIT_FULFILL", "COMPLETED", now, 123L);
+        db.update("INSERT INTO ord_channel_import VALUES('MAIN','E','S','GR','CH','APP','SOURCE',1,'ACCEPTED','A')");
+        assertThat(advance.get()).isZero();
+        db.update("UPDATE ord_channel_import SET source_version=2");
+        assertThat(advance.get()).isOne();
+        assertThat(advance.get()).isZero();
+    }
+
+    private <T> List<T> check(String name, Runnable clear, Supplier<List<T>> read, int size, int max) {
+        var expected = read.get();
+        assertThat(expected).hasSize(size);
+        var times = new long[31];
+        for (int i = -5; i < times.length; i++) {
+            clear.run();
+            count.calls = 0;
+            long start = System.nanoTime();
+            var rows = read.get();
+            if (i >= 0) times[i] = System.nanoTime() - start;
+            assertThat(rows).isEqualTo(expected);
+            assertThat(count.calls).isBetween(1, max);
+        }
+        Arrays.sort(times);
+        System.out.printf("sample %s n=%d sql=%d median=%.3fms p95=%.3fms%n", name, size,
+                count.calls, times[15] / 1e6, times[29] / 1e6);
+        return expected;
+    }
+}
