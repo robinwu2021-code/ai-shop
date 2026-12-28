@@ -77,6 +77,7 @@ class BeautyBookingIT {
         int startWrites;
         int joinedWrites;
         int bucketUpdatesById;
+        int rangeWrites;
         int segmentReads;
         boolean boundedUnits;
         boolean scopedExceptions;
@@ -96,7 +97,9 @@ class BeautyBookingIT {
             if (statement.contains("FROM rsv_personnel_skill")) skillReads++;
             if (statement.startsWith("INSERT") || statement.startsWith("UPDATE")) startWrites++;
             if (statement.startsWith("UPDATE") && statement.contains(" JOIN ")) joinedWrites++;
-            if (statement.startsWith("UPDATE rsv_resource_bucket") && statement.contains("id IN")) {
+            boolean range = statement.startsWith("UPDATE") && statement.contains("id BETWEEN");
+            if (range) rangeWrites++;
+            if (statement.startsWith("UPDATE rsv_resource_bucket") && (statement.contains("id IN") || range)) {
                 bucketUpdatesById++;
             }
             if (statement.startsWith("INSERT INTO rsv_booking_unit")) unitWrites++;
@@ -107,8 +110,15 @@ class BeautyBookingIT {
     }
     private final MutableClock clock = new MutableClock(NOW);
 
+    static final String SESSION_OPTIONS =
+            "&useLocalSessionState=true&cachePrepStmts=true&prepStmtCacheSqlLimit=2048";
+
     @BeforeEach
     void industryDatabase() throws Exception {
+        industryDatabase("");
+    }
+
+    void industryDatabase(String options) throws Exception {
         String url = System.getProperty("beauty.test.admin-url");
         assertNotNull(url, "Set -Dbeauty.test.admin-url to a disposable local MySQL");
         assertTrue(url.startsWith("jdbc:mysql://127.0.0.1:"));
@@ -120,7 +130,7 @@ class BeautyBookingIT {
         new JdbcTemplate(admin).execute("CREATE DATABASE `" + database
                 + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
         var source = new MysqlDataSource();
-        source.setUrl(url.replace("/mysql?", "/" + database + "?"));
+        source.setUrl(url.replace("/mysql?", "/" + database + "?") + options);
         source.setUser("root");
         source.setPassword(admin.getPassword());
         sql = new JdbcTemplate(source);
@@ -204,6 +214,43 @@ class BeautyBookingIT {
     }
 
     @Test
+    void cachedSessionResetsIsolationAndReadOnlyOnReuse() {
+        var connector = new MysqlDataSource();
+        connector.setUrl(admin.getUrl().replace("/mysql?", "/" + database + "?") + SESSION_OPTIONS);
+        connector.setUser("root");
+        connector.setPassword(admin.getPassword());
+        try (var pool = new com.zaxxer.hikari.HikariDataSource()) {
+            pool.setDataSource(connector);
+            pool.setMaximumPoolSize(1);
+            var db = new JdbcTemplate(pool);
+            var manager = new DataSourceTransactionManager(pool);
+            var reader = new TransactionTemplate(manager);
+            reader.setIsolationLevel(Connection.TRANSACTION_REPEATABLE_READ);
+            reader.setReadOnly(true);
+            var writer = new TransactionTemplate(manager);
+            writer.setIsolationLevel(Connection.TRANSACTION_READ_COMMITTED);
+            var connection = db.queryForObject("SELECT CONNECTION_ID()", Long.class);
+            String state = "SELECT CONCAT(@@session.transaction_isolation, '/', @@session.transaction_read_only)";
+            String capacity = "SELECT capacity FROM rsv_resource WHERE resource_no='ROOM1'";
+            for (int round = 0; round < 2; round++) {
+                reader.executeWithoutResult(status -> {
+                    assertThat(db.queryForObject(state, String.class)).isEqualTo("REPEATABLE-READ/1");
+                    assertThat(db.queryForObject(capacity, Integer.class)).isOne();
+                });
+                boolean rollback = round == 0;
+                writer.executeWithoutResult(status -> {
+                    assertThat(db.queryForObject(state, String.class)).isEqualTo("READ-COMMITTED/0");
+                    assertThat(db.update("UPDATE rsv_resource SET capacity=2 WHERE resource_no='ROOM1'")).isOne();
+                    if (rollback) status.setRollbackOnly();
+                });
+                assertThat(db.queryForObject("SELECT CONNECTION_ID()", Long.class)).isEqualTo(connection);
+                assertThat(db.queryForObject(state, String.class)).isEqualTo("REPEATABLE-READ/0");
+                assertThat(sql.queryForObject(capacity, Integer.class)).isEqualTo(rollback ? 1 : 2);
+            }
+        }
+    }
+
+    @Test
     void reserveConfirmStartEnd() {
         clock.set(NOW.plusNanos(123_999_999));
         var held = write(() -> booking.reserve(S, src("A1"), "H1", room("ROOM1", 600, 660)));
@@ -237,6 +284,7 @@ class BeautyBookingIT {
         assertThat(trace.calls).as("一个资源的十二个时段应批量检查和扣减").isEqualTo(2);
         assertThat(trace.joinedWrites).as("确认和开工都不做多表更新").isZero();
         assertThat(trace.bucketUpdatesById).as("开工沿用桶主键").isEqualTo(2);
+        assertThat(trace.rangeWrites).as("连续桶和单一来源单元各使用一次主键区间").isEqualTo(2);
         assertThat(trace.startWrites).as("容量、单元、占用、使用段各写一次").isEqualTo(4);
         assertThat(trace.rereads).as("开工后复用已上锁的占用").isZero();
         assertThat(started.hold().version()).isEqualTo(3);
@@ -651,6 +699,25 @@ class BeautyBookingIT {
         assertThat(booking.hold(S, "EXTRA").orElseThrow().version()).isOne();
         assertThat(sql.queryForObject("SELECT COUNT(*) FROM rsv_booking_unit WHERE status='HELD'", Integer.class))
                 .isEqualTo(13);
+    }
+
+    @Test
+    void sparseIdsCannotConsumeAnInterleavedBooking() {
+        var plan = room("ROOM1", 600, 660);
+        var target = confirmed("FIRST", plan);
+        confirmed("OTHER", room("ROOM1", 660, 720));
+        for (String table : List.of("rsv_resource_bucket", "rsv_booking_unit")) {
+            sql.update("UPDATE " + table + " SET id=id+1000 WHERE start_at=?", local(625));
+        }
+        clock.set(at(610));
+        trace.rangeWrites = 0;
+        assertThat(write(() -> booking.start(S, src("FIRST"), target, plan, "L1")).succeeded()).isTrue();
+        assertThat(trace.rangeWrites).as("中间混有其他预约时须回退").isZero();
+        assertThat(counter("ROOM1", 625, "confirmed_qty")).isZero();
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM rsv_resource_bucket WHERE confirmed_qty=1"
+                + " AND start_at>=?", Integer.class, local(660))).isEqualTo(12);
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM rsv_booking_unit WHERE hold_no='OTHER'"
+                + " AND status='CONFIRMED' AND consumed_at IS NULL AND version=1", Integer.class)).isEqualTo(12);
     }
 
     @Test

@@ -257,11 +257,11 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
                     plan.buckets().stream().map(ResourceDemandNormalizer.BucketDemand::endAt)
                             .max(Instant::compareTo).orElseThrow());
             qualify(scope, item, plan, facts, new Shifts(roster, roster));
-            var batches = confirmedBuckets(scope, hold.getHoldNo(), plan);
+            var consumption = confirmedBuckets(scope, hold.getHoldNo(), plan);
             requireFree(scope, hold.getHoldNo(), item, plan, facts, now);
-            if (batches.isEmpty()) throw new Rejected(BeautyReasons.CAPACITY_UNAVAILABLE);
+            if (consumption.batches().isEmpty()) throw new Rejected(BeautyReasons.CAPACITY_UNAVAILABLE);
             var at = UtcTime.of(now);
-            consume(scope, hold, plan, batches, at, first);
+            consume(scope, hold, plan, consumption, at, first);
             var qualifications = item.qualifications().stream().collect(Collectors.groupingBy(
                     q -> new Group(q.resourceNo(), q.sourceLineRef())));
             // 实际使用段是按时间计容量的依据：确认量在消耗时从桶里扣掉，改由开着的段计入
@@ -1037,10 +1037,14 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
     }
 
     /** 核对冻结计划后只在本次资源锁内复用桶主键。缺格或关闭时返回空批次。 */
-    private List<BucketBatch> confirmedBuckets(Scope scope, String holdNo, Plan plan) {
+    private record Consumption(List<BucketBatch> batches, Set<String> lines, long lo, long hi) {}
+
+    private Consumption confirmedBuckets(Scope scope, String holdNo, Plan plan) {
         var lines = linesOf(plan);
         var remaining = new HashSet<>(plan.units());
         var ids = new HashMap<Slot, Long>();
+        long lo = Long.MAX_VALUE;
+        long hi = Long.MIN_VALUE;
         var rows = tables.units().plannedUnits(scope.tenantNo(), scope.entityNo(), scope.storeNo(), holdNo);
         for (var row : CapacityProjection.bounded(rows)) {
             if (!lines.contains(row.sourceLineRef()) || !RsvBookingUnit.CONFIRMED.equals(row.status())) continue;
@@ -1049,10 +1053,12 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
                     UtcTime.instant(row.endAt()), row.qty()))) {
                 throw unavailable();
             }
+            lo = Math.min(lo, row.unitId());
+            hi = Math.max(hi, row.unitId());
             if (row.bucketId() != null) ids.put(new Slot(row.resourceNo(), start), row.bucketId());
         }
         if (!remaining.isEmpty()) throw unavailable();
-        return bucketBatches(plan, ids);
+        return new Consumption(bucketBatches(plan, ids), lines, lo, hi);
     }
 
     /** 一个项目现在开着的段；别的项目的段不看。 */
@@ -1133,7 +1139,14 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
         return segment;
     }
 
-    private record BucketBatch(String resource, int quantity, List<Long> ids) {}
+    private record BucketBatch(String resource, int quantity, List<Long> ids) {
+        boolean consecutive() {
+            for (int i = 1; i < ids.size(); i++) {
+                if (ids.get(i) != ids.get(i - 1) + 1) return false;
+            }
+            return true;
+        }
+    }
 
     // 计划已按资源和时间去重、排序。按相邻的资源及数量分批，沿用原锁序。
     private static List<BucketBatch> bucketBatches(Plan plan, Map<Slot, Long> ids) {
@@ -1150,19 +1163,25 @@ public class BeautyBookingServiceImpl implements BeautyBooking {
         return groups;
     }
 
-    private void consume(Scope scope, RsvBooking hold, Plan plan, List<BucketBatch> batches,
+    private void consume(Scope scope, RsvBooking hold, Plan plan, Consumption verified,
             LocalDateTime at, boolean firstItem) {
-        // 多个来源可能共享同一格，仍按合计量分批扣减。
-        for (var batch : batches) {
-            if (tables.buckets().consumeConfirmed(scope.tenantNo(), scope.entityNo(), batch.resource(),
-                    batch.ids(), batch.quantity()) != batch.ids().size()) {
-                throw unavailable();
-            }
+        for (var batch : verified.batches()) {
+            var ids = batch.ids();
+            int changed = batch.consecutive()
+                    ? tables.buckets().consumeRange(scope.tenantNo(), scope.entityNo(), batch.resource(),
+                            ids.getFirst(), ids.getLast(), batch.quantity())
+                    : tables.buckets().consumeConfirmed(scope.tenantNo(), scope.entityNo(), batch.resource(),
+                            ids, batch.quantity());
+            if (changed != ids.size()) throw unavailable();
         }
-        if (tables.units().consume(scope.tenantNo(), scope.entityNo(), scope.storeNo(), hold.getHoldNo(),
-                linesOf(plan), at) != plan.units().size()) {
-            throw unavailable();
-        }
+        // 时段唯一键保证每个单元只返回一次。逐个匹配冻结计划后，区间长度等于单元数才无空洞。
+        int size = plan.units().size();
+        int consumed = verified.lines().size() == 1 && verified.hi() - verified.lo() == size - 1L
+                ? tables.units().consumeRange(scope.tenantNo(), scope.entityNo(), scope.storeNo(), hold.getHoldNo(),
+                        verified.lines().iterator().next(), verified.lo(), verified.hi(), at)
+                : tables.units().consume(scope.tenantNo(), scope.entityNo(), scope.storeNo(), hold.getHoldNo(),
+                        verified.lines(), at);
+        if (consumed != size) throw unavailable();
         if (firstItem) {
             one(tables.bookings().start(scope.tenantNo(), scope.entityNo(), scope.storeNo(), hold.getHoldNo(),
                     hold.getVersion(), at));
