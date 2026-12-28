@@ -92,8 +92,6 @@ public final class ManualSourceV8Driver {
                                         + System.getenv("MANUAL_UPGRADE_MYSQL_URL"),
                                 "--shop.member-code.enabled=true",
                                 "--shop.member.guest.credential-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-                                "--shop.beauty.enabled=true",
-                                "--shop.beauty.deployment=embedded",
                                 "--shop.beauty.migration.mode=migrate",
                                 "--shop.inventory.enabled=true",
                                 "--shop.inventory.flyway-enabled=false",
@@ -305,10 +303,10 @@ public final class ManualSourceV8Driver {
         String expected =
                 historical
                         ? System.getenv("MANUAL_UPGRADE_SNAPSHOT")
-                                + "/backend-plugins/"
+                                + "/backend-modules/"
                                 + "shop-industry-beauty/beauty-core/target/classes/"
                         : System.getenv("MANUAL_UPGRADE_CURRENT_ROOT")
-                                + "/backend-plugins/"
+                                + "/backend-modules/"
                                 + "shop-industry-beauty/beauty-core/target/classes/";
         assertThat(Path.of(URI.create(location))).isEqualTo(Path.of(expected));
         var resources =

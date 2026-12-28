@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 494" width="1080" height="494" font-family="PingFang SC, Microsoft YaHei, sans-serif"><title>门店收款分流与查询</title><rect width="1080" height="494" rx="18" fill="#f3f6fa"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 494" width="1080" height="494" font-family="PingFang SC, Microsoft YaHei, sans-serif">
+<desc>依次列出刷卡、扫码各入口的支付单关联方式、结果处理和查询位置。</desc><title>门店收款分流与查询</title><rect width="1080" height="494" rx="18" fill="#f3f6fa"/>
 <text x="540" y="43" text-anchor="middle" font-size="25" font-weight="700" fill="#162e47">从收款入口找到对应的查询记录</text>
 <text x="150" y="88" text-anchor="middle" font-size="18" font-weight="600" fill="#415c75">收款入口</text>
 <text x="410" y="88" text-anchor="middle" font-size="18" font-weight="600" fill="#415c75">支付单关联</text>

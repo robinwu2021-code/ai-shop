@@ -141,9 +141,9 @@ class PlatformTableAccessTest {
         try (Stream<Path> top = Files.walk(BACKEND, 6)) {
             top.filter(p -> p.endsWith(Path.of("src", "main", "java"))).forEach(roots::add);
         }
-        Path plugins = BACKEND.resolveSibling("backend-plugins");
-        if (Files.isDirectory(plugins)) {
-            try (Stream<Path> top = Files.walk(plugins, 6)) {
+        Path businessModules = BACKEND.resolveSibling("backend-modules");
+        if (Files.isDirectory(businessModules)) {
+            try (Stream<Path> top = Files.walk(businessModules, 6)) {
                 top.filter(p -> p.endsWith(Path.of("src", "main", "java"))).forEach(roots::add);
             }
         }

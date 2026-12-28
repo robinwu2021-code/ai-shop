@@ -51,7 +51,7 @@
 
 该13项对应 `9f5140dff feat(pricing): publish versioned pricing configuration atomically`、`fbda26d2f feat(pricing): validate and atomically import draft seeds`。另common/pricing有MoneyMinor/PricingFacts/PricingEngine/规则/税/benefit内核（d9be484d7→78eb6144d等提交），PricingSourceRef仅受权后的source引用，既非身份票据也非已接入writer。阅读PricingFacts/PricingEngine/StorePricingConfigService后，`git grep PricingEngine|PricingSourceRef`在food的生产core/app无消费接线；四writer/router未变，未解决B prepare显式buyer或PAY券remote路由。
 
-整个food插件差异479 files，36709 insertions(+)、118 deletions(-)；其平台V532 pricing_configuration_publication/V533 pricing_seed_provenance与本分支已应用personnel/resource迁移重号。root已明确裁决：本次不合入大批food或CKO配置内核，按当前实际普通writer做最小buyer/local券接线，报告保留未整合边界。主分支后续整合需独立重编号/验收，56不自作处理。
+整个food业务模块差异479 files，36709 insertions(+)、118 deletions(-)；其平台V532 pricing_configuration_publication/V533 pricing_seed_provenance与本分支已应用personnel/resource迁移重号。root已明确裁决：本次不合入大批food或CKO配置内核，按当前实际普通writer做最小buyer/local券接线，报告保留未整合边界。主分支后续整合需独立重编号/验收，56不自作处理。
 
 ## 3. 审计事实与主要风险闭合提案
 
@@ -90,7 +90,7 @@
 | API/method/schema生成与三语/架构/回归 | 未执行 |
 | 独立spec/quality审查与产品commit | 未开始 |
 
-保留Task60债务：OpsPoints、V506、beauty-domain和job.config注册、当前SQL gate仅backend扫描的插件定向覆盖；不得改known-*放宽，不宣称全backend通过。仍禁止shared autotest drop脚本、其它容器/VM/远程操作、push/merge/deploy。
+保留Task60债务：OpsPoints、V506、beauty-domain和job.config注册、当前SQL gate仅backend扫描的业务模块定向覆盖；不得改known-*放宽，不宣称全backend通过。仍禁止shared autotest drop脚本、其它容器/VM/远程操作、push/merge/deploy。
 
 ## 5. 待root裁决/核对的具体项
 
@@ -249,7 +249,7 @@ ConditionalBeanWiringTest,SchemaParityTest,BizRoleSeedTest,ErrorCodeUniqueTest
 * /tmp/task56-owner-architecture-final.log：shop-base Contract4；shop-app18/0/0/0（HTTP8、OwnerBoundary5、Pricing普通券+两锁等待4、实际失败architecture rule1），BUILD SUCCESS/runner exit0。这是最终owner迁移后的GREEN，原生真实双向transition/expiry/catalog时效/noRPC均复验。
 * 后续仅补原AC“合法取消/未付超时不完成服务”的实际入口正例，无生产修改；结果在末节记录。
 
-Java增量人工/脚本范围是全部owned新增及diff新增Java行，跨shop-base/core/merchant/app；不靠ArchitectureTest只扫app来宣称其余模块。历史大文件未全量重排；公开SPI/HTTP说明当前授权边界和拒绝原因，private计算继续共享writer。git diff --check通过。node scripts/check-sql-portability.mjs exit0（162处/51文件扫描，54条既有debt，无新增方言）；未改known-*或checker。插件SQL定向gate、JobLock/beauty/store域登记与真实部署仍归60。
+Java增量人工/脚本范围是全部owned新增及diff新增Java行，跨shop-base/core/merchant/app；不靠ArchitectureTest只扫app来宣称其余模块。历史大文件未全量重排；公开SPI/HTTP说明当前授权边界和拒绝原因，private计算继续共享writer。git diff --check通过。node scripts/check-sql-portability.mjs exit0（162处/51文件扫描，54条既有debt，无新增方言）；未改known-*或checker。业务模块SQL定向gate、JobLock/beauty/store域登记与真实部署仍归60。
 
 ### 20.1 共享静态检查基线（不归为Task56 GREEN）
 

@@ -7,7 +7,7 @@
 ## 一、结论
 
 - 交接文档里 App 要调的接口，**主系统范围**：可用 181、有缺口 82、缺失 46；**支付范围**：可用 26、有缺口 18、缺失 20。
-- 「有缺口」大多不是没写代码，而是**没开**或**没接对**：路由没登记（新模型门店 70006）、插件没部署、读错了数据源、App 用的路径和后端不同。真正要新建的域只有**考勤与工资**（整域）、**资金查询**（near-pay 侧）、**外部记账**、**统一登录**、**商城用量**。
+- 「有缺口」大多不是没写代码，而是**没开**或**没接对**：路由没登记（新模型门店 70006）、业务模块没部署、读错了数据源、App 用的路径和后端不同。真正要新建的域只有**考勤与工资**（整域）、**资金查询**（near-pay 侧）、**外部记账**、**统一登录**、**商城用量**。
 - 台湾一期有几处**现在就挡路**、改动又小的问题，应最先做：台湾手机号在三处被拒（加不了员工、加不了会员）；台湾渠道进件状态读的是大陆进件表（恒显示「未开通」）；LINE Pay 已上线但 0 次确认扣款；团购建活动一提交就失败。
 
 ## 二、按系统的分工
@@ -15,7 +15,7 @@
 | 系统 | 负责 | 本清单里的位置 |
 |---|---|---|
 | ai-shop 主系统（shop-app 及各域） | 账号、门店、商品、订单、营销、员工、列印、商城；对支付只做 BFF（认人、判权、定门店、准入登记） | §三 |
-| ai-shop 行业插件（`backend-plugins/shop-industry-food`、`shop-industry-beauty`） | 餐饮、服务业的真实能力，前缀 `/biz/x/food/*`、`/biz/x/beauty/*`；默认构建**不挂载**（`shop-app/pom.xml` `food.build.shape=retail`），166 当前的包也没挂 | §三 |
+| ai-shop 业务模块（`backend-modules/shop-industry-food`、`shop-industry-beauty`） | 餐饮、服务业的真实能力，前缀 `/biz/x/food/*`、`/biz/x/beauty/*`；默认构建**不挂载**（`shop-app/pom.xml` `food.build.shape=retail`），166 当前的包也没挂 | §三 |
 | near-pay 独立支付服务 | 收单、退款、收款码、付款链接、进件与渠道账户、终端 / SoftPOS、对账；资金数据真源（ADR-052） | §四 |
 | 独立进销存系统 | 进销存（模块 13） | 搁置 |
 
@@ -32,7 +32,7 @@
 | `mch_schedule_exception` | 15 停约、17 请假 | 无 |
 | `hr_*` 13 张（班次、打卡规则、排班周 / 格、打卡记录、申请、假期余额、月考勤、工资方案及版本、算薪批次 / 明细 / 更正） | 17 考勤与工资 | 无 |
 
-改已有表：`mkt_group_buy` 加 `fail_reason`（20）；美业插件库服务定义 / 预约加订金列（15，若首期要）；`mch_personnel_store` 加 `bookable`（15）；`mch_payment_merchant` 加 `source`、`channel_merchant_masked`（4，N2）。
+改已有表：`mkt_group_buy` 加 `fail_reason`（20）；美业业务模块库服务定义 / 预约加订金列（15，若首期要）；`mch_personnel_store` 加 `bookable`（15）；`mch_payment_merchant` 加 `source`、`channel_merchant_masked`（4，N2）。
 166 的应用账号**没有建表权限**，带 DDL 的迁移要由 root 先执行；当前主库迁移最大号 V636，多会话并行，动手时再取号。
 
 ### 3.2 新接口
@@ -46,7 +46,7 @@
 | `POST /biz/merchant/onboarding`；`POST /biz/store/{s}/entity` + `relink-check`；`POST /biz/merchant/payment/bind` | 4 | TDD 已冻结（ADR-055/056）；bind 依赖 near-pay |
 | `GET /biz/funds/{overview,daily,payouts,reconcile,rates,accounts}` | 8 | TDD 已冻结（ADR-052）；依赖 near-pay |
 | `/biz/food/*` App 门面（约 21 条，转调 `/biz/x/food/*`） | 14 | 无 TDD；后端能力 19/21 已有，真缺的只有外送手工接单 / 拒单 |
-| `/biz/beauty/*` App 门面（约 22 条）+ 排班例外 / 排班影响预览 / 可预约开关 / 汇总 / 时间线 / 报表 | 15 | 无 TDD；美业插件 BM04–06（营业、履约）未交付 |
+| `/biz/beauty/*` App 门面（约 22 条）+ 排班例外 / 排班影响预览 / 可预约开关 / 汇总 / 时间线 / 报表 | 15 | 无 TDD；美业业务模块 BM04–06（营业、履约）未交付 |
 | `/biz/hr/*`（22 条） | 17 | 无 TDD，2 档 |
 | `GET /biz/stores/{s}/usage` | 3 | 无 TDD；全仓没有扣量点，先定商业模式 |
 

@@ -30,6 +30,7 @@ SNAPSHOT 会被框架方重发，行为变了先 `-U` 重拉再判断。
 | 模块 | 职责 |
 |------|------|
 | `shop-base` | 地基：横切基础设施 + 跨域契约（`spi` 下的 Port 与 record）。零业务依赖 |
+| `shop-internal-scope` | 餐饮与销售渠道共用的内部请求范围凭证。只跟随使用方打包 |
 | `shop-store-mybatis` | 持久层的 MyBatis 实现，依赖 shop-base、被业务域依赖 |
 | `shop-auth-store` · `shop-base-auth` | 会话与登录日志的存储 · 鉴权与 web 接入 |
 | `svc-client` | 服务间调用的传输零件（`@HttpExchange` + RestClient），只依赖 spring-web |
@@ -45,15 +46,47 @@ SNAPSHOT 会被框架方重发，行为变了先 `-U` 重拉再判断。
 | `elec/elec-api` | 元器件内部契约。元器件本体 2026-09-30 已迁到独立仓库 ai-hxkey |
 | `shop-app` | 启动模块：`portal/{mp,biz,ops}` 三端 Controller + config + 装配 |
 
-行业插件在仓库根的 `backend-plugins/`：餐饮 `shop-industry-food`（`food-api/core/web/channel/server`），
-见它自己的 [README](../backend-plugins/shop-industry-food/README.md)；
-`-P food-embedded` 时 api/core/web 三个模块并入本 reactor。
+### 可选业务模块
+
+[业务模块](../backend-modules/README.md)按需打入宿主，启动时自动装配。变更餐饮、美业、销售渠道或桥接的交付范围需要重新打包部署。服务端将实际提供的入口通过 `businessModules` 返回各端。成品核对、环境清理及回滚见[交付流程](../backend-modules/README.md#交付流程)。
+
+在仓库根目录执行，按下表替换或省略 `-P` 参数。
+
+```bash
+mvn -f backend/pom.xml -pl shop-app -am package -DskipTests -Pfood-embedded,beauty-embedded
+```
+
+| 所需业务 | Maven 参数 |
+|---|---|
+| 默认零售 | 省略 `-P` |
+| 零售与餐饮 | `-Pfood-embedded` |
+| 零售与美业 | `-Pbeauty-embedded` |
+| 零售、餐饮与美业 | `-Pfood-embedded,beauty-embedded` |
+| 仅加销售渠道基础能力 | `-Pcommerce-embedded` |
+| 零售与第三方销售渠道 | `-Pcommerce-embedded,retail-commerce-embedded` |
+| 餐饮接入第三方销售渠道 | `-Pfood-embedded,commerce-embedded,food-commerce-embedded` |
+| 餐饮、美业与全部渠道桥接 | `-Pfood-embedded,beauty-embedded,commerce-embedded,retail-commerce-embedded,food-commerce-embedded` |
+| 餐饮、零售与第三方销售渠道 | `-Pfood-embedded,commerce-embedded,food-commerce-embedded,retail-commerce-embedded` |
+
+排除销售渠道时，省略 `commerce-embedded` 及两个渠道桥接参数。采购商城 `ai.neargo.commerce` 独立保留。销售渠道和桥接随构件自动装配。渠道库默认按 `shop.commerce.migration=VALIDATE` 校验，部署前须准备好迁移历史。
+
+`SHOP_TRADE_CHANNEL_ENABLED` 只控制交易侧新外部应收准入，默认关闭。它不影响渠道接口装配。平台凭据、门店授权、回调验签及专项业务限制仍然生效。
+
+餐饮、美业已有独立服务时，把对应的 `-embedded` 换成 `-standalone`。此时宿主只打入入口和客户端，独立服务负责写入。每项业务只选一种方式。部署脚本的 `BUILD_PROFILES` 使用相同的逗号分隔列表，省略 `-P`。
+
+Maven 在 `validate` 阶段拒绝不存在的 profile、同一业务同时选择两种形态、桥接缺少销售渠道、餐饮桥接缺少餐饮入口。构建不依赖本机预装的业务模块。运行 [业务模块构建矩阵](../backend-modules/README.md#构建矩阵) 可验证成品包、实际装配与升级路径。
+
+**升级前检查**　此前靠运行时总开关禁用餐饮、美业、销售渠道或桥接的环境，须先从构建列表移除对应模块。清理旧的模块总开关、部署形态以及网关 `enabled`、`mode` 覆盖项。模块仍遵循 api、ops、worker 职责划分、业务授权、迁移策略和专用功能配置。
 
 **模块依赖规则由 `ArchitectureTest` 强制**：域间依赖、Controller 只能在 `portal` 下、
 领域 Service 必须接口化、Controller 不得碰 Mapper、Port 只在 spi。违反即构建失败。
 
 **演示数据**：`shop.seed.enabled=true` 才灌（默认关），2 社区 / 2 自提点 / 2 商家 / 4 商品。
 **生产不要开**：它会建出口令为公开约定的运营账号。
+
+### SQL 方言检查
+
+在仓库根目录运行 `node scripts/check-sql-portability.mjs` 查看原始报告。加 `--check` 时，脚本逐字节核对[三份冻结迁移](../docs/technical/TDD-业务模块构建与数据库守卫修复.md)，并在临时 MySQL 9 实例验证实际结果。检查只用私有 Unix 套接字，结束后删除临时数据目录。使用 PATH 或 Homebrew 中的 MySQL 9，也可设置 `MYSQL9_HOME` 指向包含 `bin/mysqld` 和 `bin/mysql` 的安装目录。缺少 MySQL 9 时检查失败。
 
 ## 本地运行
 

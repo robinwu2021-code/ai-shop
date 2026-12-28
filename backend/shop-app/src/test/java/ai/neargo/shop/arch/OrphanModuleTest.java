@@ -99,7 +99,7 @@ class OrphanModuleTest {
                 .isEmpty();
     }
 
-    /** Read actual module declarations, including profile modules and standalone plugin reactors. */
+    /** Read actual module declarations, including profile modules and standalone business module reactors. */
     private static Set<Path> declaredMavenModuleRoots() throws IOException {
         List<Path> poms = new ArrayList<>();
         Files.walkFileTree(REPO, new SimpleFileVisitor<>() {

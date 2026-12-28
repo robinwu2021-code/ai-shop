@@ -396,7 +396,7 @@ public class MessageServiceImpl implements MessageService {
         return toFeedbackVO(t);
     }
 
-    /** App 送的是 Dart {@code TargetPlatform.name}：android / iOS；桌面与调试环境的值归 OTHER，不拒单 */
+    /** App 送的是 客户端平台名称：android / iOS；桌面与调试环境的值归 OTHER，不拒单 */
     private static String clientPlatform(String platform) {
         if (platform == null) {
             return "OTHER";

@@ -1,5 +1,6 @@
 package ai.neargo.shop.platform.impl;
 
+import ai.neargo.shop.common.BusinessModules;
 import ai.neargo.shop.common.config.ModuleDataSources;
 
 import org.springframework.transaction.support.TransactionTemplate;
@@ -1103,9 +1104,10 @@ public class OpsServiceImpl implements OpsService {
 
     private StaffVO toVO(SysOpsStaff s, List<String> roles, List<String> perms) {
         return new StaffVO(s.getStaffNo(), s.getUsername(), s.getRealName(),
-                roles, perms, s.getStatus(),
+                roles, perms.stream().filter(BusinessModules::supports).toList(), s.getStatus(),
                 s.getMerchantNo(), s.getCommunityNo(), s.getPickupNo(), s.getLastLoginAt(),
-                Boolean.TRUE.equals(s.getMustChangePassword()), Boolean.TRUE.equals(s.getSecondFactorExempt()));
+                Boolean.TRUE.equals(s.getMustChangePassword()), Boolean.TRUE.equals(s.getSecondFactorExempt()),
+                BusinessModules.packaged());
     }
 
     // ---------------------------------------------------------------- 员工写侧

@@ -3434,7 +3434,7 @@
         "purpose": "六项共用交易聚合USER/GUEST条件约束（包含V541 admission.buyer_no）、confirmation authority/namespace与counter intent原号；会员仅增加当前认领索引，无购买见证表"
       },
       {
-        "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V9__beauty_manual_source_observation.sql",
+        "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V9__beauty_manual_source_observation.sql",
         "status": "TASK67_CODE_COMPILED_STATIC_REVIEWED_HISTORICAL_SQL_EXECUTED_UNIFIED_TEST_DEPLOY_PENDING",
         "purpose": "独立manual epoch/hash与观察/绑定/数量guard；空UNKNOWN占位权威核验后同一行受限adopt、条件SQL及旧financial UPDATE防护，V8冻结不改",
         "schemaSource": "docs/technical/design/schema/beauty-manual-source-observation-schema.json",
@@ -3479,7 +3479,7 @@
         "status": "A1_DDL_AUTHORED_REVIEWED_NOT_EXECUTED"
       },
       {
-        "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V10__beauty_service_execution_fence.sql",
+        "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V10__beauty_service_execution_fence.sql",
         "purpose": "A2已发布新增美业永久执行围栏1表编码；尚未创建/执行",
         "status": "A2_CODE_RELEASED_SQL_NOT_CREATED"
       }

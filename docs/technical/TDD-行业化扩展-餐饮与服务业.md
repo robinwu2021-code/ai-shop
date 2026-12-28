@@ -2,7 +2,7 @@
 
 状态：**草稿 · 待确认**
 关联需求：**缺**（见 §0，本册先行，PRD 待补）
-关联决策：[ADR-019 行业工作流做成独立行业包](ADR/ADR-019-行业工作流做成独立行业包.md) · [核心能力清单](reference/核心能力清单.md) · [ADR-005 履约方式与自提点模型](ADR/ADR-005-履约方式与自提点模型.md) · [ADR-009 商家经营范围三档模型](ADR/ADR-009-商家经营范围三档模型.md) · [ADR-011 经营主体与门店边界](ADR/ADR-011-经营主体与门店边界.md) · [TDD-线下支付与预约排期](TDD-线下支付与预约排期.md)
+关联决策：[ADR-019 行业工作流做成独立业务模块](ADR/ADR-019-行业工作流做成独立业务模块.md) · [核心能力清单](reference/核心能力清单.md) · [ADR-005 履约方式与自提点模型](ADR/ADR-005-履约方式与自提点模型.md) · [ADR-009 商家经营范围三档模型](ADR/ADR-009-商家经营范围三档模型.md) · [ADR-011 经营主体与门店边界](ADR/ADR-011-经营主体与门店边界.md) · [TDD-线下支付与预约排期](TDD-线下支付与预约排期.md)
 创建：2026-08-27
 
 > **2026-10-19 餐饮部分重整**：当前订单代码下的餐饮接入以[餐饮系统接入方案](./design/餐饮系统接入-基于当前订单主架构-2026-10-19.md)为本轮评审入口，包含多终端、第三方系统和门店断网营业。本册的行业隔离原则保留；“主干只动两处”、线下待付超时和直接逐单确认收款属于历史方案口径，不代表当前代码能力。美业内容不受本次重整影响。
@@ -105,7 +105,7 @@
 
 | 方案 | 做法 | 结论 |
 |---|---|---|
-| **A. 能力开关 + 行业插件模块**（推荐） | 统一层只加取值域与资源模型；行业逻辑放独立 maven 模块，**反向依赖**交易域，挂事件编排；行业 = 能力预设包 | ✅ **采用**。交易/支付/会员/营销/结算/售后**一行都不用为行业改**；新增行业不动主干 |
+| **A. 能力开关 + 业务模块**（推荐） | 统一层只加取值域与资源模型；行业逻辑放独立 maven 模块，**反向依赖**交易域，挂事件编排；行业 = 能力预设包 | ✅ **采用**。交易/支付/会员/营销/结算/售后**一行都不用为行业改**；新增行业不动主干 |
 | B. 交易主干里按行业分支 | `ord_order.biz_type` + 各处 `if` | ❌ 状态机、结算、售后、报表全部长出行业分支。三个行业之后没人敢改主干 |
 | C. 每个行业一套独立系统（复制主干） | 各自建库建服务 | ❌ 商户/会员/营销要跨系统同步；「统一会员」这条最值钱的诉求当场作废 |
 
@@ -116,7 +116,7 @@
 **不是「这家店按什么流程做生意」**。挪用它会立刻出三种问题：粒度不对（美业与家政同属 `LIFE_SERVICE`）、
 层级不对（在主体上）、语义污染（为美业加一行会顺带改掉这家主体的进件白名单判定）。
 
-**结论**：`sys_industry` 原样不动；行业包绑定另立一列，**挂门店**，与 `businessMode` 同一层级 ——
+**结论**：`sys_industry` 原样不动；业务模块绑定另立一列，**挂门店**，与 `businessMode` 同一层级 ——
 理由与那条注释同源：「同一主体下旗舰店做自营、加盟店做第三方是常见形态」，
 同理一个主体开了餐厅又开了美容店并不罕见，而**能力开关本来就是按店不同的**
 （同一家餐厅，A 店上了扫码点餐、B 店还在用纸单）。
@@ -144,9 +144,9 @@ ALTER TABLE mch_store ADD COLUMN industry_pkg VARCHAR(32) NOT NULL DEFAULT 'RETA
 ① 「平台×类目」开关表（`prd_category_pay_mode`）；② 「一行都没有 = 按旧口径放行」的兼容口径。
 
 ```sql
--- ⚠️ sys_industry 已存在（通道准入用），不动它。行业包是另一个取值域。
+-- ⚠️ sys_industry 已存在（通道准入用），不动它。业务模块是另一个取值域。
 
--- 行业包 → 默认能力包。开店时展开成门店能力行，之后互不影响
+-- 业务模块 → 默认能力包。开店时展开成门店能力行，之后互不影响
 CREATE TABLE sys_industry_capability (
   industry_pkg  VARCHAR(32) NOT NULL,      -- RETAIL / FOOD / BEAUTY
   capability    VARCHAR(48) NOT NULL,
@@ -349,12 +349,11 @@ prn_job(job_no, store_no, printer_no, template_code, payload, status, retry_coun
 | 资源与排期 | `shop-merchant/`（扩） | `mch_resource`、slot 加资源维度、`mch_staff` |
 | 会员资产 | `shop-core/member/`（扩） | 储值 / 次卡 / 流水 |
 | 打印通道 | `shop-channel/print/` | 设备、模板、路由、任务 |
-| `shop-industry-spi` | `backend/shop-industry-spi`（新，**零依赖**） | 插件契约：`IndustryPlugin` / `OrderLifecycleListener` / `PrintPayloadProvider` / `ResourceTypeProvider` / `CheckoutContributor` |
-| **`shop-industry-food`** | `backend-plugins/shop-industry-food`（**独立 maven 项目**） | 桌台、开台台账、加菜、结账编排、出品分单 |
-| **`shop-industry-service`** | `backend-plugins/shop-industry-service`（**独立 maven 项目**） | 服务工单、排班生成、指定技师、耗卡核销 |
+| 宿主共用契约 | `backend/shop-base` | 交易、会员、打印等跨域接口 |
+| `shop-industry-food` | `backend-modules/shop-industry-food` | 桌台、开台、加菜、结账编排和出品分单 |
+| `shop-industry-beauty` | `backend-modules/shop-industry-beauty` | 服务工单、排班、预约与核销 |
 
-> 插件为什么是独立项目、为什么同仓不同 reactor、为什么一期不做热插拔 —— 见 [ADR-019](ADR/ADR-019-行业工作流做成独立行业包.md)。
-> **零售是基座默认形态**：不装任何插件的 jar 必须能起、零售全量场景测试必须全绿（可剔除闸）。
+业务模块由 Maven 选择，默认构建仅含零售。详见 [ADR-019](ADR/ADR-019-行业工作流做成独立业务模块.md)。
 
 **修改**（面很小，这是方案成立的证据）
 
@@ -368,25 +367,9 @@ prn_job(job_no, store_no, printer_no, template_code, payload, status, retry_coun
 
 **一行不动**：`OrderStateMachine`、售后状态机、库存锁定、结算链路、券与活动、积分。
 
-**依赖方向**（架构守卫要能拦住反向）：
-```
-shop-industry-food        shop-industry-service      ← 独立 maven 项目，互不认识
-        └──────── 只依赖 ────────┘
-                    ▼
-             shop-industry-spi                          ← 零依赖契约（照 job-api 的写法）
-                    ▲
-                    └── 实现 ── shop-app / shop-core / shop-merchant / shop-channel
-                                        │ 依赖
-                                        ▼
-                                 shop-base(取值域 / SPI / 事件)
-```
-三条硬规矩：
-1. **插件不许 import 基座的实体**（`OrdOrder` 等）。实体会连同 MyBatis、事务、列名一起漏过去，
-   一旦插件里出现 `ord_order` 的列名，「改主干不动插件」就不再成立 —— 只能用契约上的 `OrderView`。
-2. **插件之间互不依赖**。共用的东西（资源、人员、打印、叫号）一律下沉到基座，不横向引用 —— 那是插件化最常见的死法。
-3. **没有改价、改库存、改订单状态的扩展点**。插件只能 `CheckoutAdvice` 建议，由基座决定采不采纳。
+**依赖方向**
 
----
+餐饮、美业分别通过 API 契约与宿主协作。共用的资源、人员和打印能力由所属模块负责。业务模块之间避免横向引用，跨域写入经所属服务执行。
 
 ## 10. 三条关键流程
 
@@ -428,8 +411,8 @@ shop-industry-food        shop-industry-service      ← 独立 maven 项目，�
 | 阶段 | 内容 | 产出闸门 |
 |---|---|---|
 | **0 · 基座** | 能力模型 + 打印通道 + `shop-industry-spi` + `DINE_IN` + `mch_resource` + slot 资源维度 + `mch_staff`；**零售全能力跑通** | 存量商家行为零变化（回归全绿）；开关两态各有用例；`-Pcore-only` 可构建可启动 |
-| **1 · 美业插件** | `shop-industry-service`：排班生成、指定技师预约、服务工单、耗卡核销、服务单打印（储值/次卡在基座） | 一家试点店跑通「约—到店—服务—耗卡—结账」；剔除该插件后零售仍全绿 |
-| **2 · 餐饮插件** | `shop-industry-food`：桌台、开台台账、加菜、先吃后付结账、后厨分单打印 | 一家试点店跑通两种付款顺序 + 真机出票；剔除该插件后零售与美业仍全绿 |
+| **1 · 美业业务模块** | `shop-industry-beauty`：排班生成、指定技师预约、服务工单、耗卡核销、服务单打印（储值/次卡在基座） | 一家试点店跑通「约—到店—服务—耗卡—结账」；剔除该业务模块后零售仍全绿 |
+| **2 · 餐饮业务模块** | `shop-industry-food`：桌台、开台台账、加菜、先吃后付结账、后厨分单打印 | 一家试点店跑通两种付款顺序 + 真机出票；剔除该业务模块后零售与美业仍全绿 |
 | **3 · 收口** | 提成、行业报表、B 端工作台按能力分叉、运营端行业配置 | 三行业共用一份订单/会员/结算报表 |
 
 阶段 0 不交付任何面向商家的新功能，**它的验收标准就是「什么都没变」** —— 这是它最容易被跳过、也最不能跳过的地方。

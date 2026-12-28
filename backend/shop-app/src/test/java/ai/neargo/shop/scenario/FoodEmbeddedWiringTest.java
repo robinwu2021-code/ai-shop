@@ -3,7 +3,6 @@ package ai.neargo.shop.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.inventory.domain.mapper.InventoryMappers;
-import ai.neargo.shop.config.FoodDeploymentConfiguration;
 import ai.neargo.shop.config.MybatisPlusConfig;
 import ai.neargo.shop.config.PlatformDataSourceConfig;
 import com.baomidou.mybatisplus.autoconfigure.MybatisPlusProperties;
@@ -55,34 +54,22 @@ class FoodEmbeddedWiringTest {
     }
 
     @Test
-    void enabledDeploymentMustMatchBuildShape() {
-        for (String mode : new String[] {"embedded", "standalone"}) {
-            hostRunner().withPropertyValues("shop.food.enabled=true", "shop.food.deployment=" + mode,
-                    "spring.profiles.active=api").run(context -> {
-                        if (SHAPE.equals(mode)) {
-                            assertThat(context).hasNotFailed();
-                            assertThat(context.getBeansOfType(ClassUtils.resolveClassName(WEB, getClass().getClassLoader())))
-                                    .hasSize(1);
-                        } else {
-                            assertThat(context).hasFailed();
-                            assertThat(context.getStartupFailure()).hasRootCauseInstanceOf(IllegalStateException.class);
-                        }
-                    });
-        }
+    void packagedWebLoadsWithoutRuntimeSwitches() {
+        hostRunner().withPropertyValues("spring.profiles.active=api").run(context -> {
+            assertThat(context).hasNotFailed();
+            if (present(WEB)) {
+                assertThat(context.getBeansOfType(ClassUtils.resolveClassName(WEB, getClass().getClassLoader())))
+                        .hasSize(1);
+            }
+        });
     }
 
     @Test
-    void invalidDeploymentIsRejected() {
-        hostRunner().withPropertyValues("shop.food.enabled=true", "shop.food.deployment=typo")
-                .run(context -> assertThat(context).hasFailed());
-    }
-
-    @Test
-    void disabledFoodKeepsRetailBootable() {
+    void retailPersistenceWorksWithoutIndustryConfiguration() {
         new ApplicationContextRunner()
-                .withUserConfiguration(FoodDeploymentConfiguration.class, PlatformDataSourceConfig.class,
+                .withUserConfiguration(PlatformDataSourceConfig.class,
                         MybatisPlusConfig.class, PersistenceProperties.class)
-                .withPropertyValues("shop.food.enabled=false", "spring.datasource.driver-class-name=org.h2.Driver",
+                .withPropertyValues("spring.datasource.driver-class-name=org.h2.Driver",
                         "spring.datasource.url=jdbc:h2:mem:food_host_boot;MODE=MySQL;DB_CLOSE_DELAY=-1",
                         "spring.datasource.username=sa", "spring.datasource.password=")
                 .run(context -> {
@@ -97,7 +84,6 @@ class FoodEmbeddedWiringTest {
                         assertThat(result.next()).isTrue();
                         assertThat(result.getInt(1)).isEqualTo(1);
                     }
-                    assertThat(context.getBeanNamesForType(FoodDeploymentConfiguration.class)).isEmpty();
                 });
     }
 
@@ -108,7 +94,7 @@ class FoodEmbeddedWiringTest {
                 configs.add(ClassUtils.resolveClassName(name, getClass().getClassLoader()));
             }
         }
-        return new ApplicationContextRunner().withPropertyValues("shop.food.migration.mode=off").withUserConfiguration(FoodDeploymentConfiguration.class)
+        return new ApplicationContextRunner().withPropertyValues("shop.food.migration.mode=off")
                 .withConfiguration(AutoConfigurations.of(configs.toArray(Class<?>[]::new)));
     }
 

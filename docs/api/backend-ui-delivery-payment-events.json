@@ -1,7 +1,7 @@
 {
   "version": 1,
   "stage": "JAVA_BACKEND_UI_DEFERRED",
-  "reason": "GET /biz/payment/events is already consumed by standalone ai-shop-bapp Flutter (released source 0d6ba2f81), not repository Vue b-app. This record preserves the deployed 166 payment SSE baseline without claiming a Vue implementation.",
+  "reason": "收款事件订阅的以下接口已由服务端提供，待本仓 b-app 按计划逐项接入并验收。",
   "plan": "docs/technical/TDD-沙箱收款消息与SSE.md",
   "contract": "docs/api/biz-payment-events.openapi.json",
   "entries": [

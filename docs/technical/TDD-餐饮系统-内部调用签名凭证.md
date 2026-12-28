@@ -8,7 +8,7 @@
 
 ## 背景
 
-独立部署（`shop.food.deployment=standalone`）时，宿主 shop-app（带 food-web）经 `/internal/food/**` 调 food-server。
+独立部署（`-Pfood-standalone`）时，宿主 shop-app（带 food-web）经 `/internal/food/**` 调 food-server。
 food-server 现在只校验共享令牌 `X-Internal-Token`，entity / store / actor 全取自请求体：
 
 - 共享令牌是**全平台一把**（shop-app、pay-svc、food-server 都配同一个值），任何一个进程或配置泄露，持有者就能以任意店员身份写任意门店的餐饮数据；
@@ -56,7 +56,7 @@ food-server 现在只校验共享令牌 `X-Internal-Token`，entity / store / ac
 - 服务端：`food-server` `FoodInternalSecurityConfiguration` 只比对令牌；46 个 `Internal*Controller` 直接拿请求体里的范围。
 - 请求体范围字段**命名不统一**：`entityNo/storeNo/actorNo`（多数 DTO）、`entity/store/actor`（如 `DiningCheckoutInternalApi.StaffGet`）、C 端 `CartAccess.buyerNo`；可嵌套。
 - 会被改到的：`svc-client`（新增可选拦截器列表，默认空，其他服务不受影响）、`shop-base` `InternalHttp`（新增重载）、food-web 客户端装配、food-server 安全配置、餐饮传输测试的夹具。
-- 明确不受影响：嵌入部署（`shop.food.deployment=embedded`，不经 HTTP）；平台其他内部端点；生产当前形态（`api,ops`、food 未启用）。
+- 明确不受影响：嵌入部署（`-Pfood-embedded`，不经 HTTP）；平台其他内部端点；生产当前形态（`api,ops`、food 未启用）。
 
 ## §2 方案
 
@@ -130,7 +130,7 @@ public final class FoodScopeBodyScanner {
 | AC6 | `FoodScopeVerificationApiTest#ac6PreviousKeyIsAcceptedDuringRotation`；`FoodScopeCredentialsTest#ac6PreviousKeyStillVerifies` | ✅ | 单测里只给新钥 → 旧钥签的凭证 401 ✅ |
 | AC7 | `FoodScopeVerificationApiTest#ac7NoKeyOrShortKeyRejectsEverything`；`FoodScopeSigningInterceptorTest#ac7MissingKeyFailsClosedOnTheHost`；`FoodScopeCredentialsTest#ac7MissingOrShortKeyFailsClosed` | ✅ | 去掉过滤器 → `expected:<401> but was:<200>` ✅ |
 | AC8 | `FoodScopeVerificationApiTest#ac8ConsumerMustBeTheBuyerInTheBody`；`FoodScopeSigningInterceptorTest#consumerBuyerMustBeTheLoggedInConsumer` | ✅ | 去掉过滤器 → 进入 Controller（400，不再是 403）；去掉宿主检查 → 测试失败 ✅ |
-| AC9 | 餐饮全量 `-Pfood-embedded,food-verify`（插件五模块 + 宿主 food-embedded） | ✅ 970 跑 / 0 失败（9+8 / 232 / 622 / 9 / 32 / 58） | — |
+| AC9 | 餐饮全量 `-Pfood-embedded,food-verify`（餐饮的五个构件 + 宿主 food-embedded） | ✅ 970 跑 / 0 失败（9+8 / 232 / 622 / 9 / 32 / 58） | — |
 
 另：`FoodScopeSigningInterceptorTest#staffRequestInsideTheContextIsSignedAndVerifies` 证明宿主签的凭证按 food-server 的方式（同钥、同摘要算法）验得过；
 `ServiceClientsTest#extraInterceptorRunsAfterTokenWithFinalRequest` 证明额外拦截器在加令牌之后执行、看得到最终路径与请求体。
@@ -173,7 +173,7 @@ food-web/.../scenario/FoodScopeSigningInterceptorTest.java      | 127 +
 （`FoodClientConfiguration`、`FoodBusinessOperationsClientConfiguration`、`DiningDeliveryWebAutoConfiguration`、
 `DiningIdentityWebAutoConfiguration`、`FoodKdsWebAutoConfiguration`、`FoodSupportWebAutoConfiguration`、`FoodReportFactsAutoConfiguration` 等），
 逐个改调用点会漏，后加的客户端也会漏。改为平台侧提供 `InternalServiceInterceptor` bean：`InternalHttp` 每造一个指向该服务的客户端都自动挂上。
-签名配置单独成类，只看 `shop.food.enabled` 与 `deployment=standalone`，不受各客户端配置类自己的条件影响。
+签名配置单独成类，由 `@ConditionalOnRemoteFood` 根据包内构件装配，不受各客户端配置类自己的条件影响。
 
 ## §7 确认与完成
 

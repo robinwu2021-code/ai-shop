@@ -68,96 +68,96 @@ RET-17,零售与共享,BIZ进件身份桥/私有附件/运营补件,本地宿主
 RET-18,零售与共享,商户资金查询/真实拨款对账及商城在线平台代收,资金六读口TDD已确认未实现；商城PlatformCollection在线路由仍不可用；不是支付域所有能力均缺失,新资金测试未实现，旧收款查询/线下核款验证不能替代,无本批真实拨款/渠道账单闭环证据,P0/P1-外部依赖,near-pay先补资金A六读口；B接官方账单/拨款；平台代收远程化与店铺收款隔离,C04,"/Users/robin/work/ai/ai-shop-codex/docs/technical/TDD-商户App资金.md
 /Users/robin/work/ai/ai-shop-codex/backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/service/impl/PlatformCollectionServiceImpl.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/商户App服务端能力清单-支付明细.md"
-FNB-01,餐饮,桌台就餐、开台转并拆桌与业务AA,主体实现已有，原台账/批次/份额关联与版本保护；业务AA不等于AA资金收款,既有记录：BIZ-01及TableService专项通过记录；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P1,真实门店桌台/终端实操，AA收款与跨支付根资金归支付阶段,C06,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/TableServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CheckServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BusinessShareServiceImpl.java
+FNB-01,餐饮,桌台就餐、开台转并拆桌与业务AA,主体实现已有，原台账/批次/份额关联与版本保护；业务AA不等于AA资金收款,既有记录：BIZ-01及TableService专项通过记录；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P1,真实门店桌台/终端实操，AA收款与跨支付根资金归支付阶段,C06,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/TableServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CheckServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BusinessShareServiceImpl.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/餐饮后端待办清单-2026-10-29-更新.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/07-验收记录与发布边界.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/08-剩余功能分模块实施方案.md"
-FNB-02,餐饮,餐牌菜品、时段渠道价格、可售与销售限制,已有菜品/SKU扩展、餐牌及渠道覆盖、发布版本、可售控制,既有记录：BIZ-02及复杂菜品/奶茶组合原生专项通过记录；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P1,总部批量下发、多店覆盖/导入导出不在完成范围；第三方渠道同步另验,C06,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/MenuServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DishServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/SalesRestrictionServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/MenuCatalogPriceServiceImpl.java
+FNB-02,餐饮,餐牌菜品、时段渠道价格、可售与销售限制,已有菜品/SKU扩展、餐牌及渠道覆盖、发布版本、可售控制,既有记录：BIZ-02及复杂菜品/奶茶组合原生专项通过记录；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P1,总部批量下发、多店覆盖/导入导出不在完成范围；第三方渠道同步另验,C06,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/MenuServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DishServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/SalesRestrictionServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/MenuCatalogPriceServiceImpl.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/餐饮后端待办清单-2026-10-29-更新.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/07-验收记录与发布边界.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/08-剩余功能分模块实施方案.md"
-FNB-03,餐饮,口味配料、固定/自选套餐、小数及称重数量,已有选择、组件树、加价及冻结数量/需求计划，成品与配方排他扣料,既有记录：BIZ-02/LS-05与RecipeServiceTest原生并发4项已补验，0跳过；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P1,完整复杂预付/券储值积分实际扣减，单位换算只能有依据，不推断,C06,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/RecipeServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BundleServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ModifierServiceImpl.java
+FNB-03,餐饮,口味配料、固定/自选套餐、小数及称重数量,已有选择、组件树、加价及冻结数量/需求计划，成品与配方排他扣料,既有记录：BIZ-02/LS-05与RecipeServiceTest原生并发4项已补验，0跳过；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P1,完整复杂预付/券储值积分实际扣减，单位换算只能有依据，不推断,C06,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/RecipeServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BundleServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ModifierServiceImpl.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/餐饮后端待办清单-2026-10-29-更新.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/07-验收记录与发布边界.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/08-剩余功能分模块实施方案.md"
-FNB-04,餐饮,多身份点餐、协作购物车、报价确认、批次加菜与后付受理,已有员工/注册/匿名/设备来源和真实原订单绑定；员工POS/WAITER、匿名/设备当前限定POSTPAY,既有记录：BIZ-03及原营业纵向场景通过记录；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P0,Flutter仍走建议路径需改真实插件模型；复杂PREPAY与现金收支未交完整资金闭环,C02;C06,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningOrderServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CheckCartServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningPricingServiceImpl.java
+FNB-04,餐饮,多身份点餐、协作购物车、报价确认、批次加菜与后付受理,已有员工/注册/匿名/设备来源和真实原订单绑定；员工POS/WAITER、匿名/设备当前限定POSTPAY,既有记录：BIZ-03及原营业纵向场景通过记录；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P0,Flutter仍走建议路径需改真实业务模块模型；复杂PREPAY与现金收支未交完整资金闭环,C02;C06,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningOrderServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CheckCartServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningPricingServiceImpl.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/餐饮后端待办清单-2026-10-29-更新.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/07-验收记录与发布边界.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/08-剩余功能分模块实施方案.md"
-FNB-05,餐饮,厨房工位、叫起催菜、部分制作出品交付,已有任务与派工、部分数量及原行组件归属，出品与实物交接分开,既有记录：BIZ-04；E1相关53项最终通过含11项MySQL厨房验收；E2相关24项通过；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P1,KDS/服务员真实页面和现场协作，厨房终态历史查询未开放，SERVED/VOIDED筛选拒绝,F03;C06,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/KitchenTaskServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningDeliveryServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodKdsServiceImpl.java
+FNB-05,餐饮,厨房工位、叫起催菜、部分制作出品交付,已有任务与派工、部分数量及原行组件归属，出品与实物交接分开,既有记录：BIZ-04；E1相关53项最终通过含11项MySQL厨房验收；E2相关24项通过；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P1,KDS/服务员真实页面和现场协作，厨房终态历史查询未开放，SERVED/VOIDED筛选拒绝,F03;C06,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/KitchenTaskServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningDeliveryServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodKdsServiceImpl.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/餐饮后端待办清单-2026-10-29-更新.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/07-验收记录与发布边界.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/08-剩余功能分模块实施方案.md"
-FNB-06,餐饮,改菜替换、非资金退餐、审核与厨房处置,已有原行/组件退量、业务退餐审批与应收变更；保留原制作事实,既有记录：BIZ-05及退餐专项通过记录；已制作退菜不自动返库存；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P0,实际退款/混合资金原路退另接支付；C端returns仅原注册buyer售后，不当匿名退餐入口,C02;R02,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BusinessReturnServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BusinessReturnApprovalServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/KitchenReturnServiceImpl.java
+FNB-06,餐饮,改菜替换、非资金退餐、审核与厨房处置,已有原行/组件退量、业务退餐审批与应收变更；保留原制作事实,既有记录：BIZ-05及退餐专项通过记录；已制作退菜不自动返库存；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P0,实际退款/混合资金原路退另接支付；C端returns仅原注册buyer售后，不当匿名退餐入口,C02;R02,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BusinessReturnServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BusinessReturnApprovalServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/KitchenReturnServiceImpl.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/餐饮后端待办清单-2026-10-29-更新.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/07-验收记录与发布边界.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/08-剩余功能分模块实施方案.md"
-FNB-07,餐饮,餐饮本地物料、基础单位、期初余额调整及流水,FOOD本地库存owner已实现：物料/成品、TRACKED/UNTRACKED、精确数量、版本、幂等及原子流水,既有记录：LS-01/02/07及MySQL9专项通过；原失败配方快照问题已修复定向验证；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P0,真实门店物料/SKU映射和期初盘点未提供，不得从零售库存复制推算；门店启用验收,F01,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodStockManagementServiceImpl.java
+FNB-07,餐饮,餐饮本地物料、基础单位、期初余额调整及流水,FOOD本地库存owner已实现：物料/成品、TRACKED/UNTRACKED、精确数量、版本、幂等及原子流水,既有记录：LS-01/02/07及MySQL9专项通过；原失败配方快照问题已修复定向验证；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P0,真实门店物料/SKU映射和期初盘点未提供，不得从零售库存复制推算；门店启用验收,F01,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodStockManagementServiceImpl.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/餐饮后端待办清单-2026-10-29-更新.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/07-验收记录与发布边界.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/08-剩余功能分模块实施方案.md"
-FNB-08,餐饮,本地库存生命周期与历史owner路由,预留/部分消耗/释放/受控返还、需求冻结及原键查回已实现；新餐饮走本地，历史/零售/美业保留原owner,既有记录：LS-03/04/05/06/08及厨房/生命周期专项已通过；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P0,实际门店切换新单与旧单恢复；已耗用退餐按凭据处理，不能自动恢复所有数量,F01;I03,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ProductionConsumptionServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodReturnStockServiceImpl.java
+FNB-08,餐饮,本地库存生命周期与历史owner路由,预留/部分消耗/释放/受控返还、需求冻结及原键查回已实现；新餐饮走本地，历史/零售/美业保留原owner,既有记录：LS-03/04/05/06/08及厨房/生命周期专项已通过；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P0,实际门店切换新单与旧单恢复；已耗用退餐按凭据处理，不能自动恢复所有数量,F01;I03,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ProductionConsumptionServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodReturnStockServiceImpl.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/餐饮后端待办清单-2026-10-29-更新.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/07-验收记录与发布边界.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/08-剩余功能分模块实施方案.md"
-FNB-09,餐饮,餐饮到独立进销存单向镜像,有门店开关、映射预检、分页基线、增量、版本/代际屏障、查回、对账，默认OFF；独立接收方拥有写库，商城仅远程适配,既有记录：M03-B 9项独立HTTP/MySQL专项；102物料真库存OS子进程/重启/丢响应/启停；后续直接同步原生1项通过；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P1,实际接收端与商城客户端发布，真实门店映射首轮对账；反向采购/盘点/调拨修改FOOD为另立任务,F01;I03,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodStockSyncServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodStockSyncDispatchServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodStockReconciliationServiceImpl.java
+FNB-09,餐饮,餐饮到独立进销存单向镜像,有门店开关、映射预检、分页基线、增量、版本/代际屏障、查回、对账，默认OFF；独立接收方拥有写库，商城仅远程适配,既有记录：M03-B 9项独立HTTP/MySQL专项；102物料真库存OS子进程/重启/丢响应/启停；后续直接同步原生1项通过；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P1,实际接收端与商城客户端发布，真实门店映射首轮对账；反向采购/盘点/调拨修改FOOD为另立任务,F01;I03,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodStockSyncServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodStockSyncDispatchServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodStockReconciliationServiceImpl.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/餐饮后端待办清单-2026-10-29-更新.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/07-验收记录与发布边界.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/08-剩余功能分模块实施方案.md"
-FNB-10,餐饮,生产耗用恢复与Outbox精简,E1耗用提交后直调，原事件PRODUCTION_RECOVERY补缺/恢复；E2工位语音本地KDS同事务；E3无效渠道投递取消，必要远程打印/跨库报表首次交接保留,既有记录：E1 53、E2 24、E3 33、E4 2项各有最终有效证据；库存直投链路MySQL9验证，不能重复累加为全仓结论；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P1,发布/回滚要接管原业务待办、旧handler清历史，不排“重建宿主Outbox新链路”；实际维护任务投放,F01;F02,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ProductionConsumptionServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodStockSyncDispatchServiceImpl.java
+FNB-10,餐饮,生产耗用恢复与Outbox精简,E1耗用提交后直调，原事件PRODUCTION_RECOVERY补缺/恢复；E2工位语音本地KDS同事务；E3无效渠道投递取消，必要远程打印/跨库报表首次交接保留,既有记录：E1 53、E2 24、E3 33、E4 2项各有最终有效证据；库存直投链路MySQL9验证，不能重复累加为全仓结论；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P1,发布/回滚要接管原业务待办、旧handler清历史，不排“重建宿主Outbox新链路”；实际维护任务投放,F01;F02,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ProductionConsumptionServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodStockSyncDispatchServiceImpl.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/餐饮后端待办清单-2026-10-29-更新.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/07-验收记录与发布边界.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/08-剩余功能分模块实施方案.md"
-FNB-11,餐饮,桌位预约、预点、餐段时段、排队及通知,已有预约资源、预点转购物车、排队状态与通知衔接；桌位预约不等于营业产能保证,既有记录：BIZ非支付专项及已交付说明限定范围；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P1,订金收退款、外部通知送达、特殊业态完整资金和PMS不在该完成声明内,C06,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ReservationServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ReservationPreorderServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/QueueServiceImpl.java
+FNB-11,餐饮,桌位预约、预点、餐段时段、排队及通知,已有预约资源、预点转购物车、排队状态与通知衔接；桌位预约不等于营业产能保证,既有记录：BIZ非支付专项及已交付说明限定范围；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P1,订金收退款、外部通知送达、特殊业态完整资金和PMS不在该完成声明内,C06,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ReservationServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ReservationPreorderServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/QueueServiceImpl.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/餐饮后端待办清单-2026-10-29-更新.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/07-验收记录与发布边界.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/08-剩余功能分模块实施方案.md"
-FNB-12,餐饮,开闭店、班次、日结及跨日责任移交,非资金营业责任、异常处置/结转、原事实更正已有；日结不等于资金对账,既有记录：BIZ-07/08与BusinessCloseEvidenceTest/CarryTransport专项有通过记录；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P1,完整钱箱/找零/资金交班、企业信用坏账、酒店房账仍后置；真实门店跨日实操,F01;C06,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BusinessCloseServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BusinessOperationsServiceImpl.java
+FNB-12,餐饮,开闭店、班次、日结及跨日责任移交,非资金营业责任、异常处置/结转、原事实更正已有；日结不等于资金对账,既有记录：BIZ-07/08与BusinessCloseEvidenceTest/CarryTransport专项有通过记录；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P1,完整钱箱/找零/资金交班、企业信用坏账、酒店房账仍后置；真实门店跨日实操,F01;C06,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BusinessCloseServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BusinessOperationsServiceImpl.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/餐饮后端待办清单-2026-10-29-更新.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/07-验收记录与发布边界.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/08-剩余功能分模块实施方案.md"
-FNB-13,餐饮,打印任务、KDS订阅与设备支持,已有票据模板/路由、重打审计、UNKNOWN恢复及授权KDS订阅；远程首次打印交接仍必要,既有记录：BIZ-06、E2/E3及原营业纵向场景已覆盖内部任务；Mock不是实物出纸；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P1,厂商SDK、纸张尺寸/切纸/双语票面、设备断网与真实出纸、触屏体验,F03,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodPrintServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodKdsServiceImpl.java
+FNB-13,餐饮,打印任务、KDS订阅与设备支持,已有票据模板/路由、重打审计、UNKNOWN恢复及授权KDS订阅；远程首次打印交接仍必要,既有记录：BIZ-06、E2/E3及原营业纵向场景已覆盖内部任务；Mock不是实物出纸；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P1,厂商SDK、纸张尺寸/切纸/双语票面、设备断网与真实出纸、触屏体验,F03,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodPrintServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodKdsServiceImpl.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/餐饮后端待办清单-2026-10-29-更新.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/07-验收记录与发布边界.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/08-剩余功能分模块实施方案.md"
-FNB-14,餐饮,经营报表指标、实时/日报/期间/趋势/榜单与私有导出,已有公式、缺源PARTIAL/UNKNOWN、快照/权限/重算/每日维护及导出代码；本地库存来源已接,既有记录：历史报表专项和后续来源/更正测试有记录；E4确认跨库更正首次可靠交接不可删；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P2,独立统计库、角色、门店启算/历史起点与每日任务、实际成本/COGS/税前净额/费用/遗留PAY门店归属及完整指标对账,D01;D02,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningReportServiceImpl.java
+FNB-14,餐饮,经营报表指标、实时/日报/期间/趋势/榜单与私有导出,已有公式、缺源PARTIAL/UNKNOWN、快照/权限/重算/每日维护及导出代码；本地库存来源已接,既有记录：历史报表专项和后续来源/更正测试有记录；E4确认跨库更正首次可靠交接不可删；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P2,独立统计库、角色、门店启算/历史起点与每日任务、实际成本/COGS/税前净额/费用/遗留PAY门店归属及完整指标对账,D01;D02,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningReportServiceImpl.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/餐饮后端待办清单-2026-10-29-更新.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/07-验收记录与发布边界.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/08-剩余功能分模块实施方案.md"
-FNB-15,餐饮,通用外送渠道与独立Mock营业,已有菜单/源订单/签名回调/接拒单/厨房履约合同和独立Mock JVM，真实Gateway仍HTTP,既有记录：配置4+过程1+原集成宿主营业1=6个JUnit通过，FOOD/CIM独立合同与重启脚本另计；不能拼称完整4进程；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P1,完整独立宿主/FOOD/CIM/Mock营业合同/拓扑；Keeta/UberEats/foodpanda真实适配与资质,F02;F03,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningChannelOrderServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningChannelFulfillmentServiceImpl.java
+FNB-15,餐饮,通用外送渠道与独立Mock营业,已有菜单/源订单/签名回调/接拒单/厨房履约合同和独立Mock JVM，真实Gateway仍HTTP,既有记录：配置4+过程1+原集成宿主营业1=6个JUnit通过，FOOD/CIM独立合同与重启脚本另计；不能拼称完整4进程；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P1,完整独立宿主/FOOD/CIM/Mock营业合同/拓扑；Keeta/UberEats/foodpanda真实适配与资质,F02;F03,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningChannelOrderServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningChannelFulfillmentServiceImpl.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/餐饮后端待办清单-2026-10-29-更新.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/07-验收记录与发布边界.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/08-剩余功能分模块实施方案.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/TDD-餐饮独立Mock联调.md"
-FNB-16,餐饮,集成/独立装配与端侧接线,FOOD server、commerce server独立JAR/内部签名范围及宿主适配已有；Flutter仍需由biz/food改接biz/x/food,既有记录：M04真实FOOD/CIM JAR/OS重启通过，独立Mock合同分别通过；历史集成包发布记录存在；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P0,完整独立营业、当前发布SHA/profile/迁移配置核验与终端页面真机；完整离线收款/库存/派厨不属于草稿重放,C01;F02;C06,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodSupportServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/OfflineDraftServiceImpl.java
+FNB-16,餐饮,集成/独立装配与端侧接线,FOOD server、commerce server独立JAR/内部签名范围及宿主适配已有；Flutter仍需由biz/food改接biz/x/food,既有记录：M04真实FOOD/CIM JAR/OS重启通过，独立Mock合同分别通过；历史集成包发布记录存在；本次只读未重跑,有历史集成发布记录；后续10/30增量明确未部署，当前运行版本与门店启用本次未远程核验,P0,完整独立营业、当前发布SHA/profile/迁移配置核验与终端页面真机；完整离线收款/库存/派厨不属于草稿重放,C01;F02;C06,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodSupportServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/OfflineDraftServiceImpl.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/餐饮后端待办清单-2026-10-29-更新.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/07-验收记录与发布边界.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/餐饮后端统一实施/08-剩余功能分模块实施方案.md"
-SVC-01,服务业,门店营业政策与项目定义版本,BM01/02实现：门店政策、项目要求、定义版本和目录投影；复用商品SKU价格,历史BM01–03专项与11/09 api/core/web测试记录；本轮未重跑,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P1,真实门店发布、配置及App正式接线，不能仅凭目录存在开放营业,C06,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/StorePolicyServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceDefinitionServiceImpl.java
+SVC-01,服务业,门店营业政策与项目定义版本,BM01/02实现：门店政策、项目要求、定义版本和目录投影；复用商品SKU价格,历史BM01–03专项与11/09 api/core/web测试记录；本轮未重跑,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P1,真实门店发布、配置及App正式接线，不能仅凭目录存在开放营业,C06,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/StorePolicyServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceDefinitionServiceImpl.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/TDD-美业系统-后端开发计划.md"
 SVC-02,服务业,无登录业务人员、可选账号及任职技能,共用Personnel已有，不是必须给空手机号修改staff登录合同,11/09服务层判权审计；人员模型源码存在,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P1,App人员管理接线、离职交接/历史业绩范围按实际规则验收,C03;C06,"/Users/robin/work/ai/ai-shop-codex/backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/api/biz/BizPersonnelController.java
 /Users/robin/work/ai/ai-shop-codex/backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/dto/CreatePersonnelReq.java
@@ -165,42 +165,42 @@ SVC-02,服务业,无登录业务人员、可选账号及任职技能,共用Perso
 SVC-03,服务业,资源维护、周排班与可约基础,共用人员资源/周排班及预约容量合同已有；实际资源保护c1已编码,c1仅embedded clean test-compile和源码审查，不是并发/迁移实测,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P0,排班影响预览；实际占用c2/c3与开工资格、跨writer并发及MySQL9完整迁移验收,S01;S03,"/Users/robin/work/ai/ai-shop-codex/backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/api/biz/BizResourceController.java
 /Users/robin/work/ai/ai-shop-codex/backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/api/biz/BizScheduleController.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/美业系统-实际资源占用实施细化.md"
-SVC-04,服务业,预约预览、创建、改约取消与可约查询,BM03已有，持久原操作和不可变安排/来源冻结、终态协调已实现,Task53历史双形态隔离部署及后续预约专项；本轮不重跑,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P1,App由biz/beauty mock改接biz/x/beauty，真实门店当前形态回归/配置验收,S04,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/biz/BizAppointmentController.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/AppointmentServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/docs/technical/B端服务业-App接口与插件接口对照.md"
-SVC-05,服务业,访客建档、认领及当前身份保护,GuestRegistrationService已有，访客认领与真实消费者身份分开,历史55C/55D来源、身份及并发专项有记录,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P1,实际账号接线、CLAIMED→USER与REPLACE组合按当前最终状态补验；不能静态对照即标通过,S04,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/GuestRegistrationServiceImpl.java
+SVC-04,服务业,预约预览、创建、改约取消与可约查询,BM03已有，持久原操作和不可变安排/来源冻结、终态协调已实现,Task53历史双形态隔离部署及后续预约专项；本轮不重跑,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P1,App由biz/beauty mock改接biz/x/beauty，真实门店当前形态回归/配置验收,S04,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/biz/BizAppointmentController.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/AppointmentServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/docs/technical/B端服务业-App接口与业务模块接口对照.md"
+SVC-05,服务业,访客建档、认领及当前身份保护,GuestRegistrationService已有，访客认领与真实消费者身份分开,历史55C/55D来源、身份及并发专项有记录,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P1,实际账号接线、CLAIMED→USER与REPLACE组合按当前最终状态补验；不能静态对照即标通过,S04,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/GuestRegistrationServiceImpl.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/TDD-美业系统-后端开发计划.md"
-SVC-06,服务业,预约到店、散客接待与原号恢复,55B–55D接待内核及Task59公开入口已有,历史D原生及真实HOST、公开协议定向证据；非完整营业准出,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P1,App签到/指派改接arrivals/walk-ins，真实三方身份、门店与资源组合验收,S04,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/biz/BizReceptionController.java
+SVC-06,服务业,预约到店、散客接待与原号恢复,55B–55D接待内核及Task59公开入口已有,历史D原生及真实HOST、公开协议定向证据；非完整营业准出,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P1,App签到/指派改接arrivals/walk-ins，真实三方身份、门店与资源组合验收,S04,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/biz/BizReceptionController.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/TDD-美业系统-后端开发计划.md"
-SVC-07,服务业,服务工单、安排与任务基础,55C工单写体/查询与权限已有；已有task记录不等于实际服务已开始,历史工单118普通回归、HOST及权限/原键回归为分批记录，不累计,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P0,任务实际参与/换人/暂停恢复/完成与资源生命周期仍需后续C05等实现,S01;S02,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/WorkOrderTaskVO.java
+SVC-07,服务业,服务工单、安排与任务基础,55C工单写体/查询与权限已有；已有task记录不等于实际服务已开始,历史工单118普通回归、HOST及权限/原键回归为分批记录，不累计,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P0,任务实际参与/换人/暂停恢复/完成与资源生命周期仍需后续C05等实现,S01;S02,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/WorkOrderTaskVO.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/TDD-美业系统-后端开发计划.md"
-SVC-08,服务业,加项、服务来源提交、逐来源账单,Task58持久原意图、来源观察/仲裁和账单trace实现；Task59公开wire代码实现,历史Task58原生92及HOST4、Task59定向65分别归档，不能相加当当前全量,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P1,当前公开协议/真实owner完整路径及双JVM运行验收，账单与付款事实分离,S04,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionServiceImpl.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderBillServiceImpl.java
+SVC-08,服务业,加项、服务来源提交、逐来源账单,Task58持久原意图、来源观察/仲裁和账单trace实现；Task59公开wire代码实现,历史Task58原生92及HOST4、Task59定向65分别归档，不能相加当当前全量,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P1,当前公开协议/真实owner完整路径及双JVM运行验收，账单与付款事实分离,S04,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionServiceImpl.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderBillServiceImpl.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/TDD-美业系统-后端开发计划.md"
-SVC-09,服务业,人工线下收款声明与服务放行意图,有MANUAL_OFFLINE意图/观察/来源保护；不伪造正式实收,当前主TDD要求先源码和编译，运行测试后置；历史正式收款证据不代新人工模式,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P0,真实资格与实际START_ACK、工作流/结束、原来源恢复；人工声明不当银行到账,C02;S04,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceTaskExecutionServiceImpl.java
+SVC-09,服务业,人工线下收款声明与服务放行意图,有MANUAL_OFFLINE意图/观察/来源保护；不伪造正式实收,当前主TDD要求先源码和编译，运行测试后置；历史正式收款证据不代新人工模式,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P0,真实资格与实际START_ACK、工作流/结束、原来源恢复；人工声明不当银行到账,C02;S04,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceTaskExecutionServiceImpl.java
 /Users/robin/work/ai/ai-shop-codex/backend/shop-app/src/main/java/ai/neargo/shop/portal/internal/InternalManualServiceAdmissionController.java
 /Users/robin/work/ai/ai-shop-codex/docs/requirements/美业系统-多端功能矩阵.md"
-SVC-10,服务业,服务执行准备、数量与库存保留,C04b3已有公开preparations、独立准备/原号恢复、PLATFORM/INVENTORY/DUAL保留及后台续办,SOURCE ONLY：源码审查PASS，测试/native/HTTP/部署后置,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P0,统一真实运行验证；仍不能由准备成功推导开工，DTO显式禁止canStart=true,S01;I02;S03,"/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/ServiceTaskPreparationVO.java
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceTaskPreparationServiceImpl.java
+SVC-10,服务业,服务执行准备、数量与库存保留,C04b3已有公开preparations、独立准备/原号恢复、PLATFORM/INVENTORY/DUAL保留及后台续办,SOURCE ONLY：源码审查PASS，测试/native/HTTP/部署后置,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P0,统一真实运行验证；仍不能由准备成功推导开工，DTO显式禁止canStart=true,S01;I02;S03,"/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/ServiceTaskPreparationVO.java
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceTaskPreparationServiceImpl.java
 /Users/robin/work/ai/ai-shop-codex/docs/technical/TDD-美业系统-后端开发计划.md"
 SVC-11,服务业,实际开工、资源占用ACK、暂停移交、完工清洁,c1四张永久证据表/保护已编码，c2a直接排班与实际资格/开工/ACK/工作流仍待开发；未开放实际START,主TDD2911–2913明确仅test-compile；不能宣称实际营业闭环通过,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P0,实现c2/c3及C05真实任务工作流，完整资源/原件证据与Core ACK/release；对应并发/原生/三方验收,S01;S02;S03,"/Users/robin/work/ai/ai-shop-codex/docs/technical/TDD-美业系统-后端开发计划.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/美业系统-实际资源占用实施细化.md
 /Users/robin/work/ai/ai-shop-codex/backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/policy/ResourceOccupationGuard.java"
 SVC-12,服务业,实际耗材issue/unpin与终态库存消费,准备/保留已有；当前最新记录明确issue/unpin未新增，C06/SERVICE_USE仍是未来owner工作,C04源码fixtures不等于实际库存消费运行证据,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P0,接真实库存owner终态消费/释放/补偿，工作流完成与库存消费分开验收,I02;S02,"/Users/robin/work/ai/ai-shop-codex/docs/technical/design/美业系统-实际资源占用实施细化.md
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceTaskStockPreparationCoordinator.java"
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceTaskStockPreparationCoordinator.java"
 SVC-13,服务业,正式线上支付、储值与疗程资产消费,历史Task57有原号正式支付实现/专项；最新产品优先现金核心，支付链暂后置；不在美业重复建权益余额,历史资金专项不是当前现金模式+实际工作流全链证据,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P1,独立near-pay实际收款退款、储值/次数本人授权、服务使用与退款返次分别验收；疗程销售/服务计划另做,C02;S04;R04,"/Users/robin/work/ai/ai-shop-codex/docs/technical/TDD-美业系统-后端开发计划.md
 /Users/robin/work/ai/ai-shop-codex/docs/requirements/美业系统-多端功能矩阵.md"
 SVC-14,服务业,订金线下记账与工单应收汇总,宿主bizNo/relatedBizNo已实现，不修改美业账单强制扣款；不等于线上订金,BizReceivableFlowTest订金相关验收记录；本轮未重跑,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P1,App预约订金/工单差额接线，退款和取消线下处理；实单与独立支付版本联合验收,S04;C02,"/Users/robin/work/ai/ai-shop-codex/docs/technical/TDD-美业订金线下记账.md
 /Users/robin/work/ai/ai-shop-codex/backend/shop-app/src/main/java/ai/neargo/shop/payclient/impl/ReceivableSummaryServiceImpl.java"
 SVC-15,服务业,预约计数报表、营收及技师业绩,首期计数报表已实现：预约/到店率/爽约取消/技师次数/热门项目；营收、技师金额/利用率/实际时长未完整实现,SchedulingReportIT原生计数记录；受V10 MySQL9.7.4 CHECK问题仅迁至V9，不能声称V1–V11全迁移通过,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P1,实收减已退来源、技师分摊规则与实际时间来源；先解决冻结迁移的向前兼容/安装方式，不能直接改旧SQL,D01,"/Users/robin/work/ai/ai-shop-codex/docs/technical/TDD-服务业报表.md
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/SchedulingReportServiceImpl.java"
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/SchedulingReportServiceImpl.java"
 SVC-16,服务业,客户档案、回访营销、业绩提成及班次收尾,共用会员/营销/打印等基础已有；118功能20模块是目标，不能把共用模块存在算美业专属已交付,无当前完整营业/提成/客户护理与回访逐项运行证据,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P2,按BTY-E/L/N/O/P/R/S补护理资料与客史授权、售后/争议、提成分摊、交班现金/日结和打印真机等专项,S05;D01,"/Users/robin/work/ai/ai-shop-codex/docs/requirements/美业系统-多端功能矩阵.md
 /Users/robin/work/ai/ai-shop-codex/docs/technical/design/美业系统-开发任务对照索引.md"
-SVC-17,服务业,App导航准入、插件三形态与部署发布,11/09判权26接口、路由和矩阵已对齐；api/core/web/channel相应层通过；独立server仍4已知失败,155插件用例及宿主embedded8/8（standalone2跳过）是限定证据；独立server的4失败清单存在,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P0,修独立server装配/过时迁移引用，核对V10 MySQL9.7.4、实际部署profile/迁移与业务验收；App按真实插件映射,S03;C01;C06,"/Users/robin/work/ai/ai-shop-codex/docs/technical/B端门店功能矩阵-开发计划-2026-11-09.md
-/Users/robin/work/ai/ai-shop-codex/backend-plugins/shop-industry-beauty/known-failures.txt
-/Users/robin/work/ai/ai-shop-codex/docs/technical/B端服务业-App接口与插件接口对照.md"
+SVC-17,服务业,App导航准入、业务模块三形态与部署发布,11/09判权26接口、路由和矩阵已对齐；api/core/web/channel相应层通过；独立server仍4已知失败,155业务模块用例及宿主embedded8/8（standalone2跳过）是限定证据；独立server的4失败清单存在,没有本轮生产完整营业验收证据；11/09上线手册仍待执行，不将代码或health当业务验收,P0,修独立server装配/过时迁移引用，核对V10 MySQL9.7.4、实际部署profile/迁移与业务验收；App按真实业务模块映射,S03;C01;C06,"/Users/robin/work/ai/ai-shop-codex/docs/technical/B端门店功能矩阵-开发计划-2026-11-09.md
+/Users/robin/work/ai/ai-shop-codex/backend-modules/shop-industry-beauty/known-failures.txt
+/Users/robin/work/ai/ai-shop-codex/docs/technical/B端服务业-App接口与业务模块接口对照.md"
 INV-01,独立进销存,独立构建、进程、库和调用守卫,已实现：五模块、独立父POM、inventory-svc与exec制品；SHOP/DEVICE按配置隔离,本轮独立性静态守卫通过：294文件；历史StandaloneContextTest/架构用例有记录；本批15项测试通过，实际启动/鉴权/回环监听/V1–V27成功，DML账号重启UP,2026-11-10 UME166 inventory-test为TEST；仅127.0.0.1:18086及61隔离库；业务凭证未签发、owner数0、writer未切换,P0,先核定ai-shop到回环服务的受控可达路径、SHOP凭证与指定测试owner、共用任务登记/密钥；备份恢复/监控/回退演练；生产SHOP/DEVICE拓扑另验,C01;I04,"/Users/robin/work/ai/ai-shop-codex/backend/inventory/pom.xml
 /Users/robin/work/ai/ai-shop-codex/backend/inventory/inventory-svc/pom.xml
 /Users/robin/work/ai/ai-shop-codex/scripts/check-inventory-independence.mjs

@@ -12,7 +12,7 @@
 
 定位：基座能力 I1–I4 的成册。**打印是设备通道不是餐饮功能**：零售小票、快递面单、后厨分单、美业服务单 ——
 本质是「把一条结构化消息送到一台设备」，与 notify 送微信同构，居 `shop-channel/print`。
-上游：核心能力清单 I1–I4 · 行业包功能清单 · SPI `PrintPayloadProvider`/`CorePrintApi` · [订单域](./订单域V2-设计规格书.md)（事件源）
+上游：核心能力清单 I1–I4 · 业务模块功能清单 · SPI `PrintPayloadProvider`/`CorePrintApi` · [订单域](./订单域V2-设计规格书.md)（事件源）
 
 ---
 

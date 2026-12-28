@@ -2,7 +2,7 @@ import {discoverFoodSource} from './lib/food-source-inventory.mjs';
 import {writeFileSync,readFileSync,mkdirSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 const root=process.cwd(), baseline='8c035162615dcebb2a4bc9ada07830d5e469f75b';
-const drift=execFileSync('git',['diff','--name-only',baseline,'--','backend-plugins/shop-industry-food'],{encoding:'utf8'}).trim();
+const drift=execFileSync('git',['diff','--name-only',baseline,'--','backend-modules/shop-industry-food'],{encoding:'utf8'}).trim();
 if(drift) throw Error('FOOD source differs from deployed baseline; select a new verified baseline first: '+drift);
 const actual=discoverFoodSource(root), dir='docs/api/food';
 mkdirSync(dir,{recursive:true});
@@ -11,7 +11,7 @@ const link=e=>'../../../'+e.sourceFile;
 const publicApi=actual.endpoints.filter(e=>/food-web\/src\/main\/java\/.*\/api\/(biz|mp|ops)\//.test(e.sourceFile));
 const constants=new Map();
 for(const name of ['ChannelCatalogSourceInternalApi','ChannelSourceValidationInternalApi','ChannelSourceWithdrawalInternalApi']){
- const text=readFileSync('backend-plugins/shop-commerce-integration/commerce-api/src/main/java/ai/neargo/shop/spi/commerce/'+name+'.java','utf8');
+ const text=readFileSync('backend-modules/shop-commerce-integration/commerce-api/src/main/java/ai/neargo/shop/spi/commerce/'+name+'.java','utf8');
  for(const m of text.matchAll(/String\s+(\w+)\s*=\s*"([^"]+)"/g))constants.set(name+'.'+m[1],m[2]);
 }
 for(const m of readFileSync('backend/shop-base/src/main/java/ai/neargo/shop/spi/food/FoodLocalStockInternalApi.java','utf8').matchAll(/String\s+(\w+)\s*=\s*"([^"]+)"/g)) constants.set('FoodLocalStockInternalApi.'+m[1],m[2]);

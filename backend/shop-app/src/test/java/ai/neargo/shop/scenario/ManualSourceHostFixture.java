@@ -86,8 +86,6 @@ import javax.sql.DataSource;
             "spring.datasource.url=${CHECKOUT_NATIVE_MYSQL_URL:jdbc:h2:mem:manual-source;MODE=MySQL}",
             "shop.member-code.enabled=true",
             "shop.member.guest.credential-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-            "shop.beauty.enabled=true",
-            "shop.beauty.deployment=embedded",
             "shop.beauty.migration.mode=migrate",
             "shop.inventory.enabled=true",
             "shop.inventory.flyway-enabled=false",

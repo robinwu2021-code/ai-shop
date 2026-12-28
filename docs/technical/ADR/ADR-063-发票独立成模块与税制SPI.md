@@ -6,7 +6,7 @@
 ## 一、决策
 
 1. **发票是独立业务域 `invoice`**，代码放 `backend/invoice`（`invoice-domain` + `invoice-channel`），
-   表族前缀 `inv_`，与 `logistics` 同一形态：依赖 `shop-base` 与 `shop-store-mybatis`，**不依赖 `shop-core` 与任何行业插件**。
+   表族前缀 `inv_`，与 `logistics` 同一形态：依赖 `shop-base` 与 `shop-store-mybatis`，**不依赖 `shop-core` 与任何业务模块**。
 2. **行业只通过一个 Port 开票**：`ai.neargo.shop.spi.invoice.InvoicePort`（在 `shop-base`）。
    零售、餐饮、美业把「来源单 + 冻结明细 + 买受人选择」交进来，发票模块不读行业表、不重新算税。
 3. **税制是 SPI**：`InvoiceRegime`（编号规则、买受人校验、证明联内容、上传报文）。首期只有 `TW_EGUI`（台湾电子发票）。
@@ -20,7 +20,7 @@
 | 方案 | 结论 |
 |---|---|
 | A. 放进 `shop-core/trade`，挨着 `ord_invoice_request` | ❌ 那是「线上事后申请、平台人工开」，与门店当场开立是两个流程；放进 core 后餐饮独立部署（food-server）无法复用 |
-| B. 每个行业插件各做一套 | ❌ 字轨号段是**主体级**唯一资源，三处各取号必然重号 |
+| B. 每个业务模块各做一套 | ❌ 字轨号段是**主体级**唯一资源，三处各取号必然重号 |
 | C. 独立模块 + Port + 税制 SPI | ✅ 号段唯一持有者只有一个；行业只依赖 `shop-base` 里的接口；以后拆服务只换 Port 实现 |
 
 不选「按国家写死分支」：台湾、阿联酋、大陆的编号与上传完全不同，写在主流程里会让每加一个地区都改核心事务。

@@ -1,5 +1,6 @@
 package ai.neargo.shop.merchant.plan;
 
+import ai.neargo.shop.common.jdbc.LegacyTableCollation;
 import static org.junit.jupiter.api.Assertions.*;
 
 import ai.neargo.commerce.api.common.*;
@@ -60,7 +61,7 @@ class EntityPlanPurchaseMysqlTest {
     var baseline=Files.readString(Path.of("../shop-app/src/main/resources/db/migration/V1__baseline.sql"));
     var storeDdl=java.util.regex.Pattern.compile("(?is)CREATE TABLE IF NOT EXISTS mch_store\\s*\\(.*?\\)\\s*ENGINE[^;]*;").matcher(baseline);
     assertTrue(storeDdl.find());
-    db.execute(storeDdl.group().replace("utf8mb4_uca1400_ai_ci","utf8mb4_unicode_520_ci"));
+    db.execute(LegacyTableCollation.UNICODE_520.adapt(storeDdl.group()));
     db.execute("ALTER TABLE mch_store ADD COLUMN plan_suspended BOOLEAN NOT NULL DEFAULT 0");
     for(var statement:Files.readString(Path.of("../shop-app/src/main/resources/db/migration/V672__store_operational_review.sql")).replaceAll("(?m)^--.*$", "").split(";"))
       if(!statement.isBlank())db.execute(statement);

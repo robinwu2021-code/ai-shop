@@ -29,7 +29,7 @@ import org.springframework.test.context.ActiveProfiles;
 @DisplayName("网关 · 功能点登记表")
 class FunctionRegistryTest {
 
-    /** 模块 → 它的开关。不在这里的模块始终装配。 */
+    /** 仅列配置控制的模块。随包交付的业务模块由 BusinessModuleBoundaryTest 覆盖。 */
     private static final Map<String, String> SWITCHES = Map.of(ModuleOwnership.INVENTORY, "shop.inventory.enabled",
             ModuleOwnership.PRINT, "shop.print.enabled", ModuleOwnership.COMMERCE, "commerce.enabled",
             ModuleOwnership.JOB, "shop.job.enabled");

@@ -45,7 +45,7 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
   node scripts/verify-beauty-persistence.mjs
 JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
   mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 \
-  -f backend-plugins/shop-industry-beauty/pom.xml -pl beauty-server -am test \
+  -f backend-modules/shop-industry-beauty/pom.xml -pl beauty-server -am test \
   -Dtest=BeautyConditionalWiringTest,BookingServerWiringTest,BeautyArchitectureTest \
   -Dsurefire.failIfNoSpecifiedTests=false
 python3 scripts/gen-beauty-java-method-design.py --check
@@ -58,7 +58,7 @@ git diff --check
 - red/red2/diagnostic/red3/wait-diagnostic 的S=`WalkInRecoveryIT#createHeadLockWaitCrossingResourceStartCannotAcceptCommand`。
 - green/green-final 的S=`WalkInRecoveryIT#createHeadLockWaitCrossingResourceStartCannotAcceptCommand+openPendingCrossingResourceStartCannotCreateScope+changedLocalDefinitionBeforeCreateDoesNotReserveResources+atomicCreatePreparationRollsBackWithoutHalfLinks+expiredSelectedPlanRequiresRescheduleWithoutRematching+unknownConfirmRestartsWithOriginalCommandAndCurrentEmployee`。
 - 上述输出分别重定向到表内对应日志；wiring为`task55d-r2-wiring.log`，三生成器/SQL/byte-hash/whitespace为`task55d-r2-checks.log`。V1–V7检查逐一比较Path.read_bytes与`git show HEAD:<path>`并打印SHA256；七文件均一致，ready7/27私表无变化。
-- 自审确认最终时间检查后至TX提交无额外锁/RPC或业务写；窄异常只在原048准备入口处理，回滚先于原结果保存；本地head验证和原锁顺序保留。未修改Resource owner协议/SPI或生产SQL/schema，原SQL checker仍只扫描backend，未扩称覆盖beauty-plugin。
+- 自审确认最终时间检查后至TX提交无额外锁/RPC或业务写；窄异常只在原048准备入口处理，回滚先于原结果保存；本地head验证和原锁顺序保留。未修改Resource owner协议/SPI或生产SQL/schema，原SQL checker仍只扫描backend，未扩称覆盖beauty module。
 - 生成源仅追加N1方法合同并同步两份Java方法清单；未运行DDL生成器。精确owned仍35项，root mainTDD/progress/brief/总体design/review/Task56草稿均排除。
 - R1的39 native/118普通reactor及首轮HOST/迁移/i18n均是历史快照，本轮未无关重跑、不重标当前全绿；当前最终证据仅本轮12 native、23普通及checks。M1保持全分支review deferred，受控故障及继承环境WARN分类沿R1，不声称pristine日志。
 
@@ -85,7 +85,7 @@ git diff --check
 - `task55d-r1-remote-red.log`：**2/2/0/0**；新增HTTP500/503反例在原“5xx→PENDING”分支实际不抛而失败，随后才收紧。
 - `task55d-r1-final-green.log`：**7/0/0/0**；四问题方法（I2/I4参数化）+真实释放回归。其后自审将048时间判断保持在所有根证据/head验证之后，052检查原顺序不变。
 - `task55d-r1-final-green2.log`：**7/0/0/0**，上述selector在最后生产快照通过。
-- `task55d-r1-reactor-final.log`：**118/0/0/0**，最后普通完整插件reactor，含api/core/web/channel/server、实际无环装配、Job与server wiring。先前`task55d-r1-reactor.log`也是118通过，历史保留。
+- `task55d-r1-reactor-final.log`：**118/0/0/0**，最后普通完整业务模块reactor，含api/core/web/channel/server、实际无环装配、Job与server wiring。先前`task55d-r1-reactor.log`也是118通过，历史保留。
 - `task55d-r1-checks.log`：三生成器--check、原SQL gate PASS（仍仅backend范围）、V1–V7对HEAD逐字节/SHA不变、whitespace检查。本轮无SQL或DDL变更，无新增ErrorCode/三语文案；不无关重跑全backend、HOST、迁移故障全集。首轮HOST/迁移/i18n仍明确是首轮证据。
 
 ### I4 实际remote错误链及根裁决
@@ -108,7 +108,7 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
 - r1-remote-red 的 S=`WalkInRecoveryIT#releaseProofPermissionFailureIsNotConvertedToPending`。
 - r1-final-green/r1-final-green2 的 S=`WalkInRecoveryIT#openPendingCrossingResourceStartCannotCreateScope+changedLocalDefinitionBeforeCreateDoesNotReserveResources+slowBatchRetainsPerItemLeaseAndCompletionBackoff+releaseProofPermissionFailureIsNotConvertedToPending+releasedOriginalHoldClosesRejectedWalkInOnlyAfterVerifiedRelease`。
 - r1-native-final 的 S=`WalkInRecoveryIT,ReceptionBusinessIT#checkInKeepsScheduleHoldAndNoTasks+replacementUnknownKeepsOriginalCommandAndFence,WorkOrderScopeIT#replacementAcceptUnknownReusesDurableOperationAfterRestart+replacementExecuteUnknownReusesDurableOperationAfterRestart+successfulConcurrentReplaySkipsOldRevisionAndDoesNotRegressPhase+preservesExpandedItemsAndEveryResourceCapacityUnit`。
-- r1-reactor-final：`JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-plugins/shop-industry-beauty/pom.xml test`。
+- r1-reactor-final：`JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-modules/shop-industry-beauty/pom.xml test`。
 - 本轮原生每批均先 `LIMA_HOME=/Users/robin/.colima/_lima limactl shell --instance colima-hxkey-tests cat /proc/meminfo`，`task55d-r1-preflight1.log`至`6.log`各自Python断言MemAvailable>=524288KiB；cached mysql9.7.2、DISK64M、单自有UUID、pullnever/localhost/readiness/finally仅清自己。未prune/停他人容器/重启VM。
 - 自审：CREATE head锁沿原根/fence/current/outer之后、稳定DEFINITION业务号→POLICY，与C一致；新增WorkOrderPreparation依赖仍强注入无环；Clock沿既有bean，无自造时钟基础设施；最终048判断在所有证据/head检查之后、第一次范围写之前。无额外资源命令、无旧actor冒用、无冻结payload重写；非零HTTP传播为已说明的保守边界。
 - 生成源新增verifyCreateLocked方法及R1合同、更新数据库字典的逐项时间语义；未运行DDL生成器。精确owned从34增至35，仅增加既有`WorkOrderPreparation.java`；根审查档案/brief/mainTDD/progress/Task56草稿均不stage。
@@ -135,7 +135,7 @@ M1分类：`Reception reconciliation deferred ... IllegalStateException`是contr
 | task55d-host-final.log | 1/0/0/0 | install-final最新行为产物之后，新真实member/customer/guest/claim/receipt链；包含claim丢响应后的generic四参恢复 |
 | task55d-host1.log | 5/0/0/0 | 较早五项HOST回归；不作为后续绑定修改后的全HOST最终证据 |
 | task55d-regression1.log | 26/0/0/0 | BM03 6+A3+D2+B7+C8；后续D绑定收紧由native-final/green7b覆盖，不冒称26是在最后生产快照重跑 |
-| task55d-reactor-all-final.log | 118/0/0/0 | 最新普通完整插件reactor：api2/core41/web22/channel25/server28，包含BookingServerWiring/DTO/channel/architecture；默认不含nativeIT |
+| task55d-reactor-all-final.log | 118/0/0/0 | 最新普通完整业务模块reactor：api2/core41/web22/channel25/server28，包含BookingServerWiring/DTO/channel/architecture；默认不含nativeIT |
 | task55d-reactor-final.log | 21/0/0/0 | 先前targeted条件装配8+架构13；不是完整普通reactor |
 | task55d-i18n-final.log | 6/0/0/0 | BackendI18nParityTest；无新增ErrorCode，failureCode是既有安全恢复原因 |
 | task55d-checks-final.log | PASS | 三生成器--check、原SQL gate、V1–V7逐字节比较与SHA、diff whitespace |
@@ -166,7 +166,7 @@ M1分类：`Reception reconciliation deferred ... IllegalStateException`是contr
 | C防回退/父链/孤儿guard | openOperationRecoveryRetainsOriginalNamespaceAndCanonical (N); C八项R | B续C原REPLACE绑定；原C唯一writer、成功同键竞争、canonical冻结、子行父链、实际孤儿task守卫均保留。D详情错endpoint新增反例；其它全父链组合沿C既有scopedRead回归 |
 | HOST真实身份消费 | BeautyReceptionIdentityIT.walkInConsumesRealCustomerGuestAndScopedClaimReceipt (H) | 真实member cr1/guest/claim/同scope不可变receipt/当前manager，GUEST历史root/context保留并被USER本人归属消费。catalog/personnel/schedule/resource admission明确是测试fixture；不是部署全资源owner |
 | Job/装配/架构 | receptionJobUsesApiProfileAndExistingFramework (N); BeautyConditionalWiringTest / BookingServerWiringTest / BeautyArchitectureTest (reactor-all-final) | api两声明准确、非api无Job、beauty关闭无恢复bean、无环；无内置timer/伪staff。Task60宿主顶层job/domain欠账不在本次修补 |
-| 迁移/生成/三语 | BeautySchemaMigrationIT全24 (green7b); checks-final; i18n-final | ready7/27私表未变，V1–V7与BASE逐字节一致，无DDL/迁移；SQL gate只扫backend，**不声称自动覆盖beauty-plugin新SQL** |
+| 迁移/生成/三语 | BeautySchemaMigrationIT全24 (green7b); checks-final; i18n-final | ready7/27私表未变，V1–V7与BASE逐字节一致，无DDL/迁移；SQL gate只扫backend，**不声称自动覆盖beauty module新SQL** |
 
 ## 实际执行命令和运行边界
 
@@ -189,7 +189,7 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
 # task55d-install-final.log（H前最新行为构建）
 JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
   mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 \
-  -f backend-plugins/shop-industry-beauty/pom.xml install -DskipTests
+  -f backend-modules/shop-industry-beauty/pom.xml install -DskipTests
 # task55d-host-final.log
 JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home BEAUTY_TEST_DISK=1 \
   BEAUTY_RECEPTION_TESTS='BeautyReceptionIdentityIT#walkInConsumesRealCustomerGuestAndScopedClaimReceipt' \
@@ -197,7 +197,7 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home BEAUTY_
 # task55d-reactor-all-final.log
 JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
   mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 \
-  -f backend-plugins/shop-industry-beauty/pom.xml test
+  -f backend-modules/shop-industry-beauty/pom.xml test
 # task55d-i18n-final.log
 JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
   mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend/pom.xml -pl shop-app -am \
@@ -221,30 +221,30 @@ git diff --check
 
 - `.superpowers/sdd/beauty-backend/task-55d-design.md`
 - `.superpowers/sdd/beauty-backend/task-55d-report.md`
-- `backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/OperationVO.java`
-- `backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/ReceiveWalkInReq.java`
-- `backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/WalkInVO.java`
-- `backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/service/ReceptionService.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyAppointmentConfiguration.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyReceptionConfiguration.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/job/ReceptionRecoveryJob.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/mapper/BeautyMappers.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ReceptionIdentity.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/AppointmentCoordinator.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/AppointmentMatching.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/AppointmentPreparationService.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionCoordinator.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionPreparation.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionRecovery.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionServiceImpl.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceOperationQueryServiceImpl.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceOperationRecoveryServiceImpl.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderCoordinator.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderPreparation.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautyConditionalWiringTest.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ReceptionFixture.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/WalkInRecoveryIT.java`
-- `backend-plugins/shop-industry-beauty/beauty-server/src/test/java/ai/neargo/shop/beauty/scenario/BookingServerWiringTest.java`
+- `backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/OperationVO.java`
+- `backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/ReceiveWalkInReq.java`
+- `backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/WalkInVO.java`
+- `backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/service/ReceptionService.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyAppointmentConfiguration.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyReceptionConfiguration.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/job/ReceptionRecoveryJob.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/mapper/BeautyMappers.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ReceptionIdentity.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/AppointmentCoordinator.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/AppointmentMatching.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/AppointmentPreparationService.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionCoordinator.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionPreparation.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionRecovery.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionServiceImpl.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceOperationQueryServiceImpl.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceOperationRecoveryServiceImpl.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderCoordinator.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderPreparation.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautyConditionalWiringTest.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ReceptionFixture.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/WalkInRecoveryIT.java`
+- `backend-modules/shop-industry-beauty/beauty-server/src/test/java/ai/neargo/shop/beauty/scenario/BookingServerWiringTest.java`
 - `backend/shop-app/src/test/java/ai/neargo/shop/scenario/BeautyReceptionIdentityIT.java`
 - `docs/technical/design/schema/beauty-api-design.json`
 - `docs/technical/design/schema/beauty-java-method-design.json`
@@ -313,26 +313,26 @@ git diff --check
 - C recover entry currently has indirect compilation coverage, not a claim of complete pending-C second-employee verification. Job declaration, remaining AC, HOST, regression, ablation and generated docs remain.
 
 Current owned product candidates (not staged/committed; task design/report also owned):
-- `backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/OperationVO.java`
-- `backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/service/ReceptionService.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyAppointmentConfiguration.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyReceptionConfiguration.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/mapper/BeautyMappers.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ReceptionIdentity.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/AppointmentCoordinator.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/AppointmentMatching.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/AppointmentPreparationService.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionCoordinator.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionPreparation.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionServiceImpl.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceOperationQueryServiceImpl.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceOperationRecoveryServiceImpl.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderCoordinator.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ReceptionFixture.java`
-- `backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/ReceiveWalkInReq.java`
-- `backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/WalkInVO.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionRecovery.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/WalkInRecoveryIT.java`
+- `backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/OperationVO.java`
+- `backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/service/ReceptionService.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyAppointmentConfiguration.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyReceptionConfiguration.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/mapper/BeautyMappers.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ReceptionIdentity.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/AppointmentCoordinator.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/AppointmentMatching.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/AppointmentPreparationService.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionCoordinator.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionPreparation.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionServiceImpl.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceOperationQueryServiceImpl.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceOperationRecoveryServiceImpl.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderCoordinator.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ReceptionFixture.java`
+- `backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/ReceiveWalkInReq.java`
+- `backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/WalkInVO.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionRecovery.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/WalkInRecoveryIT.java`
 
 ## 历史 checkpoint 15:13 CST
 
@@ -346,7 +346,7 @@ Current owned product candidates (not staged/committed; task design/report also 
 ## 历史 checkpoint 15:24 CST
 
 - Full current native /private/tmp/task55d-native1.log: 17 tests / 0 failures / 0 errors / 0 skipped, BUILD SUCCESS at 15:19:42.
-- Current plugin offline install /private/tmp/task55d-install1.log: complete reactor BUILD SUCCESS.
+- Current business module offline install /private/tmp/task55d-install1.log: complete reactor BUILD SUCCESS.
 - HOST /private/tmp/task55d-host1.log: BeautyReceptionIdentityIT#walkInConsumesRealCustomerGuestAndScopedClaimReceipt+workOrderOpeningUsesRealCustomerAndGuestFacts+omittedGuestIdentityUsesCurrentOwnerAndScopedReceipt+realClaimUnknownRecoversImmutableReceiptUnderCurrentManagerWithoutOldProofOrImpersonation = 5 / 0 / 0 / 0 (omittedGuest parameterized two cases), BUILD SUCCESS 15:21:27. Genuine member/claim/receipt/grants; test-only directory/personnel/schedule/resource admission.
 - red6 /private/tmp/task55d-red6.log: 2 tests / 1 failure / 0 errors. Passing original success replay/changed-request/revoked-CUSTOMER/source endpoint mismatch; failing innerAppointmentRecoveryCannotBypassCustomerPermission demonstrated inner appointment number bypass. Now routes a scoped linked CREATE back through the original 048 operation.
 - /private/tmp/task55d-regression1.log currently running: those two plus exact approved A/B/C/BM03 selected regressions.

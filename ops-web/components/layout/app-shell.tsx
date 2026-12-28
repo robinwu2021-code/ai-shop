@@ -1,5 +1,6 @@
 "use client";
 
+import { allowsLink } from "../../../packages/shared/src/business-modules";
 import { Suspense, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -21,6 +22,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const modules = useAuth((s) => s.businessModules);
   const loggedIn = useAuth((s) => s.loggedIn());
   const [ready, setReady] = useState(false);
   const [sessionError, setSessionError] = useState(false);
@@ -30,6 +32,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // trailingSlash:true → pathname 可能带尾斜杠，归一化后再比较。
   const norm = pathname.replace(/\/+$/, "") || "/";
   const isLogin = norm === "/login";
+  const delivered = allowsLink(modules, norm);
+  useEffect(() => {
+    if (ready && loggedIn && !delivered) router.replace("/");
+  }, [delivered, loggedIn, ready, router]);
 
   useEffect(() => {
     let active = true;
@@ -75,7 +81,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     </div>
   </div>;
   if (isLogin) return ready ? <>{children}</> : null;
-  if (!ready || !loggedIn) return null;
+  if (!ready || !loggedIn || !delivered) return null;
 
   return (
     // 规范：设计规范-布局与外壳.md §2 —— 只用两级色调，全幅铺满不留边距。

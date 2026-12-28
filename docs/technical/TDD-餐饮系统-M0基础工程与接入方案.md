@@ -38,20 +38,20 @@
 | food-web | food/api/mp、biz、ops及foodclient远程Service接入适配，整体归餐饮 | 依赖food-api/共享认证，不依赖shop-app，不含Mapper或业务规则 |
 | shop-app | 引入food-web，只负责宿主装配与既有认证基础设施 | embedded装配food-core；standalone不打入本地业务实现 |
 
-五模块均位于backend-plugins/shop-industry-food；沿shop-parent/neargo-parent、Java21、Boot4及平台依赖版本。聚合只列模块，子模块直接沿shop-parent，不新建第二套BOM。
+五模块均位于backend-modules/shop-industry-food；沿shop-parent/neargo-parent、Java21、Boot4及平台依赖版本。聚合只列模块，子模块直接沿shop-parent，不新建第二套BOM。
 
-本次按用户要求增加food-web：Controller、接入校验与远程Service适配均随餐饮项目版本交付，shop-app不再持有这些源码。food-web本身是可复用jar，不是第五个独立服务。默认关闭时不注册餐饮路由；宿主构建通过可选依赖引入food-web，嵌入时再装配food-core。
+本次按用户要求增加food-web：Controller、接入校验与远程Service适配均随餐饮项目版本交付，shop-app不再持有这些源码。food-web本身是可复用jar，不是第五个独立服务。默认未打包时不注册餐饮路由；宿主构建通过可选依赖引入food-web，嵌入时再装配food-core。
 
 ### 1.2 精确文件定位
 
 | 根路径（仓库相对） | 内容 |
 |---|---|
-| backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/ | mp/biz/ops三端Controller，源码归餐饮；原完整类名不变 |
-| backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/ | service接口和dto；原签名、字段和包名不变 |
-| backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/ | 餐饮专有内部协议、路径/请求结果；不复制商品/身份/库存Port |
-| backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/ | service/impl、entity、mapper及业务辅助/内部入口 |
-| backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/foodclient/ | FoodClientConfig、impl/RemoteXxxService，沿现有payclient接入形状 |
-| backend-plugins/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/ | FoodApplication、内部安全/启动装配 |
+| backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/ | mp/biz/ops三端Controller，源码归餐饮；原完整类名不变 |
+| backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/ | service接口和dto；原签名、字段和包名不变 |
+| backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/ | 餐饮专有内部协议、路径/请求结果；不复制商品/身份/库存Port |
+| backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/ | service/impl、entity、mapper及业务辅助/内部入口 |
+| backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/foodclient/ | FoodClientConfig、impl/RemoteXxxService，沿现有payclient接入形状 |
+| backend-modules/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/ | FoodApplication、内部安全/启动装配 |
 
 逐API和DTO精确文件已同步[机器类清单](./design/schema/food-module-code-inventory.json)。接口归属食物业务不因物理jar移动而变为新的跨域Port，不另建一组同义AppService。
 
@@ -63,9 +63,9 @@
 
 food-web中的Controller直接依赖food-api中的业务Service接口；embedded装配food-core实现，standalone装配food-web中的RemoteXxxService。远程实现只做协议转换与错误映射，规则仍在独立food-core。mode判断只在装配，不进入业务方法。
 
-使用`shop.food.deployment=embedded|standalone`，沿现有shop.pay.deployment命名；上一版shop.food.mode未实现，本版撤回。shop.food.enabled仍默认false。宿主可选引入food-web及其food-api依赖；embedded构建再引food-core，standalone构建无food-core。两种形态不可同时打入本地业务写者和激活远程写者。
+按[业务模块打包方案](./TDD-餐饮与美业按需打包.md)选择 food-embedded 或 food-standalone。宿主打入 food-web 后自动加载餐饮入口，有 food-core 时调用本地实现，否则访问独立服务。
 
-三端Controller与可扫描组件使用统一enabled条件，既有api/ops profile控制路由存在性。宿主全局扫描当前覆盖ai.neargo.shop：食物本地Mapper必须在全局扫描中排除，再由条件化FoodPersistenceConfiguration绑定主sqlSessionFactory；远程宿主没有食物Mapper Bean。
+三端 Controller 沿用 api/ops profile。宿主全局扫描当前覆盖ai.neargo.shop：食物本地Mapper必须在全局扫描中排除，再由条件化FoodPersistenceConfiguration绑定主sqlSessionFactory；远程宿主没有食物Mapper Bean。
 
 food-server只扫描自己的启动包并导入业务自动配置；未认证的内部请求拒绝。API084的同步入口还需设备/租约可信范围，不能只凭共享密钥跳过业务授权。当前141业务API没有自动变成141个公开独立服务路由。
 
@@ -83,7 +83,7 @@ C/B/平台认证继续全部在主应用：ctk_/btk_/otk_与Realm取原常量；
 
 embedded餐饮复用平台dataSource/sqlSessionFactory/transactionManager；standalone由本进程主连接池连接同商品订单库。food禁止直接写prd/ord/pay/inv表，跨域经权威合同，网络调用不放长本地事务。支付及进销存各自事务，不能被餐饮事务一并回滚。
 
-冻结真源现为backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql。NEXT-04已原字节移动资源、更新工具及活动引用；classpath和SHA-256不变，旧宿主源码不留副本。food-core普通jar及独立server嵌套core jar均验证唯一V1。不执行共享库migrate/repair，已应用环境的Flyway.validate在NEXT-05核验。
+冻结真源现为backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql。NEXT-04已原字节移动资源、更新工具及活动引用；classpath和SHA-256不变，旧宿主源码不留副本。food-core普通jar及独立server嵌套core jar均验证唯一V1。不执行共享库migrate/repair，已应用环境的Flyway.validate在NEXT-05核验。
 
 迁移历史fnb_flyway_history、位置classpath:db/industry/food；发布单元migrate，业务实例默认validate；off只用于关闭/骨架测试，不通过营业就绪。返回FoodSchemaReady非Flyway标记，Flyway仅方法局部实例，避免让平台Flyway退让。核验校验和、失败及pending版本；未知fnb表拒绝自动baseline/repair，clean禁用。
 
@@ -93,7 +93,7 @@ embedded餐饮复用平台dataSource/sqlSessionFactory/transactionManager；stan
 
 | 类/文件 | 职责与目标签名 |
 |---|---|
-| food-core/config/FoodAutoConfiguration、FoodProperties、ConditionalOnFoodEnabled | 自动装配、enabled条件，不持有用户三端安全链 |
+| food-core/config/FoodAutoConfiguration、FoodProperties | 自动装配、迁移配置，不持有用户三端安全链 |
 | food-core/config/FoodPersistenceConfiguration | 条件Mapper扫描；FoodSchemaReady foodSchemaReady(DataSource, FoodProperties)，复用主库和独立历史 |
 | food-core/config/FoodDataScopeRegistration | void register(DataScopeTableRegistry)，只按实际表归属列登记 |
 | food-core/config/FoodPortConfiguration | 核心商品/订单事实SPI唯一实现检查，不重复既有StoreDirectoryPortImpl |
@@ -117,7 +117,7 @@ embedded餐饮复用平台dataSource/sqlSessionFactory/transactionManager；stan
 | 单元 | 输出 | 验收 |
 |---|---|---|
 | 01 | 五模块POM、food-api契约布局、food-web、仅内部food-server | 沿平台版本和依赖方向；无用户鉴权副本 |
-| 02 | 餐饮food-web三端Controller接入、宿主挂载及enabled、embedded/standalone装配 | 同一路由只有平台一份；远程宿主无food-core实现 |
+| 02 | 餐饮food-web三端Controller接入、宿主挂载及embedded/standalone装配 | 同一路由只有平台一份；远程宿主无food-core实现 |
 | 03 | 主库/Mapper/迁移标记/V1资源唯一性 | 专用food校验不写core；不使平台Flyway退让 |
 | 04 | 餐饮typed内部服务合同、FOOD服务名/寻址、已有事实SPI适配 | 平台授权范围经内部调用正确传播；非法范围拒绝 |
 | 05 | 独立PAY订单收退款与独立进销存StockPort合同核验及缺口拆项 | 列明实际可用/缺失；未交付保持营业就绪阻塞，不当作已支持 |
@@ -135,7 +135,7 @@ embedded餐饮复用平台dataSource/sqlSessionFactory/transactionManager；stan
 
 #### 文件定位与全局约束
 
-本节`R`是仓库根下`backend-plugins/shop-industry-food`，`A=R/food-api/src/main/java/ai/neargo/shop/food`，`W=R/food-web/src/main/java/ai/neargo/shop/food`，`D=R/food-core/src/main/java/ai/neargo/shop/food`，`S=R/food-server/src/main/java/ai/neargo/shop/food/server`。测试根统一为`R/<模块>/src/test/java/ai/neargo/shop/food/scenario`，architecture类可放原清单约定的architecture包；别名与文件名组合是确定的目标路径，不表示已创建。
+本节`R`是仓库根下`backend-modules/shop-industry-food`，`A=R/food-api/src/main/java/ai/neargo/shop/food`，`W=R/food-web/src/main/java/ai/neargo/shop/food`，`D=R/food-core/src/main/java/ai/neargo/shop/food`，`S=R/food-server/src/main/java/ai/neargo/shop/food/server`。测试根统一为`R/<模块>/src/test/java/ai/neargo/shop/food/scenario`，architecture类可放原清单约定的architecture包；别名与文件名组合是确定的目标路径，不表示已创建。
 
 遵守五模块、Java21、平台父POM/第三方版本管理、原包名/类名/141业务API、BaseEntity/ApiResult/PageData/权限与业务号；无Repository、无餐饮账号/商品/订单/资金副本。Controller归food-web，Impl本域Mapper，跨域Port唯一。全部任务共用以下红绿循环：写命名失败测试并确认目标行为红灯→实现最小文件集→同一命令通过且目标测试实际执行>0→必要零售回归/关键守卫消融→只提交本任务文件并回填§6。业务断言须到达被测分支，不能把环境或编译失败算业务红灯。
 
@@ -152,12 +152,12 @@ embedded餐饮复用平台dataSource/sqlSessionFactory/transactionManager；stan
 
 #### NEXT-02：互不依赖的Web/业务装配开关（FND-01）
 
-**文件：** `D/config/FoodAutoConfiguration.java`、`FoodProperties.java`、`ConditionalOnFoodEnabled.java`；`W/config/FoodWebAutoConfiguration.java`及仅Web使用的条件注解；core与web各自`src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`。测试food-web的`FoodWebIsolationTest.java`和food-core的`FoodConditionalWiringTest.java`。
+**文件：** `D/config/FoodAutoConfiguration.java`、`FoodProperties.java`；`W/config/FoodWebAutoConfiguration.java`及远程调用条件 `ConditionalOnRemoteFood.java`；core与web各自`src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`。测试food-web的`FoodWebIsolationTest.java`和food-core的`FoodConditionalWiringTest.java`。
 
-**消费/产出：** 使用NEXT-01的构件；产出enabled默认关闭、api/ops路由装配以及现有embedded/standalone选择的约束，无新增配置键。
+**消费/产出：** 使用NEXT-01的构件；默认不打包、api/ops路由装配以及现有embedded/standalone选择的约束，无新增配置键。
 
-- [x] 写`loadWebWithoutFoodCore`、`disabledFoodRegistersNoComponents`、`disableApiRoutesInOpsProfile`：web测试classpath没有food-core仍能装配，关闭时不注册餐饮Controller/Mapper/Job；原共享认证仍有效。
-- [x] food-web不得引用core中的FoodProperties或ConditionalOnFoodEnabled。Web自己的声明条件读取既有`shop.food.enabled`/deployment；不为复用一个注解引入整个业务实现jar，不增加相同完整类名。
+- [x] 写`loadWebWithoutFoodCore`、`disableApiRoutesInOpsProfile`：web测试classpath没有food-core仍能装配，未打包时不注册餐饮Controller/Mapper/Job；原共享认证仍有效。
+- [x] food-web 不依赖 food-core，通过 ConditionalOnRemoteFood 选择远程适配。
 - [x] core/web分开登记自动配置与imports；条件覆盖宿主默认扫描可能发现的组件，不只给最外层配置类加条件。只准备本切片实际用到的Bean。 使用src/test专用C/B/ops探针验证profile/开关的正反两面，探针不进入生产jar；NEXT-09再用真实Controller复验，不能因当前业务路由尚未创建而得到空集假绿。
 - [x] 定向测试通过并检查无额外用户登录/安全链；提交建议：`feat(food): add isolated web and domain wiring`。
 
@@ -208,7 +208,7 @@ embedded餐饮复用平台dataSource/sqlSessionFactory/transactionManager；stan
 | 文件 | 当前职责 |
 |---|---|
 | `food-web/.../api/FoodRequestScopeValidator.java` | 只核对可信主体/门店、已读取资源归属、原始请求门店头；不复制BizContext |
-| `food-web/.../config/FoodWebAutoConfiguration.java` | 在原有enabled/profile条件下提供上述无状态校验器 |
+| `food-web/.../config/FoodWebAutoConfiguration.java` | 按端角色提供上述无状态校验器 |
 | `food-core/.../config/FoodWriteGuardConfiguration.java` | 条件复用已有IdempotencyService/共享Mapper及主事务模板；提供限定名foodOutboxPublisher，缺统一源时拒绝，不另建Outbox运行时 |
 | `food-core/.../config/FoodAutoConfiguration.java` | 导入本轮写入基础接线，off不注册 |
 | `food-web/.../scenario/FoodStoreScopeTest.java` | 用原有认证/经营上下文过滤器与PermChecker验证请求边界，探针只在test |
@@ -388,7 +388,7 @@ TableAreaResultVO setStatusTableArea(String entityNo, String currentStoreNo, Str
 - [x] 5. 写实际B端权限/参数及内部typed HTTP测试，先失败，再装配两部署路径；错误沿原400/403/404/409，无写重试或降级。
 - [x] 6. 常规reactor、一次性MySQL、宿主三形态和设计守卫；消融范围或版本保护必须变红；恢复再跑绿色套件，审查后只提交本轮文件。
 
-**验证命令：** JDK21、mvn -o；餐饮reactor `mvn -o -f backend-plugins/shop-industry-food/pom.xml verify`；MySQL `python3 scripts/verify-food-primary-mysql.py`；宿主 `mvn -o -f backend/pom.xml -pl shop-app -am test -Dtest=FoodEmbeddedWiringTest -Dsurefire.failIfNoSpecifiedTests=false`，分别默认、food-embedded和food-standalone。使用任务私有Maven缓存，避免共享SNAPSHOT串包。
+**验证命令：** JDK21、mvn -o；餐饮reactor `mvn -o -f backend-modules/shop-industry-food/pom.xml verify`；MySQL `python3 scripts/verify-food-primary-mysql.py`；宿主 `mvn -o -f backend/pom.xml -pl shop-app -am test -Dtest=FoodEmbeddedWiringTest -Dsurefire.failIfNoSpecifiedTests=false`，分别默认、food-embedded和food-standalone。使用任务私有Maven缓存，避免共享SNAPSHOT串包。
 
 **审查修正：** 原审计列继续保存前后指纹，现有Outbox事件同时保存before/after业务快照及reason，以operationNo关联审计，满足名称、排序和状态前后值可追溯；不新增表。审查指出仅指纹无法恢复旧值，补充真实payload断言观察RED→GREEN，回滚测试确认已flush事件与业务写入全撤销。
 
@@ -534,10 +534,10 @@ TBL-06的独立可交付部分为API107预约查询：ReservationService/Impl、
 mvn -o -N -f backend/pom.xml install
 mvn -o -f backend/pom.xml -pl shop-base-auth,shop-store-mybatis,svc-client,job/job-api -am install
 # 单任务目标测试；示例在对应文件创建后执行
-mvn -o -f backend-plugins/shop-industry-food/pom.xml -pl food-web -am test -Dtest=FoodWebIsolationTest -Dsurefire.failIfNoSpecifiedTests=false
-mvn -o -f backend-plugins/shop-industry-food/pom.xml -pl food-core -am test -Dtest=TableServiceTest -Dsurefire.failIfNoSpecifiedTests=false
+mvn -o -f backend-modules/shop-industry-food/pom.xml -pl food-web -am test -Dtest=FoodWebIsolationTest -Dsurefire.failIfNoSpecifiedTests=false
+mvn -o -f backend-modules/shop-industry-food/pom.xml -pl food-core -am test -Dtest=TableServiceTest -Dsurefire.failIfNoSpecifiedTests=false
 # 构建收口，核对Surefire/Failsafe报告，不把未选中测试当作通过
-mvn -o -f backend-plugins/shop-industry-food/pom.xml verify
+mvn -o -f backend-modules/shop-industry-food/pom.xml verify
 ```
 
 每个任务使用同一模板替换模块和测试类；指定Class#method时按实际Surefire规则执行，目标测试报告必须出现命名场景且数量>0。NEXT-01的架构测试在food-server测试模块；NEXT-03宿主装配测试在shop-app，使用宿主对应构建入口，不在不存在的模块运行测试。
@@ -575,7 +575,7 @@ M0-A可先用隔离配置上下文测试；真实jar、数据库和独立服务�
 
 完成五模块工程及NEXT-02/03装配后，将V1原字节归入food-core。移动前后SHA-256为 `215d76bf3a1c23aefc31bbbaa1eea25fd62c7bad3d7eb9123f5a84f0cc347aa9`；classpath位置、版本、历史表不变。增加构建后实际jar及嵌套jar校验，生成器同时固定已应用字节摘要，拒绝设计/SQL一起变更来回写V1。
 
-NEXT-04实际验证：Java38项通过（含3项verify阶段资源检查）；Node设计/DDL15项通过；冻结DDL检查通过；一次性无网络MySQL用冻结文件建73表并验证关系、去重、配额及容量约束。未访问共享库或更改既有迁移历史；NEXT-03独立schema失败仍单列，未通过本轮跳过掩盖。完整说明见[餐饮工程README](../../backend-plugins/shop-industry-food/README.md)。
+NEXT-04实际验证：Java38项通过（含3项verify阶段资源检查）；Node设计/DDL15项通过；冻结DDL检查通过；一次性无网络MySQL用冻结文件建73表并验证关系、去重、配额及容量约束。未访问共享库或更改既有迁移历史；NEXT-03独立schema失败仍单列，未通过本轮跳过掩盖。完整说明见[餐饮工程README](../../backend-modules/shop-industry-food/README.md)。
 
 
 ### NEXT-05 实施回填 · 2026-10-20
@@ -584,7 +584,7 @@ NEXT-04实际验证：Java38项通过（含3项verify阶段资源检查）；Nod
 默认只读 validate，只有显式发布 migrate；局部餐饮Flyway对象不作为Bean，不抑制core初始化。只提前实现桌区实体/Mapper并注册真实entity_no，无空Service/Controller。
 常规reactor44项实际通过；另以一次性MySQL执行15项core+1项真实server测试，覆盖回滚、真正并发CAS、数据域、Flyway共存与异常拒绝。宿主默认、embedded、standalone定向均通过；共享持久层5项通过。两项NEXT-03独立schema失败仍未修复，不声称全backend通过。
 已有主库只读validate：MariaDB12.2.2，餐饮V1历史/字段有效；两份history校验前后完全一致，未migrate/repair。业务ready=false，缺sys_idempotent.request_hash和V471 Outbox字段/唯一键/三表，须由平台原迁移流程另行升级。本任务只完成接线与如实阻断，不代跑核心迁移。
-审查发现JDBC表名下划线通配符可能并入相似表字段，回归先失败后修复为精确表名过滤。详细配置、命令、收据、裁定与代价见[餐饮工程README](../../backend-plugins/shop-industry-food/README.md#next-05-主库事务与独立迁移校验--2026-10-20)。
+审查发现JDBC表名下划线通配符可能并入相似表字段，回归先失败后修复为精确表名过滤。详细配置、命令、收据、裁定与代价见[餐饮工程README](../../backend-modules/shop-industry-food/README.md#next-05-主库事务与独立迁移校验--2026-10-20)。
 
 
 ### NEXT-06 基础接线回填 · 2026-10-20
@@ -594,7 +594,7 @@ NEXT-04实际验证：Java38项通过（含3项verify阶段资源检查）；Nod
 保留原IdempotencyService/SysIdempotentMapper，缺省才补独立进程装配；限定名foodOutboxPublisher只委托既有统一PLATFORM源，缺源明确拒绝，不造第二套运行时或legacy fallback。
 常规reactor70项执行通过；一次性MySQL另执行15主库+13写入基础+1真实server，29项通过且无跳过，真实事件flush后再失败也验证数据库回滚。消融原始门店头比较后1项断言失败，恢复后完整通过；宿主三形态定向回归通过，独立审查无遗留项。
 **NEXT-06只标基础接线完成**：当前scope探针、固定摘要、source/intent/audit夹具均非营业实现；缺key拒绝、typed规范化摘要、真实fnb_action_log/业务意图与事件原子写入，保留在NEXT-08/09验收，不用通用测试关闭这些AC。
-操作域、摘要、事务调用规则及本轮裁定见[餐饮工程README](../../backend-plugins/shop-industry-food/README.md)。本轮不访问/升级现有ai_shop；NEXT-05记录的core381前置缺项仍未处理。
+操作域、摘要、事务调用规则及本轮裁定见[餐饮工程README](../../backend-modules/shop-industry-food/README.md)。本轮不访问/升级现有ai_shop；NEXT-05记录的core381前置缺项仍未处理。
 
 
 ### NEXT-07 源码合同核验回填 · 2026-10-20

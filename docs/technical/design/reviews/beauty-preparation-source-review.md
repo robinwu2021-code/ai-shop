@@ -10,7 +10,7 @@ This is a source-stage review. I did not execute Maven, tests, SQL, DB, HTTP, ap
 
 ## Important 1 — final HUMAN evidence IO has no subsequent current-SELF check
 
-**Location:** `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceTaskStockPreparationCoordinator.java:208-217`, especially line 210.
+**Location:** `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceTaskStockPreparationCoordinator.java:208-217`, especially line 210.
 
 `prepareAcceptedOriginal` calls `access.requireSame` at line 208, then performs `provider.queryOriginalEvidence` at line 210, then calls `apply` without another current-SELF check. `apply` protects local source/fence/companion epochs, but does not recheck the live personnel/membership link. The last call is explicitly a MACHINE evidence operation, so it does not independently check HUMAN permissions either.
 
@@ -24,7 +24,7 @@ This is a source-stage review. I did not execute Maven, tests, SQL, DB, HTTP, ap
 
 ## Important 2 — aggregate RETAINED is accepted without binding its component proofs to this lookup/roster
 
-**Location:** `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceTaskStockPreparationCoordinator.java:574-602`, especially lines 588-599. The standalone adapter's `RemoteServiceExecutionPreparationPort.java:163-177` also checks only outer aggregate coordinates/hash, so it does not close this gap.
+**Location:** `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceTaskStockPreparationCoordinator.java:574-602`, especially lines 588-599. The standalone adapter's `RemoteServiceExecutionPreparationPort.java:163-177` also checks only outer aggregate coordinates/hash, so it does not close this gap.
 
 The validator checks correct outer reference/retention/request/route coordinates, a non-null roster hash and a nonempty list whose wrapper statuses are RETAINED. It then validates whichever nested platform/inventory/not-applicable proof is present. It never checks that the nested component's original equals `lookup`, that wrapper kind/no/hash agrees with that nested proof, that nested receipt outcome agrees with the wrapper, or that the exact authority roster is present without missing/duplicate/substituted components. The inventory branch does not validate the nested receipt schema/hash/coordinates/outcome at all, only the proof. `ownerRosterHash` is checked for non-null only.
 
@@ -38,7 +38,7 @@ The validator checks correct outer reference/retention/request/route coordinates
 
 ## Important 3 — native fault/pin fixture requirement is not represented by the new fixtures
 
-**Locations:** `backend/shop-app/src/test/java/ai/neargo/shop/scenario/DualExecutionStockRetentionIT.java:145-184` and `:188-212`; `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/service/impl/ServiceTaskPreparationServiceImplTest.java:24-40`.
+**Locations:** `backend/shop-app/src/test/java/ai/neargo/shop/scenario/DualExecutionStockRetentionIT.java:145-184` and `:188-212`; `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/service/impl/ServiceTaskPreparationServiceImplTest.java:24-40`.
 
 The two new malformed-route tests replace `routes.dueGroup` with Mockito lists containing mutated copies. In the first case the physical route's bytes are healthy; only the returned copy contains `"{"`. In the second, the malformed row's fabricated id does not exist, so the expected failed CAS is predetermined. They exercise branch isolation and (in the first case) native retry SQL against a healthy original, but do not establish selection/read/isolation of an actually malformed persisted source. The first test also disables PLATFORM retain/query before first pin; `prepared(false)` supplies DUAL with an untracked/empty inventory subset, so it has no established real owner pin to preserve and asserts no physical pin rows. `realStockRetainedStillCannotStart` only constructs a DTO, and does not exercise the native retained preparation path.
 

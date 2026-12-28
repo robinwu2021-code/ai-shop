@@ -94,7 +94,7 @@
 
 触发：`GET /biz/x/food/stores/{storeNo}/kitchen/tasks?stationNo=HOT&status=SERVED`，存在已上菜历史任务仍返回空；VOIDED同样如此。
 
-证据：[BizKitchenTaskController](../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java) 第60行允许SERVED/VOIDED，第61行固定传`batchNo=null`；[KitchenTaskServiceImpl](../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/KitchenTaskServiceImpl.java) 第441行将其解释为活动队列，第468行排除关闭ticket，第483～486行排除SERVED/VOIDED任务。独立代理转发相同参数，不能消除此差异。
+证据：[BizKitchenTaskController](../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java) 第60行允许SERVED/VOIDED，第61行固定传`batchNo=null`；[KitchenTaskServiceImpl](../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/KitchenTaskServiceImpl.java) 第441行将其解释为活动队列，第468行排除关闭ticket，第483～486行排除SERVED/VOIDED任务。独立代理转发相同参数，不能消除此差异。
 
 既有KitchenQueueMapperTest静态用例也区分了“batchNo为空只返回活动任务”和“指定batch可读历史”；尚无该Controller终态筛选的运行回归证据。本次未执行测试，不宣称已运行复现。
 
@@ -104,9 +104,9 @@
 
 **类型：功能说明问题，已在已交付功能说明中收敛。**
 
-原说明把桌位预约和“按餐段与产能约束受理”写为同一路径。实际[ReservationServiceImpl](../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ReservationServiceImpl.java) 第175行create及第415行allocate只校验未来时间、桌台版本、容量、占用及重叠，不读取接单slot。闭店时段或独立接单slot已满时，仍可能创建没有桌位冲突的预约。
+原说明把桌位预约和“按餐段与产能约束受理”写为同一路径。实际[ReservationServiceImpl](../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ReservationServiceImpl.java) 第175行create及第415行allocate只校验未来时间、桌台版本、容量、占用及重叠，不读取接单slot。闭店时段或独立接单slot已满时，仍可能创建没有桌位冲突的预约。
 
-[ServiceSlotServiceImpl](../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ServiceSlotServiceImpl.java) 第244行reserve另行校验OPEN、截止及容量。修订后明确：桌位资源预约与定时点餐产能是两套约束，不能从预约CONFIRMED推断已承诺接单产能。若产品要求预约即占产能，需要单独接通创建、变更、取消及到店时的产能生命周期。
+[ServiceSlotServiceImpl](../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ServiceSlotServiceImpl.java) 第244行reserve另行校验OPEN、截止及容量。修订后明确：桌位资源预约与定时点餐产能是两套约束，不能从预约CONFIRMED推断已承诺接单产能。若产品要求预约即占产能，需要单独接通创建、变更、取消及到店时的产能生命周期。
 
 ### A03 端能力与流程颗粒度说明
 

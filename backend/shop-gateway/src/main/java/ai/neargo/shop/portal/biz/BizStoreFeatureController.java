@@ -42,7 +42,7 @@ public class BizStoreFeatureController {
     @PreAuthorize("@perm.merchantAccount()")
     @GetMapping("/biz/business-types/{typeCode}/feature-matrix")
     public Matrix matrix(@PathVariable String typeCode) {
-        return StoreFeatureMatrix.forBusinessType(queries.plans(ShopCommerceActorAdapter.current(), typeCode));
+        return StoreFeatureMatrix.PACKAGED.forBusinessType(queries.plans(ShopCommerceActorAdapter.current(), typeCode));
     }
 
     /** 当前用户在当前门店每个功能的状态与下一步（工作台入口、锁定态） */
@@ -55,7 +55,7 @@ public class BizStoreFeatureController {
                 : queries.plans(actor, store.businessTypeCode());
         // 经营类型没有已发布方案（旧店常见）：不按行业过滤，免得旧店一个入口都没有
         if (catalog != null && (catalog.plans() == null || catalog.plans().isEmpty())) catalog = null;
-        return StoreFeatureMatrix.forStore(store, catalog, BizContext.current().effectivePerms(),
+        return StoreFeatureMatrix.PACKAGED.forStore(store, catalog, BizContext.current().effectivePerms(),
                 payActivation(store.storeNo()));
     }
 

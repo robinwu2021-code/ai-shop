@@ -129,13 +129,13 @@ async function aliases(selection) {
     assert(ready, 'Task59 owned MySQL startup failed');
     const address = docker(['port', name, '3306/tcp']);
     assert.match(address, /^127\.0\.0\.1:[0-9]+$/);
-    const module = join(root, 'backend-plugins/shop-industry-beauty/beauty-core');
+    const module = join(root, 'backend-modules/shop-industry-beauty/beauty-core');
     const reports = [...new Set(selection.selectors.map(value => value.split('#')[0]))].map(test => ({test,
       path: join(module, 'target/surefire-reports/TEST-ai.neargo.shop.beauty.scenario.' + test + '.xml')}));
     for (const report of reports) { rmSync(report.path, {force: true}); }
     const jdbc = 'jdbc:mysql://' + address + '/mysql?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC';
     const args = ['-o', '-Dmaven.repo.local=/tmp/codex-beauty-bm01-m2', '-f',
-      join(root, 'backend-plugins/shop-industry-beauty/pom.xml'), '-pl', 'beauty-core', '-am', 'test',
+      join(root, 'backend-modules/shop-industry-beauty/pom.xml'), '-pl', 'beauty-core', '-am', 'test',
       '-Dtest=' + selection.selectors.join(','), '-Dsurefire.failIfNoSpecifiedTests=false', '-Dbeauty.test.admin-url=' + jdbc];
     const log = createWriteStream(join(evidence, 'maven.log'));
     const child = spawn('mvn', args, {cwd: root, env: environment, stdio: ['ignore', 'pipe', 'pipe']});
@@ -259,8 +259,8 @@ async function deployment(selection) {
     docker(['image', 'inspect', 'mysql:9.7.2']);
     // Resolve/install current code before any child application starts; no stale local jar may satisfy the fixture.
     await maven(['-f', join(root, 'backend/pom.xml'), 'install', '-DskipTests'], 'install-backend');
-    await maven(['-f', join(root, 'backend-plugins/shop-industry-beauty/pom.xml'), 'install', '-DskipTests'], 'install-beauty');
-    const hostModule = join(root, 'backend/shop-app'), serverModule = join(root, 'backend-plugins/shop-industry-beauty/beauty-server');
+    await maven(['-f', join(root, 'backend-modules/shop-industry-beauty/pom.xml'), 'install', '-DskipTests'], 'install-beauty');
+    const hostModule = join(root, 'backend/shop-app'), serverModule = join(root, 'backend-modules/shop-industry-beauty/beauty-server');
     const hostProfile = '-Pbeauty-' + (selection.mode === 'owners' ? 'embedded' : selection.mode);
     let hostClasspath, serverClasspath;
     if (selection.mode !== 'owners') {
@@ -368,7 +368,7 @@ async function deployment(selection) {
       const log = createWriteStream(join(evidence, label + '.log'));
       const args = ['-Xmx640m', '-cp', classpath, main, '--server.address=127.0.0.1', '--server.port=' + port,
         '--spring.datasource.url=' + jdbc(database), '--spring.datasource.username=root', '--spring.flyway.enabled=false',
-        '--shop.beauty.enabled=true', '--shop.beauty.deployment=' + selection.mode, '--shop.beauty.migration.mode=migrate',
+        '--shop.beauty.migration.mode=migrate',
         '--shop.seed.enabled=false', '--shop.inventory.enabled=false', '--shop.auth.token-store=memory', '--shop.pay.deployment=standalone',
         '--shop.beauty.publication.archive-only=true', '--shop.catalog.publication.archive-only=true',
         '--shop.personnel.publication.archive-only=true', '--shop.resource.publication.archive-only=true',

@@ -29,7 +29,7 @@ import { describe, expect, it } from "vitest";
 const ROOT = join(import.meta.dirname, "../../..");
 const INV_ENUMS = join(
   ROOT,
-  "backend/shop-inventory/src/main/java/ai/neargo/shop/inventory/support/InvEnums.java",
+  "backend/inventory/inventory-domain/src/main/java/ai/neargo/inventory/domain/support/InvEnums.java",
 );
 const LOCALES = ["zh-CN", "en", "ar"] as const;
 

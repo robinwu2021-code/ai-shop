@@ -2,6 +2,7 @@
 import { onHide, onLaunch, onShow } from "@dcloudio/uni-app";
 import { configureShell } from "@ai-shop/ui/shell";
 import { startUnreadPolling, stopUnreadPolling, unreadCount } from "@/stores/messages";
+import { guardModuleNavigation } from "@shared/ports/module-navigation";
 import { initPush } from "@shared/ports/push";
 import { ROUTES, TABS, TAB_ROUTES } from "@/shared/nav";
 import { useThemeStore } from "@ai-shop/ui/stores/theme";
@@ -19,6 +20,7 @@ import { readAutomationTicket } from "@/shared/automation-ticket";
 const { t } = useI18n();
 
 onLaunch(() => {
+  guardModuleNavigation(() => useMerchantStore().businessModules);
   // B 端外壳的角标只有一个：「我的」上的未读消息数（新订单/售后/评价的落点）。
   // 切语言后各页 onShow 自然重取服务端文案，不需要额外副作用
   // defaultSkin=brand：B 端第一次打开就是品牌红（虹选）。已经切过皮肤的用户不受影响 ——
@@ -175,6 +177,12 @@ onLaunch(() => {
 // 回前台立即刷一次 —— 商家最常见的动作就是「听见手机响，点亮屏幕看一眼」
 onShow(startUnreadPolling);
 onHide(stopUnreadPolling);
+let backgrounded = false;
+onHide(() => { backgrounded = true; });
+onShow(() => {
+  if (backgrounded) void useMerchantStore().loadScope();
+  backgrounded = false;
+});
 </script>
 
 <style>

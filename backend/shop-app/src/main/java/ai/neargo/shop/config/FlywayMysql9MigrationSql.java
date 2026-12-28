@@ -1,19 +1,15 @@
 package ai.neargo.shop.config;
 
+import ai.neargo.shop.common.jdbc.LegacyTableCollation;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
-import java.util.regex.Matcher;
 
 /** Wire-only adaptation of frozen historical DDL; resolved Flyway resource checksums stay intact. */
 final class FlywayMysql9MigrationSql {
-    private static final Pattern COLLATION = Pattern.compile(
-            "'(?:''|\\\\.|[^'\\\\])*'|\"(?:\"\"|\\\\.|[^\"\\\\])*\"|`(?:``|[^`])*`"
-                    + "|/\\*[\\s\\S]*?\\*/|--[^\\r\\n]*|#[^\\r\\n]*"
-                    + "|(\\bCOLLATE\\s*=?\\s*)utf8mb4_uca1400_ai_ci\\b", Pattern.CASE_INSENSITIVE);
     private static final String IDENTIFIER = "(`?[a-zA-Z0-9_]+`?)";
     private static final Pattern LEADING_COMMENTS = Pattern.compile(
             "(?s)\\A(?:\\s+|--[^\\r\\n]*(?:\\r?\\n|$)|/\\*.*?\\*/)*");
@@ -32,15 +28,7 @@ final class FlywayMysql9MigrationSql {
     private FlywayMysql9MigrationSql() {}
 
     static String rewrite(Connection connection, String sql) throws SQLException {
-        var matcher = COLLATION.matcher(sql);
-        var changed = new StringBuilder();
-        while (matcher.find()) {
-            String replacement = matcher.group(1) == null
-                    ? matcher.group() : matcher.group(1) + "utf8mb4_0900_ai_ci";
-            matcher.appendReplacement(changed, Matcher.quoteReplacement(replacement));
-        }
-        matcher.appendTail(changed);
-        String adapted = changed.toString();
+        String adapted = LegacyTableCollation.MYSQL_DEFAULT.adapt(sql);
         String statement = LEADING_COMMENTS.matcher(adapted).replaceFirst("");
         var create = CREATE_INDEX.matcher(statement);
         if (create.matches()) {

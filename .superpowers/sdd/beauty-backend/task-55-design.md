@@ -327,17 +327,17 @@ WorkOrderCoordinator不依赖AppointmentService/ReceptionService；AppointmentMa
 node scripts/verify-beauty-persistence.mjs --reception-only
 node scripts/verify-beauty-persistence.mjs --appointment-business-only
 node scripts/verify-beauty-persistence.mjs --appointment-migrations-only
-mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-plugins/shop-industry-beauty/pom.xml test
+mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-modules/shop-industry-beauty/pom.xml test
 node scripts/check-sql-portability.mjs
 python3 scripts/gen-beauty-database-design.py
 python3 scripts/gen-beauty-java-method-design.py
 ```
 
-`--reception-only`是本任务将追加的显式四套IT选择（不是现有可用参数）；host真实身份桥接新增同一次性native DB runner入口并传入Task54所需配置，只跑BeautyReceptionIdentityIT，不能把H2执行误称原生。实际JDK/测试选项在实施报告写完整命令。结构/三语/生成物守卫按既有脚本范围跑，BeautyArchitectureTest明确扫插件模块，新ErrorCode三语同补；无finance金额断言。HTTP/controller覆盖不在55声称范围。
+`--reception-only`是本任务将追加的显式四套IT选择（不是现有可用参数）；host真实身份桥接新增同一次性native DB runner入口并传入Task54所需配置，只跑BeautyReceptionIdentityIT，不能把H2执行误称原生。实际JDK/测试选项在实施报告写完整命令。结构/三语/生成物守卫按既有脚本范围跑，BeautyArchitectureTest明确扫业务模块，新ErrorCode三语同补；无finance金额断言。HTTP/controller覆盖不在55声称范围。
 
 ## 10. 文件责任与四个可审查子步骤
 
-准确根：`backend-plugins/shop-industry-beauty`；API包 `ai.neargo.shop.beauty.service`、`dto`；core包 `ai.neargo.shop.beauty.service.impl`、`policy`、`entity`、`mapper`、`config`、`job`。§2/§3/§4枚举的新类均一文件一public类型；内部payload/准备record放相应helper内，不新造同义Command链。
+准确根：`backend-modules/shop-industry-beauty`；API包 `ai.neargo.shop.beauty.service`、`dto`；core包 `ai.neargo.shop.beauty.service.impl`、`policy`、`entity`、`mapper`、`config`、`job`。§2/§3/§4枚举的新类均一文件一public类型；内部payload/准备record放相应helper内，不新造同义Command链。
 
 **55A 身份引用、接待操作与到店码（可独立审查）**
 

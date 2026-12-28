@@ -18,7 +18,7 @@ Only the two requested design/report files were written. No product/test/SQL fil
 
 ## Audited facts and file:line evidence
 
-All paths below are relative to the sole worktree. `B=backend-plugins/shop-industry-beauty`; `J=src/main/java/ai/neargo/shop` as in design.
+All paths below are relative to the sole worktree. `B=backend-modules/shop-industry-beauty`; `J=src/main/java/ai/neargo/shop` as in design.
 
 | Fact | Source evidence | Design consequence |
 |---|---|---|
@@ -62,7 +62,7 @@ The design's §10 extracts exact existing record components/source lines for 27 
 
 Design §6 maps AC1–20 to exact new selectors and provider boundaries, §9 names serialization/blank-token supplemental selectors and six execution units. The native runner is a new Task59-only strict allowlist and serial self-owned resource harness; it does not silently fix old Task57 M1. It uses cached mysql:9.7.2/normal disk64M/colima-hxkey-tests, MemAvailable>=524288KiB, random loopback/UUID, env secrets and finally-owned cleanup. Native XML must be fresh, nonzero and0skips.
 
-No tests/builds ran in this design phase; all RED/GREEN/ablation commands/selectors are planned. Task60 packaged artifacts/config/process deployment/upgrade/whole-branch review remain unclaimed. Old FQN/store-job/DOMAINS/parser/V506/SQL-plugin/registry/label/generated/warning debts and Task57/58 M1 are explicitly carried.
+No tests/builds ran in this design phase; all RED/GREEN/ablation commands/selectors are planned. Task60 packaged artifacts/config/process deployment/upgrade/whole-branch review remain unclaimed. Old FQN/store-job/DOMAINS/parser/V506/SQL module/registry/label/generated/warning debts and Task57/58 M1 are explicitly carried.
 
 ## Read-only completion verification
 
@@ -128,9 +128,9 @@ Approval history: the first bounded runner insertion command was automatically r
 
 Unit6 metadata audit found the approved AppointmentService unsupported default removal was omitted even though both real implementations already override it. Compiling contract RED1/1/0/0 task-59-unit6-default-red.log, archived unit6-default-red, verifies the method still default; required abstract declaration restores the approved contract. GREEN full assembly2/0/0/0 task-59-unit6-default-green.log. No new capability or fallback added. Metadata now records actual18 public mappings/19 SERVER/4 reverse HOST methods while retaining160 targets; target descriptors remain candidates outside delivered scope.
 
-Permission registry ruling: actual BizEndpointPermTest scanners walk backend only and do not include backend-plugins. Task59 does not add false REQUIRED single-permission or PUBLIC grants, nor fix the four preexisting stale registry rows. Actual composite policy is recorded in Task59 source metadata and exercised by protocol/native policy tests; optional generated B role tables therefore unchanged. No new runtime role grant.
+Permission registry ruling: actual BizEndpointPermTest scanners walk backend only and do not include backend-modules. Task59 does not add false REQUIRED single-permission or PUBLIC grants, nor fix the four preexisting stale registry rows. Actual composite policy is recorded in Task59 source metadata and exercised by protocol/native policy tests; optional generated B role tables therefore unchanged. No new runtime role grant.
 
-Unit6 finite plugin regression task-59-unit6-plugin-regression.log:12 selected classes,62/0/0/0, archived task-59-evidence/unit6-plugin-regression/summary.json with every XML SHA. This includes actual Task59 privacy captured-output/context DataScope restoration, all strict ingress/adapter/assembly, old booking protocol, architecture13 and deployment-contract8; latter is contract evidence, not launched deployment. Two HOST owner classes named on that plugin command do not exist in the plugin reactor and were separately run in the HOST command, not counted here.
+Unit6 finite business module regression task-59-unit6-plugin-regression.log:12 selected classes,62/0/0/0, archived task-59-evidence/unit6-plugin-regression/summary.json with every XML SHA. This includes actual Task59 privacy captured-output/context DataScope restoration, all strict ingress/adapter/assembly, old booking protocol, architecture13 and deployment-contract8; latter is contract evidence, not launched deployment. Two HOST owner classes named on that business module command do not exist in the business module reactor and were separately run in the HOST command, not counted here.
 
 Unit6 finite HOST/shared task-59-unit6-host-regression.log:31 actually executed, all zero failure/error; CheckoutCashPermissionFlowTest3 additionally skipped by its native-only annotation, explicitly not accepted. XML archive unit6-host-regression includes skip evidence. Root approved extending only this runner with exact owners mode for CheckoutCashPermissionFlowTest and BeautySourceCheckoutIT native integration, because the old runner puts secrets in argv and is not owned for M1 repair. Owners mode uses platform V538 structural fixture + original539/540, never claims complete historical replay, and never launches deployment children. Exact selector RED6/1fail then GREEN7/0fail/0skip in unit6-owner-selector logs includes unknown/empty/cross-mode/plus malformed rejection with empty PATH before resource tools.
 
@@ -173,7 +173,7 @@ Native owner GREEN: task-59-unit6-owners-native.log; exact /tmp/task59-evidence/
 
 Native core GREEN: task-59-unit6-core-native.log; exact /tmp/task59-evidence/aliases-3a2f5df3-8364-4340-9593-398aeb034105/{maven.log,ReceptionBusinessIT.xml,ServiceSubmissionIT.xml,WorkOrderBillIT.xml,ServiceSourceObservationIT.xml,summary.json},33/0/0/0. Both mandatory Task58 NB1 selectors executed (3 parameterized cases combined), owner authorization failure1, observation7, reception22. Current MySQL9.7/newer-than-Flyway-verified8.1 warning preserved; known bean-postprocessor early-instantiation warnings and javac processing notes remain visible in archived logs, not suppressed or claimed resolved.
 
-Final frozen SQL evidence is task-59-evidence/frozen-sql-final.json: all8 beauty files and platform539/540 have original lengths/hashes and exact byte equality to40541bb74019fa76a379ce7ace9f95da2a298138. No new migration exists. Task60 debts including old ops FQN/store-job/DOMAINS/parser/V506/SQL-plugin checks/four stale B registry/labels/generation/55D warnings and old Task57/58 M1 remain carried unchanged.
+Final frozen SQL evidence is task-59-evidence/frozen-sql-final.json: all8 beauty files and platform539/540 have original lengths/hashes and exact byte equality to40541bb74019fa76a379ce7ace9f95da2a298138. No new migration exists. Task60 debts including old ops FQN/store-job/DOMAINS/parser/V506/SQL module checks/four stale B registry/labels/generation/55D warnings and old Task57/58 M1 remain carried unchanged.
 
 
 ## Final code-stage handoff (2026-10-24)
@@ -197,11 +197,11 @@ After the final source correction, `task-59-unit6-unused-mapper-host.log` and un
 
 `known-architecture-debts.json` records current hashes and byte equality to IMPLEMENTATION_BASE for the unchanged checker and offending Ops controller. The root's Task60 preflight explicitly carries both issues. Overall architecture/build command remains FAILURE; it is not relabeled GREEN. No Task60 fix was attempted.
 
-Final plugin25/0/0/0 is `task-59-unit6-unused-mapper-plugin.log`, archived unit6-unused-mapper-plugin: ingress7, machine9, assembly3, old booking machine2, old booking response1, reverse adapter3. This is the last-source-change evidence for the18-file constructor refinement, including current Bean assembly and strict wire behavior. Earlier unchanged ServiceClients11, real core/native owner/regression and canonical ablation evidence remain bounded to their stated providers; no unnecessary native rerun was performed.
+Final business module25/0/0/0 is `task-59-unit6-unused-mapper-plugin.log`, archived unit6-unused-mapper-plugin: ingress7, machine9, assembly3, old booking machine2, old booking response1, reverse adapter3. This is the last-source-change evidence for the18-file constructor refinement, including current Bean assembly and strict wire behavior. Earlier unchanged ServiceClients11, real core/native owner/regression and canonical ablation evidence remain bounded to their stated providers; no unnecessary native rerun was performed.
 
-Final shared install `task-59-unit6-shared-install.log`, plugin install `task-59-unit6-plugin-refresh.log` and standalone HOST test-compile `task-59-unit6-final-artifact-host-compile.log` all BUILD SUCCESS. These refresh inter-reactor cached artifacts after the helper signature change and compile the actual HOST/SERVER fixture sources against final dependencies. No deployment child was started. Previously resolved physical HOST214/SERVER175 exclusions remain dependency-path evidence, not runtime or packaged-JAR acceptance.
+Final shared install `task-59-unit6-shared-install.log`, business module install `task-59-unit6-plugin-refresh.log` and standalone HOST test-compile `task-59-unit6-final-artifact-host-compile.log` all BUILD SUCCESS. These refresh inter-reactor cached artifacts after the helper signature change and compile the actual HOST/SERVER fixture sources against final dependencies. No deployment child was started. Previously resolved physical HOST214/SERVER175 exclusions remain dependency-path evidence, not runtime or packaged-JAR acceptance.
 
-I18n6/0/0/0 is `task-59-unit6-final-host-compile-i18n.log`, archived unit6-final-i18n. Runner7/0/0/0 is `task-59-unit6-runner-final.log`. All three final generated checks pass in task-59-unit6-generated-{api,java-method,java-project}-check.log. Existing controller `--check` passes:216 backend controllers,8 unchanged known cohesion debts; the scanner does not scan backend-plugins, whose separate BeautyArchitectureTest13 and explicit BM04 assembly/ingress inventory provide their stated coverage. Final static audit covers all78 owned Java files' new/modified lines: no >120 lines, tabs or wildcard imports; git diff --check passes. None of these checks is a whole-branch debt-clearance claim.
+I18n6/0/0/0 is `task-59-unit6-final-host-compile-i18n.log`, archived unit6-final-i18n. Runner7/0/0/0 is `task-59-unit6-runner-final.log`. All three final generated checks pass in task-59-unit6-generated-{api,java-method,java-project}-check.log. Existing controller `--check` passes:216 backend controllers,8 unchanged known cohesion debts; the scanner does not scan backend-modules, whose separate BeautyArchitectureTest13 and explicit BM04 assembly/ingress inventory provide their stated coverage. Final static audit covers all78 owned Java files' new/modified lines: no >120 lines, tabs or wildcard imports; git diff --check passes. None of these checks is a whole-branch debt-clearance claim.
 
 ### Exact final commands and evidence boundaries
 
@@ -211,8 +211,8 @@ All commands ran from `/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex`.
 |---|---|
 | `-f backend/pom.xml -pl shop-app -am -Pbeauty-standalone test -Dtest=BoundInternalProtocolTest,BoundDelegatedCallsTest,CheckoutBoundOwnerTransportTest,ArchitectureTest,ConditionalBeanWiringTest -Dsurefire.failIfNoSpecifiedTests=false` | final29/2 known failures/0error/0skip; unused-mapper-host log/XML |
 | `-f backend/pom.xml -pl shop-base-auth -am install -DskipTests` | shared-install BUILD SUCCESS; compile/artifact refresh, not test acceptance |
-| `-f backend-plugins/shop-industry-beauty/pom.xml -pl beauty-web,beauty-server -am test -Dtest=BeautyBm04MachineTransportTest,BeautyBm04IngressTest,BeautyBm04AssemblyTest,BookingMachineTransportTest,BookingResponseValidationTest,RemoteCheckoutPortTest -Dsurefire.failIfNoSpecifiedTests=false` | final25/0/0/0; unused-mapper-plugin log/XML |
-| `-f backend-plugins/shop-industry-beauty/pom.xml install -DskipTests` | plugin-refresh BUILD SUCCESS; not tests |
+| `-f backend-modules/shop-industry-beauty/pom.xml -pl beauty-web,beauty-server -am test -Dtest=BeautyBm04MachineTransportTest,BeautyBm04IngressTest,BeautyBm04AssemblyTest,BookingMachineTransportTest,BookingResponseValidationTest,RemoteCheckoutPortTest -Dsurefire.failIfNoSpecifiedTests=false` | final25/0/0/0; unused-mapper-plugin log/XML |
+| `-f backend-modules/shop-industry-beauty/pom.xml install -DskipTests` | plugin-refresh BUILD SUCCESS; not tests |
 | `-f backend/pom.xml -pl shop-app -am -Pbeauty-standalone test-compile -DskipTests` | final-artifact-host-compile BUILD SUCCESS; no child JVM |
 | `-f backend/pom.xml -pl shop-app -am -Pbeauty-standalone test -Dtest=BackendI18nParityTest -Dsurefire.failIfNoSpecifiedTests=false` | i18n6/0/0/0, before final constructor-only correction; i18n sources unchanged |
 | `node --test scripts/tests/beauty-bm04-wire-runner.test.mjs` | final runner7pass/0fail/0skip |
@@ -262,9 +262,9 @@ Exact new selectors are `BeautyBm04IngressTest#publicResourcePathsValidateBefore
 
 Commands used the existing JDK21 and offline Maven cache: `JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2`, with these exact suffixes:
 
-- Initial RED and final GREEN: `-f backend-plugins/shop-industry-beauty/pom.xml -pl beauty-web,beauty-server -am test -Dtest=BeautyBm04IngressTest,BeautyReceptionResponsesTest,BeautyBm04MachineTransportTest -Dsurefire.failIfNoSpecifiedTests=false -fae`.
-- Separate TCP RED: `-f backend-plugins/shop-industry-beauty/pom.xml -pl beauty-server -am test -Dtest=BeautyBm04MachineTransportTest -Dsurefire.failIfNoSpecifiedTests=false`.
-- Refresh/compile final plugin artifacts: `-f backend-plugins/shop-industry-beauty/pom.xml install -DskipTests`.
+- Initial RED and final GREEN: `-f backend-modules/shop-industry-beauty/pom.xml -pl beauty-web,beauty-server -am test -Dtest=BeautyBm04IngressTest,BeautyReceptionResponsesTest,BeautyBm04MachineTransportTest -Dsurefire.failIfNoSpecifiedTests=false -fae`.
+- Separate TCP RED: `-f backend-modules/shop-industry-beauty/pom.xml -pl beauty-server -am test -Dtest=BeautyBm04MachineTransportTest -Dsurefire.failIfNoSpecifiedTests=false`.
+- Refresh/compile final business module artifacts: `-f backend-modules/shop-industry-beauty/pom.xml install -DskipTests`.
 - HOST standalone compile: `-f backend/pom.xml -pl shop-app -am -Pbeauty-standalone test-compile -DskipTests`.
 - HOST embedded compile: `-f backend/pom.xml -pl shop-app -am -Pbeauty-embedded test-compile -DskipTests`.
 
@@ -272,22 +272,22 @@ R1 touched only12 files:9 production files and3 tests. No new product file was c
 
 ### R1 frozen scope and exact delta
 
-The approved additional-owned baseline `backend-plugins/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/biz/BizServiceOperationController.java` was byte-equal to IMPLEMENTATION_BASE before changes, SHA256 `30d3f72cd9dfedf6072cbe2e33c80418f6623bf670b5705478742d9d9e4d296e`; original bytes and fact are preserved as `BizServiceOperationController.baseline.java` and `additional-owned-baseline.json`. R0's93-file immutable snapshot remains `/tmp/task59-r0-frozen-source`. R0 manifest SHA `0e670f6e7e6bd57f8dc5c4a35fe2d219ad8290d5cc74a17feef3a5e119cc3427` and R0 diff SHA `cee6d49f7f0fcb914aea20d208d4d0de462586dc3d404db342bf4c0ed30c95c1` are unchanged. The entire original report is preserved byte-for-byte in `/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/.superpowers/sdd/beauty-backend/task-59-evidence/r1/task-59-report-r0.md`, SHA256 `e47baeed94721a13a85421484d16225ed420434f00dcf5e71dc2d671c9506a5d`.
+The approved additional-owned baseline `backend-modules/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/biz/BizServiceOperationController.java` was byte-equal to IMPLEMENTATION_BASE before changes, SHA256 `30d3f72cd9dfedf6072cbe2e33c80418f6623bf670b5705478742d9d9e4d296e`; original bytes and fact are preserved as `BizServiceOperationController.baseline.java` and `additional-owned-baseline.json`. R0's93-file immutable snapshot remains `/tmp/task59-r0-frozen-source`. R0 manifest SHA `0e670f6e7e6bd57f8dc5c4a35fe2d219ad8290d5cc74a17feef3a5e119cc3427` and R0 diff SHA `cee6d49f7f0fcb914aea20d208d4d0de462586dc3d404db342bf4c0ed30c95c1` are unchanged. The entire original report is preserved byte-for-byte in `/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/.superpowers/sdd/beauty-backend/task-59-evidence/r1/task-59-report-r0.md`, SHA256 `e47baeed94721a13a85421484d16225ed420434f00dcf5e71dc2d671c9506a5d`.
 
 | R1 changed file (full paths and both hashes in delta-manifest) | First behavior line |
 |---|---|
-| `backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/client/BeautyReceptionResponses.java` | 200 |
-| `backend-plugins/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/client/BeautyReceptionResponsesTest.java` | 87 |
-| `backend-plugins/shop-industry-beauty/beauty-server/src/test/java/ai/neargo/shop/beauty/scenario/BeautyBm04MachineTransportTest.java` | 585 |
-| `backend-plugins/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/biz/BizAppointmentController.java` | 157 |
-| `backend-plugins/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/biz/BizBusinessTraceController.java` | 46 |
-| `backend-plugins/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/biz/BizGuestRegistrationController.java` | 73 |
-| `backend-plugins/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/biz/BizServiceOperationController.java` | 46 |
-| `backend-plugins/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/biz/BizServiceSubmissionController.java` | 52 |
-| `backend-plugins/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/biz/BizWorkOrderController.java` | 75 |
-| `backend-plugins/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/biz/BookingStoreScope.java` | 37 |
-| `backend-plugins/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/mp/MpWorkOrderController.java` | 38 |
-| `backend-plugins/shop-industry-beauty/beauty-web/src/test/java/ai/neargo/shop/beauty/scenario/BeautyBm04IngressTest.java` | 741 |
+| `backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/client/BeautyReceptionResponses.java` | 200 |
+| `backend-modules/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/client/BeautyReceptionResponsesTest.java` | 87 |
+| `backend-modules/shop-industry-beauty/beauty-server/src/test/java/ai/neargo/shop/beauty/scenario/BeautyBm04MachineTransportTest.java` | 585 |
+| `backend-modules/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/biz/BizAppointmentController.java` | 157 |
+| `backend-modules/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/biz/BizBusinessTraceController.java` | 46 |
+| `backend-modules/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/biz/BizGuestRegistrationController.java` | 73 |
+| `backend-modules/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/biz/BizServiceOperationController.java` | 46 |
+| `backend-modules/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/biz/BizServiceSubmissionController.java` | 52 |
+| `backend-modules/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/biz/BizWorkOrderController.java` | 75 |
+| `backend-modules/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/biz/BookingStoreScope.java` | 37 |
+| `backend-modules/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/mp/MpWorkOrderController.java` | 38 |
+| `backend-modules/shop-industry-beauty/beauty-web/src/test/java/ai/neargo/shop/beauty/scenario/BeautyBm04IngressTest.java` | 741 |
 
 - New complete94-file manifest: `/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/.superpowers/sdd/beauty-backend/task-59-evidence/r1/owned-manifest.json`, SHA256 `bdb294f30b886757d45ce4c39318cd27809bec335a0cfee60589eb68eca29b37`.46 new source files and48 modified existing source files relative to IMPLEMENTATION_BASE; every entry has bytes, current SHA and R0/base relationship.
 - Exact12-file R0 delta manifest: `/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/.superpowers/sdd/beauty-backend/task-59-evidence/r1/delta-manifest.json`, SHA256 `f60067a957c8ddad478999ebd64643169715781728ff4695885be34a16a3e999`; +432/-17 lines. Patch `/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/.superpowers/sdd/beauty-backend/task-59-evidence/r1/delta-from-r0.diff`, SHA256 `816900d46d2c2fedc8cc078d1ee229121594a42b0c71b616e5935c2b6a308511`. The approved existing operation-controller file uses its BASE original as the supplemental R0 baseline.

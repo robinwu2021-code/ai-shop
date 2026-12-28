@@ -1,5 +1,6 @@
 package ai.neargo.shop.portal.biz;
 
+import ai.neargo.shop.common.BusinessModules;
 import org.springframework.beans.factory.ObjectProvider;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -90,7 +91,7 @@ public class BizPickupController {
                 List.copyOf(ctx.groupNos()), List.copyOf(ctx.staffRoles()),
                 // **与判权同一个来源**（含自定义角色）：这里另算一遍的话，
                 // 只有自定义角色的人会看到一个什么入口都没有的经营台
-                List.copyOf(ctx.effectivePerms()),
+                ctx.effectivePerms().stream().filter(BusinessModules::supports).toList(),
                 /*
                  * 主体已获批的经营类目码。**端上据它把没资质的类目标出来** ——
                  * 不下发的话，商家只能靠「选了、保存、被拒」这条路才知道自己不能卖，
@@ -127,7 +128,7 @@ public class BizPickupController {
                          * 否则没装发票的环境里店主会看到一排点了就 404 的入口。
                          */
                         "invoice", invoicePort.getIfAvailable() != null),
-                SecurityUtils.currentUserNo());
+                SecurityUtils.currentUserNo(), BusinessModules.packaged());
     }
 
     /**
@@ -165,7 +166,7 @@ public class BizPickupController {
                                 * 「谁做的」字段<b>同一个值</b>（店主是 C 端用户号，手机号登录的店员是店员账号号）。
                                 * 端上拿它比对，显示「我」—— 不另起一个「用户号」，免得两种身份取错值。
                                 */
-                               String actorNo) {
+                               String actorNo, List<String> businessModules) {
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")

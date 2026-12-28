@@ -105,8 +105,8 @@ B 端在这之后还要无缓存地查账号、门店角色、门店、主体，
 | `usr_login_log`、`mch_login_log` | 同名 | 原样切 |
 | `usr_session` | 同名 ＋ `usr_mp_session`（小程序的 openid 并成一列） | 发会话的接口要多带一个 openid；支付取付款人 openid 的路径跟着改 |
 | `mch_session` | 同名 ＋ 支付终端上的收银员会话 | 新表注释写主体类型恒为商户，而代码里老板的 B 端会话是用户主体，要对 |
-| `auth_ticket` | `usr_login_ticket` ＋ 会员码票据 ＋ 收银 PIN 找回 ＋ 美业到店验证 | 四张合一，涉及会员、收银、美业插件三处代码；用途取值与长度都要重排 |
-| `usr_guest_session` | 餐饮的顾客会话 ＋ 身份授权 ＋ 桌码凭证 | 三张合一，代码在餐饮插件里 |
+| `auth_ticket` | `usr_login_ticket` ＋ 会员码票据 ＋ 收银 PIN 找回 ＋ 美业到店验证 | 四张合一，涉及会员、收银、美业业务模块三处代码；用途取值与长度都要重排 |
+| `usr_guest_session` | 餐饮的顾客会话 ＋ 身份授权 ＋ 桌码凭证 | 三张合一，代码在餐饮业务模块里 |
 | `agr_agreement_version`、`agr_agreement_consent` | 新建 | 现在只有票据上的一个“已同意”布尔值和入驻申请上的同意时间，要补写入 |
 | `mch_trusted_device` | 新建 | 现在没有这个功能，表先空着 |
 

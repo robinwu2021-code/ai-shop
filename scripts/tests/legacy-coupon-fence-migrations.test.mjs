@@ -1,3 +1,4 @@
+import { waitForMysql } from './mysql-ready.mjs';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -14,12 +15,7 @@ test('V460 upgrades existing legacy roots without altering coupon facts and enfo
     docker(['run', '--detach', '--name', name, '--network', 'none', '--tmpfs', '/var/lib/mysql',
         '--env', 'MYSQL_ALLOW_EMPTY_PASSWORD=yes', '--env', 'MYSQL_DATABASE=sourcefence', 'mysql:9.7.2']);
     try {
-        let ready = false;
-        for (let n = 0; n < 60; n++) {
-            try { sql('SELECT 1'); ready = true; break; }
-            catch { await new Promise(resolve => setTimeout(resolve, 500)); }
-        }
-        assert.ok(ready, 'isolated MySQL must start');
+        await waitForMysql(name, 'sourcefence');
         // Bootstrap only the original root definitions. The frozen V1 uses MariaDB's UCA1400 collation,
         // unavailable on this cached MySQL image; fixture-only normalization is explicit, not a V1 upgrade claim.
         function rootFixture(file, table) {

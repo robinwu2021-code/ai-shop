@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 1432" width="1380" height="1432" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="Apple Pay 与 Google Pay   ·   准备、验证、授权"><title>Apple Pay 与 Google Pay   ·   准备、验证、授权</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 1432" width="1380" height="1432" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="Apple Pay 与 Google Pay   ·   准备、验证、授权">
+<desc>W = /checkout/v1/sessions/{token}/wallets/{wallet}。以下是两条可选流程，接口均为 POST。</desc><title>Apple Pay 与 Google Pay   ·   准备、验证、授权</title>
 <rect x="0" y="0" width="1380" height="1432" rx="0" fill="#f5f8fc" stroke="none"/>
 <text x="34" y="47" text-anchor="start" font-size="30" font-weight="750" fill="#152e49" data-max="0">Apple Pay 与 Google Pay   ·   准备、验证、授权</text>
 <text x="35" y="80" text-anchor="start" font-size="17" font-weight="500" fill="#50657b" data-max="1260">W = /checkout/v1/sessions/{token}/wallets/{wallet}。以下是两条可选流程，接口均为 POST。</text>

@@ -1,0 +1,60 @@
+# 独立餐饮服务；不承载三端登录或公网 Controller。
+server:
+  port: ${FOOD_SERVER_PORT:8086}
+
+spring:
+  application:
+    name: food-server
+  datasource:
+    # 和商品、订单使用同一主库；必填连接不提供开发凭证回退。
+    url: ${FOOD_DB_URL:}
+    username: ${FOOD_DB_USER:}
+    password: ${FOOD_DB_PASSWORD:}
+  # 本进程禁止驱动平台 core 迁移；餐饮专用校验使用独立历史，默认只读 validate。
+  flyway:
+    enabled: false
+
+shop:
+  food:
+    # 宿主签发范围凭证的密钥（TDD-餐饮系统-内部调用签名凭证）：宿主与本服务配同一个值，≥32 字节，
+    # 不得复用 internal-token。没配时 /internal/food/** 一律 401。轮换时把旧值放到 previous。
+    scope-key: ${SHOP_FOOD_SCOPE_KEY:}
+    scope-key-previous: ${SHOP_FOOD_SCOPE_KEY_PREVIOUS:}
+  outbox:
+    # Producer only. The existing PLATFORM host owns the sole delivery runtime over this shared queue.
+    enabled: false
+    sources:
+      platform:
+        mode: unified
+  services:
+    internal-token: ${SHOP_INTERNAL_TOKEN:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,foodReadiness
+
+logging:
+  file:
+    name: ${FOOD_LOG_FILE:}
+  console:
+    enabled: ${FOOD_LOG_CONSOLE_ENABLED:true}
+  threshold:
+    console: ${FOOD_LOG_CONSOLE_LEVEL:TRACE}
+  pattern:
+    level: "%5p rid=%X{requestId:-}"
+  logback:
+    rollingpolicy:
+      max-file-size: 10MB
+      max-history: 14
+      total-size-cap: 200MB
+      clean-history-on-start: true

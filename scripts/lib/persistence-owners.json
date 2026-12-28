@@ -128,7 +128,7 @@
     "modelSource": "backend/shop-core/src/main/java/ai/neargo/shop/trade/order/points/earning/PointsEarningRules.java",
     "modelSymbol": "Rule"
   },
-  "pay_document_sequence": {
+  "sys_sequence": {
     "owner": "backend/shop-store-mybatis/src/main/java/ai/neargo/shop/numbering/store/JdbcDocumentNumberRepository.java",
     "querySource": "backend/shop-store-mybatis/src/main/java/ai/neargo/shop/numbering/store/JdbcDocumentNumberRepository.java",
     "rowShape": "ENUM",
@@ -136,13 +136,6 @@
     "modelSymbol": "DocumentOwner"
   },
   "core_document_number": {
-    "owner": "backend/shop-store-mybatis/src/main/java/ai/neargo/shop/numbering/store/JdbcDocumentNumberRepository.java",
-    "querySource": "backend/shop-store-mybatis/src/main/java/ai/neargo/shop/numbering/store/JdbcDocumentNumberRepository.java",
-    "rowShape": "ENUM",
-    "modelSource": "backend/shop-base/src/main/java/ai/neargo/shop/numbering/DocumentOwner.java",
-    "modelSymbol": "DocumentOwner"
-  },
-  "pay_document_number": {
     "owner": "backend/shop-store-mybatis/src/main/java/ai/neargo/shop/numbering/store/JdbcDocumentNumberRepository.java",
     "querySource": "backend/shop-store-mybatis/src/main/java/ai/neargo/shop/numbering/store/JdbcDocumentNumberRepository.java",
     "rowShape": "ENUM",
@@ -470,5 +463,61 @@
     "rowShape": "RECORD",
     "modelSource": "backend/inventory/inventory-domain/src/main/java/ai/neargo/inventory/domain/mapper/InventoryExactSupportMapper.java",
     "modelSymbol": "HistoryRow"
+  },
+  "rtl_channel_selection": {
+    "owner": "backend-modules/shop-retail-commerce/src/main/java/ai/neargo/shop/retail/commerce/mapper/impl/RetailSelectionMapperImpl.java",
+    "querySource": "backend-modules/shop-retail-commerce/src/main/java/ai/neargo/shop/retail/commerce/mapper/impl/RetailSelectionMapperImpl.java",
+    "rowShape": "RECORD",
+    "modelSource": "backend-modules/shop-retail-commerce/src/main/java/ai/neargo/shop/retail/commerce/dto/RetailSelection.java",
+    "modelSymbol": "RetailSelection"
+  },
+  "rtl_channel_selection_revision": {
+    "owner": "backend-modules/shop-retail-commerce/src/main/java/ai/neargo/shop/retail/commerce/mapper/impl/RetailSelectionMapperImpl.java",
+    "querySource": "backend-modules/shop-retail-commerce/src/main/java/ai/neargo/shop/retail/commerce/mapper/impl/RetailSelectionMapperImpl.java",
+    "rowShape": "RECORD",
+    "modelSource": "backend-modules/shop-retail-commerce/src/main/java/ai/neargo/shop/retail/commerce/dto/RetailSelection.java",
+    "modelSymbol": "RetailSelection"
+  },
+  "rtl_channel_selection_draft": {
+    "owner": "backend-modules/shop-retail-commerce/src/main/java/ai/neargo/shop/retail/commerce/service/impl/RetailSelectionManagementServiceImpl.java",
+    "querySource": "backend-modules/shop-retail-commerce/src/main/java/ai/neargo/shop/retail/commerce/service/impl/RetailSelectionManagementServiceImpl.java",
+    "rowShape": "RECORD",
+    "modelSource": "backend-modules/shop-retail-commerce/src/main/java/ai/neargo/shop/retail/commerce/dto/RetailSelectionManagementContracts.java",
+    "modelSymbol": "View"
+  },
+  "rtl_channel_selection_command": {
+    "owner": "backend-modules/shop-retail-commerce/src/main/java/ai/neargo/shop/retail/commerce/service/impl/RetailSelectionManagementServiceImpl.java",
+    "querySource": "backend-modules/shop-retail-commerce/src/main/java/ai/neargo/shop/retail/commerce/service/impl/RetailSelectionManagementServiceImpl.java",
+    "rowShape": "RECORD",
+    "modelSource": "backend-modules/shop-retail-commerce/src/main/java/ai/neargo/shop/retail/commerce/dto/RetailSelectionManagementContracts.java",
+    "modelSymbol": "View"
+  },
+  "ord_food_stock_bridge_command": {
+    "owner": "backend/shop-core/src/main/java/ai/neargo/shop/trade/stock/FoodStockBridgeJournal.java",
+    "querySource": "backend/shop-core/src/main/java/ai/neargo/shop/trade/stock/FoodStockBridgeJournal.java",
+    "rowShape": "RECORD",
+    "modelSource": "backend/shop-core/src/main/java/ai/neargo/shop/trade/stock/FoodStockBridgeJournal.java",
+    "modelSymbol": "Stored"
+  },
+  "inv_food_stock_sync_session": {
+    "owner": "backend/inventory/inventory-domain/src/main/java/ai/neargo/inventory/domain/mapper/StockProjectionMapper.java",
+    "querySource": "backend/inventory/inventory-domain/src/main/java/ai/neargo/inventory/domain/mapper/StockProjectionMapper.java",
+    "rowShape": "RECORD",
+    "modelSource": "backend/inventory/inventory-domain/src/main/java/ai/neargo/inventory/domain/mapper/StockProjectionMapper.java",
+    "modelSymbol": "Session"
+  },
+  "inv_food_stock_sync_receipt": {
+    "owner": "backend/inventory/inventory-domain/src/main/java/ai/neargo/inventory/domain/mapper/StockProjectionMapper.java",
+    "querySource": "backend/inventory/inventory-domain/src/main/java/ai/neargo/inventory/domain/mapper/StockProjectionMapper.java",
+    "rowShape": "RECORD",
+    "modelSource": "backend/inventory/inventory-domain/src/main/java/ai/neargo/inventory/domain/mapper/StockProjectionMapper.java",
+    "modelSymbol": "StoredReceipt"
+  },
+  "inv_food_stock_projection": {
+    "owner": "backend/inventory/inventory-domain/src/main/java/ai/neargo/inventory/domain/mapper/StockProjectionMapper.java",
+    "querySource": "backend/inventory/inventory-domain/src/main/java/ai/neargo/inventory/domain/mapper/StockProjectionMapper.java",
+    "rowShape": "RECORD",
+    "modelSource": "backend/inventory/inventory-domain/src/main/java/ai/neargo/inventory/domain/mapper/StockProjectionMapper.java",
+    "modelSymbol": "Projection"
   }
 }

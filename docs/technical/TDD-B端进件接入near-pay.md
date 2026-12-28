@@ -69,17 +69,17 @@ python3 scripts/verify-nearpay-biz-local.py \
 使用现有工作树执行用户批准的全量计划，保留三仓原未提交内容；本批先增加联调工具与测试，不改已确认进件合同。App当前由其他会话使用 `codex/ui-review-p2-fixes`（HEAD仍为 `b79e7a4`），本批只新增独立测试，不切换该分支、不覆盖业务页。
 
 - INT01：新增 `scripts/nearpay-delivery-snapshot.py`，记录三仓实际分支/HEAD、未提交路径哈希与迁移哈希，不输出凭据内容；快照 `/tmp/nearpay-delivery-20261110-first-batch-final.json`（0600）。这只是工作树清单，不冒充构建制品/完整迁移验收；审查后补记录暂存区/index blob，临时Git仓复现“工作树等于HEAD但暂存区有修改”并验证不遗漏；两仓原备份和stash恢复点保留。
-- INT02：`verify-nearpay-biz-local.py` 新增可选 `--app-root`，在两个真实JVM运行期间调用Flutter HTTP验收。新增App测试 `test/integration/nearpay_aishop_runtime_test.dart` 从当前运行的私有ready文件取得随机有效会话，不再硬编码固定令牌；只接受loopback，令牌不进命令行或结果JSON，最后清理ready文件。
+- INT02：`verify-nearpay-biz-local.py` 当时在两个真实 JVM 运行期间调用外部客户端验收。旧的工程路径参数已移除。新增App测试 `test/integration/nearpay_aishop_runtime_test.dart` 从当前运行的私有ready文件取得随机有效会话，不再硬编码固定令牌；只接受loopback，令牌不进命令行或结果JSON，最后清理ready文件。
 - 实际结果：原55项HTTP检查全部通过，新增1项实际Dart HTTP全旅程通过：读取支付成员→创建申请→封存→保存→2MiB附件及幂等重放→私有读取→确认→原命令查询→readiness仍未就绪→退出拒绝请求。日志与结果 `/var/folders/bc/zmjk1fl133572z92rysz2_k40000gn/T/ai-shop-nearpay-local-vgeatstp/`，`result.json.flutterHttpVerified=true`；临时进程/库已清理。
 - INT02的真机实际登录、INT03的真实来源/门店/成员准备仍待明确受控环境；当前验证继续使用合成身份和测试源码Launcher，不将该结果写作真实开户或正式部署验收。
 - INT04已核对当前台湾页面仍可能展示旧进件状态，业务页当前有其他会话未提交变动；后续以near-pay进度/资格真源收口，不能仅凭新增测试宣告完成。
 
-复跑（当前服务源码已编译时）：
+当前复跑方式（服务已编译）。可选 `--client-runner` 接收场景名 `nearpay` 和私有 ready 文件路径。程序须以 0 退出并单独打印 `PASS nearpay`。未指定时仅验收服务端，结果中 `clientHttpVerified` 为假。
 
 ```sh
 python3 scripts/verify-nearpay-biz-local.py \
   --near-pay-repository /private/tmp/nearpay-alignment-20261110-repository \
-  --app-root /Users/robin/work/ai/ai-shop-bapp --skip-build
+  --client-runner "$CLIENT_RUNNER" --skip-build
 ```
 
 ### 166 只读核查（2026-11-10，用户明确授权）

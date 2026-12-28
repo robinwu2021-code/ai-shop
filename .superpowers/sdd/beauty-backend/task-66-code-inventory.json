@@ -71,28 +71,28 @@
       "sha256": "b53910219ce2eea24b3480b3e43a3e3077cc598c69b786832b8d88d514816db3"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyMerchantClientConfiguration.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyMerchantClientConfiguration.java",
       "category": "modify",
       "state": "MODIFIED",
       "bytes": 5798,
       "sha256": "ce47978e227b9455df9b1e6dfc985ab5ab5927d4b350a359ac0dd3d57f645555"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteCustomerIdentityPort.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteCustomerIdentityPort.java",
       "category": "modify",
       "state": "MODIFIED",
       "bytes": 5307,
       "sha256": "f2b1e1c8d3b0143e76652d061a8a96a3604951a02480d6127e274ab5bc409721"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteGuestRegistrationPort.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteGuestRegistrationPort.java",
       "category": "modify",
       "state": "MODIFIED",
       "bytes": 9598,
       "sha256": "0e550e35335a09e1d54e6b28b651dfb647fa7f0e2f7f67cb4bfa4996ae31c108"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPort.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPort.java",
       "category": "modify",
       "state": "MODIFIED",
       "bytes": 11003,
@@ -589,14 +589,14 @@
       "sha256": "2e5d3d3941bca794d30c4c1c7a989574cdafc77ed6bf73d5cc7befa91d6da2cf"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/port/RemoteCounterPurchaseTest.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/port/RemoteCounterPurchaseTest.java",
       "category": "createTestAndRunner",
       "state": "CREATED",
       "bytes": 19779,
       "sha256": "d0b50efe89ee5ccfb3c8b31b46dba5ad0ef954bb80fb70a28d13dcc6e35a1e27"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/port/RemoteCurrentGuestClaimTest.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/port/RemoteCurrentGuestClaimTest.java",
       "category": "createTestAndRunner",
       "state": "CREATED",
       "bytes": 16356,

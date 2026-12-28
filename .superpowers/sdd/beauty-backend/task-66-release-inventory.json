@@ -10,10 +10,10 @@
     "backend/shop-app/src/main/java/ai/neargo/shop/portal/internal/CounterCustomerOwnerBridge.java"
   ],
   "modify": [
-    "backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyMerchantClientConfiguration.java",
-    "backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteCustomerIdentityPort.java",
-    "backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteGuestRegistrationPort.java",
-    "backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPort.java",
+    "backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyMerchantClientConfiguration.java",
+    "backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteCustomerIdentityPort.java",
+    "backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteGuestRegistrationPort.java",
+    "backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPort.java",
     "backend/shop-gateway/src/main/java/ai/neargo/shop/invbridge/port/OriginalStockDispositionPort.java",
     "backend/shop-app/src/main/java/ai/neargo/shop/portal/internal/InternalCustomerIdentityController.java",
     "backend/shop-app/src/main/java/ai/neargo/shop/portal/internal/InternalGuestRegistrationController.java",
@@ -86,8 +86,8 @@
     "backend/shop-app/src/test/java/ai/neargo/shop/scenario/ManualCounterIdentityIT.java",
     "backend/shop-app/src/test/java/ai/neargo/shop/scenario/ManualCounterRecoveryIT.java",
     "backend/shop-app/src/test/java/ai/neargo/shop/scenario/ManualCounterPrivacyIT.java",
-    "backend-plugins/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/port/RemoteCounterPurchaseTest.java",
-    "backend-plugins/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/port/RemoteCurrentGuestClaimTest.java",
+    "backend-modules/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/port/RemoteCounterPurchaseTest.java",
+    "backend-modules/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/port/RemoteCurrentGuestClaimTest.java",
     "scripts/verify-manual-counter-source.mjs",
     "scripts/tests/manual-counter-source-runner.test.mjs"
   ],
@@ -104,7 +104,7 @@
   "acceptedDesignSha256": "f9eda33c67b92530bfe5754211a611f4fb47152291589e77d44bd7a4e4a47563",
   "baseline": "e6655701a47db56df71fd32842564d3f1621cb9b",
   "additionalDependency": {
-    "path": "backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyMerchantClientConfiguration.java",
+    "path": "backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyMerchantClientConfiguration.java",
     "beforeBytes": 5418,
     "beforeSha256": "fc65f974540812d6503f09c3d57f4ab68d629413e56db4bedf7cf49ff8e73cd6",
     "scope": "Only two existing member adapter bean constructors: existing internal-token property → new InternalBindings(token), no shared-bean dependency/new key/secret/condition",

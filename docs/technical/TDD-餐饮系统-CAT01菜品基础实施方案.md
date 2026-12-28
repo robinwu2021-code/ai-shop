@@ -96,14 +96,14 @@ GoodsFact getGoods(String entityNo, String storeNo, String goodsNo);
 | backend/shop-base | src/main/java/ai/neargo/shop/spi/product/GoodsCatalogInternalApi.java | typed查询路径和Lookup |
 | backend/shop-core | src/main/java/ai/neargo/shop/product/port/GoodsCatalogQueryPortImpl.java | 原商品Mapper显式范围查询 |
 | backend/shop-app | src/main/java/ai/neargo/shop/portal/internal/InternalGoodsCatalogEndpoint.java | 原密钥及错误边界，委派商品Port |
-| backend-plugins/shop-industry-food/food-channel | src/main/java/ai/neargo/shop/food/channel/port/CoreGoodsCatalogQueryPortImpl.java | typed商品查询远程适配 |
-| backend-plugins/shop-industry-food/food-channel | src/main/java/ai/neargo/shop/food/channel/config/FoodCatalogClientConfiguration.java | 原服务发现和客户端装配，仅独立food-server导入 |
-| backend-plugins/shop-industry-food/food-server | src/main/java/ai/neargo/shop/food/server/config/FoodServerConfiguration.java | 显式导入远程商品配置；不将客户端配置自动暴露给内嵌宿主 |
+| backend-modules/shop-industry-food/food-channel | src/main/java/ai/neargo/shop/food/channel/port/CoreGoodsCatalogQueryPortImpl.java | typed商品查询远程适配 |
+| backend-modules/shop-industry-food/food-channel | src/main/java/ai/neargo/shop/food/channel/config/FoodCatalogClientConfiguration.java | 原服务发现和客户端装配，仅独立food-server导入 |
+| backend-modules/shop-industry-food/food-server | src/main/java/ai/neargo/shop/food/server/config/FoodServerConfiguration.java | 显式导入远程商品配置；不将客户端配置自动暴露给内嵌宿主 |
 | backend/shop-core | pom.xml | 仅增加测试H2依赖，运行时依赖不变 |
-| backend-plugins/shop-industry-food/food-server | src/test/java/ai/neargo/shop/food/scenario/FoodDeploymentContractTest.java | 启用时唯一远程商品Port、禁用不创建、无本地商品实现 |
+| backend-modules/shop-industry-food/food-server | src/test/java/ai/neargo/shop/food/scenario/FoodDeploymentContractTest.java | 启用时唯一远程商品Port、禁用不创建、无本地商品实现 |
 | backend/shop-core | src/test/java/ai/neargo/shop/product/GoodsCatalogQueryPortTest.java | 真实Mapper测试 |
 | backend/shop-app | src/test/java/ai/neargo/shop/scenario/InternalGoodsCatalogApiTest.java | 内部入口与typed HTTP往返 |
-| backend-plugins/shop-industry-food/food-channel | src/test/java/ai/neargo/shop/food/channel/CoreGoodsCatalogQueryPortTest.java | 远程错误不吞、无重试及装配 |
+| backend-modules/shop-industry-food/food-channel | src/test/java/ai/neargo/shop/food/channel/CoreGoodsCatalogQueryPortTest.java | 远程错误不吞、无重试及装配 |
 
 不新增Mapper接口；继续用ProductMappers.GoodsMapper/SkuMapper。无需新增表或迁移。餐饮当前FoodDataScopeRegistration不注册prd表；商品数据域仍由商品权威维护。
 
@@ -133,7 +133,7 @@ GoodsFact getGoods(String entityNo, String storeNo, String goodsNo);
 ```sh
 mvn -o -f backend/pom.xml -pl shop-core -am test -Dtest=GoodsCatalogQueryPortTest -Dsurefire.failIfNoSpecifiedTests=false
 mvn -o -f backend/pom.xml -pl shop-app -am test -Dtest=InternalGoodsCatalogApiTest -Dsurefire.failIfNoSpecifiedTests=false
-mvn -o -f backend-plugins/shop-industry-food/pom.xml clean install
+mvn -o -f backend-modules/shop-industry-food/pom.xml clean install
 # 宿主FoodEmbeddedWiringTest沿retail / food-embedded / food-standalone三个既有构建形态
 ```
 

@@ -715,7 +715,7 @@ B02事务失败补充：DB来源会话撤销仍与票据/新会话同事务；Me
 | 新增 | `backend/shop-app/.../portal/biz/BizAccountController.java` | 端点 4–8 |
 | 修改 | `CommerceRoutePolicy`（ACCOUNT 加 5 条）、`ShopCommerceEndContextAdapter`（走 `checkFoundationSession`）、`BizEndpointPermTest`（本人范围免码 5 条） | 路由登记 |
 | 新增 | `ErrorCode.EMAIL_ALREADY_BOUND(10475)`、`DEREGISTER_BLOCKED(70100)` 与三语文案 | |
-| 新增 | `docs/api/merchant-account.openapi.json`、`docs/api/backend-ui-delivery-merchant-account-flutter.json` | 外部 Flutter 消费方登记 |
+| 新增 | `docs/api/merchant-account.openapi.json`、`docs/api/backend-ui-delivery-merchant-account.json` | 外部 Flutter 消费方登记 |
 
 **偏差说明**
 

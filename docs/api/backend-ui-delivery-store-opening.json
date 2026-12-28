@@ -1,7 +1,7 @@
 {
   "version": 1,
   "stage": "JAVA_BACKEND_UI_DEFERRED",
-  "reason": "本轮新接口已在独立 ai-shop-bapp Flutter 项目接入并验收；此仓 b-app 是旧 uniapp，其页面迁移尚未纳入本轮，不作为已接入出口。",
+  "reason": "门店开店编排的以下接口已由服务端提供，待本仓 b-app 按计划逐项接入并验收。",
   "plan": "docs/technical/TDD-门店开店编排与分区版本.md",
   "contract": "docs/api/openapi-b-onboarding.json",
   "entries": [

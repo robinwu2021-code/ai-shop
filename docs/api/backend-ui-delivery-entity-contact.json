@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "stage": "JAVA_BACKEND_UI_DEFERRED",
+  "reason": "商户联系人维护的以下接口已由服务端提供，待本仓 b-app 按计划逐项接入并验收。",
+  "plan": "docs/technical/TDD-商户App商户资料提交.md",
+  "contract": "docs/api/platform-entity-store-contact.openapi.json",
+  "entries": [
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/store/settings/contact"
+    }
+  ]
+}

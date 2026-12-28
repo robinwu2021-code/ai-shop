@@ -1,5 +1,5 @@
 -- 美业服务执行在行业库的表（ADR-068、方案 A6）。
--- 来源：美业插件迁移 V1–V9.1 在 MySQL 9.7 上执行后的实际结构（去掉触发器）；工单上下文按一对一并进工单。
+-- 来源：美业业务模块迁移 V1–V9.1 在 MySQL 9.7 上执行后的实际结构（去掉触发器）；工单上下文按一对一并进工单。
 -- 由 scripts/gen-retail-ddl.py 读入，不单独执行。
 
 CREATE TABLE `bty_reception_operation` (

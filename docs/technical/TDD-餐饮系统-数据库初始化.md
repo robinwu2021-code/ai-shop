@@ -24,7 +24,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| [V1__food_business_tables.sql](../../backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql) | 73张餐饮表的冻结迁移 |
+| [V1__food_business_tables.sql](../../backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql) | 73张餐饮表的冻结迁移 |
 | [gen-food-schema.mjs](../../scripts/gen-food-schema.mjs) | 从设计源生成或校验首次建表SQL；不能覆盖冻结版本 |
 | [food-schema-sql.mjs](../../scripts/lib/food-schema-sql.mjs) | 物理类型/索引/约束渲染与冻结守卫 |
 | [FoodSchemaMigrate.java](../../backend/scripts/FoodSchemaMigrate.java) | 仅info/migrate/validate；验证目标已有商品订单，拒绝未跟踪的fnb表，禁用clean |
@@ -35,7 +35,7 @@
 
 ```bash
 # 在仓库根完成依赖class path与私密环境注入，不要将密码放在命令参数中
-export MIG_DIR="$PWD/backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food"
+export MIG_DIR="$PWD/backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food"
 java -cp "$FOOD_MIGRATION_CLASSPATH" FoodSchemaMigrate info
 java -cp "$FOOD_MIGRATION_CLASSPATH" FoodSchemaMigrate migrate
 java -cp "$FOOD_MIGRATION_CLASSPATH" FoodSchemaMigrate validate
@@ -66,11 +66,11 @@ Flyway11.14.1提示MariaDB12.2高于其已验证的11.7版本。实际V1迁移�
 原冻结 V1 已原字节移入 food-core，classpath 仍为 db/industry/food，文件名/版本/独立历史不变。
 移动前后 SHA-256 均为 `215d76bf3a1c23aefc31bbbaa1eea25fd62c7bad3d7eb9123f5a84f0cc347aa9`。
 本轮仅在一次性无网络 MySQL 容器中复验建表与约束，没有访问本机 ai_shop 或修改其 Flyway 历史；已应用环境的 Flyway.validate 留在 NEXT-05。
-初始化时的执行记录及校验结论保留；工程最新验证见 [餐饮工程说明](../../backend-plugins/shop-industry-food/README.md)。
+初始化时的执行记录及校验结论保留；工程最新验证见 [餐饮工程说明](../../backend-modules/shop-industry-food/README.md)。
 
 ## §0 工位目录和厨显同库切换 · 2026-11-27
 
-本批代码与本地验证已完成。按 [ADR-068](./ADR/ADR-068-门店交易库按耦合簇换表与行业插件公用部分并回.md) 保留工位和厨显的行业库归属，验收覆盖工位增改可由厨显读取、SKU 路由与审计原子提交、原请求回执可重放。线上切换使用单独的 [迁移及回切步骤](../../deploy/ume/food-kds-cutover/README.md)。
+本批代码与本地验证已完成。按 [ADR-068](./ADR/ADR-068-门店交易库按耦合簇换表与业务模块公用部分并回.md) 保留工位和厨显的行业库归属，验收覆盖工位增改可由厨显读取、SKU 路由与审计原子提交、原请求回执可重放。线上切换使用单独的 [迁移及回切步骤](../../deploy/ume/food-kds-cutover/README.md)。
 
 ### §1 数据与事务
 

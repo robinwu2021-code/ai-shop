@@ -28,8 +28,8 @@ class RetailStatusLiteralGuardTest {
 
     private static final List<String> SOURCES = List.of(
             "backend/shop-core/src/main/java", "backend/shop-base/src/main/java", "backend/shop-gateway/src/main/java",
-            "backend-plugins/shop-commerce-integration", "backend-plugins/shop-industry-food",
-            "backend-plugins/shop-industry-beauty", "backend-plugins/shop-retail-commerce");
+            "backend-modules/shop-commerce-integration", "backend-modules/shop-industry-food",
+            "backend-modules/shop-industry-beauty", "backend-modules/shop-retail-commerce");
 
     private static final List<String> OUT_OF_SCOPE = List.of(
             "/printing/", "/paybridge/", "/promotion/", "/payclient/", "/trade/order/points/",

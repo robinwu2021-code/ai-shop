@@ -1,8 +1,10 @@
 package ai.neargo.shop.merchant.entity;
 
 import ai.neargo.shop.common.BaseEntity;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -17,11 +19,11 @@ import lombok.Setter;
 @Setter
 @TableName("mch_store")
 public class MchStore extends BaseEntity {
-    @TableField(updateStrategy = com.baomidou.mybatisplus.annotation.FieldStrategy.NEVER)
+    @TableField(updateStrategy = FieldStrategy.NEVER)
     private String businessTypeCode;
-    @TableField(updateStrategy = com.baomidou.mybatisplus.annotation.FieldStrategy.NEVER)
+    @TableField(updateStrategy = FieldStrategy.NEVER)
     private String commerceModel;
-    @TableField(updateStrategy = com.baomidou.mybatisplus.annotation.FieldStrategy.NEVER)
+    @TableField(updateStrategy = FieldStrategy.NEVER)
     private Long businessTypeChangedAt;
 
     /**
@@ -305,4 +307,9 @@ public class MchStore extends BaseEntity {
     @com.baomidou.mybatisplus.annotation.TableField(
             updateStrategy = com.baomidou.mybatisplus.annotation.FieldStrategy.ALWAYS)
     private Integer shipWeightG;
+
+    /** 归属变更由认领流程写入，资料更新不得覆盖。 */
+    @JsonIgnore
+    @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
+    private String ownershipChangeNo;
 }

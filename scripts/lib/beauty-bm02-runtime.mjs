@@ -67,19 +67,19 @@ export async function restart({request,url,token,state}){
 }
 export function probe({root,dir,dbPort,secret,platform,state,sql}){
  const extracted=join(dir,'server-extracted');mkdirSync(extracted,{recursive:true});
- const jar=join(root,'backend-plugins/shop-industry-beauty/beauty-server/target/beauty-server-0.1.0-SNAPSHOT.jar');
+ const jar=join(root,'backend-modules/shop-industry-beauty/beauty-server/target/beauty-server-0.1.0-SNAPSHOT.jar');
  execFileSync(process.env.JAVA_HOME+'/bin/jar',['-xf',jar],{cwd:extracted});
  const libs=join(extracted,'BOOT-INF/lib');
  const cp=[join(extracted,'BOOT-INF/classes'),...readdirSync(libs).filter(n=>n.endsWith('.jar')).map(n=>join(libs,n))].join(':');
  const fixture=join(dir,'probe');mkdirSync(fixture,{recursive:true});
- execFileSync(process.env.JAVA_HOME+'/bin/javac',['-cp',cp,'-d',fixture,join(root,'backend-plugins/shop-industry-beauty/beauty-server/src/test/java/ai/neargo/shop/beauty/server/fixture/BeautyMerchantFactsProbe.java')]);
+ execFileSync(process.env.JAVA_HOME+'/bin/javac',['-cp',cp,'-d',fixture,join(root,'backend-modules/shop-industry-beauty/beauty-server/src/test/java/ai/neargo/shop/beauty/server/fixture/BeautyMerchantFactsProbe.java')]);
  for(const mode of ['live','conflict','outage']){
   const failure=mode==='outage',conflict=mode==='conflict';
   const label='merchant-facts-'+mode;const output=join(dir,label+'.json');
   const args=['-Xmx512m','-cp',fixture+':'+cp,'ai.neargo.shop.beauty.server.fixture.BeautyMerchantFactsProbe','--server.address=127.0.0.1','--server.port=0',
   '--spring.datasource.url=jdbc:mysql://127.0.0.1:'+dbPort+'/beauty_bm01?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC',
   '--spring.datasource.username=root','--spring.datasource.password=','--spring.flyway.enabled=false',
-  '--shop.beauty.enabled=true','--shop.beauty.deployment=standalone','--shop.beauty.migration.mode=migrate',
+  '--shop.beauty.migration.mode=migrate',
   '--shop.beauty.publication.archive-only=true','--shop.services.internal-token='+secret,
   '--shop.services.targets.PLATFORM='+(failure?'http://127.0.0.1:1':platform),'--bm02.probe.entity='+state.entityNo,
   '--bm02.probe.store='+state.storeNo,'--bm02.probe.personnel='+state.personnelNo,'--bm02.probe.resource='+state.resourceNo,

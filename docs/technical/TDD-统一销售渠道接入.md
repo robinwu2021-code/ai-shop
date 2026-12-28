@@ -33,7 +33,7 @@
 | AC12 | 券核销/撤销由原消费和权益授权，重复或结果未知不再消费 | COM-055, COM-056, COM-057, COM-058；详见三份清单 |
 | AC13 | 账单/到账/经营日期和资金证据分离，缺失不填伪0 | COM-059, COM-060, COM-061；详见三份清单 |
 | AC14 | 技术统计分母、时点和去重规则明确，不冒充成交/净利 | COM-062, COM-063, COM-064, COM-065；详见三份清单 |
-| AC15 | 集成和独立部署无业务实现环依赖，关闭不影响零售餐饮 | 五模块装配、唯一SPI和架构检查；详见三份清单 |
+| AC15 | 销售渠道随宿主打包自动装配，排除后不影响零售和餐饮，集成和独立部署无业务实现环依赖 | 五模块装配、唯一SPI和架构检查；详见三份清单 |
 
 全部表、API及SPI映射到上述需求；无孤立业务能力。AC15是部署/架构要求，不额外造公开端点。
 
@@ -169,7 +169,7 @@ S2B2B先补真实连接/授权只读合同（AC01/AC02/AC03/AC15），再装配�
 - `food.commerce.dto.FoodCatalogBindingContracts.Query`含原MENU/CURRENT查询、原连接查询、bindingNo；输入不接受成功标志、URL或价格。Facts返回原两份证明、绑定、CHANNEL/DELIVERY语境及两份证明最短有效期；它只证明身份关系，不证明pricePolicyRef的定价授权、库存或接单资格，不注册完整ChannelCatalogSourcePort。
 - `food.commerce.service.FoodCatalogBindingService.capture`与`service.impl.FoodCatalogBindingServiceImpl.capture`执行原餐牌CURRENT读取→原连接授权读取→再次CURRENT读取，调用期间不允许外层事务。校验完整原证明/摘要/范围/期限，比较两次原发布内容与资源；不得缓存或以历史修订替代当前修订。
 - 精确匹配原binding的menu/store、ACTIVE、provider=providerCode、channelAccountRef=externalAccountRef、externalStoreRef；保持大小写和原编号，不用CIM内部accountNo尝试回退、不截断128位外部编号迎合旧64位字段。旧绑定不满足新核验则明确冲突，需原业务重新确认；本批不迁移、不改写旧绑定。连接必须FOOD/LOCAL/INSTANT；绑定须唯一对应CHANNEL/DELIVERY语境，保留原pricePolicyRef但不把它当已核准价格。
-- 默认关闭`shop.food.commerce.binding.enabled`；还需shop.food.enabled与原两个Service及ObjectMapper。自动装配在原food owner/web、commerce owner/client和Boot Jackson之后，本地或独立客户端均调用相同Service合同，缺任何依赖不装配，不伪造成功。可由宿主提供显式自定义Service替换。
+- 默认关闭`shop.food.commerce.binding.enabled`；还需打包餐饮业务模块，并提供原两个 Service 及 ObjectMapper。自动装配在原food owner/web、commerce owner/client和Boot Jackson之后，本地或独立客户端均调用相同Service合同，缺任何依赖不装配，不伪造成功。可由宿主提供显式自定义Service替换。
 - 文件：新模块pom、Contracts、Service/Impl、AutoConfiguration及imports、专项测试/夹具；修改backend/shop-app/food-server的profile及food聚合pom，更新ADR、结构化设计用途/限制和生成清单。本批无新表、Mapper、迁移、公开或内部HTTP端点、任务、真实网关、支付或前端。
 - 验收：FoodCatalogBindingServiceTest覆盖成功与期限、跨范围/历史输入、平台/账号/门店不匹配、错误owner/履约、缺失绑定/语境、伪造/过期事实、读取中变化、原错误保持及外层事务禁止；FoodCatalogBindingWiringTest覆盖默认关闭、缺依赖、启用及自定义优先，并检查依赖隔离。先完成全部业务/测试源码，再编译集成与独立形态，集中专项、一次守卫消融、一位全批只读review，修复只相关复测，精确提交。本次不启动真实平台、不部署；完整目录、时段交集、选择可行性、非CNY维护和S3仍按后续计划。
 
@@ -630,7 +630,7 @@ ChannelSourceValidationPort.validate显式核验typed资源类型、主体/门�
 
 ### 装配与配置
 
-候选配置统一shop.commerce.enabled、deployment=embedded/standalone；独立server默认关闭真实平台调用，具体Profile装配由架构测试验证。默认宿主不带新构件，集成profile加载web/core/channel；独立profile只保留公开web及typed客户端，server负责core/channel及内部Controller。内部原始回调也需平台验签，不能只信转发服务。
+默认宿主不含销售渠道。`commerce-embedded` 打入 Web、Core 和 Channel，网关按构件开放商家和运营路由。零售和餐饮按需加各自的桥接，保留门店授权、平台验签及专项功能限制。独立 `commerce-server` 保留内部接口和专项回调，不注册商家或运营入口。采购商城配置与销售渠道无关。交易侧商家策略、售后决策和内部接口也要求宿主带有渠道构件。`shop.trade.channel.enabled` 仅控制新外部应收准入。
 
 单一CommerceRecoveryJob复用原调度锁，负责有界检查、漏同步、UNKNOWN和原导入恢复；按到期紧急程度及每店预算避免菜单堵住接单。不新增每平台cron，不以静态重试次数替代协议幂等判定。经营日报仍按既定方案最后开发/启用。
 
@@ -732,7 +732,7 @@ Review Focus：同远端子编号不同父身份不能串线；手工草稿不�
 | AC12 | ChannelRedemptionTest#recoverOriginalCertificateConsumption | NOT_RUN；未创建Java实现，集中测试阶段补证据 |
 | AC13 | ChannelReconciliationTest#unknownAllocationCannotLeakAcrossStores | NOT_RUN；未创建Java实现，集中测试阶段补证据 |
 | AC14 | ChannelStatisticsTest#excludeUnknownAndCancellationFromSuccessDenominator | NOT_RUN；未创建Java实现，集中测试阶段补证据 |
-| AC15 | CommerceDeploymentTest#sameContractsWithLocalAndRemoteProviders | NOT_RUN；未创建Java实现，集中测试阶段补证据 |
+| AC15 | CommerceMapperScanIsolationTest#channelComponentsFollowBuildProfilesIndependentlyOfThePlatformMall | 构建与装配验证见[验收记录](./TDD-业务模块构建与数据库守卫修复.md)，远程公开入口未交付 |
 
 S1子集验收：AC03/AC05对应MenuSourceVerificationTest的8项（原scope/EXPLICIT与ALL成员/当前与历史/原组及选项/非法状态/依赖SKU/分类销售条目）；AC15对应RemoteMenuSourceVerificationTest的3项和InternalMenuSourceApiTest的2项。共13项新增专项，连同26项原发布/远程合同回归累计39个唯一Java专项，0失败0跳过。当前修订检查消融使`currentRejectsOldAndFutureRevisionsWhileHistoryPreservesOriginalFacts`真实失败，恢复后8项来源专项全部通过。测试是H2事务、typed客户端Mock与真实服务令牌过滤链的MockMvc，不冒充生产数据库并发或真实跨进程端到端验证。
 

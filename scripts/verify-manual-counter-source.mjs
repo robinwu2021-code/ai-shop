@@ -12,7 +12,7 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const nativeGate = slice => workspace + (slice === 'm2b'
   ? '/task-67-native-root-gate.json' : '/task-66-native-root-gate.json');
-const beautyRoot = 'backend-plugins/shop-industry-beauty/';
+const beautyRoot = 'backend-modules/shop-industry-beauty/';
 const beautyMigrations = [
   'V1__beauty_p1_tables.sql', 'V2__beauty_appointment_resource_fence.sql',
   'V3__beauty_appointment_business.sql', 'V4__beauty_appointment_resource_decision.sql',
@@ -260,7 +260,7 @@ export function inspectReport(xml, methods, red = false) {
 
 /** Relative aggregate paths resolve only the current canonical backend and beauty sources. */
 export function aggregatePom(directory) {
-  const modules = ['backend', 'backend-plugins/shop-industry-beauty'].map(path =>
+  const modules = ['backend', 'backend-modules/shop-industry-beauty'].map(path =>
     '<module>' + relative(realpathSync(directory), realpathSync(join(root, path))) + '</module>');
   return '<project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion>'
     + '<groupId>local.task66</groupId><artifactId>counter-reactor</artifactId><version>1</version>'
@@ -373,7 +373,7 @@ export function historicalClasspath(current) {
       seen.add(path);
       return join(snapshot, relative(root, path));
     }
-    assert(!path.includes('/backend-plugins/shop-industry-beauty/')
+    assert(!path.includes('/backend-modules/shop-industry-beauty/')
       && !/(?:^|\/)beauty-[^/]+\.jar$/.test(path)
       && !/(?:^|\/)beauty-(api|core|web|channel|server)\/target\//.test(path),
     'unreviewed beauty runtime root or jar');

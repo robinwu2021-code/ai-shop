@@ -6,7 +6,7 @@ Read this first; requirements from mainTDD§0.4/§2.46 and existing task-67-comp
 
 - beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPort.java
 - beauty-channel/src/test/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPortTest.java
-  Both relative to backend-plugins/shop-industry-beauty/.
+  Both relative to backend-modules/shop-industry-beauty/.
 - backend/shop-app/src/test/java/ai/neargo/shop/scenario/ManualSourceBindingIT.java: ONLY split the two >120 literal lines currently307/311 preserving exact runtime string. No other native test semantics/format changes.
 
 Root saved all three current baselines under task-67-compatibility-base/manifest.json. No new product/API/schema/dependency/auth or other files. No commit/index edits/subagents. Root owns metadata/ledger. Need another path? source-backed report first.

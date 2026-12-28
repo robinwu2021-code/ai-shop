@@ -1360,6 +1360,13 @@ export const COLLISION_MEMBERS = {
 
 // Source-table exceptions take precedence over global collision suppression.
 export const TABLE_KEY_OWNERS = {
+  "ent_template": {
+    "current_version_no": { "table": "ent_template_version", "col": "version_no",
+      "scope": [...tenant, { "from": "template_no", "to": "template_no" }] }
+  },
+  "ent_template_version": {
+    "template_no": { "table": "ent_template", "scope": tenant }
+  },
   "ord_pos_activity_line": {
     "apply_no": { "table": "pmt_apply", "scope": [{ "from": "tenant_no", "to": "tenant_no" }] }
   },

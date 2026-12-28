@@ -1,7 +1,7 @@
 {
   "version": 1,
   "stage": "JAVA_BACKEND_UI_DEFERRED",
-  "reason": "商城套餐的商家端由 Flutter 应用（ai-shop-bapp 仓库）接入，本仓 b-app 不是这些接口的调用方；接入前保留为分阶段交付，不伪造入口。",
+  "reason": "门店采购商城的以下接口已由服务端提供，待本仓 b-app 按计划逐项接入并验收。",
   "plan": "docs/technical/商城线下购买-B端对接说明-2026-11-04.md",
   "contract": "docs/api/commerce-mall-openapi.json",
   "entries": [

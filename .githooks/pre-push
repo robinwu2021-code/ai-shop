@@ -227,11 +227,7 @@ if ! gate_run node scripts/check-controller-cohesion.mjs --check; then
   exit 1
 fi
 
-# SQL 方言：新写的 SQL 必须 MariaDB 与 MySQL 8 都能跑。
-# 由来：2026-08-28 拍板「将来一定切 MySQL」，当天一审计发现 **160 张表全部**是
-# utf8mb4_uca1400_ai_ci —— MariaDB 11.4+ 独有，MySQL 上一张表都建不起来。
-# 已应用的迁移改不得（Flyway checksum），所以这道闸不修历史，只止血：
-# 历史 50 条进基线，只准变短。两个方向都查（MySQL 独有的今天就炸）。
+# SQL 方言双向扫描，基线只准缩减。冻结迁移另验 SHA-256 和临时 MySQL 9 实际执行结果。
 if ! gate_run node scripts/check-sql-portability.mjs --check; then
   exit 1
 fi
@@ -431,8 +427,9 @@ else
 fi
 
 # 后端没动过就不必编 —— 别为改一行文案等两分钟
-if git diff --quiet "@{u}" HEAD -- backend backend-plugins 2>/dev/null; then
-  echo "→ 本次推送未触及 backend/ 与 backend-plugins/，跳过编译闸门"
+source "$ROOT/scripts/lib/backend-gate-paths.sh"
+if git diff --quiet "@{u}" HEAD -- "${BACKEND_GATE_PATHS[@]}" 2>/dev/null; then
+  echo "→ 本次推送未触及后端源码和构建检查，跳过编译闸门"
   exit 0
 fi
 

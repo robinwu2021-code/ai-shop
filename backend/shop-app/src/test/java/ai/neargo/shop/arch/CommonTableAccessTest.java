@@ -245,7 +245,7 @@ class CommonTableAccessTest {
 
     private static List<Path> sources() throws IOException {
         Set<Path> roots = new LinkedHashSet<>();
-        for (Path base : List.of(BACKEND, BACKEND.resolveSibling("backend-plugins"))) {
+        for (Path base : List.of(BACKEND, BACKEND.resolveSibling("backend-modules"))) {
             if (!Files.isDirectory(base)) {
                 continue;
             }

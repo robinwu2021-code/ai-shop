@@ -76,7 +76,7 @@ class StoreSalesCatalogIT {
         Path repo = Path.of(System.getProperty("store-catalog.test.root"));
         new ResourceDatabasePopulator(new FileSystemResource(repo.resolve(
                 "backend/shop-app/src/main/resources/db/migration/V596__shared_store_sales_catalog.sql")),
-                new FileSystemResource(repo.resolve("backend-plugins/shop-industry-beauty/beauty-core/"
+                new FileSystemResource(repo.resolve("backend-modules/shop-industry-beauty/beauty-core/"
                         + "src/test/resources/platform-write-fixture.sql"))).execute(source);
         sql = new JdbcTemplate(source);
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(

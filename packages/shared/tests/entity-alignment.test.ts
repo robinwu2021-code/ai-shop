@@ -16,15 +16,22 @@
 // 另有 5 张表**根本没有实体**（共 73 列）。全部是 V20 之后加的。
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { assertScanScope, backendModules } from "./backend-modules";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error -- 生成器是 .mjs，没有类型声明；它是 DDL 解析的唯一真源
-import { readSchema, AUDIT, MIGRATION_DIR, INVENTORY_MIGRATION_DIR } from "../../../scripts/lib/ddl.mjs";
+import { readSchema, AUDIT, MIGRATION_DIR, INVENTORY_MIGRATION_DIR, PAY_MIGRATION_DIR } from "../../../scripts/lib/ddl.mjs";
 
 // @ts-expect-error -- shared evidence validator is an ES module without declarations
-import { persistenceOwners } from "../../../scripts/lib/persistence-owners.mjs";
+import { hasSqlTableBinding, mappedSqlColumns } from "../../../scripts/lib/java-sql.mjs";
+// @ts-expect-error -- shared evidence validator is an ES module without declarations
+import { historicalAccess, historicalOwners, serviceSchema } from "../../../scripts/lib/persistence-history.mjs";
+// @ts-expect-error -- shared evidence validator is an ES module without declarations
+import { persistenceOwners, queryMappings } from "../../../scripts/lib/persistence-owners.mjs";
 
 const ROOT = join(import.meta.dirname, "../../..");
 const BACKEND = join(ROOT, "backend");
+const sourceRoots = assertScanScope(backendModules(BACKEND))
+  .map((module: string) => join(BACKEND, module, "src/main/java"));
 
 /** BaseEntity 已经提供的字段，实体自己不再声明 */
 const BASE_FIELDS = new Set([
@@ -161,6 +168,8 @@ function unregisteredBusinessTables(
     .filter((t) => !IGNORE.test(t) && !entities.has(t) && !sqlOwners.has(t) && !Object.hasOwn(registrations, t));
 }
 
+const activeHistory = new Set<string>();
+
 /** 收集 backend 下所有 `@TableName("xxx")` 的实体，键是表名 */
 function scanEntities(dir: string, out = new Map<string, { file: string; fields: Set<string>; source: string }>()) {
   for (const e of readdirSync(dir)) {
@@ -169,19 +178,24 @@ function scanEntities(dir: string, out = new Map<string, { file: string; fields:
     if (statSync(p).isDirectory()) scanEntities(p, out);
     else if (e.endsWith(".java")) {
       let src = readFileSync(p, "utf8");
+      if (p.includes("/src/main/java/")) {
+        for (const name of historicalAccess(src)) activeHistory.add(name);
+      }
       const t = src.match(/@TableName\("(\w+)"\)/)?.[1];
       if (!t) continue;
       const seen = new Set<string>([p]);
       let child = src;
       let childFile = p;
       for (;;) {
-        const parent = child.match(/\bclass\s+\w+\s+extends\s+(\w+)/)?.[1];
-        if (!parent || parent === "BaseEntity") break;
-        const imported = child.match(new RegExp(`import\\s+([\\w.]+\\.${parent});`))?.[1];
+        const parent = child.match(/\bclass\s+\w+\s+extends\s+([\w.]+)/)?.[1];
+        if (!parent || parent === "BaseEntity" || parent === "ai.neargo.shop.common.BaseEntity") break;
+        const imported = parent.includes(".") ? parent : child.match(new RegExp(`import\\s+([\\w.]+\\.${parent});`))?.[1];
         const samePackage = join(childFile, "..", `${parent}.java`);
-        const parentFile = existsSync(samePackage) ? samePackage : imported
-          ? join(childFile.slice(0, childFile.indexOf("/src/main/java/")), "src/main/java", ...imported.split(".")) + ".java" : null;
-        if (!parentFile || !existsSync(parentFile)) throw new Error(`Cannot resolve entity parent ${parent}: ${p}`);
+        const candidates = imported
+          ? sourceRoots.map((root: string) => join(root, ...imported.split(".")) + ".java").filter(existsSync)
+          : [samePackage].filter(existsSync);
+        if (candidates.length !== 1) throw new Error(`Cannot uniquely resolve entity parent ${parent}: ${p}`);
+        const parentFile = candidates[0]!;
         if (seen.has(parentFile)) throw new Error(`Cyclic entity inheritance: ${p}`);
         seen.add(parentFile);
         childFile = parentFile;
@@ -194,9 +208,9 @@ function scanEntities(dir: string, out = new Map<string, { file: string; fields:
       // Getter/Setter 等字段注解可以位于 TableField 与字段之间，必须整组读取。
       const fields = new Set(
         [...src.matchAll(
-          /((?:@[\w.]+(?:\([^)]*\))?\s*)*)private\s+[\w.]+(?:<[^>]*>)?(?:\[\])?\s+(\w+)\s*;/g,
+          /((?:@[\w.]+(?:\([^)]*\))?\s*)*)private\s+[\w.]+(?:<[^>]*>)?(?:\[\])?\s+(\w+)\s*(?:=[^;]*)?;/g,
         )].map((m) => {
-          const column = m[1]!.match(/@(?:[\w]+\.)*TableField\(\s*"(\w+)"\s*\)/)?.[1];
+          const column = m[1]!.match(/@(?:[\w]+\.)*TableField\(\s*(?:value\s*=\s*)?"(\w+)"\s*\)/)?.[1];
           return column ? camel(column) : m[2]!;
         }),
       );
@@ -214,13 +228,28 @@ function scanEntities(dir: string, out = new Map<string, { file: string; fields:
   return out;
 }
 
-const schema: Map<string, { cols: { name: string }[] }> = existsSync(BACKEND)
-  ? readSchema(ROOT, [MIGRATION_DIR, INVENTORY_MIGRATION_DIR])
-  : new Map();
-const entities = existsSync(BACKEND) ? scanEntities(BACKEND) : new Map();
-const sqlOwners = persistenceOwners(ROOT, JSON.parse(readFileSync(join(ROOT, "scripts/lib/persistence-owners.json"), "utf8")));
+const migrations = readSchema(ROOT, [
+  MIGRATION_DIR, INVENTORY_MIGRATION_DIR, PAY_MIGRATION_DIR,
+  "backend/invoice/invoice-domain/src/main/resources/db/invoice",
+  "backend/secret/secret-store/src/main/resources/db/secret",
+]);
+// 与 InvoiceServiceMysqlTest 使用相同的设计 DDL 和补充脚本。历史、审批表仍由旧库提供。
+const service = readSchema(ROOT, ["backend/invoice/invoice-domain/src/test/resources/db/n_service"]);
+const schema: Map<string, { cols: { name: string }[] }> = serviceSchema(migrations, service);
+const entities = scanEntities(BACKEND);
+scanEntities(join(ROOT, "backend-modules/shop-retail-commerce/src/main/java"), entities);
+
+const registry = (file: string) => JSON.parse(readFileSync(join(ROOT, "scripts/lib", file), "utf8"));
+const sqlOwners = persistenceOwners(ROOT, registry("persistence-owners.json"), schema);
+for (const table of persistenceOwners(ROOT, queryMappings(registry("persistence-queries.json")), schema)) {
+  if (sqlOwners.has(table)) throw new Error("Duplicate SQL owner: " + table);
+  sqlOwners.add(table);
+}
 for (const table of sqlOwners) {
-  if (!schema.has(table)) throw new Error(`Persistence owner names a missing table: ${table}`);
+  if (!schema.has(table)) throw new Error("Persistence owner names a missing table: " + table);
+}
+for (const table of historicalOwners(ROOT, schema, entities, sqlOwners, activeHistory)) {
+  sqlOwners.add(table);
 }
 
 /** SQL adapters are mappings too: require their real table binding and every business column. */
@@ -238,64 +267,6 @@ const SQL_PERSISTENCE: Record<string, string> = {
     ]))),
 };
 
-const withoutJavaComments = (src: string) => src.replace(
-  /"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
-  (token) => token.startsWith('"') ? token : " ",
-);
-
-/** Read the first Java call argument, respecting quotes and nested calls. */
-function firstArgument(src: string, start: number): string {
-  let depth = 0;
-  let quoted = false;
-  for (let i = start; i < src.length; i++) {
-    const ch = src[i];
-    if (quoted) {
-      if (ch === "\\") i++;
-      else if (ch === '"') quoted = false;
-    } else if (ch === '"') quoted = true;
-    else if (ch === "(") depth++;
-    else if (ch === ")") {
-      if (!depth) return src.slice(start, i);
-      depth--;
-    } else if (ch === "," && !depth) return src.slice(start, i);
-  }
-  return "";
-}
-
-/** Expand string concatenation only; SQL parameters and mapper arguments are never part of SQL. */
-function sqlForTable(src: string, table: string): string[] {
-  const clean = withoutJavaComments(src);
-  const variables = new Map<string, string>();
-  const prefix = table.match(/^(sys|inv)_outbox_/);
-  if (prefix && clean.includes(`("${prefix[1]}")`)) variables.set("source.prefix", prefix[1]!);
-  if (table === "inv_event_consumed" && clean.includes('"inv_event_consumed".equals(inbox)'))
-    variables.set("inbox", table);
-  const expand = (expression: string): string => [...expression.matchAll(/"(?:\\.|[^"\\])*"|\b[a-zA-Z_]\w*(?:\.\w+)*\b/g)]
-    .map((m) => m[0].startsWith('"') ? m[0].slice(1, -1) : variables.get(m[0]) ?? " ").join("");
-  for (const match of clean.matchAll(/(?:String\s+|this\.)(\w+)\s*=\s*([^;]+);/g)) {
-    variables.set(match[1]!, expand(match[2]!));
-  }
-  const sql: string[] = [];
-  for (const match of clean.matchAll(/(?:jdbc\.\w+|@(Select|Insert|Update|Delete))\s*\(/g)) {
-    const expression = firstArgument(clean, match.index! + match[0].length);
-    const text = expand(expression);
-    if (!/^\s*(SELECT|INSERT|UPDATE|DELETE)\b/i.test(text)) continue;
-    if (!new RegExp(`(?:FROM|INTO|UPDATE)\\s+${table}\\b`, "i").test(text)) continue;
-    sql.push(text);
-  }
-  return sql;
-}
-
-function mappedSqlColumns(src: string, table: string): Set<string> {
-  // SQL string values and comments do not prove a column is mapped.
-  const sql = sqlForTable(src, table).join("\n").replace(/'(?:''|\\.|[^'])*'|--[^\n]*|\/\*[\s\S]*?\*\//g, " ");
-  return new Set([...sql.matchAll(/\b[a-z][a-z0-9_]*\b/g)].map((m) => m[0]));
-}
-
-function hasSqlTableBinding(src: string, table: string): boolean {
-  return sqlForTable(src, table).length > 0;
-}
-
 /** 库里的业务列（去掉 BaseEntity 那八列），转成 camelCase */
 const businessCols = (table: string) =>
   (schema.get(table)?.cols ?? [])
@@ -303,6 +274,20 @@ const businessCols = (table: string) =>
     .filter((c) => !AUDIT.has(c) && !BASE_FIELDS.has(c));
 
 describe("Java 实体与库表对齐", () => {
+  it("发票服务库与历史库均参与校验，缺失设计表或路由列必须失败", () => {
+    for (const name of entities.keys()) {
+      if (name.startsWith("ivc_") && name !== "ivc_invoice_delivery" && name !== "ivc_invoice_application_event") {
+        expect(service.has(name), name).toBe(true);
+      }
+    }
+    expect(service.has("ivc_channel_account")).toBe(true);
+    expect(businessCols("ivc_channel_account")).toContain("qrSecKeyId");
+    expect(businessCols("ivc_regime_profile")).toEqual(expect.arrayContaining(["activeAccountNo", "routeVersion", "environment"]));
+    expect(businessCols("ivc_invoice_application")).toEqual(expect.arrayContaining(["issuedAt", "rejectReason", "operatorNo"]));
+    expect(migrations.has("ivc_invoice_application_event")).toBe(true);
+    expect(migrations.has("ivc_invoice_delivery")).toBe(true);
+  });
+
   it("多个字段注解之间的显式列映射仍优先于 Java 字段名", () => {
     const fields = entities.get("trd_shipping_upload")?.fields;
     expect(fields?.has("sourceSnapshot")).toBe(true);

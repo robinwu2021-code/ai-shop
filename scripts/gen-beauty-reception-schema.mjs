@@ -33,7 +33,7 @@ const tables = design.tables.map(table => {
   return 'CREATE TABLE '+id(table.name)+' (\n    '+parts.join(',\n    ')+'\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;';
 });
 const sql = '-- Beauty reception scope and immutable guest receipts. V1-V4 remain frozen.\n\n'+tables.join('\n\n')+'\n';
-const file = fileURLToPath(new URL('../backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V5__beauty_reception_work_order.sql', import.meta.url));
+const file = fileURLToPath(new URL('../backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V5__beauty_reception_work_order.sql', import.meta.url));
 if (process.argv.includes('--check')) { if (fs.readFileSync(file,'utf8') !== sql) throw new Error('Frozen V5 drift'); }
 else writeFrozenMigration(file,sql);
 console.log('Beauty V5 migration verified: four reception tables');

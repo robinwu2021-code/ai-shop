@@ -106,8 +106,26 @@ function javaSource(file, root) {
   }
   return {qualifiedName, name, package: pkg, sourceFile: relative(root, file), source: text, imports, methods, records};
 }
+function sourceVersions(root, migrations) {
+  const food = migrations.filter(m => m.owner === 'FOOD');
+  if (!food.length || food.some((m, i) => m.version !== i + 1)) {
+    throw new Error('Food migrations must be contiguous from V1');
+  }
+  const latest = dir => {
+    const versions = fs.readdirSync(path.join(root, dir))
+      .map(name => /^V(\d+)__.+\.sql$/.exec(name)).filter(Boolean).map(match => Number(match[1]));
+    if (!versions.length) throw new Error('No migrations in ' + dir);
+    return Math.max(...versions);
+  };
+  return {
+    food: food.at(-1).version,
+    core: latest('backend/shop-app/src/main/resources/db/migration'),
+    inventory: latest('backend/inventory/inventory-domain/src/main/resources/db/inventory')
+  };
+}
+
 export function discoverFoodSource(root) {
-  const foodFiles = walk(path.join(root, 'backend-plugins/shop-industry-food')).filter(f => !f.includes('/target/'));
+  const foodFiles = walk(path.join(root, 'backend-modules/shop-industry-food')).filter(f => !f.includes('/target/'));
   const backendFiles = walk(path.join(root, 'backend')).filter(f => !f.includes('/target/') && !f.includes('/node_modules/'));
   const migrations = [...foodFiles.filter(f => /\/V\d+__[^/]+\.sql$/.test(f) && f.includes('/db/industry/food/')).map(f => migration(f, root, 'FOOD')),
     ...backendFiles.filter(f => /\/V(?:577|578|579|580|581)__[^/]+\.sql$/.test(f)).map(f => migration(f, root, 'CORE')),
@@ -165,7 +183,7 @@ export function discoverFoodSource(root) {
   });
   return {sharedPersistence, status: 'SOURCE_PRESENT_PENDING_CURRENT_BATCH_VERIFICATION', discovery: 'STATIC_SOURCE_ONLY',
     baseline: {foodVersion: 15, foodBusinessTableCount: 83, foodIncludingHistoryTableCount: 84, historyTable: 'fnb_flyway_history'},
-    targetVersions: {food: 25, core: 581, inventory: 14}, migrations, endpoints: endpoints.sort((a, b) => a.path.localeCompare(b.path) || a.method.localeCompare(b.method)),
+    targetVersions: sourceVersions(root, migrations), migrations, endpoints: endpoints.sort((a, b) => a.path.localeCompare(b.path) || a.method.localeCompare(b.method)),
     classes: classes.map(({source, imports, methods, ...c}) => ({...c, methods: methods.map(({name, declaration, sourceLine}) => ({name, declaration, sourceLine}))})), persistence: tables};
 }
 const moduleFor = name => /identity|dining_device|registered_device|device_session/.test(name) ? 'MOD-07' : /kds|voice|station_runtime/.test(name) ? 'MOD-07'
@@ -241,9 +259,10 @@ export function reconcileFoodSource(root, s, plan) {
   s.tables.sort((a, b) => tableRank(a) - tableRank(b));
   for (const domain of s.domains) domain.tables = s.tables.filter(t => t.domain === domain.code).map(t => t.name);
   s.catalogEnhancement.targetBusinessTableCount = s.tables.filter(t => t.name.startsWith('fnb_')).length;
+  s.currentDelivery.sourceSchema = actual.targetVersions;
   s.databaseInitialization.targetSchemaVersion = actual.targetVersions.food;
   s.databaseInitialization.cloudBaseline = actual.baseline;
-  s.databaseInitialization.currentSourceTarget = {...actual.targetVersions, status: s.deliveryVerification?.status || 'NOT_COMPILED_TESTED_OR_DEPLOYED'};
+  s.databaseInitialization.currentSourceTarget = {...actual.targetVersions, status: actual.status};
   s.databaseInitialization.additionalMigrations = actual.migrations.filter(m => m.owner === 'FOOD' && m.version > 1).map(m => m.file);
   const normalize = value => value.replace(/\{[^}]+\}/g, '{}');
   for (const endpoint of actual.endpoints) endpoint.targetApiIds = s.apis.filter(a => a.method === endpoint.method && normalize(a.path) === normalize(endpoint.path)).map(a => a.id);
@@ -260,7 +279,7 @@ export function reconcileFoodSource(root, s, plan) {
 }
 export function renderActualFoodSource(actual, section = 'api') {
   const cell = x => String(x ?? '—').replaceAll('|', '\\|').replaceAll('\n', ' ');
-  let md = '## 当前源码实现清单（交付核验见记录）\n\n> 状态：静态源码投影，编译、专项测试和部署证据见[本批交付验证](../TDD-餐饮系统-BIZ01-12-交付验证.md)。\n\n云端基线为 FOOD V15，83 张业务表加 fnb_flyway_history 共84张；当前源码目标 FOOD V25 / CORE V581 / INVENTORY V14。实际三端注册数量以本节路由为准，未精确匹配的原ops专项目标继续保留规划。实际共享内部入口按原owner列出。本节仅静态读取源码，不表示测试通过、迁移已执行或已部署。后文目标规划及历史验收记录分别保留。\n\n';
+  let md = '## 当前源码实现清单（交付核验见记录）\n\n> 状态：静态源码投影，编译、专项测试和部署证据见[本批交付验证](../TDD-餐饮系统-BIZ01-12-交付验证.md)。\n\n云端基线为 FOOD V15，83 张业务表加 fnb_flyway_history 共84张；当前源码目标 FOOD V' + actual.targetVersions.food + ' / CORE V' + actual.targetVersions.core + ' / INVENTORY V' + actual.targetVersions.inventory + '。实际三端注册数量以本节路由为准，未精确匹配的原ops专项目标继续保留规划。实际共享内部入口按原owner列出。本节仅静态读取源码，不表示测试通过、迁移已执行或已部署。后文目标规划及历史验收记录分别保留。\n\n';
   if (section === 'api') {
   md += '| 端 | HTTP | 实际路径 | Controller方法 | 参数声明 | 返回类型 | 权限声明（源码） |\n|---|---|---|---|---|---|---|\n';
   for (const e of actual.endpoints) md += `| ${e.realm} | ${e.method} | ${cell(e.path)} | ${cell(e.controllerClass + '.' + e.handler)} | ${cell(e.parameters.map(p => p.declaration).join('; '))} | ${cell(e.responseType)} | ${cell(e.securityAnnotations.join('; '))} |\n`;

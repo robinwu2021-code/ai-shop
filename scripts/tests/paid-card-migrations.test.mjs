@@ -1,3 +1,4 @@
+import { waitForMysql } from './mysql-ready.mjs';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
@@ -15,12 +16,7 @@ test('V450/V451 enforce capacity ownership and preserve pending historical deliv
     docker(['run','--detach','--name',name,'--network','none','--tmpfs','/var/lib/mysql',
         '--env','MYSQL_ALLOW_EMPTY_PASSWORD=yes','--env','MYSQL_DATABASE=cards','mysql:9.7.2']);
     try {
-        let ready=false;
-        for(let n=0;n<60;n++) {
-            try { sql('SELECT 1'); ready=true; break; }
-            catch { await new Promise(resolve => setTimeout(resolve,500)); }
-        }
-        assert.ok(ready,'isolated MySQL must start');
+        await waitForMysql(name, 'cards');
         sql(migration('V503__paid_card_capacity_reservation.sql'));
         sql(`INSERT INTO ent_sale_reservation(tenant_no,reservation_no,source_key,source_snapshot,command_snapshot,
             payload_hash,user_no,entity_no,currency,status,created_at,updated_at,created_by,updated_by)

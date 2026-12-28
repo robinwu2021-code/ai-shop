@@ -1,5 +1,6 @@
 package ai.neargo.shop.gateway.core.integration;
 
+import ai.neargo.shop.common.BusinessModules;
 import ai.neargo.shop.svc.ServiceLocator;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -22,9 +23,8 @@ import org.springframework.stereotype.Component;
 /**
  * 网关代理的对象登记表（TDD-网关层与统一权限 §2.22；开发计划 §2.6b 任务 16）。
  *
- * <p><b>默认值取自现有开关</b>，现有部署一个环境变量都不用改：商城认 {@code commerce.enabled}（代码里真正装配商城的键），
- * 餐饮、服务业认 {@code shop.food|beauty.enabled} 与 {@code .deployment}，支付认 {@code shop.pay.deployment}，库存认
- * {@code shop.inventory.enabled}。显式配了 {@code shop.gateway.integrations.<名>.*} 的项覆盖默认值；新对象可以只靠配置加进来。
+ * <p>餐饮、美业和销售渠道的入口与调用方式由实际打包的 Web 和 Core 构件决定。其余对象沿用各自的开关，
+ * 可通过 {@code shop.gateway.integrations} 调整网关参数或添加新对象。
  *
  * <p>启动时做五条校验（任何一条不过就启动失败，并指明是哪个对象）：取值认得；同一前缀只分给一个对象；前缀落在该端之下；
  * 零售必须开着且同进程；开着又独立部署的对象必须拿得到服务地址。运行时 {@link #blocked} 给 {@link IntegrationGateFilter} 用：
@@ -55,7 +55,7 @@ public class IntegrationRegistry {
     public IntegrationRegistry(Environment env, ServiceLocator locator) {
         this.integrations = load(env);
         this.prefixes = validate(integrations, locator);
-        log.info("网关代理对象：{}", summary());
+        log.info("业务模块：{}，网关代理对象：{}", BusinessModules.packaged(), summary());
     }
 
     public Map<String, Integration> integrations() {
@@ -86,12 +86,12 @@ public class IntegrationRegistry {
         Map<String, Integration> out = new LinkedHashMap<>();
         out.put(RETAIL, of(true, "embedded", null, Map.of("mp", List.of("/mp"), "biz", List.of("/biz"),
                 "ops", List.of("/ops")), List.of(), null));
-        out.put("commerce", of(flag(env, "commerce.enabled"), "embedded", "COMMERCE",
+        out.put("commerce", of(false, "embedded", "COMMERCE",
                 Map.of("biz", List.of("/biz/x/commerce"), "ops", List.of("/ops/x/commerce")), List.of(), null));
-        out.put("food", of(flag(env, "shop.food.enabled"), mode(env, "shop.food.deployment"), "FOOD",
+        out.put("food", of(false, "embedded", "FOOD",
                 Map.of("mp", List.of("/mp/x/food"), "biz", List.of("/biz/x/food"), "ops", List.of("/ops/x/food")),
                 List.of(), Duration.ofSeconds(5)));
-        out.put("beauty", of(flag(env, "shop.beauty.enabled"), mode(env, "shop.beauty.deployment"), "BEAUTY",
+        out.put("beauty", of(false, "embedded", "BEAUTY",
                 Map.of("mp", List.of("/mp/x/beauty"), "biz", List.of("/biz/x/beauty")), List.of(), Duration.ofSeconds(5)));
         out.put("pay", of(true, mode(env, "shop.pay.deployment"), "PAY",
                 Map.of("biz", List.of("/biz/payment", "/biz/pay"), "ops", List.of("/ops/payments", "/ops/pay", "/pay-ops")),
@@ -106,12 +106,26 @@ public class IntegrationRegistry {
         // 只靠配置加进来的新对象（以后接入的微服务）
         binder.bind("shop.gateway.integrations", Bindable.mapOf(String.class, Integration.class))
                 .ifBound(extra -> extra.forEach((name, integration) -> out.putIfAbsent(name, integration)));
+        // 最后确定业务能力，防止环境里的旧开关让网关与实际打包的路由不一致。
+        configureIndustry(out.get("food"), "food", BusinessModules.FOOD_CORE);
+        configureIndustry(out.get("beauty"), "beauty", BusinessModules.BEAUTY_CORE);
+        // 销售渠道只支持本地公开入口。
+        var channel = out.get("commerce");
+        channel.setEnabled(BusinessModules.packaged().contains("sales-channel"));
+        channel.setMode("embedded");
         out.values().forEach(integration -> {
             integration.setMode(lower(integration.getMode()));
             integration.setEntry(lower(integration.getEntry()));
             integration.setResources(lower(integration.getResources()));
         });
         return out;
+    }
+
+    private static void configureIndustry(Integration integration, String module, String coreClass) {
+        boolean web = BusinessModules.packaged().contains(module);
+        boolean core = BusinessModules.present(coreClass);
+        integration.setEnabled(web);
+        integration.setMode(web && !core ? "standalone" : "embedded");
     }
 
     private static Integration of(boolean enabled, String mode, String service, Map<String, List<String>> ends,

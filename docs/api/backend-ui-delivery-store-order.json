@@ -1,10 +1,9 @@
 {
   "version": 1,
   "stage": "JAVA_BACKEND_UI_DEFERRED",
-  "reason": "门店零售单与门店开票设定 / 常用品项（P2）由手持收银机（ai-shop-bapp handheld-pos）调用，本仓 legacy Vue b-app 不是调用方；POS 接入前登记为分阶段交付，不伪造 Vue 入口。",
+  "reason": "订单和开票资料的以下接口已由服务端提供，待本仓 b-app 按计划逐项接入并验收。",
   "plan": "docs/technical/TDD-统一订单与开票资料.md",
   "contract": "docs/api/store-order.openapi.json",
-  "consumerRepository": "ai-shop-bapp",
   "entries": [
     {
       "app": "b-app",

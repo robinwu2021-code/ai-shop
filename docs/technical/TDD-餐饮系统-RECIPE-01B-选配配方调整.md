@@ -69,26 +69,26 @@ Review Focus：省略调整字段与显式空数组；基础行删除/换单位�
 
 实施对账路径（提交只包含下列文件）：
 
-- `backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RecipeAdjustmentInput.java`
-- `backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RecipeAdjustmentVO.java`
-- `backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RecipeVO.java`
-- `backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ReplaceRecipeDefinitionReq.java`
-- `backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/config/FoodAutoConfiguration.java`
-- `backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/config/FoodSchemaValidator.java`
-- `backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbRecipeAdjustment.java`
-- `backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/mapper/FoodMappers.java`
-- `backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/policy/RecipeAdjustmentPolicy.java`
-- `backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/policy/RecipeDefinitionPolicy.java`
-- `backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/RecipeServiceImpl.java`
-- `backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V5__recipe_adjustment_table.sql`
-- `backend-plugins/shop-industry-food/food-core/src/test/java/ai/neargo/shop/food/scenario/FoodPrimaryDatabaseTest.java`
-- `backend-plugins/shop-industry-food/food-core/src/test/java/ai/neargo/shop/food/scenario/RecipeServiceTest.java`
-- `backend-plugins/shop-industry-food/food-server/src/test/java/ai/neargo/shop/food/architecture/FoodMigrationPackagingIT.java`
-- `backend-plugins/shop-industry-food/food-server/src/test/java/ai/neargo/shop/food/scenario/FoodRecipePrimaryDatabaseTest.java`
-- `backend-plugins/shop-industry-food/food-server/src/test/java/ai/neargo/shop/food/scenario/FoodServerPrimaryDatabaseTest.java`
-- `backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteRecipeService.java`
-- `backend-plugins/shop-industry-food/food-web/src/test/java/ai/neargo/shop/food/scenario/RecipeApiTest.java`
-- `backend-plugins/shop-industry-food/food-web/src/test/java/ai/neargo/shop/food/scenario/RemoteRecipeServiceTest.java`
+- `backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RecipeAdjustmentInput.java`
+- `backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RecipeAdjustmentVO.java`
+- `backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RecipeVO.java`
+- `backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ReplaceRecipeDefinitionReq.java`
+- `backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/config/FoodAutoConfiguration.java`
+- `backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/config/FoodSchemaValidator.java`
+- `backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbRecipeAdjustment.java`
+- `backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/mapper/FoodMappers.java`
+- `backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/policy/RecipeAdjustmentPolicy.java`
+- `backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/policy/RecipeDefinitionPolicy.java`
+- `backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/RecipeServiceImpl.java`
+- `backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V5__recipe_adjustment_table.sql`
+- `backend-modules/shop-industry-food/food-core/src/test/java/ai/neargo/shop/food/scenario/FoodPrimaryDatabaseTest.java`
+- `backend-modules/shop-industry-food/food-core/src/test/java/ai/neargo/shop/food/scenario/RecipeServiceTest.java`
+- `backend-modules/shop-industry-food/food-server/src/test/java/ai/neargo/shop/food/architecture/FoodMigrationPackagingIT.java`
+- `backend-modules/shop-industry-food/food-server/src/test/java/ai/neargo/shop/food/scenario/FoodRecipePrimaryDatabaseTest.java`
+- `backend-modules/shop-industry-food/food-server/src/test/java/ai/neargo/shop/food/scenario/FoodServerPrimaryDatabaseTest.java`
+- `backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteRecipeService.java`
+- `backend-modules/shop-industry-food/food-web/src/test/java/ai/neargo/shop/food/scenario/RecipeApiTest.java`
+- `backend-modules/shop-industry-food/food-web/src/test/java/ai/neargo/shop/food/scenario/RemoteRecipeServiceTest.java`
 - `docs/technical/TDD-餐饮系统-RECIPE-01B-选配配方调整.md`
 - `docs/technical/design/schema/food-catalog.schema.json`
 - `docs/technical/design/schema/food-system-design.json`

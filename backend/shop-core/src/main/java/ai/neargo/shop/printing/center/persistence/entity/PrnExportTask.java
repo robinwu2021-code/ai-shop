@@ -2,6 +2,7 @@ package ai.neargo.shop.printing.center.persistence.entity;
 
 import com.baomidou.mybatisplus.annotation.*;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -100,4 +101,12 @@ public class PrnExportTask extends PrnRow {
 
     @TableField(value = "object_deleted_at", updateStrategy = FieldStrategy.ALWAYS)
     private LocalDateTime objectDeletedAt;
+
+    /** 导出时预留的存储位置，状态更新不得覆盖。 */
+    @JsonIgnore
+    @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
+    private String storageProviderCode;
+    @JsonIgnore
+    @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
+    private String storageLocationRef;
 }

@@ -12,7 +12,7 @@
     <artifactId>invoice-domain</artifactId>
     <packaging>jar</packaging>
     <description>发票域：号段、开立、作废、折让、上传任务、税制 SPI（首期台湾电子发票）与证明联打印来源</description>
-    <!-- ADR-063：与 logistics 同形态 —— **不依赖 shop-core 与任何行业插件**，只认 shop-base 的 spi。
+    <!-- ADR-063：与 logistics 同形态 —— **不依赖 shop-core 与任何业务模块**，只认 shop-base 的 spi。
          行业供数经 InvoiceSourcePort，证明联经打印中心的 PrintSourceFactsPort（print-api）。InvoiceBoundaryTest 看住。 -->
     <dependencies>
         <dependency>

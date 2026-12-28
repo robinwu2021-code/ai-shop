@@ -1,10 +1,9 @@
 {
   "version": 1,
   "stage": "JAVA_BACKEND_UI_DEFERRED",
-  "reason": "这些基础接口由独立ai-shop-bapp Flutter仓库接入，本仓Vue b-app不是调用方；本批后端已部署，Flutter实现/包发布/业务验收分列。包含原基线已部署的两条评价读取接口，仅登记已有外部Flutter消费事实，不改评价业务。",
+  "reason": "基础服务的以下接口已由服务端提供，待本仓 b-app 按计划逐项接入并验收。",
   "plan": "docs/technical/基础能力-剩余功能与执行清单-2026-11-10.md",
-  "contract": "docs/api/app-foundation-flutter.openapi.json",
-  "consumerRepository": "ai-shop-bapp",
+  "contract": "docs/api/app-foundation.openapi.json",
   "entries": [
     {
       "app": "b-app",

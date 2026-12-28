@@ -66,7 +66,6 @@ import javax.sql.DataSource;
 @TestPropertySource(
         properties = {
             "shop.seed.enabled=true",
-            "shop.commerce.enabled=true",
             "shop.commerce.migration=MIGRATE",
             "shop.food.commerce.source-validation.enabled=true",
             "shop.food.commerce.binding.enabled=true",
@@ -79,7 +78,6 @@ import javax.sql.DataSource;
             "shop.commerce.mock.profile-no=MOCK_CN_VERTICAL",
             "shop.commerce.mock.market=CN",
             "shop.commerce.mock.identity-namespace=MOCK:CN",
-            "shop.food.channel.enabled=true",
             "shop.food.commerce.fulfillment-events.enabled=true",
             "shop.services.internal-token=food-native-only",
             "shop.trade.channel.enabled=true",

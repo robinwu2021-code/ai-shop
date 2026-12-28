@@ -1,5 +1,5 @@
 {
-  "migration": "/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V6__beauty_reception_identity_guard.sql",
+  "migration": "/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V6__beauty_reception_identity_guard.sql",
   "sha256": "220ed777c56a77c22cf835f2a5bcc42ccb41cc98a4348831df06e0e404b89f20",
   "controllerObservedBeforeFirstExecution": true,
   "utc": "2026-10-22 10:22:25 UTC",

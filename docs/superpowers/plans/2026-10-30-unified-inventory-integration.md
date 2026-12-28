@@ -191,7 +191,7 @@
 
 ## Task 12: 餐饮镜像与三行业接入验证
 
-**Files:** Modify SI/service/impl/FoodStockProjectionServiceImpl.java、SI/service/FoodStockProjectionQueryService.java、backend-plugins/shop-industry-food/food-channel/src/main/java/ai/neargo/shop/food/channel/config/FoodInventoryClientConfiguration.java及同模块channel/port下已有CoreInventoryDemandPlanPortImpl.java、CoreInventoryProductionPortImpl.java、CoreFoodStockProjectionPortImpl.java；复用IA/projection/StockProjectionContracts.java与现有StockProjectionController.java；Create shop-app/.../UnifiedInventoryIndustryFlowTest.java、inventory-svc/.../UnifiedInventoryIndustryNativeMysqlTest.java；更新行业接口对应文档。
+**Files:** Modify SI/service/impl/FoodStockProjectionServiceImpl.java、SI/service/FoodStockProjectionQueryService.java、backend-modules/shop-industry-food/food-channel/src/main/java/ai/neargo/shop/food/channel/config/FoodInventoryClientConfiguration.java及同模块channel/port下已有CoreInventoryDemandPlanPortImpl.java、CoreInventoryProductionPortImpl.java、CoreFoodStockProjectionPortImpl.java；复用IA/projection/StockProjectionContracts.java与现有StockProjectionController.java；Create shop-app/.../UnifiedInventoryIndustryFlowTest.java、inventory-svc/.../UnifiedInventoryIndustryNativeMysqlTest.java；更新行业接口对应文档。
 
 **Interfaces:** 餐饮镜像仅调用 `InventoryServices.projections()`，旧InventoryProjection兼容；美业使用Task8，零售使用Task4/5/6，原行业SPI保持。
 

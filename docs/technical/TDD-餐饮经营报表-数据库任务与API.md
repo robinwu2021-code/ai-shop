@@ -381,7 +381,7 @@ isFinal此处指本次报表完整性/最终状态，不表示永远不可因迟
 实施时先确认Java21及当前可用Maven本地仓库；以下为执行顺序模板，不在制定计划时运行。生产与测试源码都要编译，不使用maven.test.skip绕开测试源码。
 
 1. 从明确的本批源码状态编译/安装受影响共享模块及默认宿主：`mvn -o -f backend/pom.xml -pl shop-app -am clean install -DskipTests`。
-2. 在共享合同安装后编译餐饮五模块：`mvn -o -f backend-plugins/shop-industry-food/pom.xml clean install -DskipTests`。
+2. 在共享合同安装后编译餐饮五模块：`mvn -o -f backend-modules/shop-industry-food/pom.xml clean install -DskipTests`。
 3. 独立接入宿主：`mvn -o -f backend/pom.xml -Pfood-standalone -pl shop-app -am clean package -DskipTests`。
 4. 集成宿主：`mvn -o -f backend/pom.xml -Pfood-embedded -pl shop-app -am clean package -DskipTests`。
 5. 若新增PAY/库存只读provider，按其真实发布入口单独编译；不因此重启或部署PAY/库存。

@@ -1,7 +1,7 @@
 ### Spec Compliance
 
 - ❌ Issues found：Task55B 尚不能通过。`ReceptionCoordinator.java:195` 的无变更判定丢失同一资源多份分配的数量语义，能把实际更换判成 unchanged，并拒绝合法原安排确认；不满足 task-55-design.md §6.3 的“逐个解析后等于现有完整安排”合同。详见 I1。
-- 审查范围：BASE `0028130d103611d19d056581bf638126b16dd401` → HEAD `115d1cb74a71ef90dcbbdd9b232d15f18eb40522`，42 文件差异包；只审 B。以下代码相对路径均以 `/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/` 为根；`core/` 表示 `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/`，`api/` 表示 `backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/`。
+- 审查范围：BASE `0028130d103611d19d056581bf638126b16dd401` → HEAD `115d1cb74a71ef90dcbbdd9b232d15f18eb40522`，42 文件差异包；只审 B。以下代码相对路径均以 `/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/` 为根；`core/` 表示 `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/`，`api/` 表示 `backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/`。
 - ⚠️ Cannot verify from diff：真实资源 owner 跨服务部署、remote/HTTP 接待链路、C/D 工单和恢复分派不在本步交付；不得据此给这些能力通过结论。报告 `.superpowers/sdd/beauty-backend/task-55b-report.md:101` 明示 native/fixture 边界，HOST 的新增 `ArrivalHoldFixture` 也明确不是资源 owner 验收。
 - ⚠️ Cannot verify：`currentArrangementEvidence` 专属的实现前 RED 历史缺失，实施报告 `.superpowers/sdd/beauty-backend/task-55b-report.md:78` 已明确承认；现在有失败 REPLACE 后仍选择旧成功安排的回归（`core/../test` 的实际路径见下），不能以补跑重建历史。本审查不将该流程限制冒充新的产品失败。
 
@@ -9,11 +9,11 @@
 
 - `core/service/impl/ReceptionCoordinator.java:67`、`:88` 与 `core/policy/ReceptionIdentity.java:41`、`:49`：B/C 身份路径分别消费正式 guest verify、严格 customer reference 和本人 consumer proof；成功重放之前仍检查当前权限。C 新动作另校验同店有效 challenge。
 - `core/service/impl/ReceptionCoordinator.java:107`：先锁外取得 hold 证据，再在根/fence 保护下核 revision、current、安排摘要、身份/时段/hold 未变以及无工单，写 server UTC 到店时间；状态、operation、ActionLog、安全 Outbox 同事务，无资源释放或工单创建。
-- `core/service/impl/AppointmentCoordinator.java:114`：使用 current.arrangementRevision 和对应 preview 定位成功 CREATE/CHANGE/RECEPTION_CHANGE，而不是最新失败操作。`backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ReceptionBusinessIT.java:450` 覆盖失败 REPLACE 后旧安排取证。
+- `core/service/impl/AppointmentCoordinator.java:114`：使用 current.arrangementRevision 和对应 preview 定位成功 CREATE/CHANGE/RECEPTION_CHANGE，而不是最新失败操作。`backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ReceptionBusinessIT.java:450` 覆盖失败 REPLACE 后旧安排取证。
 - `core/service/impl/WorkOrderPreparation.java:45`、`:159` 与 `core/service/impl/AppointmentMatching.java:125`、`:148`：冻结定义/要求/价格引用/政策由本域原安排重建、验证 hash 与旧 plan，然后使用同一 bounded allocator。新的资源/人员/排班/容量事实沿原端口获取，未复制整套 matcher。
 - `core/service/impl/ReceptionCoordinator.java:145` 与 `core/mapper/BeautyMappers.java:134`：异常请求只追加本域审计及安全事件，通过真实 work-order 父链取得 task 引用，reason 不进入事件；原键返回原 requestNo，允许记录异常但保持活动 fence。
 - `core/mapper/BeautyMappers.java:234`、`:303`：CHECKED_IN 的 SQL 放行限定为 REPLACE、current 指向 PENDING RECEPTION_CHANGE、无工单/实际 task；未把普通 CHANGE 的入口泛化成签到后修改。
-- `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ReceptionBusinessIT.java:379` 与 `/tmp/task55b-fence-ablation-red.log:116`：孤立 active-fence 反例的双层消融出现真实 assertion failure，恢复后的针对性结果为 3/3 GREEN（`/tmp/task55b-final-native-green2.log:197`）。
+- `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ReceptionBusinessIT.java:379` 与 `/tmp/task55b-fence-ablation-red.log:116`：孤立 active-fence 反例的双层消融出现真实 assertion failure，恢复后的针对性结果为 3/3 GREEN（`/tmp/task55b-final-native-green2.log:197`）。
 
 ### Issues
 
@@ -23,7 +23,7 @@
 
 #### Important (Should Fix)
 
-- **I1 — 无变更比较不是一对一的多重集比较，会吞掉真实资源更换并拒绝原安排确认。** 位置：`backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionCoordinator.java:195`（提前返回在 `:202`）；连带 `AppointmentMatching.java:128` 的重复输入拒绝。实际合法范围：`api/dto/PublishServiceDefinitionVersionReq.java:60`–`:67` 允许 STAFF/ROOM/SEAT/DEVICE 的 requirement qty=1..100；原 allocator `core/service/impl/AppointmentMatching.java:287`–`:291` 按资源桶剩余容量计数，并不限制一个资源只能用于一个 requirement unit。因此，包含一个 STAFF 要求以及一个 `ROOM qty=2` 要求，ROOM 资源 R1 的 capacity=2，原安排为 `[staff, R1, R1]` 是真实支持的安排。
+- **I1 — 无变更比较不是一对一的多重集比较，会吞掉真实资源更换并拒绝原安排确认。** 位置：`backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionCoordinator.java:195`（提前返回在 `:202`）；连带 `AppointmentMatching.java:128` 的重复输入拒绝。实际合法范围：`api/dto/PublishServiceDefinitionVersionReq.java:60`–`:67` 允许 STAFF/ROOM/SEAT/DEVICE 的 requirement qty=1..100；原 allocator `core/service/impl/AppointmentMatching.java:287`–`:291` 按资源桶剩余容量计数，并不限制一个资源只能用于一个 requirement unit。因此，包含一个 STAFF 要求以及一个 `ROOM qty=2` 要求，ROOM 资源 R1 的 capacity=2，原安排为 `[staff, R1, R1]` 是真实支持的安排。
   - 显式请求 `[same staff, R1, R2]`，start 不变：两个旧 R1 行都独立找到同一个请求 R1，且匹配计数各为 1；列表总长度同为 3，`same=true`，`:202` 直接返回 null，R2 请求从未被消费，也未发 REPLACE。后续调用者会把真实变更误认为原安排已确认。
   - assignments 为空、start 不变：`:194` 用原列表 `[staff, R1, R1]` 作为 requested；每个旧 R1 对应两次匹配，`same=false`，误入 matchFrozen，而 `new HashSet<>(specified).size()!=specified.size()` 拒绝，合法的“确认原安排”失败。
   - 修复：把空 assignments 且 start 未变的合同和显式请求分清；显式比较必须按 requirement 的单位数量一对一消费，并验证所有请求均被消费。不要只比较长度或对每个旧行独立 count。对于隐式沿用原安排但更改时间，也应保留合法的资源多份数量，避免其自动生成的重复条目被公开显式重复输入规则误拒。

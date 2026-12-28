@@ -1,5 +1,6 @@
 package ai.neargo.shop.merchant.service;
 
+import ai.neargo.shop.common.jdbc.LegacyTableCollation;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -61,7 +62,7 @@ class StoreOperationalReviewTest {
         var sql=Files.readString(root.resolve("V1__baseline.sql"));
         var ddl=Pattern.compile("(?is)CREATE TABLE IF NOT EXISTS mch_store\\s*\\(.*?\\)\\s*ENGINE[^;]*;").matcher(sql);
         assertTrue(ddl.find());
-        db.execute(ddl.group().replace("utf8mb4_uca1400_ai_ci","utf8mb4_unicode_520_ci"));
+        db.execute(LegacyTableCollation.UNICODE_520.adapt(ddl.group()));
         for(var statement:Files.readString(root.resolve("V672__store_operational_review.sql")).replaceAll("(?m)^--.*$", "").split(";"))
             if(!statement.isBlank())db.execute(statement);
         db.update("INSERT INTO mch_store(tenant_no,store_no,entity_no,status,created_at,updated_at) VALUES('MAIN','S1','E1','ACTIVE',NOW(),NOW()),('MAIN','S2','E1','ACTIVE',NOW(),NOW()),('OTHER','FS1','E1','ACTIVE',NOW(),NOW())");

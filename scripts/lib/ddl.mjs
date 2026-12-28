@@ -188,7 +188,7 @@ export function readSchema(root, dirs = [MIGRATION_DIR]) {
   // 下游也直接读取完整子句，不再用 [^;]* 把合法的元数据截短。
   for (const { table, action } of alterActions(sql)) {
     const m = action.match(
-      /^(ADD(?:\s+COLUMN)?|RENAME\s+COLUMN|DROP\s+COLUMN|MODIFY(?:\s+COLUMN)?)\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?(\w+)(?:\s+([\w()]+))?([\s\S]*)$/i,
+      /^(ADD(?:\s+COLUMN)?|RENAME\s+COLUMN|DROP\s+COLUMN|MODIFY(?:\s+COLUMN)?)\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?`?(\w+)`?(?:\s+([\w()]+))?([\s\S]*)$/i,
     );
     if (!m) continue;
     const [, opRaw, col, rest, tail] = m;
@@ -229,7 +229,7 @@ export function readSchema(root, dirs = [MIGRATION_DIR]) {
       }
       case "RENAME COLUMN": {
         // `RENAME COLUMN a TO b` —— rest 是 "TO"，新名在 tail 里
-        const to = tail?.trim().split(/\s+/)[0];
+        const to = tail?.trim().match(/^`?(\w+)`?(?:\s|$)/)?.[1];
         const hit = t.cols.find((c) => c.name === col);
         if (hit && to) hit.name = to;
         break;
@@ -327,8 +327,10 @@ function* createDefinitions(sql) {
 /** Read complete ALTER statements from the same quote/comment mask used by CREATE. */
 function* alterActions(sql) {
   const { clean, code } = sqlText(sql);
-  const header = /\bALTER\s+TABLE\s+(\w+)\s+/gi;
-  for (let m; (m = header.exec(code));) {
+  const header = /\bALTER\s+TABLE\s+`?(\w+)`?\s+/gi;
+  for (let m; (m = header.exec(clean));) {
+    // 与 CREATE 一样，用原标识符取表名，用掩码排除引号内的伪语句。
+    if (code[m.index].toUpperCase() !== "A") continue;
     const start = header.lastIndex;
     const terminator = code.indexOf(";", start);
     const end = terminator < 0 ? code.length : terminator;

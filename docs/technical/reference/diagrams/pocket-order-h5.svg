@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 1250" width="1380" height="1250" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="H5 页面与组件   ·   从 URL 到支付方式"><title>H5 页面与组件   ·   从 URL 到支付方式</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 1250" width="1380" height="1250" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="H5 页面与组件   ·   从 URL 到支付方式">
+<desc>以 NearPay checkout-h5 为主。页面路径省略站点前缀，服务端会话 API 前缀为 /checkout/v1。</desc><title>H5 页面与组件   ·   从 URL 到支付方式</title>
 <rect x="0" y="0" width="1380" height="1250" rx="0" fill="#f5f8fc" stroke="none"/>
 <text x="34" y="47" text-anchor="start" font-size="30" font-weight="750" fill="#152e49" data-max="0">H5 页面与组件   ·   从 URL 到支付方式</text>
 <text x="35" y="80" text-anchor="start" font-size="17" font-weight="500" fill="#50657b" data-max="1260">以 NearPay checkout-h5 为主。页面路径省略站点前缀，服务端会话 API 前缀为 /checkout/v1。</text>

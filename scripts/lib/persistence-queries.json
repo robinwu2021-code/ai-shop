@@ -1,0 +1,184 @@
+{
+  "backend/shop-opskit/src/main/java/ai/neargo/shop/approval/opskit/ApprovalLinkStore.java": {
+    "tables": {
+      "approval_link": "Row"
+    }
+  },
+  "backend/invoice/invoice-domain/src/main/java/ai/neargo/shop/invoice/service/impl/InvoiceChannelServiceImpl.java": {
+    "tables": {
+      "ivc_channel_account": "AccountIdentity",
+      "ivc_channel_account_revision": "BoundRevision",
+      "ivc_channel_application": "ApplicationRow",
+      "ivc_channel_application_event": [
+        "backend/invoice/invoice-domain/src/main/java/ai/neargo/shop/invoice/dto/InvoiceChannelDtos.java",
+        "ApplicationEvent"
+      ],
+      "ivc_channel_application_revision": [
+        "backend/invoice/invoice-domain/src/main/java/ai/neargo/shop/invoice/dto/InvoiceChannelDtos.java",
+        "RevisionView"
+      ],
+      "ivc_channel_route_event": "columns"
+    }
+  },
+  "backend/shop-core/src/main/java/ai/neargo/shop/member/service/impl/BrandAudienceSnapshotServiceImpl.java": {
+    "tables": {
+      "mbr_brand_audience_snapshot": "map"
+    },
+    "owner": "backend/shop-core/src/main/java/ai/neargo/shop/member/service/MemberScopeRepository.java"
+  },
+  "backend/shop-core/src/main/java/ai/neargo/shop/member/mapper/MemberMappers.java": {
+    "tables": {
+      "mbr_level_rule": "GradeVersion"
+    }
+  },
+  "backend/shop-core/src/main/java/ai/neargo/shop/member/mapper/ReachRecipientMapper.java": {
+    "tables": {
+      "mbr_reach_recipient": "columns"
+    }
+  },
+  "backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/service/impl/EntityCreationServiceImpl.java": {
+    "tables": {
+      "mch_entity_creation_request": "columns"
+    }
+  },
+  "backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/service/impl/EntityRegistrationProjectionImpl.java": {
+    "tables": {
+      "mch_entity_profile_projection": [
+        "backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/service/EntityRegistrationProjection.java",
+        "Target"
+      ]
+    }
+  },
+  "backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/brand/ManagementRepository.java": {
+    "tables": {
+      "mch_management_command": "map"
+    }
+  },
+  "backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/organization/impl/OperatingEntityServiceImpl.java": {
+    "tables": {
+      "mch_operating_entity": "map"
+    },
+    "owner": "backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/brand/ManagementRepository.java"
+  },
+  "backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/paysync/PayServiceApplicationStore.java": {
+    "tables": {
+      "mch_pay_service_application": "Saved"
+    }
+  },
+  "backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/plan/impl/EntityPlanPurchaseServiceImpl.java": {
+    "tables": {
+      "mch_plan_offer": "map",
+      "mch_plan_purchase": "map",
+      "mch_plan_purchase_action": "map",
+      "mch_plan_purchase_claim": "map",
+      "mch_plan_purchase_evidence": "map"
+    }
+  },
+  "backend/shop-gateway/src/main/java/ai/neargo/shop/merchantbridge/impl/PosPinRecoveryService.java": {
+    "tables": {
+      "mch_pos_pin_recovery": "Row"
+    }
+  },
+  "backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/service/impl/PosStaffPinServiceImpl.java": {
+    "tables": {
+      "mch_pos_staff_pin": "Credential",
+      "mch_pos_staff_pin_policy": "columns"
+    }
+  },
+  "backend/shop-gateway/src/main/java/ai/neargo/shop/merchantbridge/impl/StoreEntityClaimServiceImpl.java": {
+    "tables": {
+      "mch_store_entity_claim": "map"
+    }
+  },
+  "backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/service/impl/StoreOpeningServiceImpl.java": {
+    "tables": {
+      "mch_store_opening_request": "Intent"
+    }
+  },
+  "backend/shop-core/src/main/java/ai/neargo/shop/trade/mapper/PosActivitySaleMapper.java": {
+    "tables": {
+      "ord_pos_activity_line": "Line"
+    }
+  },
+  "backend/shop-gateway/src/main/java/ai/neargo/shop/paybridge/StoredValueRefundRecoveryOwner.java": {
+    "tables": {
+      "ord_service_refund_recovery_owner": "columns"
+    }
+  },
+  "backend/shop-gateway/src/main/java/ai/neargo/shop/paybridge/impl/PaymentCollectionServiceImpl.java": {
+    "tables": {
+      "payment_collection_receipt": "map",
+      "payment_collection_source": "map"
+    }
+  },
+  "backend/shop-gateway/src/main/java/ai/neargo/shop/paybridge/PaymentCollectionProjection.java": {
+    "tables": {
+      "payment_collection_scope": "columns"
+    }
+  },
+  "backend/shop-gateway/src/main/java/ai/neargo/shop/paybridge/PaymentCollectionStream.java": {
+    "tables": {
+      "payment_collection_stream": "map"
+    }
+  },
+  "backend/shop-core/src/main/java/ai/neargo/shop/promotion/cost/impl/BrandPromotionCostServiceImpl.java": {
+    "tables": {
+      "pmt_brand_cost_fact": "map",
+      "pmt_brand_cost_rule": "map",
+      "pmt_brand_cost_snapshot": "map",
+      "pmt_brand_cost_source": "map",
+      "pmt_brand_cost_statement": "map"
+    }
+  },
+  "backend/shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/BrandCouponServiceImpl.java": {
+    "tables": {
+      "pmt_brand_coupon_command": "map",
+      "pmt_brand_coupon_source": "map"
+    },
+    "owner": "backend/shop-store-mybatis/src/main/java/ai/neargo/shop/common/jdbc/JdbcTransactionStore.java"
+  },
+  "backend/shop-gateway/src/main/java/ai/neargo/shop/merchantbridge/impl/BrandMarketingApplicationServiceImpl.java": {
+    "tables": {
+      "pmt_brand_marketing_command": "map"
+    },
+    "owner": "backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/brand/ManagementRepository.java"
+  },
+  "backend/shop-gateway/src/main/java/ai/neargo/shop/invbridge/mapper/ExecutionRetentionRouteMapper.java": {
+    "tables": {
+      "prd_execution_retention_route": "columns"
+    }
+  },
+  "backend/shop-gateway/src/main/java/ai/neargo/shop/gateway/iam/resource/JdbcResourceStore.java": {
+    "tables": {
+      "sys_api_resource": "Row",
+      "sys_api_resource_point": "columns"
+    }
+  },
+  "backend/shop-core/src/main/java/ai/neargo/shop/platform/port/LightApprovalPortImpl.java": {
+    "tables": {
+      "sys_approval": [
+        "backend/shop-base/src/main/java/ai/neargo/shop/spi/approval/LightApprovalPort.java",
+        "Approval"
+      ]
+    }
+  },
+  "backend/shop-base-auth/src/main/java/ai/neargo/shop/auth/captcha/JdbcCaptchaStore.java": {
+    "tables": {
+      "sys_auth_captcha_rate": "columns",
+      "sys_auth_captcha_state": "Entry"
+    }
+  },
+  "backend/shop-core/src/main/java/ai/neargo/shop/user/service/impl/AccountCredentialServiceImpl.java": {
+    "tables": {
+      "usr_account_change_log": "columns"
+    }
+  },
+  "backend/shop-core/src/main/java/ai/neargo/shop/user/service/impl/LoginTicketServiceImpl.java": {
+    "tables": {
+      "usr_login_ticket": [
+        "backend/shop-core/src/main/java/ai/neargo/shop/user/service/LoginTicketService.java",
+        "Ticket"
+      ]
+    }
+  }
+}

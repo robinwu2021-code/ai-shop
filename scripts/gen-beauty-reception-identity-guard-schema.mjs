@@ -13,7 +13,7 @@ const sql = '-- Beauty V6: reject half-null reception identity; V1-V5 remain fro
   + '-- Existing invalid rows must block upgrade; no repair, baseline or data rewrite.\n\n'
   + 'ALTER TABLE `' + design.table + '`\n    ADD CONSTRAINT `' + design.constraint
   + '` CHECK (' + design.expression + ');\n';
-const file = fileURLToPath(new URL('../backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/'
+const file = fileURLToPath(new URL('../backend-modules/shop-industry-beauty/beauty-core/src/main/resources/'
   + 'db/industry/beauty/V6__beauty_reception_identity_guard.sql', import.meta.url));
 if (process.argv.includes('--check')) {
   if (fs.readFileSync(file, 'utf8') !== sql) throw new Error('Frozen V6 drift');

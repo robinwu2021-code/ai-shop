@@ -21,25 +21,25 @@
 #### Important (Should Fix)
 
 1. **[I1 / P1] 同原键调用取得旧 pending/absence 后，另一连接先成功时，输家仍会走旧 revision/事实校验而冲突。**
-   - **位置：** `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderCoordinator.java:108`、`:115`、`:126`；`ReceptionReassignment.java:47`。无预约对应 `WorkOrderCoordinator.java:95`、`:98`、`:103`。
+   - **位置：** `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderCoordinator.java:108`、`:115`、`:126`；`ReceptionReassignment.java:47`。无预约对应 `WorkOrderCoordinator.java:95`、`:98`、`:103`。
    - **触发与影响：** 成功检查只在最初 `operations.find` 后进行。输家若已拿到 OPEN_PENDING，赢家随后完成同一 operation，输家仍以 original.expectedRevision 调 `reassignment.reassign`；即使只是显式传入原 startAt、没有真正变更，重排 helper 在进入最终原 operation 锁之前就因根 version 已推进而抛 CONFLICT。若最初 find 看到 absence，而赢家在读取根之前成功，也会在 `:115` 直接失败。成功后的原键不再稳定返回原冻结结果，违反原键合同。未安排路径也有同类窗口：begin 可能已返回赢家成功行，但仍进行准备 scopeHash 比较，且未重读成功行，当前定义变化可挡住应返回的成功结果。
    - **证据：** 新测试 `WorkOrderScopeIT.java:550`、`:556`、`:598` 暂停真实 begin 返回的旧 pending，待赢家真实提交后恢复输家，恰好覆盖该窗口；报告 `task-55c-report.md:68` 明确仅 compile，尚无执行 RED/GREEN。历史 `same-key.log` 的非确定性同时起跑 GREEN 不能排除此调度。
    - **修复要求：** 保留“当前身份/权限→完整 namespace/hash”的顺序；begin 返回已成功行时立即返回其原 result。对之后会因竞争过期的 revision/安排/准备校验，只允许重读**同 namespace/key/hash、同原 outer operation** 的 SUCCEEDED 结果；不存在该成功时仍返回原冲突，绝不能借异 key 赢家结果。覆盖上述预约与未安排窗口。
 
 2. **[I2 / P1] REPLACE openingRevision 的后续短事务无条件把 SUCCEEDED 回写成 OPEN_PENDING，已成功工单可失去读取与重放能力。**
-   - **位置：** `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderCoordinator.java:153`–`:160`，关键赋值 `:159`；影响查询 `WorkOrderQuery.java:40`–`:42`。
+   - **位置：** `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderCoordinator.java:153`–`:160`，关键赋值 `:159`；影响查询 `WorkOrderQuery.java:40`–`:42`。
    - **触发与影响：** 两个同原键调用都取得成功 REPLACE receipt，输家暂停在真实 `appointments.advance` 返回后；赢家写完范围及外层 SUCCEEDED。输家恢复后只校关联 appointmentOperationNo，随后无条件 setPhase(OPEN_PENDING)。该事务单独提交，之后最终写体因根 revision 已再次推进而失败；已建工单/context/submission 留在库里，外层原操作却永久退回待决。新详情守卫要求 phase=SUCCEEDED，B/C 正常读取都变 NOT_FOUND，原键也不能恢复到成功结果。这不是仅返回码竞态，而是持久状态被破坏。
    - **证据：** `WorkOrderScopeIT.java:553`、`:561`–`:574` 的真实 advance 调度测试覆盖此窗口；目前仅编译，生产无成功 phase 防回退代码，报告 `task-55c-report.md:68` 与此一致。
    - **修复要求：** 在该短事务取得外层行锁后先处理 SUCCEEDED 并返回原冻结结果；已成功行不能再改 frozenPayload/phase。对未成功行核合法前态、原 outer/appointment op 绑定，再推进 openingRevision。独立 RED→修复→GREEN，验证最终 phase 与详情读取保持成功。
 
 3. **[I3 / P2] 新预约 GUEST 开单在 052 及省略客户字段的 054 中没有调用真实 guest owner。**
-   - **位置：** `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderCoordinator.java:117`–`:121`、`:283`–`:296`；`WorkOrderPreparation.java:129`。绑定设计 `.superpowers/sdd/beauty-backend/task-55c-design.md:155` 明确要求 GUEST owner.get 的真实同店事实。
+   - **位置：** `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderCoordinator.java:117`–`:121`、`:283`–`:296`；`WorkOrderPreparation.java:129`。绑定设计 `.superpowers/sdd/beauty-backend/task-55c-design.md:155` 明确要求 GUEST owner.get 的真实同店事实。
    - **问题与影响：** fromAppointment 直接由持久 root.guestRef 组装 VerifiedIdentity("GUEST", ...)。新 052 从不走 `identity()`；054 也仅在请求显式携带 customerRef/guestNo 时走 `verifyFull`。因此这两种合法入口可在没有当前真实同 scope guest 事实时创建新的 customer/context/草稿身份。已核过的预约根不是本次设计要求的 guest owner 核验替代品；CLAIMED 归一化及同 scope 不可变 receipt 的边界也没有在这些新动作入口执行。
    - **focused 核对：** 既有 `AppointmentCoordinator.java:114` 的 currentArrangementEvidence 只核授权根、成功安排/receipt/hold；不读 guest owner。`ReceptionIdentity.java:22`–`:27` 已有真实 `GuestRegistrationPort.get` 和 fact 校验，`CustomerOwnership.java:19`–`:24` 具有同 scope receipt 归属逻辑。故不存在未见的下层补验。
    - **修复要求：** 在成功原键 fast path 之后、创建新 intent 之前，锁外对原 GUEST 做真实 owner 核验并与原预约身份/完整 scope 相交；如采用 CLAIMED→USER，须按设计验证同 scope 不可变 receipt，不能自动认领。保留成功原键不重验过期票据的行为。host 增补直接 052 和 054 省略身份字段的真实 guest/错误 scope/CLAIMED 边界，现有 host 用例只覆盖显式 guestNo 的 054。
 
 4. **[I4 / P2] 无 REPLACE 的预约开单只防已有 workOrder，未防同预约已存在的实际 task。**
-   - **位置：** `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderCoordinator.java:187`、`:197`–`:221`；`BeautyMappers.java:132`–`:137`。合同见 `task-55c-design.md:176`、`:179`。
+   - **位置：** `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderCoordinator.java:187`、`:197`–`:221`；`BeautyMappers.java:132`–`:137`。合同见 `task-55c-design.md:176`、`:179`。
    - **触发与影响：** 预约仍有合法成功安排、fence/current 为空，但已有 service_task 通过 appointment_item 归属该预约，且对应 workOrder 缺失/不构成已有本预约根。普通空 assignments/startAt 的开单不走 `replacementForReception`；最终 verify 也未调用实际 task 防线，markWorkOrderOpened 的 NOT EXISTS 只查工单。因此会再生成一套 task 和草稿，违反“已有实际 task 也确定冲突”的保守范围边界。V1 的 workOrder appointment 唯一键只能防第二个工单，不能防这类已有 task。
    - **证据：** 同一 diff 内已有 `BeautyMappers.java:140`–`:149` 的 `countWorkOrders` 把 workOrder 与原预约实际 task 两类情况都计入；B 重排在 `AppointmentCoordinator.java:100` 和 prepareReception 中使用该防线，C 直接开单遗漏。schema 没有使这种孤立父链不可存在的 FK 防线。
    - **修复要求：** 在同一预约根/fence/current/原 operation 锁事务中复用完整本域已有工单/实际 task 守卫，并保持软删历史工单不可重复转换的现有 CAS 防线；增补真实孤立 task 反例，断言无新增范围、草稿及外部调用。

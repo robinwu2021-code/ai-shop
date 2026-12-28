@@ -94,7 +94,7 @@
 | B端 | `BizEntitlementTemplateController` | 6 | 等补 | 无 | 权益模板，near-pay 只有内部接口 |
 | B端 | `BizPaymentController` | 23 | 部分迁 | `/biz/pay/v2`：`collections`（收款）、`qr-codes`（收款码，停用为 POST `/disable`）、`apps` + `stores/{storeNo}/app-grants`（第三方授权，按 appNo 而非 id） | 可迁 7 个：代客收款 1、收款码 3、第三方授权 3（形状不同，b-app 要改调）。等补 16 个：退款 2、对账单 1、收款单 6（列表还带沙箱/正式环境路由 `PaymentReadRouter`）、付款链接 3、收款状态 1、门店付款方式 4（near-pay 没有对应动作） |
 | B端 | `BizReceivableController` | 1 | 改判 C2 | — | standalone 下进程内：应收汇总合 ai-shop 的 App 外收款记录 |
-| B端 | `BizStoreFeatureController` | 2 | 改判 C2 | — | 门店功能开关，合 ai-shop 门店与方案数据；支付只读一项收款状态（经同一个支付客户端）；commerce 插件内 |
+| B端 | `BizStoreFeatureController` | 2 | 改判 C2 | — | 门店功能开关，合 ai-shop 门店与方案数据；支付只读一项收款状态（经同一个支付客户端）；commerce 业务模块内 |
 | B端 | `BizStoredValueGovernanceCapabilityController` | 1 | 等补 | 无 | 储值治理，near-pay 只有内部接口；判权按管理范围（规则已在网关库里配） |
 | B端 | `BizStoredValueReportController` | 5 | 等补 | 无 | 同上 |
 | B端 | `BizStoredValueSettlementController` | 18 | 等补 | 无 | 同上 |

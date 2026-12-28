@@ -117,12 +117,12 @@ CKO-01核验每个提供方真实状态和迁移字段，将本表映射为明�
 | SPI | `backend/shop-base/src/main/java/ai/neargo/shop/spi/` |
 | C | `backend/shop-core/src/main/java/ai/neargo/shop/trade/` |
 | CT | `backend/shop-core/src/test/java/ai/neargo/shop/trade/` |
-| A | `backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/` |
-| F | `backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/` |
-| FT | `backend-plugins/shop-industry-food/food-core/src/test/java/ai/neargo/shop/food/scenario/` |
-| W | `backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/` |
-| WT | `backend-plugins/shop-industry-food/food-web/src/test/java/ai/neargo/shop/food/api/` |
-| H | `backend-plugins/shop-industry-food/food-channel/src/main/java/ai/neargo/shop/food/` |
+| A | `backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/` |
+| F | `backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/` |
+| FT | `backend-modules/shop-industry-food/food-core/src/test/java/ai/neargo/shop/food/scenario/` |
+| W | `backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/` |
+| WT | `backend-modules/shop-industry-food/food-web/src/test/java/ai/neargo/shop/food/api/` |
+| H | `backend-modules/shop-industry-food/food-channel/src/main/java/ai/neargo/shop/food/` |
 
 共享打印/报表现有供应者路径在CKO-01核对并登记到任务对照索引；未找到真实实现时在原能力域补齐，不在food临时造PrintService/报表账本。任务中的方法为目标合同，实施前与已有同名能力合并，不并存等义Service。
 
@@ -146,7 +146,7 @@ CKO-01核验每个提供方真实状态和迁移字段，将本表映射为明�
 export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
 mvn -o -f backend/pom.xml -pl shop-base -am test -Dtest=MoneyMinorTest -Dsurefire.failIfNoSpecifiedTests=false
 mvn -o -f backend/pom.xml -pl shop-core -am test -Dtest=PricingConfigServiceTest -Dsurefire.failIfNoSpecifiedTests=false
-mvn -o -f backend-plugins/shop-industry-food/pom.xml -pl food-core -am test -Dtest=DiningQuoteTest -Dsurefire.failIfNoSpecifiedTests=false
+mvn -o -f backend-modules/shop-industry-food/pom.xml -pl food-core -am test -Dtest=DiningQuoteTest -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
 每个任务将-Dtest替换为其列出的真实测试类；查看目标模块Surefire报告，必须有目标测试实际执行的计数，不能只看BUILD SUCCESS。API、数据库和remote场景需对应模块集成测试，最后执行两个reactor完整相关验证；共享构件变化先install再验证独立food，避免使用旧.m2包。上面命令是计划，未在本轮运行。
@@ -876,7 +876,7 @@ Ruling: 本次取消只处理MERCHANT、POS/WAITER、POSTPAY且尚无本地原�
 
 MySQL收据仅验证FOOD V1～V15与所列JDBC场景，CORE仅应用本批V556～V558，不是完整CORE Flyway启动验收；既有V548/V549/V550重复版本及原架构/schema/PAY/前端问题仍见§6，不能声称全仓全绿或可发布。临时容器已随脚本finally清理。不同套件有重叠，不合计为唯一用例数，跳过项不当作通过。
 
-可复跑命令（Java21，离线Maven）：`mvn -o -f backend/pom.xml -pl shop-core,shop-merchant -am test`；`mvn -o -f backend-plugins/shop-industry-food/pom.xml install`；`mvn -o -f backend/pom.xml -pl shop-inventory test`；`python3 scripts/verify-food-primary-mysql.py`。双部署定向package的完整类清单见对应日志；本轮失败日志保留，不覆盖为成功。
+可复跑命令（Java21，离线Maven）：`mvn -o -f backend/pom.xml -pl shop-core,shop-merchant -am test`；`mvn -o -f backend-modules/shop-industry-food/pom.xml install`；`mvn -o -f backend/pom.xml -pl shop-inventory test`；`python3 scripts/verify-food-primary-mysql.py`。双部署定向package的完整类清单见对应日志；本轮失败日志保留，不覆盖为成功。
 
 当前仍不代表支付执行、完整权益、匿名/外送/套餐排他库存、小数成交、实际耗用成本、财务AA、完整多端/离线或实机验收完成。临时MySQL仅本机回环随机端口、随机测试库；不连接经营库。未部署、未提交、未推送。
 
@@ -1033,7 +1033,7 @@ Mapper修复最终验证：真实配置解析＋Mapper注册启用/关闭2项通
 所有Maven命令串行执行，使用Java21及离线构建；清理旧target，防止历史改号迁移残留。编译生产与测试源码并打包，但不运行单元、集成、原生数据库、HTTP启动或全量门禁测试。采用`-DskipTests`，不使用`-Dmaven.test.skip=true`跳过测试源码编译。
 
 1. 先安装本批公共基础/CORE/商户/库存及宿主依赖：`mvn -o -f backend/pom.xml -pl shop-app -am clean install -DskipTests`。
-2. 安装餐饮五模块：`mvn -o -f backend-plugins/shop-industry-food/pom.xml clean install -DskipTests`。
+2. 安装餐饮五模块：`mvn -o -f backend-modules/shop-industry-food/pom.xml clean install -DskipTests`。
 3. 编译独立接入形态宿主：`mvn -o -f backend/pom.xml -Pfood-standalone -pl shop-app -am clean package -DskipTests`。
 4. 编译嵌入形态宿主：`mvn -o -f backend/pom.xml -Pfood-embedded -pl shop-app -am clean package -DskipTests`；分别保留双形态产物/源码SHA和日志，不能用最后一个target包冒充两个形态。
 5. 如本批新增运行在独立服务内的CORE/库存提供方入口，同时编译其原发布入口；不部署或重启独立PAY/库存。任何命令非0均回到代码修复，全部编译通过后统一交付“代码完成、编译通过、测试待执行”。不在本阶段推送触发全量测试的钩子，也不自动上线。
@@ -1308,7 +1308,7 @@ BIZ-01～12非支付后端交付后，继续原§2.3 E及《TDD-B端报表库与
 §5 待记录真实命令与结果。无新表、Mapper、公开端点或权限码。仅支持MAIN、FOOD/CART、完整OPEN购物车；AA/已付/部分范围/历史退款依然需要后续独立合同。
 
 
-11B1清单口径：共享来源SPI的实现由food-web行业插件提供。分层清单生成器原来只在backend查找实现，会将它误报为无实现；已让实现查找同时扫描backend-plugins（排除test/target），模块/域的数量仍保持backend原统计面，不增加虚假的默认provider或人工忽略项。
+11B1清单口径：共享来源SPI的实现由food-web业务模块提供。分层清单生成器原来只在backend查找实现，会将它误报为无实现；已让实现查找同时扫描backend-modules（排除test/target），模块/域的数量仍保持backend原统计面，不增加虚假的默认provider或人工忽略项。
 
 
 #### 11B1 交付合同与验证

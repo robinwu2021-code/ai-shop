@@ -42,7 +42,7 @@ class ExecutionBeanNamesTest {
             names.add(explicit.isBlank() ? Introspector.decapitalize(type.substring(type.lastIndexOf('.') + 1)) : explicit);
         }
         names.addAll(beautyBeanNames(root.resolve(
-                "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/"
+                "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/"
                         + "BeautySourceConfiguration.java")));
         assertThat(names).doesNotHaveDuplicates();
     }

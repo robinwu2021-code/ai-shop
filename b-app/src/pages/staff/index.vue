@@ -58,7 +58,7 @@ function summary(s: MerchantStaff) {
 function permCount(r: MerchantRole) {
   return r.perms.includes("*")
     ? t("staff.roleAll")
-    : t("staff.rolePerms", { n: r.perms.length });
+    : t("staff.rolePerms", { n: r.perms.filter(merchant.supports).length });
 }
 
 /** 角色码 → 显示名。**从后端下发的角色表里查**，不在前端写第二份映射 */

@@ -17,7 +17,7 @@
     },
     {
       "repository": "ai-shop",
-      "path": "backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/ServiceTaskPreparationVO.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/ServiceTaskPreparationVO.java",
       "sha256": "99b7bffa49f4a228bac6e850c6175b543af66894da4c1f3ceb6ae88898b3cf0e"
     },
     {

@@ -37,7 +37,7 @@
       "sha256": "1cbe1bb74757b9b79a58559e2e95c5cc8a464da9e4145717fcbcb8b8590e4677"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemotePersonnelOperatorFactsPort.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemotePersonnelOperatorFactsPort.java",
       "bytes": 696,
       "sha256": "1999884b28addc89bbbd72e0948a3423d0472f8227986c4b8e01bd0530d21d52"
     },
@@ -52,7 +52,7 @@
       "sha256": "5e83226edfe77c7c5d1ad4fb09ed573f8947a8291397b2f22783d01f2ed39d62"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/port/RemotePersonnelOperatorFactsPortTest.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/port/RemotePersonnelOperatorFactsPortTest.java",
       "bytes": 10304,
       "sha256": "94420606478365e3f2a3a2b34c109c1fa045c2488c9716e7900f65cf5a464d76"
     },
@@ -87,7 +87,7 @@
       "sha256": "b894b6f0c849f03be1d88d474ddcc4d438d70b76ef0e49d15e4282c6335394e6"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyMerchantClientConfiguration.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyMerchantClientConfiguration.java",
       "bytes": 5326,
       "sha256": "a34a159324f9a624bdff12063f100cc5f2743205ba6d8e1b5348a5e3fa55e710"
     }

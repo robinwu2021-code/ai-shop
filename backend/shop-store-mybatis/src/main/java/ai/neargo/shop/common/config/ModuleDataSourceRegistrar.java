@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
 import com.baomidou.mybatisplus.core.incrementer.IdentifierGenerator;
 import com.baomidou.mybatisplus.core.injector.ISqlInjector;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
+import ai.neargo.shop.common.BusinessModules;
 import com.zaxxer.hikari.HikariDataSource;
 import java.util.Map;
 import javax.sql.DataSource;
@@ -66,7 +67,18 @@ public class ModuleDataSourceRegistrar implements ImportBeanDefinitionRegistrar,
         Map<String, Source> sources = binder.bind("shop.datasources", SOURCES).orElse(Map.of());
         Map<String, Module> modules = binder.bind("shop.modules", MODULES).orElse(Map.of());
 
-        sources.forEach((name, source) -> registerSource(registry, name, source));
+        // 只跳过行业独占的池。与交易等模块共享时仍须注册，未绑定的别名沿用原有主库契约。
+        boolean localIndustry = BusinessModules.hasIndustryWriter();
+        Module industry = modules.get(ModuleDataSources.INDUSTRY);
+        String industrySource = industry == null ? null : industry.getDatasource();
+        sources.forEach((name, source) -> {
+            validateSource(name, source);
+            if (!localIndustry && name.equals(industrySource)
+                    && modules.values().stream().filter(m -> name.equals(m.getDatasource())).count() == 1) {
+                return;
+            }
+            registerSource(registry, name, source);
+        });
         for (String module : ModuleDataSources.MODULES) {
             String key = ModuleDataSources.MEMBER_MARKETING.equals(module) ? "member-marketing" : module;
             String bound = modules.containsKey(key) ? modules.get(key).getDatasource() : null;
@@ -75,6 +87,9 @@ public class ModuleDataSourceRegistrar implements ImportBeanDefinitionRegistrar,
                         + " 指向的数据源没有定义：请配置 shop.datasources." + bound + ".url");
             }
             boolean own = bound != null && !bound.isBlank();
+            if (own && !localIndustry && ModuleDataSources.INDUSTRY.equals(module)) {
+                continue;
+            }
             String[] unbound = ModuleDataSources.unboundTarget(module);
             registry.registerAlias(own ? ModuleDataSources.dataSource(bound) : unbound[0],
                     ModuleDataSources.dataSource(module));
@@ -85,13 +100,16 @@ public class ModuleDataSourceRegistrar implements ImportBeanDefinitionRegistrar,
         }
     }
 
-    private void registerSource(BeanDefinitionRegistry registry, String name, Source source) {
+    private static void validateSource(String name, Source source) {
         if (ModuleDataSources.MODULES.contains(name)) {
             throw new IllegalStateException("shop.datasources." + name + " 与模块同名，句柄会互相顶掉：数据源请按库起名");
         }
         if (source.getUrl() == null || source.getUrl().isBlank()) {
             throw new IllegalStateException("shop.datasources." + name + ".url 没有配置");
         }
+    }
+
+    private void registerSource(BeanDefinitionRegistry registry, String name, Source source) {
         String dataSource = ModuleDataSources.dataSource(name);
         if (registry.containsBeanDefinition(dataSource)) {
             return;   // 注册器会被每个引入它的配置类各触发一次（平台装配、支付装配），只登记一遍

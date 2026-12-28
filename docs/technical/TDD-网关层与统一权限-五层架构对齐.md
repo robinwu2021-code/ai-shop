@@ -221,7 +221,7 @@ R11 已确认（2026-11-18）：认证和权限每端一套、互不影响，令
 
 ## §1 现状与影响面
 
-本节数字来自 2026-11-18 对当前工作区的只读扫描。扫描范围：`backend/` 与 `backend-plugins/` 的全部 pom 与 Java、XML 源码（不含测试与迁移脚本）、`deploy/`、`ops-web/lib`、`b-app/src/stores`。
+本节数字来自 2026-11-18 对当前工作区的只读扫描。扫描范围：`backend/` 与 `backend-modules/` 的全部 pom 与 Java、XML 源码（不含测试与迁移脚本）、`deploy/`、`ops-web/lib`、`b-app/src/stores`。
 
 ### 1.1 已经具备的
 
@@ -232,7 +232,7 @@ R11 已确认（2026-11-18）：认证和权限每端一套、互不影响，令
 | 三端令牌分池，自研不透明令牌，会话落库 | `shop-base-auth/.../Realm.java`、`TokenStore.java`；表 `usr_session` `mch_session` `ops_session` |
 | 会话存取已按「每端一个 `JdbcClient`，换库等于换 bean」写成 | `shop-auth-store`；[统一鉴权](TDD-统一鉴权与会话外置.md) §11 |
 | 鉴权统一用 `@PreAuthorize("@perm.can / canBiz / canAnyBiz")` | `shop-base-auth/.../PermChecker.java`；约 338 个文件、1300 多处 |
-| 接入微服务已有固定形态：契约 + 三端入口 + 远程适配 | 行业插件 `*-api`、`*-web`、`*-channel`、`*-server` |
+| 接入微服务已有固定形态：契约 + 三端入口 + 远程适配 | 业务模块 `*-api`、`*-web`、`*-channel`、`*-server` |
 | 进程间调用统一：`@HttpExchange` + RestClient，内部令牌头 | `svc-client`；`ServiceName` 现有 PLATFORM / PAY / JOB / FOOD / COMMERCE / BEAUTY |
 | 第二数据源已有先例 | `inventory.datasource.*` 与独立的 `db/inventory` 迁移目录 |
 | 对外只有 nginx，`/internal/` 仅本机 | `deploy/`；ADR-045 |
@@ -281,7 +281,7 @@ G9 的细节（引用该表的源文件数，按模块）：
 | 层 | 职责 | 落点 |
 |---|---|---|
 | ① 网关层 | 终端的 HTTP 入口；认证、鉴权、端专属编排；用户、角色、资源/菜单；功能点登记；微服务集成 | 新建 `shop-gateway-*` 五个模块；各域 `<域>.api.{mp,biz,ops}`；`food-web` `beauty-web` `commerce-web` |
-| ② 业务层 | 行业的单据、流程与作业：餐饮、服务业 | `backend-plugins/shop-industry-food`、`shop-industry-beauty` |
+| ② 业务层 | 行业的单据、流程与作业：餐饮、服务业 | `backend-modules/shop-industry-food`、`shop-industry-beauty` |
 | ③ 基础业务层 | 零售核心：商品、交易、履约、会员、营销、主体与门店；以及连接外部服务的桥接 | `shop-core`、`shop-merchant`、`shop-report`、`shop-inventory`、`commerce`、`shop-retail-commerce`、`shop-commerce-integration`、新建 `shop-bridge` |
 | ④ 基础能力层 | 与业务无关的能力：令牌与会话、公共语言与 SPI、持久化、通知、打印、物流、调度、密钥、外部通道、进程间调用 | `shop-base`、`shop-base-auth`、`shop-auth-store`、`shop-store-mybatis`、`svc-client`、`shop-notify`、`shop-channel`、`print`、`logistics`、`job`、`secret` |
 | ⑤ 外部依赖服务 | 进程外、有自己数据与发布节奏的服务 | 支付 `pay-svc` 与独立 near-pay；库存 `inventory-svc`；工单/工作流、appops 待接入 |
@@ -489,7 +489,7 @@ public record Downstream(String service, List<String> points) {}  // 服务名 +
 
 ### 2.7 网关与微服务的集成方案
 
-**接入单元是三件套加一段配置。** 行业插件已经是这个形态，把它定为所有微服务的标准。
+**接入单元是三件套加一段配置。** 业务模块已经是这个形态，把它定为所有微服务的标准。
 
 | 件 | 内容 | 谁维护 | 依赖 |
 |---|---|---|---|
@@ -1703,8 +1703,8 @@ backend/gateway/
 
 **两处要在动手前逐个确认的：**
 
-- 从 `shop-base-auth` 搬走的类，是按「除配置类外没有别的模块显式引用」挑的。但有 25 个文件用通配符引入了整个 `ai.neargo.shop.auth` 包（`shop-app` 18 个、`shop-merchant` 6 个、插件 1 个），它们实际用到哪些类我没有逐个核对。搬的类包名不变，只要这些文件所在的模块能依赖到新位置就不受影响；`shop-merchant` 在网关层下面，如果它用到了被搬走的类，那个类就得留在原处。
-- `BizContextFilter` 没有列进搬动清单：行业插件里有 37 个文件引用它，留在 `shop-base-auth`。
+- 从 `shop-base-auth` 搬走的类，是按「除配置类外没有别的模块显式引用」挑的。但有 25 个文件用通配符引入了整个 `ai.neargo.shop.auth` 包（`shop-app` 18 个、`shop-merchant` 6 个、业务模块 1 个），它们实际用到哪些类我没有逐个核对。搬的类包名不变，只要这些文件所在的模块能依赖到新位置就不受影响；`shop-merchant` 在网关层下面，如果它用到了被搬走的类，那个类就得留在原处。
+- `BizContextFilter` 没有列进搬动清单：业务模块里有 37 个文件引用它，留在 `shop-base-auth`。
 
 ### 2.20 收成一个模块，按包划分
 
@@ -1982,27 +1982,30 @@ public abstract class AbstractRemoteService<API> {
 
 新写的类总数从约 110 降到约 100；`gateway.mp` / `.biz` / `.ops` 三个包里，每端新写的装配代码从 5 个类降到 2 个（端子类、判定子类）。类图一、三里的类名已按本节更新。
 
-### 2.22 网关代理的五类对象与详细配置方案
+### 2.22 网关代理的六类对象与详细配置方案
 
-2026-11-18 补充：网关要代理零售、餐饮、服务业，以及支付、库存。本节给出这五类各自怎么接、配置怎么写。数字与配置键取自当天 main 上的代码与端点快照。
+网关接入零售、销售渠道、餐饮、美业、支付和库存。端点数沿用 2026-11-18 快照，业务模块装配规则更新于 2026-12-28。
 
-#### 五类对象的现状
+#### 六类对象的现状
 
-| 对象 | 归层 | 今天的部署形态 | 三端入口前缀（端点数） | 今天的开关与形态键 |
+| 对象 | 归层 | 今天的部署形态 | 三端入口前缀（端点数） | 可用性与部署形态 |
 |---|---|---|---|---|
-| 零售 | 基础业务层 | 只有同进程 | `/mp/**`、`/biz/**`、`/ops/**` 里不带 `/x/` 的部分；商城销售在 `/biz/x/commerce`（68）、`/ops/x/commerce`（3） | 核心没有开关；商城：`commerce.enabled`、`shop.commerce.enabled`、`shop.commerce.deployment` |
-| 餐饮 | 业务层 | 同进程或独立服务 | `/biz/x/food`（241）、`/mp/x/food`（24）、`/ops/x/food`（3） | `shop.food.enabled`、`shop.food.deployment` |
-| 服务业（美业） | 业务层 | 同进程或独立服务 | `/biz/x/beauty`（13）、`/mp/x/beauty`（6） | `shop.beauty.enabled`、`shop.beauty.deployment` |
+| 零售 | 基础业务层 | 只有同进程 | `/mp/**`、`/biz/**`、`/ops/**` 下的基础入口 | 核心常驻，采购商城使用 `commerce.enabled` |
+| 销售渠道 | 业务模块 | 同进程 | `/biz/x/commerce`、`/ops/x/commerce` | `commerce-embedded` 打入 Web 和 Core |
+| 餐饮 | 业务层 | 同进程或独立服务 | `/biz/x/food`（241）、`/mp/x/food`（24）、`/ops/x/food`（3） | 打包 `food-embedded` 或 `food-standalone` |
+| 服务业（美业） | 业务层 | 同进程或独立服务 | `/biz/x/beauty`（13）、`/mp/x/beauty`（6） | 打包 `beauty-embedded` 或 `beauty-standalone` |
 | 支付 | 外部依赖 | 同进程或独立服务（含独立的 near-pay） | `/biz/payment`（24）、`/biz/pay`（10）、`/ops/payments`（28）、`/ops/pay`（13）、`/pay-ops/v1`（10） | `shop.pay.deployment`；独立时另有 `shop.pay.internal-caller` 及其凭据 |
 | 库存 | 外部依赖 | 同进程过渡，目标是独立服务 | `/biz/inventory`（44）、`/ops/inventory`（13） | `shop.inventory.enabled`；独立时 `shop.inventory.service.base-url`、`.app-key`、`.app-secret` |
 
 支付另有四个不经三端出口的入口（开放接口、终端、收银台、渠道回调），由支付接入层自己的守卫把关，不在本节范围。
 
-五类对象有一个共同点：**终端看到的地址不随部署形态变化**。餐饮同进程时 `/biz/x/food/**` 落到本进程的实现，独立部署时落到远程适配，前缀不变。本节的配置就是把这件事对五类对象写成同一种格式。
+六类对象有一个共同点：**终端看到的地址不随部署形态变化**。餐饮同进程时 `/biz/x/food/**` 落到本进程的实现，独立部署时落到远程适配，前缀不变。本节的配置就是把这件事对六类对象写成同一种格式。
 
 #### 统一的配置结构
 
-每个被代理的对象在 `shop.gateway.integrations` 下占一块，字段相同：
+权限登记同样依据构件。餐饮登记 `food`，继续使用共享的零售权限。美业沿用 `service`，负责 `biz:booking` 和 `biz:service` 下的权限。销售渠道登记 `sales-channel`，负责 `system:commerce:*`。采购商城登记 `commerce`，由 `commerce.enabled` 单独控制 `commerce:*`。权限归属固定，未装配的模块不会把权限转交给基础模块。
+
+网关通过 `shop.gateway.integrations` 描述接入对象。餐饮、美业和销售渠道的 `enabled`、`mode` 由构件决定，环境中的同名配置不会覆盖构建结果。
 
 | 字段 | 含义 | 取值 |
 |---|---|---|
@@ -2010,7 +2013,7 @@ public abstract class AbstractRemoteService<API> {
 | `mode` | 落在哪 | `embedded`（同进程）/ `standalone`（独立服务）。沿用现有两个取值，不新造词 |
 | `service` | 独立部署时的服务名，对应 `shop.services.targets.<名>` | `FOOD`、`BEAUTY`、`COMMERCE`、`PAY`、`INVENTORY` |
 | `ends` | 它在每一端被分配的地址前缀；没列的端不开放 | 端名 → 前缀列表 |
-| `entry` | 入口形态 | `local`（本进程里的入口类）/ `proxy`（透传路由）。今天五类全是 `local` |
+| `entry` | 入口形态 | `local`（本进程里的入口类）/ `proxy`（透传路由）。今天六类全是 `local` |
 | `resources` | 链接与权限从哪来 | `scan`（启动扫描本进程入口）/ `seed`（清单文件生成种子）/ `pull`（以后：拉清单接口） |
 | `point-namespaces` | 允许它声明的功能点码前缀；空表示不校验 | 码前缀列表 |
 | `read-timeout` | 调独立服务的读超时 | 时长；连接超时全局 3 秒 |
@@ -2048,9 +2051,7 @@ shop:
         entry: local
         resources: scan
 
-      commerce:                                 # 商城销售：属于零售，单独一块是因为它有自己的开关与形态
-        enabled: ${shop.commerce.enabled:false}
-        mode: ${shop.commerce.deployment:embedded}
+      commerce:                                 # 销售渠道，按 Web 和 Core 构件确定可用性
         service: COMMERCE
         ends:
           biz: [/biz/x/commerce]
@@ -2059,8 +2060,7 @@ shop:
         resources: scan
 
       food:                                     # 餐饮
-        enabled: ${shop.food.enabled:false}
-        mode: ${shop.food.deployment:embedded}
+        # enabled、mode 由实际打包的构件决定
         service: FOOD
         ends:
           mp: [/mp/x/food]
@@ -2071,8 +2071,7 @@ shop:
         read-timeout: PT5S
 
       beauty:                                   # 服务业
-        enabled: ${shop.beauty.enabled:false}
-        mode: ${shop.beauty.deployment:embedded}
+        # enabled、mode 由实际打包的构件决定
         service: BEAUTY
         ends:
           mp: [/mp/x/beauty]
@@ -2107,7 +2106,7 @@ shop:
 
 | 规则 | 防住什么 |
 |---|---|
-| 现有的开关与形态键是新键的默认值来源（上面的 `${...}`），现有部署一个环境变量都不用改 | 切换当天所有环境一起改配置 |
+| 餐饮、美业和销售渠道按构件确定可用性和形态，支付与库存沿用各自配置 | 旧网关覆盖项与实际产物不一致 |
 | 同一个前缀只能分给一个对象；一个对象的前缀必须落在该端的前缀之下 | 两个对象抢同一段地址；餐饮的地址跑到运营端前缀外面 |
 | `enabled: false` 的对象，它的前缀下一律 404，它的功能点在权限库里标为不可用 | 模块没装，菜单和权限还在 |
 | `mode: standalone` 而 `shop.services.targets.<名>` 为空，启动失败并指明是哪个对象 | 带着空地址上线，第一个请求才报错 |
@@ -2119,13 +2118,13 @@ shop:
 | 对象 | 独立部署时怎么调 | 今天的凭据 | 接入后的变化 |
 |---|---|---|---|
 | 零售 | 不适用 | 不适用 | 无。它的入口由启动扫描进资源表，按端提前判权（M4 起） |
-| 商城销售 | 契约接口 + 远程适配（`commerce-channel`） | 进程凭据 + JWT 形式的上下文 | S 期换成统一的签名上下文 |
+| 销售渠道 | 宿主本地入口，`commerce-channel` 对接外部服务 | 进程凭据 + JWT 形式的上下文 | S 期换成统一的签名上下文 |
 | 餐饮 | 契约接口 + 远程适配（`food-channel`）；`food-web` 里的 268 个入口不变 | 进程凭据 + HMAC 范围头 | 已基本是目标形态；S 期把范围头换成通用的签名上下文 |
 | 服务业 | 契约接口 + 远程适配（`beauty-channel`） | 只有进程凭据 | S 期补上签名上下文 |
 | 支付 | 契约接口（`PayBizInternalApi`、`PayOpsInternalApi`）+ 桥接 | 进程凭据 + 调用方码与凭据（`shop.pay.internal-caller`） | 登记「功能点 → 支付动作」（§2.11）；验签开关默认只比对 |
 | 库存 | `inventory-client` + 桥接 | 应用键与密钥 + 操作人头 | 服务名登记为 `INVENTORY`；地址与凭据的键归到 `shop.services` 下，旧键作默认值 |
 
-五类对象今天的入口都是本进程里的入口类（`entry: local`），所以 `resources` 都是 `scan`：启动时扫出来写进资源表。**`proxy` 与 `seed` 是给以后新接入的微服务用的**（工单、appops，见 §2.17、§2.18）；这五类不需要为了统一而把已有的入口类改成透传。
+六类对象今天的入口都是本进程里的入口类（`entry: local`），所以 `resources` 都是 `scan`：启动时扫出来写进资源表。**`proxy` 与 `seed` 是给以后新接入的微服务用的**（工单、appops，见 §2.17、§2.18）；这六类不需要为了统一而把已有的入口类改成透传。
 
 #### 三种典型组合
 
@@ -2141,7 +2140,7 @@ shop:
 
 | 期 | 这份配置起什么作用 |
 |---|---|
-| M2–M4 | 还不读 `shop.gateway.integrations`。五类对象仍按各自现有的键开关与切换形态 |
+| M2–M4 | 还不读 `shop.gateway.integrations`。六类对象仍按各自现有的键开关与切换形态 |
 | D2 | `IntegrationRegistry` 开始读这一块：做上表的启动校验；`enabled: false` 的对象封前缀、功能点标为不可用 |
 | S | `shop.services.credentials.<名>` 启用，出站带签名上下文 |
 | 之后 | 新接入的微服务用 `entry: proxy` 与 `resources: seed` 或 `pull` |
@@ -2152,15 +2151,15 @@ shop:
 
 | 设计 | 实际 | 说明 |
 |---|---|---|
-| 配置写进 `application.yml`，现有键作 `${...}` 默认值 | 默认值写在 `IntegrationRegistry` 里，从现有键读；显式配的 `shop.gateway.integrations.<名>.*` 覆盖 | `shop.gateway` 在 yml 里本来就没有配置块，各端默认值也都在代码里；效果相同，现有部署一个环境变量都不用改 |
-| 商城认 `shop.commerce.enabled`、`shop.commerce.deployment` | **改为认 `commerce.enabled`；形态固定 `embedded`** | 代码里装配商城的是 `commerce.enabled`（17 处），`shop.commerce.enabled` 与 `shop.commerce.deployment` 一处都没有用到。照原稿写会把 v2 上正在用的商城接口误封成 404 |
-| 五条启动校验 | 全部实现：取值认得；同一前缀只分给一个对象；前缀落在该端之下（运营端含 `/pay-ops`）；零售必须开着且同进程；开着又独立部署的对象拿得到服务地址（经 `ServiceLocator`，含 Nacos） | v1、v2 的支付都配了 `shop.services.targets.PAY`，商城、餐饮、美业都不是独立部署，现有部署不会因此起不来 |
+| 网关默认值 | 由 `IntegrationRegistry` 提供，应用配置后再按构件确定业务模块的可用性和形态 | 防止旧配置覆盖实际构建结果 |
+| 销售渠道入口 | `/x/commerce` 要求宿主同时包含渠道 Web 和 Core | 采购商城 `commerce.enabled` 不影响销售渠道 |
+| 五条启动校验 | 全部实现：取值认得；同一前缀只分给一个对象；前缀落在该端之下（运营端含 `/pay-ops`）；零售必须开着且同进程；开着又独立部署的对象拿得到服务地址（经 `ServiceLocator`，含 Nacos） | v1、v2 的支付都配了 `shop.services.targets.PAY`，销售渠道、餐饮、美业都不是独立部署，现有部署不会因此起不来 |
 | `enabled: false` 的对象前缀下一律 404 | 已实现；按最长前缀、按段匹配（`/ops/pay` 不吞 `/ops/payments`、`/ops/payroll`） | 模块没装时它的入口本来就不存在，所以这条只在「装了但用配置关掉」时多起作用 |
 | `enabled: false` 的对象功能点在权限库里标为不可用 | **没做** | 模块没装配时功能点本来就不在登记表里（AC5）；「装了但用配置关掉」时把点标为不可用，等有这个需要再做 |
 | `point-namespaces` 校验 | 只登记，不校验 | 支付的运营端入口也用 `sec:*` 一类码，直接校验会让启动失败；先登记，等功能点按模块整理后再收紧 |
 | `read-timeout` | 只登记 | 各客户端仍用自己的超时配置；统一取这里的值要逐个改客户端，按需要再做 |
 
-测试 `IntegrationRegistryTest` 7 条：默认值取自现有开关；显式配置覆盖；最长前缀与段边界；关掉的对象 404 且入口收不到；独立部署没地址启动失败并指明对象；四种错配启动失败；新对象只靠配置加入。
+`IntegrationRegistryTest` 覆盖构件选择、采购商城配置隔离、旧网关覆盖项、最长前缀和段边界、未打包返回 404、独立服务地址、错配及新对象注册。
 
 ---
 

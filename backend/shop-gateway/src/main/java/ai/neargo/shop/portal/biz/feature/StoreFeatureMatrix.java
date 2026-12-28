@@ -1,5 +1,6 @@
 package ai.neargo.shop.portal.biz.feature;
 
+import ai.neargo.shop.common.BusinessModules;
 import ai.neargo.commerce.api.access.AccessDecision;
 import ai.neargo.commerce.api.access.AccessStatus;
 import ai.neargo.commerce.api.common.CommerceModel;
@@ -24,7 +25,7 @@ import java.util.stream.Collectors;
 /**
  * 功能矩阵的计算（TDD-B端门店功能矩阵与方案准入）。纯函数：取数在控制器，这里只算。
  *
- * <p>一个功能对当前用户的状态按顺序判，第一条不满足的就是它的状态：
+ * <p>只计算当前包内的功能。一个功能对当前用户的状态按顺序判，第一条不满足的就是它的状态：
  * <ol>
  *   <li>经营类型的方案是否提供该权益，或门店是否有生效的独立授权</li>
  *   <li>门店该权益码的商业状态（旧模型门店跳过）</li>
@@ -67,14 +68,25 @@ public final class StoreFeatureMatrix {
     public record StoreFeatures(String storeNo, String businessTypeCode, CommerceModel commerceModel,
                                 String currentTier, Long entitlementVersion, long serverNow, Long nextBoundaryAt,
                                 PayActivation payActivation, List<FeatureState> features,
-                                Map<String, String> actions) {}
+                                Map<String, String> actions, List<String> businessModules) {}
 
-    private StoreFeatureMatrix() {
+    public static final StoreFeatureMatrix PACKAGED = new StoreFeatureMatrix(BusinessModules.packaged());
+
+    private final List<String> modules;
+    private final List<StoreFeature> available;
+
+    StoreFeatureMatrix(List<String> modules) {
+        this.modules = List.copyOf(modules);
+        available = Arrays.stream(StoreFeature.values()).filter(feature -> switch (feature.group()) {
+            case FNB -> modules.contains("food");
+            case SERVICE -> modules.contains("beauty");
+            default -> true;
+        }).toList();
     }
 
     // ------------------------------------------------------------------ 经营类型的矩阵
 
-    public static Matrix forBusinessType(PlanCatalog catalog) {
+    public Matrix forBusinessType(PlanCatalog catalog) {
         var plans = sortedPlans(catalog);
         var tiers = plans.stream()
                 .map(p -> new TierCard(p.tier(), p.planNo(), p.displayName(), p.saleStatus(), p.purchaseAvailable()))
@@ -107,7 +119,7 @@ public final class StoreFeatureMatrix {
      * @param catalog 门店经营类型的已发布方案；取不到时传 null（此时不按行业过滤，只按门店已有的权益码）
      * @param perms   当前用户在当前门店的有效权限码（{@code BizContext#effectivePerms}）
      */
-    public static StoreFeatures forStore(StoreContext store, PlanCatalog catalog, Set<String> perms,
+    public StoreFeatures forStore(StoreContext store, PlanCatalog catalog, Set<String> perms,
                                          PayActivation pay) {
         boolean legacy = store.commerceModel() != CommerceModel.STORE_V1;
         var plans = sortedPlans(catalog);
@@ -115,7 +127,7 @@ public final class StoreFeatureMatrix {
                 : store.entitlements().items().stream()
                         .collect(Collectors.toMap(Right::entitlementCode, Function.identity(), (a, b) -> a));
         var offered = offered(plans);
-        var features = Arrays.stream(StoreFeature.values())
+        var features = available.stream()
                 .filter(f -> {
                     boolean inCatalog = catalog == null || offered.contains(f);
                     if (legacy) return inCatalog;
@@ -127,7 +139,7 @@ public final class StoreFeatureMatrix {
                 .toList();
         return new StoreFeatures(store.storeNo(), store.businessTypeCode(), store.commerceModel(),
                 legacy ? null : currentTier(store), store.entitlementVersion(), store.serverNow(),
-                store.nextBoundaryAt(), pay, features, actionStates(perms, features));
+                store.nextBoundaryAt(), pay, features, actionStates(perms, features), modules);
     }
 
     private static Map<String, String> actionStates(Set<String> perms, List<FeatureState> features) {
@@ -210,9 +222,9 @@ public final class StoreFeatureMatrix {
         return catalog.plans().stream().sorted(Comparator.comparing(PlanCard::tier)).toList();
     }
 
-    private static List<StoreFeature> offered(List<PlanCard> plans) {
+    private List<StoreFeature> offered(List<PlanCard> plans) {
         Set<String> codes = plans.stream().flatMap(p -> p.entitlementCodes().stream()).collect(Collectors.toSet());
-        return Arrays.stream(StoreFeature.values()).filter(f -> codes.contains(f.entitlementCode())).toList();
+        return available.stream().filter(f -> codes.contains(f.entitlementCode())).toList();
     }
 
     private static Optional<PlanTier> minTier(List<PlanCard> plans, StoreFeature f) {

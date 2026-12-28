@@ -28,6 +28,7 @@
     python3 scripts/check-app-backend-orphan.py           # 列出来
     python3 scripts/check-app-backend-orphan.py --check   # 超过基线就非零退出
 """
+import hashlib
 import importlib.util
 import json
 import re
@@ -147,19 +148,21 @@ def app_exits(app: str) -> set[tuple[str, str]]:
 
 def native_android_exits(handlers):
     manifest = ROOT / "docs/api/native-android-app-exits.json"
-    if not manifest.exists():
-        return set()
     data = json.loads(manifest.read_text(encoding="utf-8"))
-    if not re.fullmatch(r"[0-9a-f]{40}", data["commit"]) or not data["repository"].startswith("https://"):
-        raise ValueError("Android endpoint evidence requires a remote repository and a full commit ID")
-    result = set()
+    if data["repository"] != "https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/pocket.git" or not re.fullmatch(r"[0-9a-f]{40}", data["commit"]):
+        raise ValueError("Android endpoint evidence requires the Pocket repository and a full commit ID")
     for entry in data["calls"]:
-        if not re.fullmatch(r"[0-9a-f]{40}", entry.get("commit", data["commit"])):
-            raise ValueError("Android endpoint evidence requires a full source commit ID")
-        source = Path(entry["source"])
-        if not source.as_posix().startswith("handheld-pos/android/") or "/src/main/" not in source.as_posix() \
-                or ".." in source.parts or source.suffix != ".kt":
-            raise ValueError(f"Invalid Android production source: {source}")
+        if not re.fullmatch(r"android/feature/[a-z-]+/src/main/kotlin/ai/neargo/pos/feature/[\w/]+\.kt", entry["source"]):
+            raise ValueError(f"Invalid Pocket production source: {entry['source']}")
+        if entry.get("commit", data["commit"]) != data["commit"]:
+            raise ValueError("Pocket sources must share the manifest revision")
+
+    # 保留拆仓前 T10 唯一一条已交付的 Android 调用凭据，不能追加或替换历史记录。
+    historical = (ROOT / "docs/technical/evidence/handheld-activity-effect-20261127/android-source.json").read_bytes()
+    if hashlib.sha256(historical).hexdigest() != "fa639ab8387d35af5a7f7c871025ecd7ad9259d6df23a4495b929f6acff5d469":
+        raise ValueError("Historical Android T10 evidence changed")
+    result = set()
+    for entry in [*data["calls"], json.loads(historical)]:
         for method, path in entry["endpoints"]:
             endpoint = (method, norm(path))
             if not path.startswith("/biz/") or endpoint not in handlers or endpoint in result:

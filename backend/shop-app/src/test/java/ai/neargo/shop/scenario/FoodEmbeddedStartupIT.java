@@ -28,8 +28,6 @@ import org.springframework.test.context.DynamicPropertySource;
         classes = ShopApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
-            "shop.food.enabled=true",
-            "shop.food.deployment=embedded",
             "shop.food.migration.mode=migrate",
             "shop.seed.enabled=false",
             "shop.job.enabled=false",

@@ -70,15 +70,14 @@ class BeautyPolicyEndToEndIT {
         Object validator = type("BeautySchemaValidator").getConstructor().newInstance();
         type("BeautySchemaValidator").getMethod("initialize", DataSource.class, String.class)
                 .invoke(validator, source, "migrate");
-        new ResourceDatabasePopulator(new FileSystemResource("../../backend-plugins/shop-industry-beauty/"
+        new ResourceDatabasePopulator(new FileSystemResource("../../backend-modules/shop-industry-beauty/"
                 + "beauty-core/src/test/resources/platform-write-fixture.sql")).execute(source);
         var sql = new JdbcTemplate(source);
         new WebApplicationContextRunner().withUserConfiguration(Host.class, PrimaryPersistenceConfiguration.class)
                 .withConfiguration(AutoConfigurations.of(type("BeautyAutoConfiguration"),
-                        type("BeautyPersistenceAutoConfiguration"), type("BeautyBusinessAutoConfiguration"),
+                        type("BeautyPersistenceAutoConfiguration"),
                         type("BeautyWebAutoConfiguration")))
-                .withPropertyValues("shop.beauty.enabled=true", "shop.beauty.deployment=embedded",
-                        "spring.profiles.active=api", "spring.datasource.url=" + source.getUrl(),
+                .withPropertyValues("spring.profiles.active=api", "spring.datasource.url=" + source.getUrl(),
                         "spring.datasource.username=root", "spring.datasource.password=")
                 .run(context -> {
                     assertThat(context).hasNotFailed();

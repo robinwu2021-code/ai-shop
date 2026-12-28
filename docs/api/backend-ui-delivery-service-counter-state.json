@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "stage": "JAVA_BACKEND_UI_DEFERRED",
+  "reason": "柜台报价状态的以下接口已由服务端提供，待本仓 b-app 按计划逐项接入并验收。",
+  "plan": "docs/technical/TDD-商户App柜台报价状态.md",
+  "contract": "docs/api/service-counter-state.openapi.json",
+  "entries": [
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/service-orders/counter-quotes/{operationNo}/state"
+    }
+  ]
+}

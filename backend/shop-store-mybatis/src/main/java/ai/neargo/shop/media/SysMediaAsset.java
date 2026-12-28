@@ -1,9 +1,12 @@
 package ai.neargo.shop.media;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -161,4 +164,12 @@ public class SysMediaAsset {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private LocalDateTime purgedAt;
+
+    /** 文件写入时记录的存储位置，资产回收时不可改写。 */
+    @JsonIgnore
+    @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
+    private String storageProviderCode;
+    @JsonIgnore
+    @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
+    private String storageLocationRef;
 }

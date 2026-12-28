@@ -7,7 +7,7 @@ Owned仅 scripts/check-sql-portability.mjs、新 scripts/tests/sql-portability-s
 根只读准备 /tmp/task60a-a6-root-facts.md。既有扫描只遍历backend，且整份Java先maskSqlNoise导致@Select普通字符串和textblock内SQL完全被遮掉。不能仅添加路径并声称Java覆盖。选择在同一checker抽共用扫描入口，增加静态Java字符串SQL提取后再复用现有SQLmask/唯一RULES；不添加Java AST依赖或实现动态SQL求值。SQL字符串中的字面量/SQL注释继续mask，Java注释与字符字面量先忽略，真实静态SQL字面量不能先被当Java噪音删掉。保持原始文件行号；至少支持普通Java双引号字符串与三引号textblock及基本转义。不承诺跨方法/运行时拼接解析；报告准确边界，不把未解析动态SQL说全覆盖。
 
 ## 入口与行为
-- 导出 SCAN_ROOTS = Object.freeze(["backend","backend-plugins/shop-industry-beauty"])。
+- 导出 SCAN_ROOTS = Object.freeze(["backend","backend-modules/shop-industry-beauty"])。
 - 导出 scanSqlPortability(root, scanRoots=SCAN_ROOTS)，返回 {hits,fresh,stale,knownCount}；hits保留现有 {file,line,id,side,why,fix,text}，file相对root。共用原十条RULES和maskSqlNoise，不写第二份regex、mock判定或由测试调用私有替代扫描。
 - 原CLI默认root仍依据自身文件位置，固定上述两目录，不提供可排除任一目录的argv入口；--check保留fresh或stale时exit1，非check保持原展示模式。脚本导入无扫描/输出/process.exit副作用，仅直接执行运行CLI。
 - known文件仍root/backend/known-sql-dialect.txt；key保持文件TAB规则，不加行号，不改规则/掩码/豁免。既有target/node_modules/.git跳过保留；不得跳src/test等新目录。必要目录缺失不得无声地假绿（可明确失败，测试临时仓库须建两根）。

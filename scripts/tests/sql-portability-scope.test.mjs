@@ -7,7 +7,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { scanSqlPortability } from '../check-sql-portability.mjs';
 
-const plugin = 'backend-plugins/shop-industry-beauty';
+const beautyModule = 'backend-modules/shop-industry-beauty';
+const commerceModule = 'backend-modules/shop-commerce-integration';
 const checker = fileURLToPath(new URL('../check-sql-portability.mjs', import.meta.url));
 const mask = fileURLToPath(new URL('../lib/sql-mask.mjs', import.meta.url));
 const bad = 'CREATE INDEX IF NOT EXISTS idx ON demo(id);';
@@ -21,7 +22,8 @@ function fixture(run) {
     writeFileSync(path, source);
   };
   mkdirSync(join(root, 'backend'), { recursive: true });
-  mkdirSync(join(root, plugin), { recursive: true });
+  mkdirSync(join(root, beautyModule), { recursive: true });
+  mkdirSync(join(root, commerceModule), { recursive: true });
   try { run(root, put); } finally { rmSync(root, { recursive: true, force: true }); }
 }
 
@@ -29,6 +31,7 @@ function copyCli(root) {
   mkdirSync(join(root, 'scripts/lib'), { recursive: true });
   copyFileSync(checker, join(root, 'scripts/check-sql-portability.mjs'));
   copyFileSync(mask, join(root, 'scripts/lib/sql-mask.mjs'));
+  copyFileSync(new URL('../lib/frozen-migrations.mjs', import.meta.url), join(root, 'scripts/lib/frozen-migrations.mjs'));
 }
 
 function cli(root, args = ['--check']) {
@@ -39,7 +42,7 @@ function cli(root, args = ['--check']) {
 
 // Removing the beauty root or masking all Java literals loses these real hits.
 test('beautySqlAndJavaUseTheSamePortabilityRules', () => fixture((root, put) => {
-  for (const dir of ['backend', plugin]) {
+  for (const dir of ['backend', beautyModule]) {
     put(`${dir}/src/test/schema.sql`, `-- example\n${bad}\nDROP INDEX IF EXISTS idx ON demo;\n`);
     put(`${dir}/src/test/Mapper.java`, `interface Mapper {\n  @Select("${bad}")\n  void query();\n  String SQL = """\n    ${bad}\n    """;\n}\n`);
   }
@@ -50,10 +53,10 @@ test('beautySqlAndJavaUseTheSamePortabilityRules', () => fixture((root, put) => 
     ['backend/src/test/schema.sql', 3, 'drop-index-if-exists'],
     ['backend/src/test/Mapper.java', 2, rule],
     ['backend/src/test/Mapper.java', 5, rule],
-    [`${plugin}/src/test/schema.sql`, 2, rule],
-    [`${plugin}/src/test/schema.sql`, 3, 'drop-index-if-exists'],
-    [`${plugin}/src/test/Mapper.java`, 2, rule],
-    [`${plugin}/src/test/Mapper.java`, 5, rule],
+    [`${beautyModule}/src/test/schema.sql`, 2, rule],
+    [`${beautyModule}/src/test/schema.sql`, 3, 'drop-index-if-exists'],
+    [`${beautyModule}/src/test/Mapper.java`, 2, rule],
+    [`${beautyModule}/src/test/Mapper.java`, 5, rule],
   ].sort());
   assert.deepEqual(result.fresh, result.hits);
   assert.deepEqual(result.stale, []);
@@ -64,24 +67,30 @@ test('beautySqlAndJavaUseTheSamePortabilityRules', () => fixture((root, put) => 
   }
 }));
 
-// The real executable must use both roots, even if argv suggests exclusions.
+test('commerceModuleSqlIsScanned', () => fixture((root, put) => {
+  const file = `${commerceModule}/bad.sql`;
+  put(file, bad);
+  assert.deepEqual(scanSqlPortability(root).fresh.map(hit => hit.file), [file]);
+}));
+
+// The executable must use all roots even if argv suggests exclusions.
 test('badBeautySqlFailsCliCheck', () => fixture((root, put) => {
   put('backend/good.sql', 'CREATE INDEX idx ON demo(id);');
-  put(`${plugin}/bad.sql`, bad);
+  put(`${beautyModule}/bad.sql`, bad);
   copyCli(root);
-  for (const args of [['--check'], ['--check', '--scan-roots=backend', '--exclude', plugin]]) {
+  for (const args of [['--check'], ['--check', '--scan-roots=backend', '--exclude', beautyModule]]) {
     const result = cli(root, args);
     assert.equal(result.status, 1, result.stdout + result.stderr);
-    assert.match(result.stdout, /backend-plugins\/shop-industry-beauty\/bad.sql:1/);
+    assert.match(result.stdout, /backend-modules\/shop-industry-beauty\/bad.sql:1/);
     assert.match(result.stdout, /CREATE INDEX IF NOT EXISTS/);
   }
   assert.equal(cli(root, []).status, 0, 'display mode remains non-blocking');
-  put(`${plugin}/bad.sql`, 'CREATE INDEX idx ON demo(id);');
+  put(`${beautyModule}/bad.sql`, 'CREATE INDEX idx ON demo(id);');
   assert.equal(cli(root).status, 0);
 }));
 
 test('badBeautyJavaTextblockFailsCliCheck', () => fixture((root, put) => {
-  put(`${plugin}/Mapper.java`, `class Mapper {\n String SQL = """\n ${bad}\n """;\n}\n`);
+  put(`${beautyModule}/Mapper.java`, `class Mapper {\n String SQL = """\n ${bad}\n """;\n}\n`);
   copyCli(root);
   const result = cli(root);
   assert.equal(result.status, 1, result.stdout + result.stderr);
@@ -109,19 +118,19 @@ test('sqlNoiseDoesNotCreateHits', () => fixture((root, put) => {
  String separateA = "CREATE INDEX"; String separateB = "IF NOT EXISTS fake";
 }
 `;
-  for (const dir of ['backend', plugin]) {
+  for (const dir of ['backend', beautyModule]) {
     put(`${dir}/noise.sql`, sql);
     put(`${dir}/Noise.java`, java);
   }
   assert.deepEqual(scanSqlPortability(root).hits.map(({ file, line, id }) => [file, line, id]).sort(), [
     ['backend/noise.sql', 6, rule], ['backend/Noise.java', 11, rule], ['backend/Noise.java', 13, rule],
-    [`${plugin}/noise.sql`, 6, rule], [`${plugin}/Noise.java`, 11, rule], [`${plugin}/Noise.java`, 13, rule],
+    [`${beautyModule}/noise.sql`, 6, rule], [`${beautyModule}/Noise.java`, 11, rule], [`${beautyModule}/Noise.java`, 13, rule],
   ].sort());
 }));
 
 // Keys must remain path+rule, independent of moved source lines or duplicate hits.
 test('baselineMatchesPathAndRuleWithoutLineNumbers', () => fixture((root, put) => {
-  const file = `${plugin}/bad.sql`;
+  const file = `${beautyModule}/bad.sql`;
   put(file, `\n\n${bad}\n${bad}\nDROP INDEX IF EXISTS idx ON demo;`);
   put('backend/known-sql-dialect.txt', `# fixture\n${file}\t${rule}\n`);
   const result = scanSqlPortability(root);
@@ -137,7 +146,7 @@ test('baselineMatchesPathAndRuleWithoutLineNumbers', () => fixture((root, put) =
 }));
 
 test('staleBaselineStillFailsCliCheck', () => fixture((root, put) => {
-  const key = `${plugin}/gone.sql\t${rule}`;
+  const key = `${beautyModule}/gone.sql\t${rule}`;
   put('backend/known-sql-dialect.txt', `${key}\n`);
   const result = scanSqlPortability(root);
   assert.deepEqual(result.stale, [key]);
@@ -150,7 +159,7 @@ test('staleBaselineStillFailsCliCheck', () => fixture((root, put) => {
 test('importHasNoScanningOutputOrExitSideEffects', () => fixture((root) => {
   copyCli(root);
   rmSync(join(root, 'backend'), { recursive: true });
-  rmSync(join(root, plugin), { recursive: true });
+  rmSync(join(root, 'backend-modules'), { recursive: true });
   const url = pathToFileURL(join(root, 'scripts/check-sql-portability.mjs')).href;
   const result = spawnSync(process.execPath, ['--input-type=module', '-e',
     `await import(${JSON.stringify(url)}); console.log('import completed');`], { cwd: root, encoding: 'utf8' });
@@ -160,30 +169,30 @@ test('importHasNoScanningOutputOrExitSideEffects', () => fixture((root) => {
 }));
 
 test('missingRequiredRootFailsExplicitly', () => fixture((root) => {
-  rmSync(join(root, plugin), { recursive: true });
+  rmSync(join(root, beautyModule), { recursive: true });
   assert.throws(() => scanSqlPortability(root), /shop-industry-beauty/);
   copyCli(root);
   assert.equal(cli(root).status, 1);
 }));
 
 test('onlyExistingBuildMetadataDirectoriesAreSkipped', () => fixture((root, put) => {
-  for (const dir of ['backend', plugin]) {
+  for (const dir of ['backend', beautyModule]) {
     for (const excluded of ['target', 'node_modules', '.git']) put(`${dir}/${excluded}/bad.sql`, bad);
     put(`${dir}/src/test/kept.sql`, bad);
   }
   assert.deepEqual(scanSqlPortability(root).hits.map(h => h.file).sort(), [
-    'backend/src/test/kept.sql', `${plugin}/src/test/kept.sql`,
+    'backend/src/test/kept.sql', `${beautyModule}/src/test/kept.sql`,
   ].sort());
 }));
 
 // Java source terminators must end // noise and preserve physical source positions.
 for (const [label, newline] of [['LF', '\n'], ['CRLF', '\r\n'], ['CR', '\r']]) {
   test(`javaLineCommentEndsAt${label}`, () => fixture((root, put) => {
-    put(`${plugin}/Newline.java`, `class Newline {${newline}// ignored${newline}String sql = "${bad}";${newline}}`);
+    put(`${beautyModule}/Newline.java`, `class Newline {${newline}// ignored${newline}String sql = "${bad}";${newline}}`);
     assert.deepEqual(scanSqlPortability(root).hits.map(({line, id}) => [line, id]), [[3, rule]]);
   }));
   test(`textblockContinuationSkips${label}AndMapsOriginalOffset`, () => fixture((root, put) => {
-    put(`${plugin}/Continuation.java`, `class Continuation {${newline}String sql = """${newline}CREATE\\${newline} INDEX IF NOT EXISTS idx ON demo(id);${newline}\\${newline}DROP INDEX IF EXISTS idx ON demo;${newline}""";${newline}}`);
+    put(`${beautyModule}/Continuation.java`, `class Continuation {${newline}String sql = """${newline}CREATE\\${newline} INDEX IF NOT EXISTS idx ON demo(id);${newline}\\${newline}DROP INDEX IF EXISTS idx ON demo;${newline}""";${newline}}`);
     assert.deepEqual(scanSqlPortability(root).hits.map(({line, id}) => [line, id]), [
       [3, rule], [6, 'drop-index-if-exists'],
     ]);
@@ -191,10 +200,10 @@ for (const [label, newline] of [['LF', '\n'], ['CRLF', '\r\n'], ['CR', '\r']]) {
 }
 
 test('mixedSourceTerminatorsCountCrLfOnceAndJavaEscapesAddNoSourceLines', () => fixture((root, put) => {
-  put(`${plugin}/Mixed.java`, 'class Mixed {\r// ignored\r\nString safe = "SELECT 1\\n";\n'
+  put(`${beautyModule}/Mixed.java`, 'class Mixed {\r// ignored\r\nString safe = "SELECT 1\\n";\n'
     + `String sql = "SELECT 1\\n${bad}";\r}`);
-  put(`${plugin}/mixed.sql`, `SELECT 1;\rSELECT 2;\r\nSELECT 3;\n${bad}`);
+  put(`${beautyModule}/mixed.sql`, `SELECT 1;\rSELECT 2;\r\nSELECT 3;\n${bad}`);
   assert.deepEqual(scanSqlPortability(root).hits.map(({file, line, id}) => [file, line, id]).sort(), [
-    [`${plugin}/Mixed.java`, 4, rule], [`${plugin}/mixed.sql`, 4, rule],
+    [`${beautyModule}/Mixed.java`, 4, rule], [`${beautyModule}/mixed.sql`, 4, rule],
   ].sort());
 }));

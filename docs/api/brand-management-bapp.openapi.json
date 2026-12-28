@@ -3,7 +3,7 @@
   "info": {
     "title": "Independent merchant app chain legal binding and marketing command contract",
     "version": "2026-11-11",
-    "description": "Existing authenticated 166 routes consumed by ai-shop-bapp. Scoped validation and transaction rules remain authoritative."
+    "description": "Authenticated brand management routes. Scoped validation and transaction rules remain authoritative."
   },
   "paths": {
     "/biz/management/brands/{brandNo}/commands": {

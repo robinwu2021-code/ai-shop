@@ -246,7 +246,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const design = JSON.parse(fs.readFileSync(new URL(
     '../docs/technical/design/schema/beauty-manual-source-observation-schema.json', import.meta.url)));
   const sql = renderManualSourceSchema(design);
-  const file = fileURLToPath(new URL('../backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/'
+  const file = fileURLToPath(new URL('../backend-modules/shop-industry-beauty/beauty-core/src/main/resources/'
     + 'db/industry/beauty/V9__beauty_manual_source_observation.sql', import.meta.url));
   if (process.argv.includes('--check')) {
     if (fs.readFileSync(file, 'utf8') !== sql) throw new Error('Frozen V9 drift');

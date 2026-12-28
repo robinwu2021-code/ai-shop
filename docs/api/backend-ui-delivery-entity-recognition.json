@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "stage": "JAVA_BACKEND_UI_DEFERRED",
+  "reason": "经营实体证件识别的以下接口已由服务端提供，待本仓 b-app 按计划逐项接入并验收。",
+  "plan": "docs/technical/design/TDD-经营实体证件识别.md",
+  "contract": "docs/api/entity-recognition.openapi.json",
+  "entries": [
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/entity-recognitions"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/entities/{entityNo}/recognitions"
+    }
+  ]
+}

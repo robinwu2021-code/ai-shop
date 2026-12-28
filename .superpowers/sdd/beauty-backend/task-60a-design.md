@@ -21,7 +21,7 @@ AC编号沿本任务局部映射：AC1锁/域/FQN；AC2严格selector/秘密/XML
 ```sh
 export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
 H() { "$JAVA_HOME/bin/java" -version >/dev/null 2>&1; JAVA_HOME="$JAVA_HOME" mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend/pom.xml -pl shop-app -am "$@"; }
-P() { JAVA_HOME="$JAVA_HOME" mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-plugins/shop-industry-beauty/pom.xml -am "$@"; }
+P() { JAVA_HOME="$JAVA_HOME" mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-modules/shop-industry-beauty/pom.xml -am "$@"; }
 V() { pnpm --dir packages/shared exec vitest run "$@"; }
 ```
 
@@ -29,7 +29,7 @@ V() { pnpm --dir packages/shared exec vitest run "$@"; }
 
 native：cached `mysql:9.7.2 --pull never`，`colima-hxkey-tests`/`hxkey-tests`，普通DISK64M、MemAvailable≥524288KiB、串行自有UUID/随机loopback/环境秘密/finally只清自己，不改VM、不连共享或远程库。旧checkout runner在A2修好前不运行。冻结beauty V1–8、平台V537–540与所有已执行迁移。当前最大号beauty8/平台540；本方案不需要新迁移。若实际发现必须DDL，停该依赖片，根先核最新最大号、完整SQL、bytes/SHA/升级与回滚策略，再给actual-file首次执行gate。
 
-路径缩写仅用于下文精确owned清单：`HA=backend/shop-app`，`BA=backend-plugins/shop-industry-beauty/beauty-api`，`BC=backend-plugins/shop-industry-beauty/beauty-core`，`BS=backend-plugins/shop-industry-beauty/beauty-server`；`J=src/main/java/ai/neargo/shop`，`T=src/test/java/ai/neargo/shop`。展开后均为仓库相对路径。
+路径缩写仅用于下文精确owned清单：`HA=backend/shop-app`，`BA=backend-modules/shop-industry-beauty/beauty-api`，`BC=backend-modules/shop-industry-beauty/beauty-core`，`BS=backend-modules/shop-industry-beauty/beauty-server`；`J=src/main/java/ai/neargo/shop`，`T=src/test/java/ai/neargo/shop`。展开后均为仓库相对路径。
 
 ## 3. 独立切片
 
@@ -39,11 +39,11 @@ Owned仅以下7个逻辑文件（移动前后共8个路径）；JobHandlerEndpoi
 
 - 旧 `backend/shop-store-mybatis/src/main/java/ai/neargo/shop/store/config/JobLockConfiguration.java` → 新 `backend/shop-store-mybatis/src/main/java/ai/neargo/shop/job/config/JobLockConfiguration.java`。
 - `backend/shop-app/src/main/java/ai/neargo/shop/config/ShedLockConfig.java`。
-- `backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/config/BeautyJobTargetConfiguration.java`。
+- `backend-modules/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/config/BeautyJobTargetConfiguration.java`。
 - `backend/shop-app/src/main/java/ai/neargo/shop/portal/ops/pay/OpsPointsInspectionController.java`。
 - `backend/shop-app/src/test/java/ai/neargo/shop/arch/ArchitectureTest.java`。
 - `backend/shop-app/src/test/java/ai/neargo/shop/scenario/JobTargetProfileTest.java`。
-- `backend-plugins/shop-industry-beauty/beauty-server/src/test/java/ai/neargo/shop/beauty/scenario/BeautyJobTargetTest.java`。
+- `backend-modules/shop-industry-beauty/beauty-server/src/test/java/ai/neargo/shop/beauty/scenario/BeautyJobTargetTest.java`。
 
 接口：保留 `lockProvider(DataSource):LockProvider`、`lockingTaskExecutor(LockProvider):LockingTaskExecutor`、Bean名及usingDbTime；仅类包名改变。HOST ShedLockConfig仍无条件Import，既有DataSource依赖不变。独立SERVER的disabled-no-DataSource来自BeautyJobTargetConfiguration外层条件，不能顺手给锁配置增加条件或改默认开关。beauty加入唯一DOMAINS列表，不进infra；Ops只加正常PathVariable import。不修改POM/配置键/SQL/known棘轮。
 
@@ -59,7 +59,7 @@ Owned仅以下7个逻辑文件（移动前后共8个路径）；JobHandlerEndpoi
 ```sh
 JAVA_HOME="$JAVA_HOME" mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend/shop-store-mybatis/pom.xml clean install -DskipTests
 JAVA_HOME="$JAVA_HOME" mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend/pom.xml -pl shop-app -Pbeauty-embedded clean test -Dbeauty.arch.required=true -Dtest=ArchitectureTest,JobTargetProfileTest,JobHandlerEndpointTest
-JAVA_HOME="$JAVA_HOME" mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-plugins/shop-industry-beauty/pom.xml -pl beauty-server clean test -Dtest=BeautyJobTargetTest
+JAVA_HOME="$JAVA_HOME" mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-modules/shop-industry-beauty/pom.xml -pl beauty-server clean test -Dtest=BeautyJobTargetTest
 ```
 
 3. 只实施迁包、两个import、正常PathVariable import和DOMAINS beauty登记，再按**同三条、同顺序**执行：store clean install移除旧class并刷新本任务缓存JAR；HOST embedded clean test验证实际业务类、原架构规则、锁/token；SERVER clean test验证新import后独立开关及唯一Bean。检查store JAR无旧store.config.JobLockConfiguration且新类唯一，HOST/SERVER实际classpath使用刷新后JAR；这是构件卫生证据，不另写包名镜像测试。三个target只属于本工作树，不clean其它模块/工作树/整个缓存。
@@ -107,7 +107,7 @@ RED/GREEN `V tests/entity-alignment.test.ts`，消融删一个精确登记仍红
 
 ### A6 SQL永久覆盖（AC5）
 
-Owned：`scripts/check-sql-portability.mjs`；新增 `scripts/tests/sql-portability-scope.test.mjs`。接口导出 `scanSqlPortability(root, scanRoots)`复用唯一RULES/mask/known判定；CLI固定root为现有backend和 `backend-plugins/shop-industry-beauty`，调用者不可借任意目录排除其中之一。无第二规则集，无baseline修改。
+Owned：`scripts/check-sql-portability.mjs`；新增 `scripts/tests/sql-portability-scope.test.mjs`。接口导出 `scanSqlPortability(root, scanRoots)`复用唯一RULES/mask/known判定；CLI固定root为现有backend和 `backend-modules/shop-industry-beauty`，调用者不可借任意目录排除其中之一。无第二规则集，无baseline修改。
 
 新增 `beautySqlAndJavaUseTheSamePortabilityRules`、`badBeautySqlFailsCliCheck`、`sqlNoiseDoesNotCreateHits`。测试在自有tmp仓库布局放美业 `CREATE INDEX IF NOT EXISTS ...` 真坏SQL，调用相同扫描入口/CLI包装断言精确file+rule与exit1；再放Java SQL文本块，证明规则同源。生产扫描不能把tests坏夹具永久当迁移；坏内容由测试运行时创建，finally只清tmp。
 

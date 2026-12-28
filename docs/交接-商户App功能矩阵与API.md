@@ -1,5 +1,7 @@
 # 商户 App 功能矩阵与 API 交接文档
 
+> 历史交接快照。文中外部工程、路径和命令仅用于追溯，不参与当前构建或联调。
+
 > 本文复制自商户 App 仓库 `ai-shop-bapp` 的 `docs/implementation/功能矩阵与API交接文档.md`（2026-11-08，`main` 提交 `31a56c1`）。以 bapp 仓库为准；文中路径（`apps/merchant_app/...`、`docs/...`）都指 bapp 仓库。后端接口状态对照的是本仓库 `origin/codex/ai-shop-codex` 与 166 预发布。
 
 整理：2026-11-08，仓库 `ai-shop-bapp`，分支 `feat/core-flow-ui` / `main`（`96d8295` 之后）。读者：接手的 Flutter、后端与产品同事。

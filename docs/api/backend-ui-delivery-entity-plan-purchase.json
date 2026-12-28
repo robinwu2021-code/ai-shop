@@ -1,10 +1,9 @@
 {
   "version": 1,
   "stage": "JAVA_BACKEND_UI_DEFERRED",
-  "reason": "Standalone ai-shop-bapp Flutter consumes these routes; repository Vue b-app is not the consumer. Initial local delivery and phase-2 refund progress are tracked in the handoff; 166 deployment is authorized after fixes/verification and pending. Real bank setup is deferred.",
+  "reason": "主体额度包购买的以下接口已由服务端提供，待本仓 b-app 按计划逐项接入并验收。",
   "plan": "docs/technical/TDD-主体额度包线下购买-2026-11-11.md",
   "contract": "docs/api/entity-plan-offline-purchase.openapi.json",
-  "consumerRepository": "ai-shop-bapp",
   "entries": [
     {
       "app": "b-app",

@@ -106,7 +106,7 @@ CONCLUSIONS = {
     'BizStoredValueReportController': ('等补', '无', '同上'),
     'BizStoredValueSettlementController': ('等补', '无', '同上'),
     'BizReceivableController': ('改判 C2', '—', 'standalone 下进程内：应收汇总合 ai-shop 的 App 外收款记录'),
-    'BizStoreFeatureController': ('改判 C2', '—', '门店功能开关，合 ai-shop 门店与方案数据；支付只读一项收款状态（经同一个支付客户端）；commerce 插件内'),
+    'BizStoreFeatureController': ('改判 C2', '—', '门店功能开关，合 ai-shop 门店与方案数据；支付只读一项收款状态（经同一个支付客户端）；commerce 业务模块内'),
     # C 端
     'MpBuyerPointsController': ('改判 C2', '—', 'standalone 下进程内：积分在 ai-shop 进程'),
     # 运营

@@ -25,18 +25,25 @@ test('early member-owner RED and GREEN are one exact method; future slices stay 
   }
 });
 
+const counterDdl = 'backend/shop-app/src/main/resources/db/migration/V602__shared_manual_order_customer_party.sql';
+const legacyCheckout = '.superpowers/sdd/beauty-backend/task-66-evidence/pre-native/pre-v542-legacy-checkout.sql';
+
+function assertCounterDdl(paths) {
+  assert(paths.includes(counterDdl));
+  assert(paths.includes(legacyCheckout));
+  assert.match(readFileSync(new URL('../../' + counterDdl, import.meta.url), 'utf8'), /ALTER TABLE ord_checkout_confirmation/);
+}
+
 test('counter purchase stage is exact A1 and requires the actual new migration pin', () => {
   let selected;
   assert.doesNotThrow(() => { selected = phaseSelection('m2a', 'red', 'counter-purchase'); });
   assert.deepEqual(selected, [['backend/shop-app', 'ai.neargo.shop.scenario.ManualCounterPurchaseIT',
     ['actualUserAndGuestBuyWithoutConsumerSession']]]);
   const required = requiredPinPaths(selected, ['fixture.sql'], 'counter-purchase');
-  assert(required.includes('backend/shop-app/src/main/resources/db/migration/'
-    + 'V602__shared_manual_order_customer_party.sql'));
-  assert(required.includes('.superpowers/sdd/beauty-backend/task-66-evidence/pre-native/'
-    + 'pre-v542-legacy-checkout.sql'));
-  assert(!requiredPinPaths(phaseSelection('m2a', 'red', 'current-claims'), [], 'current-claims')
-    .some(path => path.includes('V542')));
+  assertCounterDdl(required);
+  const early = requiredPinPaths(phaseSelection('m2a', 'red', 'current-claims'), [], 'current-claims');
+  assert(!early.includes(counterDdl) && !early.includes(legacyCheckout));
+  assert(!early.some(path => path.includes('V542')));
 });
 
 test('selected native tests require both actual source and compiled-class pins', () => {
@@ -65,7 +72,8 @@ test('XML must prove the exact method reached its own assertion RED or clean GRE
 
 test('invalid CLI rejects before any native tools or lock mutation', () => {
   for (const args of [[], ['--slice=m2a'], ['--slice=m2a', '--phase=green', '--all'],
-    ['--slice=m2c', '--phase=green'], ['--slice=m2a', '--phase=UNKNOWN']]) {
+    ['--slice=m2c', '--phase=red'], ['--slice=m2c', '--phase=GREEN'], ['--slice=m2c', '--phase=green', '--all'],
+    ['--slice=m2a', '--phase=UNKNOWN']]) {
     const result = spawnSync(process.execPath, ['scripts/verify-manual-counter-source.mjs', ...args],
       {encoding: 'utf8', env: {PATH: ''}});
     assert.notEqual(result.status, 0);
@@ -80,8 +88,7 @@ test('counter owner bridge stage runs one real controller method with actual cou
   assert.deepEqual(selected, [['backend/shop-app', 'ai.neargo.shop.scenario.ManualCounterIdentityIT',
     ['boundUserAndClaimedGuestUseActualMemberOwners']]]);
   assert.deepEqual(phaseSelection('m2a', 'green', 'counter-bridge'), selected);
-  assert(requiredPinPaths(selected, [], 'counter-bridge').some(path => path.includes('V542')));
-  assert(requiredPinPaths(selected, [], 'counter-bridge').some(path => path.includes('pre-v542-legacy-checkout')));
+  assertCounterDdl(requiredPinPaths(selected, [], 'counter-bridge'));
 });
 
 
@@ -90,8 +97,7 @@ test('cross cashier business regression stays one exact method with counter DDL 
     const selected = phaseSelection('m2a', phase, 'counter-cashier');
     assert.deepEqual(selected, [['backend/shop-app', 'ai.neargo.shop.scenario.ManualCounterPurchaseIT',
       ['differentAuthorizedCashierResumesOriginalOnce']]]);
-    assert(requiredPinPaths(selected, [], 'counter-cashier').some(path => path.includes('V542')));
-    assert(requiredPinPaths(selected, [], 'counter-cashier').some(path => path.includes('pre-v542-legacy')));
+    assertCounterDdl(requiredPinPaths(selected, [], 'counter-cashier'));
   }
 });
 
@@ -108,7 +114,7 @@ test('remaining acceptance stage is exact29 methods and excludes accepted histor
   for (const historical of ['actualUserAndGuestBuyWithoutConsumerSession',
     'boundUserAndClaimedGuestUseActualMemberOwners', 'memberOwnerUnavailableFailsClosed',
     'differentAuthorizedCashierResumesOriginalOnce']) assert(!methods.includes(historical));
-  assert(requiredPinPaths(selected, [], 'counter-acceptance').some(path => path.includes('V542')));
+  assertCounterDdl(requiredPinPaths(selected, [], 'counter-acceptance'));
   assert.throws(() => phaseSelection('m2a', 'red', 'counter-acceptance'));
 });
 
@@ -117,7 +123,7 @@ test('recovery diagnostic is exactly two actual failing owner cases with DDL and
   assert.deepEqual(selected, [['backend/shop-app', 'ai.neargo.shop.scenario.ManualCounterRecoveryIT',
     ['lostReserveReplyObservesOriginalRows', 'frozenInventoryOwnerReleasesAfterCurrentSkuMappingChanges']]]);
   const pins = requiredPinPaths(selected, [], 'counter-recovery-diagnostic');
-  assert(pins.some(path => path.includes('V542')));
+  assertCounterDdl(pins);
   assert(pins.some(path => path.endsWith('/ManualCounterRecoveryIT.java')));
   assert(pins.some(path => path.endsWith('/ManualCounterRecoveryIT.class')));
   for (const phase of ['red', 'ablation', 'restored']) {
@@ -135,7 +141,7 @@ test('recovery fixes select failed12 plus two owner compatibility controls witho
   assert(methods.includes('heldCancellationAndExpiryRecordCompleteProgress'));
   assert(methods.includes('heldCancellationWriteFailureRollsBackOwnerRows'));
   assert(!methods.includes('unknownReserveNeverBecomesCreated'));
-  assert(requiredPinPaths(selected, [], 'counter-recovery-fixes').some(path => path.includes('V542')));
+  assertCounterDdl(requiredPinPaths(selected, [], 'counter-recovery-fixes'));
   for (const phase of ['red', 'ablation', 'restored']) {
     assert.throws(() => phaseSelection('m2a', phase, 'counter-recovery-fixes'));
   }
@@ -148,7 +154,7 @@ test('fixture corrections rerun exactly the three failed methods and preserve ac
       'heldCancellationWriteFailureRollsBackOwnerRows', 'concurrentFinalizeBlocksExpiredCompensation']],
     ['backend/shop-app', 'ai.neargo.shop.scenario.ManualCounterPrivacyIT', ['nullBuyerNeverWidensList']]
   ]);
-  assert(requiredPinPaths(selected, [], 'counter-fixture-fixes').some(path => path.includes('V542')));
+  assertCounterDdl(requiredPinPaths(selected, [], 'counter-fixture-fixes'));
   for (const phase of ['red', 'ablation', 'restored']) {
     assert.throws(() => phaseSelection('m2a', phase, 'counter-fixture-fixes'));
   }
@@ -162,7 +168,7 @@ test('authorization ablation/restored select one actual post-member authorizatio
   for (const phase of ['ablation', 'restored']) {
     const selected = phaseSelection('m2a', phase, 'counter-authorization-ablation');
     assert.deepEqual(selected, expected);
-    assert(requiredPinPaths(selected, [], 'counter-authorization-ablation').some(path => path.includes('V542')));
+    assertCounterDdl(requiredPinPaths(selected, [], 'counter-authorization-ablation'));
   }
   for (const phase of ['red', 'green']) {
     assert.throws(() => phaseSelection('m2a', phase, 'counter-authorization-ablation'));
@@ -175,8 +181,7 @@ test('counter read authorization regression is one exact owner method with froze
     assert.deepEqual(selected, [['backend/shop-app', 'ai.neargo.shop.scenario.ManualCounterIdentityIT',
       ['counterReadRequiresExactProofOrCurrentSession']]]);
     const pins = requiredPinPaths(selected, [], 'counter-read-authorization');
-    assert(pins.some(path => path.includes('V542')));
-    assert(pins.some(path => path.includes('pre-v542-legacy-checkout')));
+    assertCounterDdl(pins);
     assert(pins.some(path => path.endsWith('/ManualCounterIdentityIT.java')));
     assert(pins.some(path => path.endsWith('/ManualCounterIdentityIT.class')));
   }
@@ -269,7 +274,7 @@ test('historical upgrade has one exact method and replaces only the three actual
   for (const phase of ['red', 'ablation', 'restored'])
     assert.throws(() => phaseSelection('m2b', phase, 'source-upgrade'));
   const root = new URL('../../', import.meta.url).pathname.replace(/\/$/, '');
-  const prefix = root + '/backend-plugins/shop-industry-beauty/';
+  const prefix = root + '/backend-modules/shop-industry-beauty/';
   const current = ['api', 'core', 'web'].map(name => prefix + 'beauty-' + name + '/target/classes');
   const snapshot = root + '/.superpowers/sdd/beauty-backend/task-67-evidence/pre-v9-runtime';
   assert.deepEqual(historicalClasspath([...current, root + '/backend/shop-base/target/classes', '/private/tmp/common.jar']), [

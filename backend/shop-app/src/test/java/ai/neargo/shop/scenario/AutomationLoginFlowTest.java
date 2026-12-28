@@ -135,6 +135,7 @@ class AutomationLoginFlowTest {
             JsonNode me = get(port, "/ops/auth/me", token);
             assertThat(me.path("code").asInt()).isZero();
             assertThat(me.path("data").toString()).contains("ST-SUPPORT");
+            assertThat(me.path("data").path("businessModules").isArray()).isTrue();
         }
 
         @Test

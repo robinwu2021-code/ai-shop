@@ -10,7 +10,7 @@ import java.util.Optional;
 
 /**
  * 门店经营上下文（{@code GET /biz/stores/{storeNo}/context}）的宿主视图：可移植 commerce 的 {@link StoreContext}
- * 原样平铺，再加 B 端建店核验要的宿主字段（TDD-B端建店默认经营市场 AC6，Flutter 契约 CurrentStoreCommercialContext）。
+ * 原样平铺，再加 B 端建店核验要的宿主字段（TDD-B端建店默认经营市场 AC6，商户端契约 CurrentStoreCommercialContext）。
  *
  * <p>门店名、地址、经营市场是宿主的事实，不进可移植模块；取不到就为空，不编造。行业与子业态取门店存的码，
  * 没存时按默认映射等于经营类型。

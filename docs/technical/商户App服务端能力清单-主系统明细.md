@@ -22,8 +22,8 @@
 | `[core]` | `backend/shop-core/src/main/java/ai/neargo/shop/` |
 | `[mch]` | `backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/` |
 | `[cmr]` | `backend/commerce/commerce-spring-boot-starter/src/main/java/ai/neargo/commerce/starter/` |
-| `[food]` | `backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/` |
-| `[bty]` | `backend-plugins/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/biz/` |
+| `[food]` | `backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/` |
+| `[bty]` | `backend-modules/shop-industry-beauty/beauty-web/src/main/java/ai/neargo/shop/beauty/api/biz/` |
 | `[policy]` | `[cmr]security/CommerceRoutePolicy.java` |
 | `[routes]` | `backend/shop-app/src/main/java/ai/neargo/shop/commercebridge/ShopStoreMemberRoutes.java` |
 | `[mig]` | `backend/shop-app/src/main/resources/db/migration/`（当前最新 V636） |
@@ -209,7 +209,7 @@
 
 ## 14 餐饮 · 已可用 0 / 有缺口 19 / 缺失 2
 
-**关键事实**：后端**有完整的餐饮系统**，在 `backend-plugins/shop-industry-food`（约 60 个 B 端控制器、37 个迁移、`fnb_*` 百余张表），路径前缀是 **`/biz/x/food/*`**，模型是「账单 check / 购物车 cart / 批次 batch / 出品任务 task / 菜单 menu / 菜品 dish（以 goodsNo 为键）/ 售卖限制 sales-restriction」，与 App 自拟的 `/biz/food/*`（单一 DiningOrder 整包）**形状完全不同**。另有三个前提问题：
+**关键事实**：后端**有完整的餐饮系统**，在 `backend-modules/shop-industry-food`（约 60 个 B 端控制器、37 个迁移、`fnb_*` 百余张表），路径前缀是 **`/biz/x/food/*`**，模型是「账单 check / 购物车 cart / 批次 batch / 出品任务 task / 菜单 menu / 菜品 dish（以 goodsNo 为键）/ 售卖限制 sales-restriction」，与 App 自拟的 `/biz/food/*`（单一 DiningOrder 整包）**形状完全不同**。另有三个前提问题：
 
 1. **构建形态**：`backend/shop-app/pom.xml:286` 默认 `food.build.shape=retail`，只有 `-Pfood-embedded` 才挂载餐饮；`scripts/deploy-backend.sh:9` 要显式带 `BUILD_PROFILES=food-embedded,…`，运行时还要 `shop.food.enabled`。**166 是否这样部署过，代码里看不出，需运维确认。**
 2. **准入**：`/biz/x/food/**` 不在 `[routes]`，也不匹配 `[policy]` 的门店正则 `/biz/(store|stores)/…`，新模型门店一律 70006。
@@ -249,7 +249,7 @@
 
 ## 15 服务业 · 已可用 0 / 有缺口 17 / 缺失 6
 
-**关键事实**：美业插件在 `backend-plugins/shop-industry-beauty`（`/biz/x/beauty/*`，`bty_*` 30 张表）。README 写明 BM01–03（政策、项目定义、预约）完成，**BM04–06（履约、营业）未交付，整体 readiness=OUT_OF_SERVICE**。构建同样默认 `retail`（`shop-app/pom.xml:287`），要 `-Pbeauty-embedded`。人员、资源、排班在主应用共用底座：`[mch]api/biz/BizPersonnelController.java`、`BizResourceController.java`、`BizScheduleController.java`（`/biz/personnel`、`/biz/resources`、`/biz/schedules`、`/biz/schedule-rules`），**这 4 组和 `/biz/x/beauty/**` 都没登记**，新模型门店 70006。
+**关键事实**：美业业务模块在 `backend-modules/shop-industry-beauty`（`/biz/x/beauty/*`，`bty_*` 30 张表）。README 写明 BM01–03（政策、项目定义、预约）完成，**BM04–06（履约、营业）未交付，整体 readiness=OUT_OF_SERVICE**。构建同样默认 `retail`（`shop-app/pom.xml:287`），要 `-Pbeauty-embedded`。人员、资源、排班在主应用共用底座：`[mch]api/biz/BizPersonnelController.java`、`BizResourceController.java`、`BizScheduleController.java`（`/biz/personnel`、`/biz/resources`、`/biz/schedules`、`/biz/schedule-rules`），**这 4 组和 `/biz/x/beauty/**` 都没登记**，新模型门店 70006。
 
 | App 接口 | 分类 | 后端等价（出处） | 缺的表/字段 | 要写的代码 | 依赖/待拍板 |
 |---|---|---|---|---|---|
@@ -475,7 +475,7 @@
 |---|---|---|
 | `notify_ticket` | 加 9 列 + 1 索引 | 6（TDD 已定） |
 | `mkt_group_buy` | 加 `fail_reason` | 20 |
-| `bty_service_definition_version`、`bty_appointment`（美业插件库） | 加 `deposit_minor` / `deposit_status` | 15（订金若首期要） |
+| `bty_service_definition_version`、`bty_appointment`（美业业务模块库） | 加 `deposit_minor` / `deposit_status` | 15（订金若首期要） |
 | `mch_personnel_store` | 加 `bookable`（或改用资源停用，不加列） | 15 |
 | 售后单表 | 可能加 `return_required`（实现前确认现有列） | 12 |
 | commerce SKU 组件 | `ComponentKind` 加 `USAGE`（枚举 + 组件单位数） | 3 |

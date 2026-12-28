@@ -279,8 +279,8 @@ markPaid(TIMES_CARD) → 收入不重复计（钱在卖卡单），业绩按原�
 payment 冲正幂等；settle 足额边界（少一分拒绝）；resolve 无 hit 拒单。
 **场景**：上面三张单各一条端到端；退菜两条链（含 modifier 金额随行退）；
 沽清配额并发（两人抢最后一份只成一个）；**撤掉 quota 条件 UPDATE 用例必须变红**。
-**闸门**：`-Pcore-only` 三张单全绿（收银台在基座，故零售单不依赖任何行业包）；
-ArchUnit 行业包禁 import `ord_*` 实体（经 Core*Api）；存量订单回归逐字节相同。
+**闸门**：`-Pcore-only` 三张单全绿（收银台在基座，故零售单不依赖任何业务模块）；
+ArchUnit 业务模块禁 import `ord_*` 实体（经 Core*Api）；存量订单回归逐字节相同。
 
 ---
 

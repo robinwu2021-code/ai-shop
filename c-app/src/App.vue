@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { onLaunch } from "@dcloudio/uni-app";
+import { onHide, onLaunch, onShow } from "@dcloudio/uni-app";
 import { useI18n } from "vue-i18n";
 import { guardSinglePageNavigation } from "@/shared/single-page";
 import { configureShell } from "@ai-shop/ui/shell";
 import { ROUTES, TABS, TAB_ROUTES } from "@shared/utils/constants";
+import { guardModuleNavigation } from "@shared/ports/module-navigation";
 import { initPush } from "@shared/ports/push";
 import { recoverSession } from "@/shared/session-recovery";
 import { setUnauthorizedHandler } from "@shared/net/http-client";
@@ -23,6 +24,7 @@ import { restoreDb } from "@shared/mock/db";
 const { t } = useI18n();
 
 onLaunch(() => {
+  guardModuleNavigation(() => useConfigStore().businessModules);
   // 朋友圈单页模式：跳转被微信禁掉且不报错 —— 在壳上一处拦下来明说（见 single-page.ts）
   guardSinglePageNavigation(() => String(t("share.singlePageBlocked")));
   // #ifdef H5
@@ -127,6 +129,12 @@ onLaunch(() => {
       uni.navigateTo({ url: link });
     }
   });
+});
+let backgrounded = false;
+onHide(() => { backgrounded = true; });
+onShow(() => {
+  if (backgrounded) void useConfigStore().load(true);
+  backgrounded = false;
 });
 </script>
 

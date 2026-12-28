@@ -28,7 +28,7 @@ Paths below are relative to the assigned worktree; line numbers are DESIGN_BASE 
 
 | Actual file:line | Observed contract / design consequence |
 |---|---|
-| beauty-api/.../service/WorkOrderService.java:8-16 | Only openWorkOrder/getWorkOrder/getMyWorkOrder exist. submitServices/getBill below are additions, not delivered Task55 methods. Full prefix: backend-plugins/shop-industry-beauty. |
+| beauty-api/.../service/WorkOrderService.java:8-16 | Only openWorkOrder/getWorkOrder/getMyWorkOrder exist. submitServices/getBill below are additions, not delivered Task55 methods. Full prefix: backend-modules/shop-industry-beauty. |
 | beauty-core/.../service/impl/WorkOrderCoordinator.java:352-413 | One transaction creates OPEN root scopeRevision1, PENDING COUNT tasks bindingRevision0, immutable context, and OPEN/RECEIVED draft. Draft has no owner order or payment. |
 | same:384-392,447-464 | Context freezes task definitions and original scope hash; draft has schema1/original revision/hash/identity/taskRefs. No replacement of this historical draft. |
 | beauty-core/.../service/impl/WorkOrderPreparation.java:135-178,180-247 | Actual frozen definition/hash/steps validation; unassigned reads real catalog outside transactions. New added items use this current admission once; old tasks retain old snapshots. |
@@ -80,8 +80,8 @@ Paths below are relative to the assigned worktree; line numbers are DESIGN_BASE 
 | .superpowers/sdd/beauty-backend/task-56-report.md; task-57-report.md:361-470 | Read scoped final owner corrections. No rerun simply to relearn earlier evidence; no claim those tests ran for Task58. |
 
 The beauty abbreviations above expand to:
-- beauty-api/... = backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty.
-- beauty-core/... = backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty.
+- beauty-api/... = backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty.
+- beauty-core/... = backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty.
 - backend/shop-core/... = backend/shop-core/src/main/java/ai/neargo/shop/trade.
 - backend/shop-base/... = backend/shop-base/src/main/java/ai/neargo/shop.
 
@@ -563,7 +563,7 @@ Future exact source/generator:
 docs/technical/design/schema/beauty-source-observation-schema.json (one-table fields/unique/index/check definitions);
 scripts/gen-beauty-source-observation-schema.mjs, reuse writeFrozenMigration and render conventions, exact bytes below.
 Generated output only after implementation release AND root preexecution pin:
-backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V8__beauty_source_observation.sql.
+backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V8__beauty_source_observation.sql.
 Validator adds frozen V8 hash/table manifest, expected ready8; SQL template points to new version, not patched old SQL.
 Do not relax CHECK parser to accommodate an invalid candidate.
 
@@ -756,15 +756,15 @@ Use comma between classes, + only between methods inside a class selector.
 Core finite regressions: SourceAllocationConcurrencyIT, ServiceSubmissionPersistenceIT, WorkOrderScopeIT selected
 identity/parent/replay/snapshot cases, WalkInRecoveryIT original namespace and scope facts. Reactor/wiring,
 BeautyArchitectureTest, BackendI18nParityTest, relevant owner retail managed-lifecycle/food unaffected-boundary selectors,
-SQL portability and new plugin SQL check, entity/schema alignment and three relevant generators. Do not repeat
+SQL portability and new business module SQL check, entity/schema alignment and three relevant generators. Do not repeat
 unrelated full backend or declare Task60 known debts cleared.
 
 ## 12. Prospective owned paths and documented decisions
 
 Exact roots:
-A=backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty
-C=backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty
-T=backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario
+A=backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty
+C=backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty
+T=backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario
 
 Create:
 A/service/ServiceSubmissionService.java; A/service/WorkOrderBillService.java.
@@ -780,7 +780,7 @@ T/BeautySourceWiringTest.java.
 backend/shop-app/src/test/java/ai/neargo/shop/scenario/BeautySourceCheckoutIT.java.
 docs/technical/design/schema/beauty-source-observation-schema.json;
 scripts/gen-beauty-source-observation-schema.mjs;
-beauty-core/src/main/resources/db/industry/beauty/V8__beauty_source_observation.sql (full plugin prefix above).
+beauty-core/src/main/resources/db/industry/beauty/V8__beauty_source_observation.sql (full business module prefix above).
 
 Modify:
 A/service/WorkOrderService.java;
@@ -791,7 +791,7 @@ C/config/BeautyReceptionConfiguration.java; BeautyAppointmentConfiguration.java;
 BeautySchemaValidator.java; BeautySchemaReady.java; BeautyPersistenceConfiguration.java (all latter under C/config).
 T/BeautySchemaMigrationIT.java; existing required schema/wiring expected-version assertions only (exact additional
 paths must be audited/recorded before edit, not broad test rewrites).
-backend-plugins/shop-industry-beauty/beauty-server/src/test/java/ai/neargo/shop/beauty/scenario/BookingServerWiringTest.java.
+backend-modules/shop-industry-beauty/beauty-server/src/test/java/ai/neargo/shop/beauty/scenario/BookingServerWiringTest.java.
 scripts/verify-beauty-persistence.mjs; scripts/verify-checkout-payment.mjs; targeted runner tests if changed.
 docs/technical/design/schema/beauty-api-design.json; beauty-java-method-design.json (same schema directory);
 generated docs/technical/design/美业系统-API清单.md; 美业系统-Java类与方法清单.md;

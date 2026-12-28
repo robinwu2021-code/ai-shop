@@ -33,7 +33,7 @@
 | B8 | 打印设置 | 设备（测试页）/模板（preview）/路由（**dry-run 演练**） | `/biz/printers*` 等 |
 | B9 | 资源与排班（能力显隐） | 资源 CRUD、人员与技能、排班规则、**调班影响面确认框**（affected_holds） | `/biz/resources*` `/biz/staffs*` `/biz/schedule*` |
 | B10 | 会员资产查询 | 客资产页（余额/卡/流水），耗卡入口在行业界面 | `/biz/members/{m}/assets` |
-| — | 行业界面（桌台图/KDS/预约排程/工单） | 归行业包前端模块，能力显隐；本册只管入口 | `/x/food/**` `/x/beauty/**` |
+| — | 行业界面（桌台图/KDS/预约排程/工单） | 归业务模块前端模块，能力显隐；本册只管入口 | `/x/food/**` `/x/beauty/**` |
 
 # 三 · c-app（买家端）
 

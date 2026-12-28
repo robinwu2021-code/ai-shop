@@ -26,10 +26,10 @@
 // 用法：
 //   node scripts/check-app-orphan.mjs           # 列出来
 //   node scripts/check-app-orphan.mjs --check   # 超过基线就非零退出
-import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
+import { realpathSync, readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import {managementRouteRef} from "./lib/management-route-refs.mjs";
+import {managementRouteRefs} from "./lib/management-route-refs.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const APPS = ["b-app", "c-app"];
@@ -128,12 +128,11 @@ export function orphans() {
 }
 
 /** 一段源码里提到了哪些页面（直接写路径，或走 ROUTES.x） */
-function pageRefs(text, pages, alias) {
-  const out = new Set();
+export function pageRefs(text, pages, alias) {
+  const out = managementRouteRefs(text, alias);
   for (const page of pages) {
     if (text.includes(`/${page}`) || text.includes(`"${page}"`)) out.add(page);
     const key = alias.get(page);
-    if (key && managementRouteRef(text, key)) out.add(page);
     if (key && new RegExp(`ROUTES\\s*\\.\\s*${key}\\b`).test(text)) out.add(page);
   }
   return out;
@@ -222,67 +221,71 @@ export function unreachable() {
   return rows;
 }
 
-const rows = orphans();
-const check = process.argv.includes("--check");
-const known = existsSync(BASELINE)
-  ? new Set(readFileSync(BASELINE, "utf8").split("\n").map((l) => l.trim())
-      .filter((l) => l && !l.startsWith("#")))
-  : new Set();
+function main() {
+  const rows = orphans();
+  const check = process.argv.includes("--check");
+  const known = existsSync(BASELINE)
+    ? new Set(readFileSync(BASELINE, "utf8").split("\n").map((l) => l.trim())
+        .filter((l) => l && !l.startsWith("#")))
+    : new Set();
 
-const id = (r) => `${r.app} ${r.page}`;
-const fresh = rows.filter((r) => !known.has(id(r)));
-const total = APPS.reduce((n, a) => n + routesOf(a).pages.length, 0);
+  const id = (r) => `${r.app} ${r.page}`;
+  const fresh = rows.filter((r) => !known.has(id(r)));
+  const total = APPS.reduce((n, a) => n + routesOf(a).pages.length, 0);
 
-console.log(`两端页面 ${total}｜有入口 ${total - rows.length}｜没有门 ${rows.length}（已知欠账 ${known.size}）`);
-for (const r of rows) console.log(`   ${fresh.includes(r) ? "★新增" : "     "} ${id(r)}`);
+  console.log(`两端页面 ${total}｜有入口 ${total - rows.length}｜没有门 ${rows.length}（已知欠账 ${known.size}）`);
+  for (const r of rows) console.log(`   ${fresh.includes(r) ? "★新增" : "     "} ${id(r)}`);
 
-// 基线里已经接上入口的行 —— 补完了却忘了删。名单上的条目是免检的，
-// 不删的话它将来被摘掉入口也不会有人发现，而这份清单的价值全在「只准变短」。
-const stale = [...known].filter((k) => !rows.some((r) => id(r) === k));
-if (stale.length) {
-  console.log(`\n✅ 这 ${stale.length} 条已经有入口了，把它们从基线里删掉：`);
-  for (const k of stale) console.log(`      ${k}`);
+  // 基线里已经接上入口的行 —— 补完了却忘了删。名单上的条目是免检的，
+  // 不删的话它将来被摘掉入口也不会有人发现，而这份清单的价值全在「只准变短」。
+  const stale = [...known].filter((k) => !rows.some((r) => id(r) === k));
+  if (stale.length) {
+    console.log(`\n✅ 这 ${stale.length} 条已经有入口了，把它们从基线里删掉：`);
+    for (const k of stale) console.log(`      ${k}`);
+  }
+
+  if (check && fresh.length) {
+    console.error(`\n✗ 新增了 ${fresh.length} 个「有页面没有门」。`);
+    console.error("  要么给它加一个入口，要么登记进 known-orphan-pages.txt 并写明为什么。");
+    console.error("  ⚠️ 这类问题不报错：页面是好的、路由是对的、包也打进去了，只是点不到。");
+    process.exit(1);
+  }
+
+  if (check && stale.length) {
+    console.error(`\n✗ 基线里有 ${stale.length} 条已经有入口了，删掉它们。`);
+    console.error("  留着的话，将来那个入口被摘掉也不会有人发现。");
+    process.exit(1);
+  }
+
+  // ─── 第二道：从入口一路点得到 ─────────────────────────────────────────────
+  const REACH_BASELINE = join(ROOT, "known-unreachable-pages.txt");
+  const orphanIds = new Set(rows.map(id));
+  // 第一道已经报过的（压根没人提到）不在这里重复报
+  const unreach = unreachable().filter((r) => !orphanIds.has(id(r)));
+  const knownReach = existsSync(REACH_BASELINE)
+    ? new Set(readFileSync(REACH_BASELINE, "utf8").split("\n").map((l) => l.replace(/#.*/, "").trim())
+        .filter(Boolean))
+    : new Set();
+  const freshReach = unreach.filter((r) => !knownReach.has(id(r)));
+  const staleReach = [...knownReach].filter((k) => !unreach.some((r) => id(r) === k));
+
+  console.log(`\n从入口点得到｜被提到却走不到 ${unreach.length}（已知欠账 ${knownReach.size}）`);
+  for (const r of unreach) console.log(`   ${freshReach.includes(r) ? "★新增" : "     "} ${id(r)}`);
+  if (staleReach.length) {
+    console.log(`\n✅ 这 ${staleReach.length} 条已经走得到了，把它们从 known-unreachable-pages.txt 删掉：`);
+    for (const k of staleReach) console.log(`      ${k}`);
+  }
+  if (check && freshReach.length) {
+    console.error(`\n✗ 新增了 ${freshReach.length} 个「有人链它、但从底部菜单一路点不过去」的页面。`);
+    console.error("  多半是一圈页面互相链接，而圈外没有一处链进来 —— 真机上点不到，而上面那道闸是绿的。");
+    console.error("  要么从已有入口挂一条路进来，要么登记进 known-unreachable-pages.txt 并写明为什么");
+    console.error("  （例：只从外部进 —— 分享卡片、扫码、订阅消息的落地页）。");
+    process.exit(1);
+  }
+  if (check && staleReach.length) {
+    console.error(`\n✗ known-unreachable-pages.txt 里有 ${staleReach.length} 条已经走得到了，删掉它们。`);
+    process.exit(1);
+  }
 }
 
-if (check && fresh.length) {
-  console.error(`\n✗ 新增了 ${fresh.length} 个「有页面没有门」。`);
-  console.error("  要么给它加一个入口，要么登记进 known-orphan-pages.txt 并写明为什么。");
-  console.error("  ⚠️ 这类问题不报错：页面是好的、路由是对的、包也打进去了，只是点不到。");
-  process.exit(1);
-}
-
-if (check && stale.length) {
-  console.error(`\n✗ 基线里有 ${stale.length} 条已经有入口了，删掉它们。`);
-  console.error("  留着的话，将来那个入口被摘掉也不会有人发现。");
-  process.exit(1);
-}
-
-// ─── 第二道：从入口一路点得到 ─────────────────────────────────────────────
-const REACH_BASELINE = join(ROOT, "known-unreachable-pages.txt");
-const orphanIds = new Set(rows.map(id));
-// 第一道已经报过的（压根没人提到）不在这里重复报
-const unreach = unreachable().filter((r) => !orphanIds.has(id(r)));
-const knownReach = existsSync(REACH_BASELINE)
-  ? new Set(readFileSync(REACH_BASELINE, "utf8").split("\n").map((l) => l.replace(/#.*/, "").trim())
-      .filter(Boolean))
-  : new Set();
-const freshReach = unreach.filter((r) => !knownReach.has(id(r)));
-const staleReach = [...knownReach].filter((k) => !unreach.some((r) => id(r) === k));
-
-console.log(`\n从入口点得到｜被提到却走不到 ${unreach.length}（已知欠账 ${knownReach.size}）`);
-for (const r of unreach) console.log(`   ${freshReach.includes(r) ? "★新增" : "     "} ${id(r)}`);
-if (staleReach.length) {
-  console.log(`\n✅ 这 ${staleReach.length} 条已经走得到了，把它们从 known-unreachable-pages.txt 删掉：`);
-  for (const k of staleReach) console.log(`      ${k}`);
-}
-if (check && freshReach.length) {
-  console.error(`\n✗ 新增了 ${freshReach.length} 个「有人链它、但从底部菜单一路点不过去」的页面。`);
-  console.error("  多半是一圈页面互相链接，而圈外没有一处链进来 —— 真机上点不到，而上面那道闸是绿的。");
-  console.error("  要么从已有入口挂一条路进来，要么登记进 known-unreachable-pages.txt 并写明为什么");
-  console.error("  （例：只从外部进 —— 分享卡片、扫码、订阅消息的落地页）。");
-  process.exit(1);
-}
-if (check && staleReach.length) {
-  console.error(`\n✗ known-unreachable-pages.txt 里有 ${staleReach.length} 条已经走得到了，删掉它们。`);
-  process.exit(1);
-}
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();

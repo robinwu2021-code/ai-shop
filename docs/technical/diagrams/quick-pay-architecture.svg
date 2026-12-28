@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 935" width="1380" height="935" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="两类订单，共用一套支付能力"><title>两类订单，共用一套支付能力</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 935" width="1380" height="935" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="两类订单，共用一套支付能力">
+<desc>目标架构   ·   按是否已有业务应收分流。实线表示调用或处理，虚线表示确认后的事件。</desc><title>两类订单，共用一套支付能力</title>
 <rect x="0" y="0" width="1380" height="935" rx="0" fill="#f5f8fc" stroke="none"/>
 <text x="34" y="47" text-anchor="start" font-size="30" font-weight="750" fill="#152e49" data-max="0">两类订单，共用一套支付能力</text>
 <text x="35" y="80" text-anchor="start" font-size="17" font-weight="500" fill="#50657b" data-max="1260">目标架构   ·   按是否已有业务应收分流。实线表示调用或处理，虚线表示确认后的事件。</text>

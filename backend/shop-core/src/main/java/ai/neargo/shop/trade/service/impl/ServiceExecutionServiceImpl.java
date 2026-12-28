@@ -90,7 +90,7 @@ public final class ServiceExecutionServiceImpl implements ServiceExecutionServic
     private final TransactionTemplate writes;
     private final TransactionTemplate reads;
 
-    /** Providers are resolved per use so default retail never requires an enabled beauty plugin. */
+    /** Providers are resolved per use so default retail never requires the beauty module. */
     public ServiceExecutionServiceImpl(CheckoutMappers.OperationMapper operations,
             CheckoutMappers.QuoteMapper quotes, CheckoutMappers.ConfirmationMapper confirmations,
             CheckoutMappers.LineMapper mappings, OrderItemMapper items, ManualAdmissionMapper admissions,

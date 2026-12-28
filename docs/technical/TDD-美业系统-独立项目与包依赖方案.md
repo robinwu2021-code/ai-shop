@@ -1,7 +1,7 @@
 # 美业系统独立 Java 项目与包依赖方案
 
 > 状态：架构与目录设计，待评审 · 2026-10-20 · 未创建美业Java工程、POM、业务源码或数据库迁移。
-> 依据：[餐饮独立项目与包依赖方案](./TDD-餐饮系统-独立项目与包依赖方案.md)、[实际餐饮聚合POM](../../backend-plugins/shop-industry-food/pom.xml)、[Java规范§七](../../.claude/skills/ai-shop-dev-standards/references/java.md)。
+> 依据：[餐饮独立项目与包依赖方案](./TDD-餐饮系统-独立项目与包依赖方案.md)、[实际餐饮聚合POM](../../backend-modules/shop-industry-food/pom.xml)、[Java规范§七](../../.claude/skills/ai-shop-dev-standards/references/java.md)。
 > 明细：[Java项目结构与类职责](./design/美业系统-Java项目结构与类职责.md)，由[结构JSON](./design/schema/beauty-java-project-design.json)生成；业务依据：[API清单](./design/美业系统-API清单.md)、[领域对象](./design/美业系统-领域对象与聚合边界.md)、[数据库](./design/美业系统-数据库结构设计.md)。
 
 > 方法级细化：[Java类与方法清单](./design/美业系统-Java类与方法清单.md) · [逐API及Mapper方法](./design/美业系统-Controller-Service-Mapper方法清单.md)，沿零售统一规范，明确美业、共用候选接口与共用合同边界。
@@ -10,7 +10,7 @@
 
 ## 一、结论与现状
 
-**美业作为同仓独立Maven reactor：`backend-plugins/shop-industry-beauty`，采用`beauty-api/core/web/channel/server`五模块，Java根包为`ai.neargo.shop.beauty`。** 沿餐饮的交付边界组织，不按六端、20业务模块或11个聚合分别拆Maven工程。五模块是构建/接入/部署边界，业务模块是职责边界，聚合是业务一致性边界。
+**美业作为同仓独立Maven reactor：`backend-modules/shop-industry-beauty`，采用`beauty-api/core/web/channel/server`五模块，Java根包为`ai.neargo.shop.beauty`。** 沿餐饮的交付边界组织，不按六端、20业务模块或11个聚合分别拆Maven工程。五模块是构建/接入/部署边界，业务模块是职责边界，聚合是业务一致性边界。
 
 本轮采用`beauty`统一命名，与bty表、美业API及文档对应；不并行建立`service-industry`、`salon`等同义工程。美业不依赖餐饮工程，两个行业平级消费共用能力。
 
@@ -22,7 +22,7 @@
 
 ### 1.1 实际核查与设计区别
 
-- 当前[餐饮目录](../../backend-plugins/shop-industry-food/README.md)已有五POM、core/web条件配置、独立启动类与架构/装配测试源码。餐饮旧设计末尾“尚无项目目录”的历史描述已与当前工作区不同；本方案依据实际文件，不回写其历史验证结论，也未运行餐饮Maven来推断其营业能力已可用。
+- 当前[餐饮目录](../../backend-modules/shop-industry-food/README.md)已有五POM、core/web条件配置、独立启动类与架构/装配测试源码。餐饮旧设计末尾“尚无项目目录”的历史描述已与当前工作区不同；本方案依据实际文件，不回写其历史验证结论，也未运行餐饮Maven来推断其营业能力已可用。
 - [平台父POM](../../backend/pom.xml)沿neargo-parent管理Java21、Boot4及依赖版本，已有shop-base、shop-base-auth、shop-store-mybatis、svc-client与各业务提供方。美业沿同一基座，不升级父版本或复制零售源码。
 - 美业目前只有目标需求、领域、数据库与API方案。本方案中的目录、类、配置及内部协议均是候选设计；已有接口和候选接口仍按API清单分开。
 
@@ -36,7 +36,7 @@
 | BPKG-04 | 不依赖food-*、shop-app可执行jar、shop-core或支付/库存业务实现；权威SPI唯一、本地/远程实现互斥 |
 | BPKG-05 | 20模块、160个API/合同接入项均有所有者；共享人员/资源HTTP不被搬入beauty-web |
 | BPKG-06 | 仅25项bty候选表映射到美业；14项共用人员/资源结构不进入BeautyMappers或美业迁移 |
-| BPKG-07 | enabled关闭不装业务Controller/Mapper/Job；standalone宿主无beauty-core，独立server无用户web |
+| BPKG-07 | 未打包时不装业务Controller/Mapper/Job；standalone宿主无beauty-core，独立server无用户web |
 | BPKG-08 | 预约工作台看得到具体任务与规范占用，快照不参与资源仲裁；未加载/延迟不当空闲 |
 
 ## 二、目录与构件
@@ -48,7 +48,7 @@
 以下是**目标目录说明**，不是现有文件清单；完整包名与API归属由生成清单维护。
 
 ```text
-backend-plugins/
+backend-modules/
 ├── shop-industry-food/                 # 已有餐饮reactor，平级参考
 └── shop-industry-beauty/               # 候选独立美业reactor
     ├── pom.xml                        # packaging=pom，统一五构件版本
@@ -118,7 +118,7 @@ backend-plugins/
 - 与餐饮当前使用宿主相对父POM路径的骨架区别：美业设计按已发布/安装的shop-parent解析，parent的`relativePath`置空，避免独立reactor必须读取`../../backend`源码。这只消除源码路径依赖，不能消除平台构件与父POM依赖；受控仓库或本地缓存必须预先具备兼容版本。
 - 只有内部构件依赖可沿`${project.version}`；直接使用的框架/平台类型显式声明依赖。api只使用协议/基础类型，不能导入本域Entity/Mapper/Impl或Web注解；`@HttpExchange`放channel。
 - Web/Security/Validation、MyBatis-Plus、Boot自动配置、Actuator、Flyway/MySQL等按模块实际使用及父BOM声明。JobHandler首次实现时core再加job-api；不为将来报表/打印提前引入供应商SDK。
-- 独立构建目标命令是`mvn -f backend-plugins/shop-industry-beauty/pom.xml clean verify`，前提是工程实现与平台构件已准备；本轮没有该POM，**未运行该命令**。不把“同仓独立reactor”解释成已经拥有独立Git仓库、数据库或部署实例。
+- 独立构建目标命令是`mvn -f backend-modules/shop-industry-beauty/pom.xml clean verify`，前提是工程实现与平台构件已准备；本轮没有该POM，**未运行该命令**。不把“同仓独立reactor”解释成已经拥有独立Git仓库、数据库或部署实例。
 
 ## 三、业务所有权与共享边界
 
@@ -221,14 +221,13 @@ standalone（美业独立业务进程）
 
 | 候选配置/装配 | 约束 |
 |---|---|
-| shop.beauty.enabled | 默认false；false时core/web的Controller、Mapper、Job、消费者全部不注册 |
-| shop.beauty.deployment | enabled时显式embedded/standalone，缺少或非法值拒绝就绪；只在装配层选择，不散进业务方法 |
+| 宿主打包 | 按[业务模块方案](./TDD-餐饮与美业按需打包.md)选择 beauty-embedded 或 beauty-standalone。省略时无美业组件 |
 | beauty-web自动配置 | 自有Web条件，不引用core内的Properties/注解；C/B路由与ops路由沿平台profile及realm隔离 |
 | beauty-core自动配置 | 本域Mapper扫描、持久化与Job条件明确；内部Controller仅standalone内部接入配置激活 |
 | beauty-channel组件 | 默认只是协议组件，按调用方场景装配必要远程Service/Port；不自动覆盖宿主本地提供方 |
 | beauty-server扫描 | 主扫描限定启动包，通过自动配置显式导入业务与内部安全；不扫描整片ai.neargo.shop、不引beauty-web/shop-app |
 
-用户Controller由beauty-web交付，内部Controller由core随业务服务交付，server提供内部安全链。core因此在内部接线切片需要相应Web API依赖，api/channel仍不引Web starter；不能为了搬内部Controller把用户web挂到server。
+用户 Controller 由 beauty-web 交付，内部 Controller 与内部安全链由 beauty-server 交付。
 
 内部HTTP使用平台已有svc-client/内部调用基础，需服务身份、时间/重放防护及可信委托上下文。商家/顾客动作还须携带可验证的tenant/entity/store、操作者/本人、动作范围与权限版本，服务端重验业务范围；不能只凭内部密钥接受任意请求体中的operator或customer授权。远程重试保留原幂等键与requestHash；超时先查原operationNo/sourceNo。
 

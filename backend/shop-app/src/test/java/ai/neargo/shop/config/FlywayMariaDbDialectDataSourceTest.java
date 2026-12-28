@@ -65,10 +65,19 @@ class FlywayMariaDbDialectDataSourceTest {
         when(metadata.getDatabaseProductVersion()).thenReturn("9.7.4");
         when(original.createStatement()).thenReturn(statement);
         var wire = new FlywayMariaDbDialectDataSource(source).getConnection();
-        String sql = "-- COLLATE utf8mb4_uca1400_ai_ci\nCREATE TABLE demo (value VARCHAR(20) "
-                + "COMMENT 'COLLATE utf8mb4_uca1400_ai_ci') COLLATE=utf8mb4_uca1400_ai_ci";
-        wire.createStatement().execute(sql);
-        verify(statement).execute(sql.replace(") COLLATE=utf8mb4_uca1400_ai_ci", ") COLLATE=utf8mb4_0900_ai_ci"));
+        var baseline = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/resources/db/migration/V1__baseline.sql"));
+        var table = java.util.regex.Pattern.compile("DEFAULT CHARSET=utf8mb4 COLLATE=(\\w+)").matcher(baseline);
+        assertThat(table.find()).isTrue();
+        String legacy = table.group(1);
+        String prefix = "-- COLLATE " + legacy + "\nCREATE TABLE demo (value VARCHAR(20) "
+                + "COMMENT 'COLLATE " + legacy + "') DEFAULT CHARSET=utf8mb4";
+        wire.createStatement().execute(prefix + " COLLATE=" + legacy);
+        verify(statement).execute(prefix);
+        for (String suffix : new String[] {" COLLATE=utf8mb4_bin", " COLLATE=" + legacy + "_suffix",
+                " COLLATE=utf8mb4_uca1500_ai_ci"}) {
+            wire.createStatement().execute(prefix + suffix);
+            verify(statement).execute(prefix + suffix);
+        }
         wire.createStatement().execute("SELECT 'ADD COLUMN IF NOT EXISTS x'");
         verify(statement).execute("SELECT 'ADD COLUMN IF NOT EXISTS x'");
     }

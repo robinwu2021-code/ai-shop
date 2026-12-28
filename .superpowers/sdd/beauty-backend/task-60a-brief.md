@@ -10,7 +10,7 @@ Status: READY_FOR_DESIGN_DISPATCH. Accepted Task59 product commit c9d9518798ee74
 
 1. 架构：同模块store.config.JobLockConfiguration迁job.config，更新两个import；现有锁、唯一Bean和disabled无DataSource行为不变。beauty登记为DOMAINS业务域，在embedded形态按原规则验证并修实际越界。OpsPoints PathVariable改正常import；不加infra豁免、不扩大棘轮。
 2. 有限测试可靠性：旧verify-checkout-payment.mjs在任何工具/资源前严格拒绝空、未知、混合/不支持selector；新鲜非零XML及零skip。原密码argv问题须用既有env-secret模式修复，严禁先运行旧不安全路径。ServiceSubmissionIT跨动作竞争允许SUBMIT_SOURCE/ADD_SOURCE任一合法胜者，验证唯一prepare/source和胜者原始不可变receipt，不能固定调度胜者。保留原回放/冲突断言。
-3. SQL和schema：V506 CHECK/共享AND解析以及严格12项无Entity表边界，基于实际字节定位原因；已执行迁移绝不改。永久同一SQL规则定向覆盖美业插件，新增坏SQL负例证明生效，不复制规则、不放宽known基线。若确需新迁移先列最新最大号/完整SQL/bytes/hash和升级方案，未获根actual-file执行gate不能执行。
+3. SQL和schema：V506 CHECK/共享AND解析以及严格12项无Entity表边界，基于实际字节定位原因；已执行迁移绝不改。永久同一SQL规则定向覆盖美业业务模块，新增坏SQL负例证明生效，不复制规则、不放宽known基线。若确需新迁移先列最新最大号/完整SQL/bytes/hash和升级方案，未获根actual-file执行gate不能执行。
 4. 真实业务组合：CLAIMED→USER并在共用resource owner执行实际REPLACE；先审计既有owner夹具与权限/当前身份，给可执行native设计。现有静态兼容不是通过证据，必要隔离集成仍可执行，不作为正式部署。
 5. 权限/词条/生成对账：预约view/manage三语和重复中文、B端common.delete/两个STOCK_SHARED_SOURCE占位、四旧Bregistry、旧Ops八行矩阵与README四处状态日期。逐项先验证存在及真实端点/权限含义，不能通过宽泛PUBLIC/角色授予消警。更新真源后生成，不手改生成结果。55D告警按真实故障/预期环境分别记录，不能静默抑制WARN。
 

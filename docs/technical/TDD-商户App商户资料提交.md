@@ -836,7 +836,7 @@ pre-push 全量（MySQL 9.7 本机，4594 项／36 模块）：5 项失败均在
  .../scenario/EntityProfileAccountFlowTest.java     | 178 +++++++++++++
  .../merchant/service/MerchantEntityService.java    |   8 +
  .../service/impl/MerchantEntityServiceImpl.java    |  10 +
- ...backend-ui-delivery-entity-profile-flutter.json |  17 +-
+ ...backend-ui-delivery-entity-profile.json |  17 +-
  docs/api/entity-profile-workspace.openapi.json     | 280 ++++++++++++++++++++-
  ...265\204\346\226\231\346\217\220\344\272\244.md" |  37 +++
  10 files changed, 661 insertions(+), 3 deletions(-)

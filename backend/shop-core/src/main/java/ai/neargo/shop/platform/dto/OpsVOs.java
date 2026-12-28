@@ -25,7 +25,8 @@ public final class OpsVOs {
     public record StaffVO(String staffNo, String username, String realName,
                           List<String> roles, List<String> perms, String status,
                           String merchantNo, String communityNo, String pickupNo,
-                          Long lastLoginAt, boolean mustChangePassword, boolean secondFactorExempt) {
+                          Long lastLoginAt, boolean mustChangePassword, boolean secondFactorExempt,
+                          List<String> businessModules) {
     }
 
     /**

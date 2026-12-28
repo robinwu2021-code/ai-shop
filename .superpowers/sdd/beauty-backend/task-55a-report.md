@@ -58,7 +58,7 @@ All Maven commands use `JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.j
 | `node scripts/verify-member-guest-registration.mjs --beauty-reception` | `/tmp/task55a-host-first.log`:3/3 actual host bridge green; normal default build remains independent of beauty imports |
 | Temporary store predicate ablation; `node scripts/verify-beauty-persistence.mjs --receipt-ownership-only` | `/tmp/task55a-receipt-ablation.log`:1 failure,0 errors, total3 versus2; `/tmp/task55a-ablation.py` restored exact original file in finally |
 | `node scripts/verify-beauty-persistence.mjs --reception-with-appointments` after restoration | `/tmp/task55a-native-final.log`:45/45 green (AppointmentBusiness19, Schema17, GuestClaimReceipt6, ResourceIntentMigration3),0 skips |
-| `mvn -f backend-plugins/shop-industry-beauty/pom.xml install` final source | `/tmp/task55a-reactor-final.log`:113/113 green,0 skips (api2/core37/web22/channel24/server28). Includes real TCP classification5 and beauty architecture13 |
+| `mvn -f backend-modules/shop-industry-beauty/pom.xml install` final source | `/tmp/task55a-reactor-final.log`:113/113 green,0 skips (api2/core37/web22/channel24/server28). Includes real TCP classification5 and beauty architecture13 |
 | Same normal reactor earlier iterations | First rejected old ready4 fixture; second rejected wiring fixture missing new receipt/operation/challenge mocks. Fixtures updated to actual V5 bean dependencies; third and final reactors pass. These fixture errors are not feature RED |
 | `mvn -f backend/pom.xml -pl shop-app -am test -Dtest=BackendI18nParityTest,ArchitectureTest,SchemaDriftTest,SchemaGeneratorTest,BeautyEmbeddedWiringTest -Dsurefire.failIfNoSpecifiedTests=false` | `/tmp/task55a-platform-guards.log`:33 discovered,28 passed,2 profile skips,3 known failures below. i18n6 and schema-generator1 pass; embedded/default wiring6 execute pass |
 | Five Python generators `gen-beauty-{database-design,java-method-design,java-project-design,development-plan,api-design}.py --check`; five V1–V5 JS renderers `--check` | `/tmp/task55a-generators-final.log`:all current; source/generation invariants unchanged |
@@ -72,49 +72,49 @@ Fixture limits: core tests exercise real MySQL/local transactions/outbox with ex
 
 Only the paths below plus this report are staged. Controller-owned mainTDD/progress/55brief/55Abrief/overall-design remain excluded; original-cwd unrelated work is untouched.
 
-- `backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/ArrivalChallengeVO.java`
-- `backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/ClaimGuestReq.java`
-- `backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/CreateAppointmentReq.java`
-- `backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/GuestClaimVO.java`
-- `backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/GuestRegistrationVO.java`
-- `backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/PreviewAppointmentReq.java`
-- `backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/RegisterGuestReq.java`
-- `backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/service/GuestRegistrationService.java`
-- `backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/service/ReceptionService.java`
-- `backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteGuestRegistrationPort.java`
-- `backend-plugins/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/scenario/GuestIdentityTransportTest.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyAppointmentConfiguration.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyCheckExpression.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyDataScopeRegistration.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyPersistenceConfiguration.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyReceptionConfiguration.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySchemaReady.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySchemaValidator.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyWriteGuardConfiguration.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/entity/BtyArrivalChallenge.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/entity/BtyGuestClaimReceipt.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/entity/BtyReceptionOperation.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/entity/BtyWorkOrderContext.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/mapper/BeautyMappers.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/AppointmentAccess.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/CustomerOwnership.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ReceptionAccess.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ReceptionIdentity.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/AppointmentPreparationService.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/AppointmentServiceImpl.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/GuestRegistrationServiceImpl.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionPreparation.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionServiceImpl.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V5__beauty_reception_work_order.sql`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/config/BeautyCheckExpressionTest.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/AppointmentBusinessIT.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautyPersistenceWiringTest.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautySchemaMigrationIT.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautyWriteGuardHostWiringTest.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/GuestClaimReceiptIT.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/GuestReferenceContractTest.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ResourceIntentMigrationIT.java`
-- `backend-plugins/shop-industry-beauty/beauty-server/src/test/java/ai/neargo/shop/beauty/scenario/BookingServerWiringTest.java`
+- `backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/ArrivalChallengeVO.java`
+- `backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/ClaimGuestReq.java`
+- `backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/CreateAppointmentReq.java`
+- `backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/GuestClaimVO.java`
+- `backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/GuestRegistrationVO.java`
+- `backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/PreviewAppointmentReq.java`
+- `backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/RegisterGuestReq.java`
+- `backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/service/GuestRegistrationService.java`
+- `backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/service/ReceptionService.java`
+- `backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteGuestRegistrationPort.java`
+- `backend-modules/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/scenario/GuestIdentityTransportTest.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyAppointmentConfiguration.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyCheckExpression.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyDataScopeRegistration.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyPersistenceConfiguration.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyReceptionConfiguration.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySchemaReady.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySchemaValidator.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyWriteGuardConfiguration.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/entity/BtyArrivalChallenge.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/entity/BtyGuestClaimReceipt.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/entity/BtyReceptionOperation.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/entity/BtyWorkOrderContext.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/mapper/BeautyMappers.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/AppointmentAccess.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/CustomerOwnership.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ReceptionAccess.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ReceptionIdentity.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/AppointmentPreparationService.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/AppointmentServiceImpl.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/GuestRegistrationServiceImpl.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionPreparation.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionServiceImpl.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V5__beauty_reception_work_order.sql`
+- `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/config/BeautyCheckExpressionTest.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/AppointmentBusinessIT.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautyPersistenceWiringTest.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautySchemaMigrationIT.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautyWriteGuardHostWiringTest.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/GuestClaimReceiptIT.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/GuestReferenceContractTest.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ResourceIntentMigrationIT.java`
+- `backend-modules/shop-industry-beauty/beauty-server/src/test/java/ai/neargo/shop/beauty/scenario/BookingServerWiringTest.java`
 - `backend/shop-app/src/test/java/ai/neargo/shop/scenario/BeautyReceptionIdentityIT.java`
 - `backend/shop-base/src/main/java/ai/neargo/shop/spi/beauty/BeautyReceptionStateChanged.java`
 - `backend/shop-base/src/main/java/ai/neargo/shop/spi/member/GuestRegistrationPort.java`
@@ -173,7 +173,7 @@ Common Maven prefix: `JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk
 | `-f backend/pom.xml -pl shop-core -am install -DskipTests`; `/tmp/task55a-fix-core-install.log` | PASS; real strict owner installed before host. |
 | `-f backend/pom.xml -pl shop-app -am test -Dtest=GuestOwnerMachineTransportTest,MemberCodeResolveFlowTest -Dsurefire.failIfNoSpecifiedTests=false`; `/tmp/task55a-fix-owner-green.log` | 10 passed (strict/old machine route2 + legacy member reference8), 0 failures/errors/skips. |
 | `BEAUTY_TEST_DISK=1 node scripts/verify-beauty-persistence.mjs --reception-with-appointments`; `/tmp/task55a-fix-native-green.log` | 52 passed: appointment21/schema22/receipt6/resource migration3; 0 failures/errors/skips. |
-| `-f backend-plugins/shop-industry-beauty/pom.xml install`; `/tmp/task55a-fix-reactor-green.log` | 115 passed: api2/core38/web22/channel25/server28; 0 failures/errors/skips. Includes parser8, real TCP identity6, beauty architecture13 and disabled/remote/local wiring. Installed before host. |
+| `-f backend-modules/shop-industry-beauty/pom.xml install`; `/tmp/task55a-fix-reactor-green.log` | 115 passed: api2/core38/web22/channel25/server28; 0 failures/errors/skips. Includes parser8, real TCP identity6, beauty architecture13 and disabled/remote/local wiring. Installed before host. |
 | `BEAUTY_TEST_DISK=1 node scripts/verify-member-guest-registration.mjs --beauty-reception`; `/tmp/task55a-fix-host-green.log` | 8 passed, 0 failures/errors/skips: real current member proof owner/local beauty service consumption, same-number different-kind rejection, legitimate original-intent second-employee recovery. |
 | Five Python `gen-beauty-{database-design,java-method-design,java-project-design,development-plan,api-design}.py --check`; JS `gen-beauty-{schema,resource-intent-schema,appointment-business-schema,appointment-decision-schema,reception-schema,reception-identity-guard-schema}.mjs --check`; `node scripts/check-sql-portability.mjs`; `/tmp/task55a-fix-generation.log` | All12 commands PASS. |
 | `git diff --check`; byte comparisons of V1–V5 against FIX_BASE; SHA comparison of V6 to independent controller record | PASS. Six frozen SQL files remain unchanged from their accepted baselines. |
@@ -186,24 +186,24 @@ Only these UTF-8 paths are staged for this unified fix. Controller mainTDD/progr
 
 - `.superpowers/sdd/beauty-backend/task-55a-fix-design.md`
 - `.superpowers/sdd/beauty-backend/task-55a-report.md`
-- `backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteCustomerIdentityPort.java`
-- `backend-plugins/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/scenario/GuestIdentityTransportTest.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyAppointmentConfiguration.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyCheckExpression.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyPersistenceConfiguration.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySchemaReady.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySchemaValidator.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyWriteGuardConfiguration.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ReceptionIdentity.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/AppointmentServiceImpl.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V6__beauty_reception_identity_guard.sql`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/config/BeautyCheckExpressionTest.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/AppointmentBusinessIT.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/AppointmentIncompleteSearchTest.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautyPersistenceWiringTest.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautySchemaMigrationIT.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautyWriteGuardHostWiringTest.java`
-- `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/GuestClaimReceiptIT.java`
+- `backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteCustomerIdentityPort.java`
+- `backend-modules/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/scenario/GuestIdentityTransportTest.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyAppointmentConfiguration.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyCheckExpression.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyPersistenceConfiguration.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySchemaReady.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySchemaValidator.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyWriteGuardConfiguration.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ReceptionIdentity.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/AppointmentServiceImpl.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V6__beauty_reception_identity_guard.sql`
+- `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/config/BeautyCheckExpressionTest.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/AppointmentBusinessIT.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/AppointmentIncompleteSearchTest.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautyPersistenceWiringTest.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautySchemaMigrationIT.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautyWriteGuardHostWiringTest.java`
+- `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/GuestClaimReceiptIT.java`
 - `backend/shop-app/src/main/java/ai/neargo/shop/portal/internal/InternalCustomerIdentityController.java`
 - `backend/shop-app/src/test/java/ai/neargo/shop/portal/internal/GuestOwnerMachineTransportTest.java`
 - `backend/shop-app/src/test/java/ai/neargo/shop/scenario/BeautyReceptionIdentityIT.java`

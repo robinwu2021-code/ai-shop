@@ -67,8 +67,7 @@ import tools.jackson.databind.ObjectMapper;
 /** Native current platform fixture + official V537/V538 + beauty V1–V6; real mc1/cr1 and guest owner.
  * Reflection keeps default retail compilation independent of the optional beauty module.
  * The only fault injection drops a response after the real owner returns from its committed transaction. */
-@SpringBootTest(properties = {"shop.member-code.enabled=true", "shop.beauty.enabled=true",
-        "shop.beauty.deployment=embedded", "shop.beauty.migration.mode=migrate",
+@SpringBootTest(properties = {"shop.member-code.enabled=true", "shop.beauty.migration.mode=migrate",
         "shop.member.guest.credential-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="})
 @ActiveProfiles("test")
 @EnabledIfSystemProperty(named = "beauty.reception.test.native", matches = "true")

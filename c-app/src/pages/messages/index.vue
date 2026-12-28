@@ -3,6 +3,7 @@
 // 三类分 tab 是因为**用户对它们的期待完全不同**：
 // 交易类必须看到（到货了要去取），活动类可以错过。混在一起交易消息会被活动消息淹没。
 import { computed, ref } from "vue";
+import { useConfigStore } from "@/stores/config";
 import { onShow } from "@dcloudio/uni-app";
 import { api } from "@/api";
 import { datetime } from "@shared/utils/format";
@@ -16,6 +17,7 @@ const TABS: { key: string; type: MessageType | null }[] = [
 ];
 
 const tab = ref("all");
+const config = useConfigStore();
 const messages = ref<Message[]>([]);
 const loaded = ref(false);
 
@@ -40,7 +42,7 @@ async function load() {
 
 async function open(m: Message) {
   if (!m.read) messages.value = await api.readMessage(m.messageNo);
-  if (m.link) uni.navigateTo({ url: m.link });
+  if (m.link && config.allowsLink(m.link)) uni.navigateTo({ url: m.link });
 }
 
 async function readAll() {
@@ -71,7 +73,7 @@ onShow(load);
           <text class="txt-caption msg__at sh-num">{{ datetime(m.at) }}</text>
         </view>
         <text class="txt-body msg__body">{{ m.body }}</text>
-        <text v-if="m.link" class="txt-caption msg__more">{{ $t("message.view") }}</text>
+        <text v-if="m.link && config.allowsLink(m.link)" class="txt-caption msg__more">{{ $t("message.view") }}</text>
       </view>
     </view>
 

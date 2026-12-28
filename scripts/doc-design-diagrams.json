@@ -32,7 +32,7 @@
     "output": "docs/technical/diagrams/base-workflow-tracks.svg",
     "title": "基础订单与行业工作流双轨",
     "description": "基础订单只有一条流程；行业工作流通过Core API同步调用基座，基座通过异步事件回流行业，实线与虚线保留方向及含义。",
-    "source": "flowchart LR\n  subgraph BASE[\"基础订单流（唯一，基座）\"]\n    direction LR\n    P[\"下单 place\"] --> Y[\"支付 markPaid\"] --> F[\"履约 fulfill/verify\"] --> C[\"完成\"] --> S[\"结算\"]\n    Y -.-> R[\"售后/取消\"]\n  end\n  subgraph WF[\"行业工作流（0..1 条，行业包）\"]\n    direction LR\n    W1[\"行业对象<br/>台账/预约单/工单\"] --> W2[\"行业状态机<br/>OPEN/SERVING/…\"] --> W3[\"行业动作<br/>加菜/划菜/换人/爽约\"]\n  end\n  WF -- \"同步点：Core*Api（同步，工→基）\" --> BASE\n  BASE -- \"同步点：事件（异步，基→工）\" --> WF\n"
+    "source": "flowchart LR\n  subgraph BASE[\"基础订单流（唯一，基座）\"]\n    direction LR\n    P[\"下单 place\"] --> Y[\"支付 markPaid\"] --> F[\"履约 fulfill/verify\"] --> C[\"完成\"] --> S[\"结算\"]\n    Y -.-> R[\"售后/取消\"]\n  end\n  subgraph WF[\"行业工作流（0..1 条，业务模块）\"]\n    direction LR\n    W1[\"行业对象<br/>台账/预约单/工单\"] --> W2[\"行业状态机<br/>OPEN/SERVING/…\"] --> W3[\"行业动作<br/>加菜/划菜/换人/爽约\"]\n  end\n  WF -- \"同步点：Core*Api（同步，工→基）\" --> BASE\n  BASE -- \"同步点：事件（异步，基→工）\" --> WF\n"
   },
   {
     "document": "docs/technical/design/TDD-基础订单流与行业工作流-组合模型.md",
@@ -52,7 +52,7 @@
     "document": "docs/technical/design/TDD-基座与行业应用-总体架构.md",
     "output": "docs/technical/diagrams/industry-base-architecture.svg",
     "title": "基座与行业应用总体架构",
-    "description": "历史草稿总览：展示三端、基座和行业入口、独立行业包、零依赖SPI、基座能力、公共底座与数据库依赖；虚线保留实现与自有表关系，不代表当前部署状态。",
+    "description": "历史草稿总览：展示三端、基座和行业入口、独立业务模块、零依赖SPI、基座能力、公共底座与数据库依赖；虚线保留实现与自有表关系，不代表当前部署状态。",
     "source": "flowchart TB\n  subgraph CL[\"端\"]\n    C1[\"c-app 买家<br/>小程序 / App / H5\"]\n    C2[\"b-app 商家\"]\n    C3[\"ops-web 运营\"]\n  end\n\n  subgraph GW[\"入口层（同一个 Spring 应用，按 profile 起 api/ops/worker）\"]\n    G1[\"基座入口<br/>/mp/** · /biz/** · /ops/**<br/>299 个端点\"]\n    G2[\"行业入口<br/>/mp|biz|ops/x/&lt;code&gt;/**<br/>餐饮 25 · 美业 26\"]\n    G3[\"外部回调<br/>/callback/**<br/>恒走基座\"]\n  end\n\n  subgraph IND[\"行业应用（独立 Maven 项目，独立 jar）\"]\n    F[\"shop-industry-food<br/>桌台 · 台账 · 制作 · 结账\"]\n    B[\"shop-industry-beauty<br/>预约 · 工单 · 耗卡 · 提成\"]\n  end\n\n  SPI[\"shop-industry-spi<br/><b>零依赖契约</b><br/>扩展点 5 个 · 回调 API 8 个\"]\n\n  subgraph CORE[\"基座能力（模块化单体）\"]\n    direction LR\n    O[\"交易 trade<br/>订单 · 状态机 · 售后\"]\n    P[\"商品 product<br/>SKU · 价格 · 库存 · 组合\"]\n    M[\"会员 member<br/>档案 · 资产 · 触达\"]\n    R[\"商户 merchant<br/>主体 · 门店 · 资源 · 排班 · 员工\"]\n    S[\"结算 settle\"]\n    PR[\"打印 channel/print<br/>设备 · 模板 · 路由 · 任务\"]\n    PM[\"支付 channel/pay\"]\n  end\n\n  BASE[\"shop-base<br/>取值域 · SPI · 事件 outbox · 幂等 · 能力开关\"]\n  DB[(\"MySQL / MariaDB<br/>基座表 + 行业表同库，迁移历史各自独立\")]\n\n  C1 --> G1 & G2\n  C2 --> G1 & G2\n  C3 --> G1 & G2\n  G2 --> F & B\n  F --> SPI\n  B --> SPI\n  SPI -.实现.-> CORE\n  G1 --> CORE\n  G3 --> CORE\n  CORE --> BASE\n  CORE --> DB\n  F -.自有表.-> DB\n  B -.自有表.-> DB\n"
   },
   {
@@ -81,28 +81,28 @@
     "output": "docs/technical/diagrams/industry-beauty-verify-sequence.svg",
     "title": "美业核销与资产扣次时序",
     "description": "保留前台、行业入口、编排、SPI、基座和数据库泳道；原价建单、资产流水、次卡支付和原价提成按顺序执行，打印在事务外。",
-    "source": "sequenceDiagram\n  participant U as 前台 b-app\n  participant BG as 行业入口 /biz/x/beauty\n  participant WS as 美业编排 WorkOrderService\n  participant CA as Core*Api（SPI）\n  participant CO as 基座 交易/会员资产\n  participant DB as DB\n\n  U->>BG: POST /work-order/{no}/verify\n  WS->>CA: place(项目原价快照)\n  CA->>CO: 建 ord_order / ord_item（price = 原价）\n  WS->>DB: bty_order_ext / bty_order_item_ext（技师·卡号）\n  WS->>CA: deductAsset(cardNo, 1 次)\n  CA->>CO: mbr_asset_txn 流水（<b>行业包不许自己算余次</b>）\n  WS->>CA: markPaid(payChannel = TIMES_CARD)\n  Note over CO: payAmount = 0，assetDeductMinor = 抵扣额<br/>收入不重复计（钱在卖卡那单已确认）\n  WS->>DB: bty_commission_record（基数 = <b>原价</b>，不是实收 0）\n  WS-->>U: 服务单 + 余次条（打印，事务外）\n"
+    "source": "sequenceDiagram\n  participant U as 前台 b-app\n  participant BG as 行业入口 /biz/x/beauty\n  participant WS as 美业编排 WorkOrderService\n  participant CA as Core*Api（SPI）\n  participant CO as 基座 交易/会员资产\n  participant DB as DB\n\n  U->>BG: POST /work-order/{no}/verify\n  WS->>CA: place(项目原价快照)\n  CA->>CO: 建 ord_order / ord_item（price = 原价）\n  WS->>DB: bty_order_ext / bty_order_item_ext（技师·卡号）\n  WS->>CA: deductAsset(cardNo, 1 次)\n  CA->>CO: mbr_asset_txn 流水（<b>业务模块不许自己算余次</b>）\n  WS->>CA: markPaid(payChannel = TIMES_CARD)\n  Note over CO: payAmount = 0，assetDeductMinor = 抵扣额<br/>收入不重复计（钱在卖卡那单已确认）\n  WS->>DB: bty_commission_record（基数 = <b>原价</b>，不是实收 0）\n  WS-->>U: 服务单 + 余次条（打印，事务外）\n"
   },
   {
     "document": "docs/technical/design/TDD-基座与行业应用-总体架构.md",
     "output": "docs/technical/diagrams/industry-capability-resolution.svg",
     "title": "门店能力开关解析",
-    "description": "能力预设只在开店改店时展开；运行时读取门店能力表，区分显式开关、行业默认与最终关闭，行业包字段仅参与预设展开。",
+    "description": "能力预设只在开店改店时展开；运行时读取门店能力表，区分显式开关、行业默认与最终关闭，业务模块字段仅参与预设展开。",
     "source": "flowchart LR\n  I[\"sys_industry_capability<br/>行业预设包\"] -->|开店/改店时展开一次| S[\"mch_store_capability<br/><b>唯一被代码读的表</b>\"]\n  S --> Q{\"CoreCapabilityApi<br/>enabled(storeNo, cap)\"}\n  Q -->|有行 enabled=1| Y[\"开\"]\n  Q -->|有行 enabled=0| N1[\"关\"]\n  Q -->|一行都没有| D[\"取行业 default_on<br/>行业也没配 → <b>关</b>\"]\n  X[\"mch_store.industry_pkg\"] -.仅此一处被读.-> I\n"
   },
   {
     "document": "docs/technical/design/TDD-基座与行业应用-总体架构.md",
     "output": "docs/technical/diagrams/industry-build-runtime.svg",
-    "title": "源码依赖构建与运行拓扑",
-    "description": "历史草稿构建链：同仓的两个独立reactor经本地Maven仓库连接，按行业profile打包，再分别运行api、ops和worker；保留原目录与端口。",
-    "source": "flowchart TB\n  subgraph SRC[\"源码（同一 git 仓库）\"]\n    R1[\"backend/（shop-parent reactor）<br/>shop-base · shop-core · shop-merchant<br/>shop-settle · shop-channel · shop-app<br/><b>+ shop-industry-spi</b>\"]\n    R2[\"backend-plugins/（独立 reactor，<b>不进 shop-parent modules</b>）<br/>shop-industry-food · shop-industry-beauty\"]\n  end\n  R1 -->|mvn install| M2[(\"~/.m2<br/>shop-industry-spi\")]\n  M2 --> R2\n  R2 -->|mvn install| M2b[(\"~/.m2<br/>行业包 jar\")]\n  M2b --> BLD\n  R1 --> BLD[\"mvn package -P{all|food|beauty|core-only}\"]\n  BLD --> JAR[\"app-&lt;ver&gt;.jar\"]\n  JAR --> D1[\"api profile :8080 公网\"]\n  JAR --> D2[\"ops profile :8081 内网\"]\n  JAR --> D3[\"worker profile 无 HTTP\"]\n"
+    "title": "业务模块构建与部署",
+    "description": "Maven 按需选择业务模块，与宿主一起打包。部署的进程按职责加载入口或任务。",
+    "source": "flowchart TB\n  HOST[\"backend/<br/>零售基座与宿主\"] --> B[\"Maven 构建 shop-app\"]\n  MOD[\"backend-modules/<br/>餐饮 · 美业 · 商城接入 · 零售商城桥接\"] -->|按 profile 选择| B\n  B --> J[\"shop-app.jar\"]\n  J --> A[\"api<br/>商户和用户入口\"]\n  J --> O[\"ops<br/>运营入口\"]\n  J --> W[\"worker<br/>后台任务\"]\n"
   },
   {
     "document": "docs/technical/design/TDD-基座与行业应用-总体架构.md",
     "output": "docs/technical/diagrams/industry-package-startup.svg",
-    "title": "行业包启动注册与拒绝条件",
-    "description": "启动先验证SPI主版本和必需能力，任一不匹配即拒绝启动；通过后运行行业独立Flyway历史，再注册扩展点、端点、权限和任务。",
-    "source": "flowchart LR\n  A[\"扫描 classpath 的 IndustryPackage\"] --> B{\"spiVersion major 匹配?\"}\n  B -->|否| F1[\"<b>拒绝启动</b><br/>报清楚：哪个包 要什么版本 当前什么版本\"]\n  B -->|是| C{\"requiredCapabilities 都有?\"}\n  C -->|否| F2[\"<b>拒绝启动</b>\"]\n  C -->|是| D[\"跑该包自己的 Flyway<br/>db/industry/&lt;code&gt; → 独立历史表\"]\n  D --> E[\"注册扩展点 · 端点 · 权限码 · 任务\"]\n"
+    "title": "业务模块启动装配",
+    "description": "餐饮和美业分别按包内的 Web、Core 构件决定入口和调用方式。",
+    "source": "flowchart TB\n  W{\"包含该业务的 Web 构件？\"} -->|否| N[\"不注册业务入口<br/>网关拦截对应路径\"]\n  W -->|是| C{\"包含 Core 构件？\"}\n  C -->|是| L[\"内嵌运行<br/>使用本地实现\"]\n  C -->|否| R[\"接入独立服务<br/>使用远程客户端\"]\n"
   },
   {
     "document": "docs/technical/design/餐饮后端统一实施/03-代码清单与开发方案.md",

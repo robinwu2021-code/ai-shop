@@ -78,12 +78,12 @@ export const reports = [
     'manualOrderCannotReachPayOrRefund','manualPaidIsExcludedBeforeSettlementPageLimit',
     'manualSourceIsNeverSettlementReady','unexpectedPaySuccessCannotRepairManualOrder']],
   ['backend/shop-app','ai.neargo.shop.arch.BizRoleSeedTest',[]],
-  ['backend-plugins/shop-industry-beauty/beauty-channel','ai.neargo.shop.beauty.port.RemoteManualServiceAdmissionPortTest',[
+  ['backend-modules/shop-industry-beauty/beauty-channel','ai.neargo.shop.beauty.port.RemoteManualServiceAdmissionPortTest',[
     'boundManualFactsRoundTrip','wrongDigestOrMalformedResultIsUnavailable','lostReplyUsesOriginalQuery']]
 ];
 /** Maven module paths are relative but must canonically target the sole current worktree. */
 export function aggregatePom(directory) {
-  const targets = ['backend', 'backend-plugins/shop-industry-beauty'].map(p => realpathSync(join(root, p)));
+  const targets = ['backend', 'backend-modules/shop-industry-beauty'].map(p => realpathSync(join(root, p)));
   const modules = targets.map(target => {
     const module = relative(realpathSync(directory), target);
     assert.equal(realpathSync(resolve(directory, module)), target, 'wrong Task64 reactor source');
@@ -121,7 +121,7 @@ function provenance() {
     'backend/shop-core/src/main/java/ai/neargo/shop/trade/order/machine/aftersale/AfterSaleMachine.java',
     'backend/shop-core/src/main/java/ai/neargo/shop/trade/order/refund/policy/RefundClosurePolicy.java',
     'backend/shop-core/src/main/java/ai/neargo/shop/trade/order/refund/service/impl/RefundObligationServiceImpl.java',
-    'backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPort.java',
+    'backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPort.java',
     ...reports.map(([module, cls]) => module+'/src/test/java/'+cls.replaceAll('.', '/')+'.java')
   ];
   const entries = [];

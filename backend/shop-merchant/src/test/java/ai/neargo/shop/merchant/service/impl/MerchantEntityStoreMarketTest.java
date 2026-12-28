@@ -20,7 +20,7 @@ import java.util.Optional;
 
 /**
  * TDD-B端建店默认经营市场 AC5：门店选择器（{@code GET /biz/stores/mine}）给出每家店的经营市场与经营类型，
- * App 建店后靠「店号 + 主体号 + 市场」认出新店（Flutter 契约 {@code .2-store-setup} 的 Store 可选字段）。
+ * App 建店后靠「店号 + 主体号 + 市场」认出新店（商户端契约 {@code .2-store-setup} 的 Store 可选字段）。
  */
 class MerchantEntityStoreMarketTest {
 

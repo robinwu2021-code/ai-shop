@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "stage": "JAVA_BACKEND_UI_DEFERRED",
+  "reason": "统一登录和账号管理的以下接口已由服务端提供，待本仓 b-app 按计划逐项接入并验收。",
+  "plan": "docs/technical/TDD-商户App统一登录与账号.md",
+  "contract": "docs/api/merchant-account.openapi.json",
+  "entries": [
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/auth/account"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/auth/phone/change"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/auth/email/bind"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/auth/deregister/precheck"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/auth/deregister"
+    }
+  ]
+}

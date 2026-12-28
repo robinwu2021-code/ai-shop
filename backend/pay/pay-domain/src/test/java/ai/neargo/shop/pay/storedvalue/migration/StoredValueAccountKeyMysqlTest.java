@@ -39,7 +39,7 @@ class StoredValueAccountKeyMysqlTest {
               UNIQUE KEY uk_sv_account(tenant_no,account_no),
               UNIQUE KEY uk_sv_owner(tenant_no,user_no,entity_no,store_no,currency),
               UNIQUE KEY uk_sv_customer_owner(tenant_no,customer_no,entity_no,store_no,currency)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             """);
         jdbc.execute("CREATE TABLE sv_issuer(tenant_no VARCHAR(32),issuer_no VARCHAR(64),scope_type VARCHAR(24),scope_no VARCHAR(64),write_mode VARCHAR(24),deleted TINYINT,status VARCHAR(24) DEFAULT 'DRAFT',version BIGINT DEFAULT 0,updated_at DATETIME(3),updated_by VARCHAR(64)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_520_ci");
         jdbc.execute("CREATE TABLE sv_issuer_version(tenant_no VARCHAR(32),issuer_no VARCHAR(64),issuer_version_no VARCHAR(64),currency VARCHAR(8),deleted TINYINT) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_520_ci");

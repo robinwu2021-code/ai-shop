@@ -1,7 +1,7 @@
 # TDD · 外卖接单开关
 
 状态：已实现 · 档位：1（新增端点 `POST /biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}/enabled`；不新增表、权限码、i18n、配置）
-关联：[B端门店功能矩阵-执行方案](./B端门店功能矩阵-执行方案-2026-11-09.md) D4 / W1.2；[餐饮对照表](./B端餐饮-App接口与插件接口对照.md) 14-14
+关联：[B端门店功能矩阵-执行方案](./B端门店功能矩阵-执行方案-2026-11-09.md) D4 / W1.2；[餐饮对照表](./B端餐饮-App接口与业务模块接口对照.md) 14-14
 创建：2026-11-09
 
 ## §0 需求与落点
@@ -47,7 +47,7 @@ Idempotency-Key: <key>
 
 ## §4 待决
 
-- **D13（实施中发现）**：外卖插件的接单 / 拒单（`/biz/x/commerce/orders/{no}:accept|reject`）类级要求 `biz:store:admin`，即只有店主能接外卖单；App 设计是全员可接（14-06）。建议放给 `biz:verify`（与餐饮叫号、核销同一档：面对顾客的交付确认），金额相关的退款仍归售后与店主。属于外卖插件的权限设计，需拍板后由插件负责人改。功能矩阵的「外送接单」一行等 D13 定后再加，免得与实际判权不一致。
+- **D13（实施中发现）**：外卖业务模块的接单 / 拒单（`/biz/x/commerce/orders/{no}:accept|reject`）类级要求 `biz:store:admin`，即只有店主能接外卖单；App 设计是全员可接（14-06）。建议放给 `biz:verify`（与餐饮叫号、核销同一档：面对顾客的交付确认），金额相关的退款仍归售后与店主。属于外卖业务模块的权限设计，需拍板后由业务模块负责人改。功能矩阵的「外送接单」一行等 D13 定后再加，免得与实际判权不一致。
 
 ## §5 对账三 · 实现 → 需求（测试）
 
@@ -59,4 +59,4 @@ Idempotency-Key: <key>
 | AC4 | `IndustryChannelOrderPolicyTest#toggleReplaysByKeyAndKeepsItsOwnIdempotencyNamespace`（店主离线也能重放；换人、换载荷被拒；与保存各占一个 endpoint） |
 | AC5 | `ChannelOrderPolicyGuardTest`；`BizEndpointPermTest` 登记为 `biz:store` |
 | AC6 | `IndustryChannelOrderPolicyTest#toggleJsonAcceptsOnlyVersionAndEnabledWithoutCoercion` |
-| AC7 | `StoreScopedDailyRoutesFlowTest#foodPluginRoutesPassAdmission`（POST `…/enabled` 不是 70006） |
+| AC7 | `StoreScopedDailyRoutesFlowTest#foodModuleRoutesPassAdmission`（POST `…/enabled` 不是 70006） |

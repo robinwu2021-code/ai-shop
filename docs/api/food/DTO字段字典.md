@@ -4,7 +4,7 @@
 
 ## ai.neargo.shop.food.dto.ActionLogVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ActionLogVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ActionLogVO.java)
 
 ### ActionLogVO
 
@@ -18,7 +18,7 @@
 
 ## ai.neargo.shop.food.dto.ArchiveTableReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ArchiveTableReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ArchiveTableReq.java)
 
 ### ArchiveTableReq
 
@@ -29,7 +29,7 @@
 
 ## ai.neargo.shop.food.dto.AuthorizeCartSessionReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/AuthorizeCartSessionReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/AuthorizeCartSessionReq.java)
 
 ### AuthorizeCartSessionReq
 
@@ -40,7 +40,7 @@
 
 ## ai.neargo.shop.food.dto.BottleCustodyContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BottleCustodyContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BottleCustodyContracts.java)
 
 ### Deposit
 
@@ -104,7 +104,7 @@
 
 ## ai.neargo.shop.food.dto.BundleChoiceInput
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BundleChoiceInput.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BundleChoiceInput.java)
 
 ### BundleChoiceInput
 
@@ -122,7 +122,7 @@
 
 ## ai.neargo.shop.food.dto.BundleConfigVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BundleConfigVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BundleConfigVO.java)
 
 ### BundleConfigVO
 
@@ -144,7 +144,7 @@
 
 ## ai.neargo.shop.food.dto.BundleGroupInput
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BundleGroupInput.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BundleGroupInput.java)
 
 ### BundleGroupInput
 
@@ -159,7 +159,7 @@
 
 ## ai.neargo.shop.food.dto.BundleMutationVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BundleMutationVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BundleMutationVO.java)
 
 ### BundleMutationVO
 
@@ -170,7 +170,7 @@
 
 ## ai.neargo.shop.food.dto.BundlePublicationSnapshot
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BundlePublicationSnapshot.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BundlePublicationSnapshot.java)
 
 ### BundlePublicationSnapshot
 
@@ -187,7 +187,7 @@
 
 ## ai.neargo.shop.food.dto.BusinessCloseContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessCloseContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessCloseContracts.java)
 
 ### DayVO
 
@@ -320,7 +320,7 @@
 
 ## ai.neargo.shop.food.dto.BusinessOperationsContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessOperationsContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessOperationsContracts.java)
 
 ### Source
 
@@ -388,7 +388,7 @@
 
 ## ai.neargo.shop.food.dto.BusinessReturnApprovalContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessReturnApprovalContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessReturnApprovalContracts.java)
 
 ### ApproveReq
 
@@ -422,7 +422,7 @@
 
 ## ai.neargo.shop.food.dto.BusinessReturnContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessReturnContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessReturnContracts.java)
 
 ### Line
 
@@ -535,7 +535,7 @@
 
 ## ai.neargo.shop.food.dto.BusinessShareContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessShareContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessShareContracts.java)
 
 ### Person
 
@@ -692,7 +692,7 @@
 
 ## ai.neargo.shop.food.dto.CancelDiningOrderReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CancelDiningOrderReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CancelDiningOrderReq.java)
 
 ### CancelDiningOrderReq
 
@@ -703,7 +703,7 @@
 
 ## ai.neargo.shop.food.dto.CartAccess
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CartAccess.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CartAccess.java)
 
 ### CartAccess
 
@@ -715,7 +715,7 @@
 
 ## ai.neargo.shop.food.dto.CartBundleChoiceInput
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CartBundleChoiceInput.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CartBundleChoiceInput.java)
 
 ### CartBundleChoiceInput
 
@@ -726,7 +726,7 @@
 
 ## ai.neargo.shop.food.dto.CartResultVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CartResultVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CartResultVO.java)
 
 ### CartResultVO
 
@@ -736,7 +736,7 @@
 
 ## ai.neargo.shop.food.dto.CartSelectionInput
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CartSelectionInput.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CartSelectionInput.java)
 
 ### CartSelectionInput
 
@@ -750,7 +750,7 @@
 
 ## ai.neargo.shop.food.dto.CartSessionGrantVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CartSessionGrantVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CartSessionGrantVO.java)
 
 ### CartSessionGrantVO
 
@@ -762,7 +762,7 @@
 
 ## ai.neargo.shop.food.dto.CartVersionReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CartVersionReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CartVersionReq.java)
 
 ### CartVersionReq
 
@@ -772,7 +772,7 @@
 
 ## ai.neargo.shop.food.dto.CartVersionVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CartVersionVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CartVersionVO.java)
 
 ### CartVersionVO
 
@@ -783,7 +783,7 @@
 
 ## ai.neargo.shop.food.dto.CartVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CartVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CartVO.java)
 
 ### CartVO
 
@@ -803,7 +803,7 @@
 
 ## ai.neargo.shop.food.dto.CatalogDependencyVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CatalogDependencyVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CatalogDependencyVO.java)
 
 ### CatalogDependencyVO
 
@@ -822,7 +822,7 @@
 
 ## ai.neargo.shop.food.dto.CatalogItemVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CatalogItemVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CatalogItemVO.java)
 
 ### CatalogItemVO
 
@@ -842,7 +842,7 @@
 
 ## ai.neargo.shop.food.dto.CatalogMenuVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CatalogMenuVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CatalogMenuVO.java)
 
 ### CatalogMenuVO
 
@@ -858,7 +858,7 @@
 
 ## ai.neargo.shop.food.dto.CatalogModifierVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CatalogModifierVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CatalogModifierVO.java)
 
 ### CatalogModifierVO
 
@@ -874,7 +874,7 @@
 
 ## ai.neargo.shop.food.dto.CatalogQuery
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CatalogQuery.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CatalogQuery.java)
 
 ### CatalogQuery
 
@@ -886,7 +886,7 @@
 
 ## ai.neargo.shop.food.dto.CatalogRecipeVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CatalogRecipeVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CatalogRecipeVO.java)
 
 ### CatalogRecipeVO
 
@@ -900,7 +900,7 @@
 
 ## ai.neargo.shop.food.dto.CatalogSkuVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CatalogSkuVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CatalogSkuVO.java)
 
 ### CatalogSkuVO
 
@@ -923,7 +923,7 @@
 
 ## ai.neargo.shop.food.dto.CatalogSpecValueVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CatalogSpecValueVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CatalogSpecValueVO.java)
 
 ### CatalogSpecValueVO
 
@@ -940,7 +940,7 @@
 
 ## ai.neargo.shop.food.dto.CatalogVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CatalogVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CatalogVO.java)
 
 ### CatalogVO
 
@@ -955,7 +955,7 @@
 
 ## ai.neargo.shop.food.dto.CheckCollaborationContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CheckCollaborationContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CheckCollaborationContracts.java)
 
 ### CheckVersion
 
@@ -1046,7 +1046,7 @@
 
 ## ai.neargo.shop.food.dto.CheckDetailVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CheckDetailVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CheckDetailVO.java)
 
 ### CheckDetailVO
 
@@ -1058,7 +1058,7 @@
 
 ## ai.neargo.shop.food.dto.CheckResultVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CheckResultVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CheckResultVO.java)
 
 ### CheckResultVO
 
@@ -1068,7 +1068,7 @@
 
 ## ai.neargo.shop.food.dto.CheckVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CheckVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CheckVO.java)
 
 ### CheckVO
 
@@ -1085,7 +1085,7 @@
 
 ## ai.neargo.shop.food.dto.ClearCheckReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ClearCheckReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ClearCheckReq.java)
 
 ### ClearCheckReq
 
@@ -1098,7 +1098,7 @@
 
 ## ai.neargo.shop.food.dto.CombineTablesReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CombineTablesReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CombineTablesReq.java)
 
 ### CombineTablesReq
 
@@ -1110,7 +1110,7 @@
 
 ## ai.neargo.shop.food.dto.ConfigRevisionContentVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ConfigRevisionContentVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ConfigRevisionContentVO.java)
 
 ### ConfigRevisionContentVO
 
@@ -1121,7 +1121,7 @@
 
 ## ai.neargo.shop.food.dto.ConfigRevisionVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ConfigRevisionVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ConfigRevisionVO.java)
 
 ### ConfigRevisionVO
 
@@ -1137,7 +1137,7 @@
 
 ## ai.neargo.shop.food.dto.CreateBundleReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateBundleReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateBundleReq.java)
 
 ### CreateBundleReq
 
@@ -1147,7 +1147,7 @@
 
 ## ai.neargo.shop.food.dto.CreateBundleResultVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateBundleResultVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateBundleResultVO.java)
 
 ### CreateBundleResultVO
 
@@ -1159,7 +1159,7 @@
 
 ## ai.neargo.shop.food.dto.CreateCartReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateCartReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateCartReq.java)
 
 ### CreateCartReq
 
@@ -1174,7 +1174,7 @@
 
 ## ai.neargo.shop.food.dto.CreateCustomerCartReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateCustomerCartReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateCustomerCartReq.java)
 
 ### CreateCustomerCartReq
 
@@ -1187,7 +1187,7 @@
 
 ## ai.neargo.shop.food.dto.CreateDiningOrderReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateDiningOrderReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateDiningOrderReq.java)
 
 ### CreateDiningOrderReq
 
@@ -1201,7 +1201,7 @@
 
 ## ai.neargo.shop.food.dto.CreateDiningSettlementReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateDiningSettlementReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateDiningSettlementReq.java)
 
 ### CreateDiningSettlementReq
 
@@ -1211,7 +1211,7 @@
 
 ## ai.neargo.shop.food.dto.CreateMenuChannelBindingReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateMenuChannelBindingReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateMenuChannelBindingReq.java)
 
 ### CreateMenuChannelBindingReq
 
@@ -1224,7 +1224,7 @@
 
 ## ai.neargo.shop.food.dto.CreateMenuReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateMenuReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateMenuReq.java)
 
 ### CreateMenuReq
 
@@ -1238,7 +1238,7 @@
 
 ## ai.neargo.shop.food.dto.CreateMenuResultVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateMenuResultVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateMenuResultVO.java)
 
 ### CreateMenuResultVO
 
@@ -1250,7 +1250,7 @@
 
 ## ai.neargo.shop.food.dto.CreateModifierReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateModifierReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateModifierReq.java)
 
 ### CreateModifierReq
 
@@ -1264,7 +1264,7 @@
 
 ## ai.neargo.shop.food.dto.CreateModifierResultVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateModifierResultVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateModifierResultVO.java)
 
 ### CreateModifierResultVO
 
@@ -1276,7 +1276,7 @@
 
 ## ai.neargo.shop.food.dto.CreateOptionGroupReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateOptionGroupReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateOptionGroupReq.java)
 
 ### CreateOptionGroupReq
 
@@ -1288,7 +1288,7 @@
 
 ## ai.neargo.shop.food.dto.CreateOptionGroupResultVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateOptionGroupResultVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateOptionGroupResultVO.java)
 
 ### CreateOptionGroupResultVO
 
@@ -1300,7 +1300,7 @@
 
 ## ai.neargo.shop.food.dto.CreatePolicyReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreatePolicyReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreatePolicyReq.java)
 
 ### CreatePolicyReq
 
@@ -1316,7 +1316,7 @@
 
 ## ai.neargo.shop.food.dto.CreateRecipeReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateRecipeReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateRecipeReq.java)
 
 ### CreateRecipeReq
 
@@ -1329,7 +1329,7 @@
 
 ## ai.neargo.shop.food.dto.CreateStaffDiningOrderReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateStaffDiningOrderReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateStaffDiningOrderReq.java)
 
 ### CreateStaffDiningOrderReq
 
@@ -1345,7 +1345,7 @@
 
 ## ai.neargo.shop.food.dto.CreateTableAreaReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateTableAreaReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateTableAreaReq.java)
 
 ### CreateTableAreaReq
 
@@ -1357,7 +1357,7 @@
 
 ## ai.neargo.shop.food.dto.CreateTableReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateTableReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/CreateTableReq.java)
 
 ### CreateTableReq
 
@@ -1372,7 +1372,7 @@
 
 ## ai.neargo.shop.food.dto.DiningBatchSummaryVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningBatchSummaryVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningBatchSummaryVO.java)
 
 ### DiningBatchSummaryVO
 
@@ -1407,7 +1407,7 @@
 
 ## ai.neargo.shop.food.dto.DiningChannelFulfillmentFacts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningChannelFulfillmentFacts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningChannelFulfillmentFacts.java)
 
 ### Query
 
@@ -1443,7 +1443,7 @@
 
 ## ai.neargo.shop.food.dto.DiningChannelSourceFacts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningChannelSourceFacts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningChannelSourceFacts.java)
 
 ### DiningChannelSourceFacts
 
@@ -1582,7 +1582,7 @@
 
 ## ai.neargo.shop.food.dto.DiningDeliveryContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningDeliveryContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningDeliveryContracts.java)
 
 ### SaveReq
 
@@ -1614,7 +1614,7 @@
 
 ## ai.neargo.shop.food.dto.DiningIdentityContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningIdentityContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningIdentityContracts.java)
 
 ### RegisterDeviceReq
 
@@ -1690,7 +1690,7 @@
 
 ## ai.neargo.shop.food.dto.DiningOrderBatchVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningOrderBatchVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningOrderBatchVO.java)
 
 ### DiningOrderBatchVO
 
@@ -1714,7 +1714,7 @@
 
 ## ai.neargo.shop.food.dto.DiningPickupContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningPickupContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningPickupContracts.java)
 
 ### VerifyPickupReq
 
@@ -1734,7 +1734,7 @@
 
 ## ai.neargo.shop.food.dto.DiningPriceFacts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningPriceFacts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningPriceFacts.java)
 
 ### DiningPriceFacts
 
@@ -1815,7 +1815,7 @@
 
 ## ai.neargo.shop.food.dto.DiningQuoteConfirmReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningQuoteConfirmReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningQuoteConfirmReq.java)
 
 ### DiningQuoteConfirmReq
 
@@ -1827,7 +1827,7 @@
 
 ## ai.neargo.shop.food.dto.DiningQuoteReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningQuoteReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningQuoteReq.java)
 
 ### DiningQuoteReq
 
@@ -1839,7 +1839,7 @@
 
 ## ai.neargo.shop.food.dto.DiningReportExportReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningReportExportReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningReportExportReq.java)
 
 ### DiningReportExportReq
 
@@ -1857,7 +1857,7 @@
 
 ## ai.neargo.shop.food.dto.DiningReturnApplyReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningReturnApplyReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningReturnApplyReq.java)
 
 ### DiningReturnApplyReq
 
@@ -1879,7 +1879,7 @@
 
 ## ai.neargo.shop.food.dto.DiningReturnVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningReturnVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningReturnVO.java)
 
 ### DiningReturnVO
 
@@ -1906,7 +1906,7 @@
 
 ## ai.neargo.shop.food.dto.DiningSessionTableVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningSessionTableVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningSessionTableVO.java)
 
 ### DiningSessionTableVO
 
@@ -1919,7 +1919,7 @@
 
 ## ai.neargo.shop.food.dto.DiningSessionVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningSessionVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningSessionVO.java)
 
 ### DiningSessionVO
 
@@ -1932,7 +1932,7 @@
 
 ## ai.neargo.shop.food.dto.DiningSettlementVersionReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningSettlementVersionReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningSettlementVersionReq.java)
 
 ### DiningSettlementVersionReq
 
@@ -1942,7 +1942,7 @@
 
 ## ai.neargo.shop.food.dto.DiningSettlementVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningSettlementVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningSettlementVO.java)
 
 ### DiningSettlementVO
 
@@ -1967,7 +1967,7 @@
 
 ## ai.neargo.shop.food.dto.DisableMenuReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DisableMenuReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DisableMenuReq.java)
 
 ### DisableMenuReq
 
@@ -1978,7 +1978,7 @@
 
 ## ai.neargo.shop.food.dto.DishCatalogItemVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DishCatalogItemVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DishCatalogItemVO.java)
 
 ### DishCatalogItemVO
 
@@ -1989,7 +1989,7 @@
 
 ## ai.neargo.shop.food.dto.DishDetailResultVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DishDetailResultVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DishDetailResultVO.java)
 
 ### DishDetailResultVO
 
@@ -2002,7 +2002,7 @@
 
 ## ai.neargo.shop.food.dto.DishPresentation
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DishPresentation.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DishPresentation.java)
 
 ### DishPresentation
 
@@ -2023,7 +2023,7 @@
 
 ## ai.neargo.shop.food.dto.DishResultVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DishResultVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DishResultVO.java)
 
 ### DishResultVO
 
@@ -2033,7 +2033,7 @@
 
 ## ai.neargo.shop.food.dto.DishVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DishVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DishVO.java)
 
 ### DishVO
 
@@ -2049,7 +2049,7 @@
 
 ## ai.neargo.shop.food.dto.ExceptionInput
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ExceptionInput.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ExceptionInput.java)
 
 ### ExceptionInput
 
@@ -2063,7 +2063,7 @@
 
 ## ai.neargo.shop.food.dto.FoodFeeSourceContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/FoodFeeSourceContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/FoodFeeSourceContracts.java)
 
 ### BindReq
 
@@ -2101,7 +2101,7 @@
 
 ## ai.neargo.shop.food.dto.FoodKdsContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/FoodKdsContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/FoodKdsContracts.java)
 
 ### GrantReq
 
@@ -2174,7 +2174,7 @@
 
 ## ai.neargo.shop.food.dto.FoodStationRuntimeContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/FoodStationRuntimeContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/FoodStationRuntimeContracts.java)
 
 ### ControlReq
 
@@ -2233,7 +2233,7 @@
 
 ## ai.neargo.shop.food.dto.FoodStockContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/FoodStockContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/FoodStockContracts.java)
 
 ### CreateItem
 
@@ -2337,7 +2337,7 @@
 
 ## ai.neargo.shop.food.dto.FoodSupportContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/FoodSupportContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/FoodSupportContracts.java)
 
 ### ReadinessVO
 
@@ -2352,7 +2352,7 @@
 
 ## ai.neargo.shop.food.dto.GetBundleVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/GetBundleVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/GetBundleVO.java)
 
 ### GetBundleVO
 
@@ -2362,7 +2362,7 @@
 
 ## ai.neargo.shop.food.dto.GetPolicyQuery
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/GetPolicyQuery.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/GetPolicyQuery.java)
 
 ### GetPolicyQuery
 
@@ -2372,7 +2372,7 @@
 
 ## ai.neargo.shop.food.dto.KitchenContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java)
 
 ### FrozenRoute
 
@@ -2589,7 +2589,7 @@
 
 ## ai.neargo.shop.food.dto.KitchenReturnContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenReturnContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenReturnContracts.java)
 
 ### ItemDecision
 
@@ -2636,7 +2636,7 @@
 
 ## ai.neargo.shop.food.dto.ListBundlesQuery
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListBundlesQuery.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListBundlesQuery.java)
 
 ### ListBundlesQuery
 
@@ -2647,7 +2647,7 @@
 
 ## ai.neargo.shop.food.dto.ListCheckActionsQuery
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListCheckActionsQuery.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListCheckActionsQuery.java)
 
 ### ListCheckActionsQuery
 
@@ -2658,7 +2658,7 @@
 
 ## ai.neargo.shop.food.dto.ListChecksQuery
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListChecksQuery.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListChecksQuery.java)
 
 ### ListChecksQuery
 
@@ -2671,7 +2671,7 @@
 
 ## ai.neargo.shop.food.dto.ListConfigRevisionsQuery
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListConfigRevisionsQuery.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListConfigRevisionsQuery.java)
 
 ### ListConfigRevisionsQuery
 
@@ -2684,7 +2684,7 @@
 
 ## ai.neargo.shop.food.dto.ListDiningBatchesQuery
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListDiningBatchesQuery.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListDiningBatchesQuery.java)
 
 ### ListDiningBatchesQuery
 
@@ -2700,7 +2700,7 @@
 
 ## ai.neargo.shop.food.dto.ListDishesQuery
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListDishesQuery.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListDishesQuery.java)
 
 ### ListDishesQuery
 
@@ -2713,7 +2713,7 @@
 
 ## ai.neargo.shop.food.dto.ListMenusQuery
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListMenusQuery.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListMenusQuery.java)
 
 ### ListMenusQuery
 
@@ -2726,7 +2726,7 @@
 
 ## ai.neargo.shop.food.dto.ListModifiersQuery
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListModifiersQuery.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListModifiersQuery.java)
 
 ### ListModifiersQuery
 
@@ -2737,7 +2737,7 @@
 
 ## ai.neargo.shop.food.dto.ListOptionGroupsQuery
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListOptionGroupsQuery.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListOptionGroupsQuery.java)
 
 ### ListOptionGroupsQuery
 
@@ -2748,7 +2748,7 @@
 
 ## ai.neargo.shop.food.dto.ListRecipesQuery
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListRecipesQuery.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListRecipesQuery.java)
 
 ### ListRecipesQuery
 
@@ -2761,7 +2761,7 @@
 
 ## ai.neargo.shop.food.dto.ListReservationsQuery
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListReservationsQuery.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListReservationsQuery.java)
 
 ### ListReservationsQuery
 
@@ -2775,7 +2775,7 @@
 
 ## ai.neargo.shop.food.dto.ListTableAreasQuery
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListTableAreasQuery.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListTableAreasQuery.java)
 
 ### ListTableAreasQuery
 
@@ -2787,7 +2787,7 @@
 
 ## ai.neargo.shop.food.dto.ListTablesQuery
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListTablesQuery.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ListTablesQuery.java)
 
 ### ListTablesQuery
 
@@ -2802,7 +2802,7 @@
 
 ## ai.neargo.shop.food.dto.MeasurementPolicy
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MeasurementPolicy.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MeasurementPolicy.java)
 
 ### MeasurementPolicy
 
@@ -2815,7 +2815,7 @@
 
 ## ai.neargo.shop.food.dto.MenuCatalogPriceContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuCatalogPriceContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuCatalogPriceContracts.java)
 
 ### Query
 
@@ -2855,7 +2855,7 @@
 
 ## ai.neargo.shop.food.dto.MenuCategoryInput
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuCategoryInput.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuCategoryInput.java)
 
 ### MenuCategoryInput
 
@@ -2868,7 +2868,7 @@
 
 ## ai.neargo.shop.food.dto.MenuChannelBindingVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuChannelBindingVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuChannelBindingVO.java)
 
 ### MenuChannelBindingVO
 
@@ -2885,7 +2885,7 @@
 
 ## ai.neargo.shop.food.dto.MenuCompositionResultVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuCompositionResultVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuCompositionResultVO.java)
 
 ### MenuCompositionResultVO
 
@@ -2896,7 +2896,7 @@
 
 ## ai.neargo.shop.food.dto.MenuCompositionVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuCompositionVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuCompositionVO.java)
 
 ### MenuCompositionVO
 
@@ -2906,7 +2906,7 @@
 
 ## ai.neargo.shop.food.dto.MenuConfigResultVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuConfigResultVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuConfigResultVO.java)
 
 ### MenuConfigResultVO
 
@@ -2919,7 +2919,7 @@
 
 ## ai.neargo.shop.food.dto.MenuContextInput
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuContextInput.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuContextInput.java)
 
 ### MenuContextInput
 
@@ -2932,7 +2932,7 @@
 
 ## ai.neargo.shop.food.dto.MenuContextsResultVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuContextsResultVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuContextsResultVO.java)
 
 ### MenuContextsResultVO
 
@@ -2943,7 +2943,7 @@
 
 ## ai.neargo.shop.food.dto.MenuItemInput
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuItemInput.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuItemInput.java)
 
 ### MenuItemInput
 
@@ -2962,7 +2962,7 @@
 
 ## ai.neargo.shop.food.dto.MenuPublicationSnapshot
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuPublicationSnapshot.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuPublicationSnapshot.java)
 
 ### MenuPublicationSnapshot
 
@@ -3011,7 +3011,7 @@
 
 ## ai.neargo.shop.food.dto.MenuResultVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuResultVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuResultVO.java)
 
 ### MenuResultVO
 
@@ -3021,7 +3021,7 @@
 
 ## ai.neargo.shop.food.dto.MenuScheduleResultVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuScheduleResultVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuScheduleResultVO.java)
 
 ### MenuScheduleResultVO
 
@@ -3032,7 +3032,7 @@
 
 ## ai.neargo.shop.food.dto.MenuScheduleVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuScheduleVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuScheduleVO.java)
 
 ### MenuScheduleVO
 
@@ -3045,7 +3045,7 @@
 
 ## ai.neargo.shop.food.dto.MenuSkuPriceInput
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuSkuPriceInput.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuSkuPriceInput.java)
 
 ### MenuSkuPriceInput
 
@@ -3057,7 +3057,7 @@
 
 ## ai.neargo.shop.food.dto.MenuSkuRecipeInput
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuSkuRecipeInput.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuSkuRecipeInput.java)
 
 ### MenuSkuRecipeInput
 
@@ -3068,7 +3068,7 @@
 
 ## ai.neargo.shop.food.dto.MenuSourceContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuSourceContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuSourceContracts.java)
 
 ### Query
 
@@ -3111,7 +3111,7 @@
 
 ## ai.neargo.shop.food.dto.MenuVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuVO.java)
 
 ### MenuVO
 
@@ -3130,7 +3130,7 @@
 
 ## ai.neargo.shop.food.dto.MenuWithdrawalSourceContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuWithdrawalSourceContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/MenuWithdrawalSourceContracts.java)
 
 ### Query
 
@@ -3175,7 +3175,7 @@
 
 ## ai.neargo.shop.food.dto.ModifierComponentInput
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ModifierComponentInput.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ModifierComponentInput.java)
 
 ### ModifierComponentInput
 
@@ -3186,7 +3186,7 @@
 
 ## ai.neargo.shop.food.dto.ModifierConfigVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ModifierConfigVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ModifierConfigVO.java)
 
 ### ModifierConfigVO
 
@@ -3218,7 +3218,7 @@
 
 ## ai.neargo.shop.food.dto.ModifierMutationVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ModifierMutationVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ModifierMutationVO.java)
 
 ### ModifierMutationVO
 
@@ -3229,7 +3229,7 @@
 
 ## ai.neargo.shop.food.dto.OccupancyVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OccupancyVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OccupancyVO.java)
 
 ### OccupancyVO
 
@@ -3243,7 +3243,7 @@
 
 ## ai.neargo.shop.food.dto.OfflineDraftContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OfflineDraftContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OfflineDraftContracts.java)
 
 ### ChallengeRequest
 
@@ -3366,7 +3366,7 @@
 
 ## ai.neargo.shop.food.dto.OpenCheckReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OpenCheckReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OpenCheckReq.java)
 
 ### OpenCheckReq
 
@@ -3383,7 +3383,7 @@
 
 ## ai.neargo.shop.food.dto.OpenSharedCheckReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OpenSharedCheckReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OpenSharedCheckReq.java)
 
 ### OpenSharedCheckReq
 
@@ -3395,7 +3395,7 @@
 
 ## ai.neargo.shop.food.dto.OperationResultVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OperationResultVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OperationResultVO.java)
 
 ### OperationResultVO
 
@@ -3405,7 +3405,7 @@
 
 ## ai.neargo.shop.food.dto.OperationVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OperationVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OperationVO.java)
 
 ### OperationVO
 
@@ -3418,7 +3418,7 @@
 
 ## ai.neargo.shop.food.dto.OptionGroupConfigVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OptionGroupConfigVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OptionGroupConfigVO.java)
 
 ### OptionGroupConfigVO
 
@@ -3456,7 +3456,7 @@
 
 ## ai.neargo.shop.food.dto.OptionGroupMutationVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OptionGroupMutationVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OptionGroupMutationVO.java)
 
 ### OptionGroupMutationVO
 
@@ -3467,7 +3467,7 @@
 
 ## ai.neargo.shop.food.dto.OptionGroupResultVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OptionGroupResultVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OptionGroupResultVO.java)
 
 ### OptionGroupResultVO
 
@@ -3477,7 +3477,7 @@
 
 ## ai.neargo.shop.food.dto.OptionItemInput
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OptionItemInput.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OptionItemInput.java)
 
 ### OptionItemInput
 
@@ -3494,7 +3494,7 @@
 
 ## ai.neargo.shop.food.dto.OrderLineInput
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OrderLineInput.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OrderLineInput.java)
 
 ### OrderLineInput
 
@@ -3514,7 +3514,7 @@
 
 ## ai.neargo.shop.food.dto.PayDiningSettlementReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/PayDiningSettlementReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/PayDiningSettlementReq.java)
 
 ### PayDiningSettlementReq
 
@@ -3526,7 +3526,7 @@
 
 ## ai.neargo.shop.food.dto.PrintDocumentReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/PrintDocumentReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/PrintDocumentReq.java)
 
 ### PrintDocumentReq
 
@@ -3538,7 +3538,7 @@
 
 ## ai.neargo.shop.food.dto.ProductionContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ProductionContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ProductionContracts.java)
 
 ### ListQuery
 
@@ -3624,7 +3624,7 @@
 
 ## ai.neargo.shop.food.dto.PublicationMarketContext
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/PublicationMarketContext.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/PublicationMarketContext.java)
 
 ### PublicationMarketContext
 
@@ -3641,7 +3641,7 @@
 
 ## ai.neargo.shop.food.dto.PublicationSnapshot
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/PublicationSnapshot.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/PublicationSnapshot.java)
 
 ### PublicationSnapshot
 
@@ -3671,7 +3671,7 @@
 
 ## ai.neargo.shop.food.dto.PublishConfigReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/PublishConfigReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/PublishConfigReq.java)
 
 ### PublishConfigReq
 
@@ -3683,7 +3683,7 @@
 
 ## ai.neargo.shop.food.dto.PublishConfigResultVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/PublishConfigResultVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/PublishConfigResultVO.java)
 
 ### PublishConfigResultVO
 
@@ -3693,7 +3693,7 @@
 
 ## ai.neargo.shop.food.dto.QueueContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/QueueContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/QueueContracts.java)
 
 ### IssueReq
 
@@ -3740,7 +3740,7 @@
 
 ## ai.neargo.shop.food.dto.RecipeAdjustmentInput
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RecipeAdjustmentInput.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RecipeAdjustmentInput.java)
 
 ### RecipeAdjustmentInput
 
@@ -3755,7 +3755,7 @@
 
 ## ai.neargo.shop.food.dto.RecipeAdjustmentVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RecipeAdjustmentVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RecipeAdjustmentVO.java)
 
 ### RecipeAdjustmentVO
 
@@ -3771,7 +3771,7 @@
 
 ## ai.neargo.shop.food.dto.RecipeLineInput
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RecipeLineInput.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RecipeLineInput.java)
 
 ### RecipeLineInput
 
@@ -3785,7 +3785,7 @@
 
 ## ai.neargo.shop.food.dto.RecipeLineVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RecipeLineVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RecipeLineVO.java)
 
 ### RecipeLineVO
 
@@ -3800,7 +3800,7 @@
 
 ## ai.neargo.shop.food.dto.RecipeOptionGroupSnapshot
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RecipeOptionGroupSnapshot.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RecipeOptionGroupSnapshot.java)
 
 ### RecipeOptionGroupSnapshot
 
@@ -3812,7 +3812,7 @@
 
 ## ai.neargo.shop.food.dto.RecipePublicationSnapshot
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RecipePublicationSnapshot.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RecipePublicationSnapshot.java)
 
 ### RecipePublicationSnapshot
 
@@ -3831,7 +3831,7 @@
 
 ## ai.neargo.shop.food.dto.RecipeResultVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RecipeResultVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RecipeResultVO.java)
 
 ### RecipeResultVO
 
@@ -3841,7 +3841,7 @@
 
 ## ai.neargo.shop.food.dto.RecipeVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RecipeVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RecipeVO.java)
 
 ### RecipeVO
 
@@ -3861,7 +3861,7 @@
 
 ## ai.neargo.shop.food.dto.ReplaceBundleDefinitionReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ReplaceBundleDefinitionReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ReplaceBundleDefinitionReq.java)
 
 ### ReplaceBundleDefinitionReq
 
@@ -3873,7 +3873,7 @@
 
 ## ai.neargo.shop.food.dto.ReplaceCartLineReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ReplaceCartLineReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ReplaceCartLineReq.java)
 
 ### ReplaceCartLineReq
 
@@ -3884,7 +3884,7 @@
 
 ## ai.neargo.shop.food.dto.ReplaceMenuCompositionReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ReplaceMenuCompositionReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ReplaceMenuCompositionReq.java)
 
 ### ReplaceMenuCompositionReq
 
@@ -3896,7 +3896,7 @@
 
 ## ai.neargo.shop.food.dto.ReplaceMenuContextsReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ReplaceMenuContextsReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ReplaceMenuContextsReq.java)
 
 ### ReplaceMenuContextsReq
 
@@ -3908,7 +3908,7 @@
 
 ## ai.neargo.shop.food.dto.ReplaceMenuScheduleReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ReplaceMenuScheduleReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ReplaceMenuScheduleReq.java)
 
 ### ReplaceMenuScheduleReq
 
@@ -3923,7 +3923,7 @@
 
 ## ai.neargo.shop.food.dto.ReplaceOptionGroupItemsReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ReplaceOptionGroupItemsReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ReplaceOptionGroupItemsReq.java)
 
 ### ReplaceOptionGroupItemsReq
 
@@ -3936,7 +3936,7 @@
 
 ## ai.neargo.shop.food.dto.ReplaceRecipeDefinitionReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ReplaceRecipeDefinitionReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ReplaceRecipeDefinitionReq.java)
 
 ### ReplaceRecipeDefinitionReq
 
@@ -3950,7 +3950,7 @@
 
 ## ai.neargo.shop.food.dto.RepublishConfigReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RepublishConfigReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RepublishConfigReq.java)
 
 ### RepublishConfigReq
 
@@ -3963,7 +3963,7 @@
 
 ## ai.neargo.shop.food.dto.ReservationContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ReservationContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ReservationContracts.java)
 
 ### CreateReq
 
@@ -4006,7 +4006,7 @@
 
 ## ai.neargo.shop.food.dto.ReservationPreorderContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ReservationPreorderContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ReservationPreorderContracts.java)
 
 ### SaveReq
 
@@ -4038,7 +4038,7 @@
 
 ## ai.neargo.shop.food.dto.ReservationVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ReservationVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ReservationVO.java)
 
 ### ReservationVO
 
@@ -4055,7 +4055,7 @@
 
 ## ai.neargo.shop.food.dto.RevokeTableTokenReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RevokeTableTokenReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RevokeTableTokenReq.java)
 
 ### RevokeTableTokenReq
 
@@ -4066,7 +4066,7 @@
 
 ## ai.neargo.shop.food.dto.RotateTableTokenReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RotateTableTokenReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/RotateTableTokenReq.java)
 
 ### RotateTableTokenReq
 
@@ -4077,7 +4077,7 @@
 
 ## ai.neargo.shop.food.dto.SalesQuotaClaimSource
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SalesQuotaClaimSource.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SalesQuotaClaimSource.java)
 
 ### SalesQuotaClaimSource
 
@@ -4089,7 +4089,7 @@
 
 ## ai.neargo.shop.food.dto.SalesQuotaClaimVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SalesQuotaClaimVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SalesQuotaClaimVO.java)
 
 ### SalesQuotaClaimVO
 
@@ -4103,7 +4103,7 @@
 
 ## ai.neargo.shop.food.dto.SalesRestrictionEvaluationVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SalesRestrictionEvaluationVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SalesRestrictionEvaluationVO.java)
 
 ### SalesRestrictionEvaluationVO
 
@@ -4117,7 +4117,7 @@
 
 ## ai.neargo.shop.food.dto.SalesRestrictionQuery
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SalesRestrictionQuery.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SalesRestrictionQuery.java)
 
 ### SalesRestrictionQuery
 
@@ -4130,7 +4130,7 @@
 
 ## ai.neargo.shop.food.dto.SalesRestrictionReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SalesRestrictionReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SalesRestrictionReq.java)
 
 ### SalesRestrictionReq
 
@@ -4150,7 +4150,7 @@
 
 ## ai.neargo.shop.food.dto.SalesRestrictionVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SalesRestrictionVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SalesRestrictionVO.java)
 
 ### SalesRestrictionVO
 
@@ -4174,7 +4174,7 @@
 
 ## ai.neargo.shop.food.dto.SaveCalendarReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SaveCalendarReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SaveCalendarReq.java)
 
 ### SaveCalendarReq
 
@@ -4186,7 +4186,7 @@
 
 ## ai.neargo.shop.food.dto.SaveCheckSeatsReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SaveCheckSeatsReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SaveCheckSeatsReq.java)
 
 ### SaveCheckSeatsReq
 
@@ -4199,7 +4199,7 @@
 
 ## ai.neargo.shop.food.dto.SaveDishReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SaveDishReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SaveDishReq.java)
 
 ### SaveDishReq
 
@@ -4213,7 +4213,7 @@
 
 ## ai.neargo.shop.food.dto.SaveTableAreaReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SaveTableAreaReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SaveTableAreaReq.java)
 
 ### SaveTableAreaReq
 
@@ -4225,7 +4225,7 @@
 
 ## ai.neargo.shop.food.dto.SaveTableReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SaveTableReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SaveTableReq.java)
 
 ### SaveTableReq
 
@@ -4239,7 +4239,7 @@
 
 ## ai.neargo.shop.food.dto.SeatReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SeatReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SeatReq.java)
 
 ### SeatReq
 
@@ -4251,7 +4251,7 @@
 
 ## ai.neargo.shop.food.dto.SelectionRules
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SelectionRules.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SelectionRules.java)
 
 ### SelectionRules
 
@@ -4269,7 +4269,7 @@
 
 ## ai.neargo.shop.food.dto.ServiceEntitlementContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ServiceEntitlementContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ServiceEntitlementContracts.java)
 
 ### QuoteRef
 
@@ -4403,7 +4403,7 @@
 
 ## ai.neargo.shop.food.dto.ServiceFormContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ServiceFormContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ServiceFormContracts.java)
 
 ### OrganizationReq
 
@@ -4519,7 +4519,7 @@
 
 ## ai.neargo.shop.food.dto.ServiceSlotContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ServiceSlotContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ServiceSlotContracts.java)
 
 ### CreateReq
 
@@ -4569,7 +4569,7 @@
 
 ## ai.neargo.shop.food.dto.SetStatusTableAreaReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SetStatusTableAreaReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SetStatusTableAreaReq.java)
 
 ### SetStatusTableAreaReq
 
@@ -4581,7 +4581,7 @@
 
 ## ai.neargo.shop.food.dto.SetStatusTableReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SetStatusTableReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/SetStatusTableReq.java)
 
 ### SetStatusTableReq
 
@@ -4593,7 +4593,7 @@
 
 ## ai.neargo.shop.food.dto.StartDiningSessionReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/StartDiningSessionReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/StartDiningSessionReq.java)
 
 ### StartDiningSessionReq
 
@@ -4604,7 +4604,7 @@
 
 ## ai.neargo.shop.food.dto.StationContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/StationContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/StationContracts.java)
 
 ### CreateStationReq
 
@@ -4673,7 +4673,7 @@
 
 ## ai.neargo.shop.food.dto.StationPublicationSnapshot
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/StationPublicationSnapshot.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/StationPublicationSnapshot.java)
 
 ### StationPublicationSnapshot
 
@@ -4700,7 +4700,7 @@
 
 ## ai.neargo.shop.food.dto.StoreCalendarSourceContracts
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/StoreCalendarSourceContracts.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/StoreCalendarSourceContracts.java)
 
 ### Query
 
@@ -4757,7 +4757,7 @@
 
 ## ai.neargo.shop.food.dto.StoreOperationPolicyResultVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/StoreOperationPolicyResultVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/StoreOperationPolicyResultVO.java)
 
 ### StoreOperationPolicyResultVO
 
@@ -4772,7 +4772,7 @@
 
 ## ai.neargo.shop.food.dto.TableAreaResultVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/TableAreaResultVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/TableAreaResultVO.java)
 
 ### TableAreaResultVO
 
@@ -4782,7 +4782,7 @@
 
 ## ai.neargo.shop.food.dto.TableAreaVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/TableAreaVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/TableAreaVO.java)
 
 ### TableAreaVO
 
@@ -4798,7 +4798,7 @@
 
 ## ai.neargo.shop.food.dto.TableResultVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/TableResultVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/TableResultVO.java)
 
 ### TableResultVO
 
@@ -4808,7 +4808,7 @@
 
 ## ai.neargo.shop.food.dto.TableTokenVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/TableTokenVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/TableTokenVO.java)
 
 ### TableTokenVO
 
@@ -4819,7 +4819,7 @@
 
 ## ai.neargo.shop.food.dto.TableVersionReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/TableVersionReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/TableVersionReq.java)
 
 ### TableVersionReq
 
@@ -4830,7 +4830,7 @@
 
 ## ai.neargo.shop.food.dto.TableVO
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/TableVO.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/TableVO.java)
 
 ### TableVO
 
@@ -4850,7 +4850,7 @@
 
 ## ai.neargo.shop.food.dto.TransferCheckReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/TransferCheckReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/TransferCheckReq.java)
 
 ### TransferCheckReq
 
@@ -4864,7 +4864,7 @@
 
 ## ai.neargo.shop.food.dto.UpdateMenuChannelBindingReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/UpdateMenuChannelBindingReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/UpdateMenuChannelBindingReq.java)
 
 ### UpdateMenuChannelBindingReq
 
@@ -4876,7 +4876,7 @@
 
 ## ai.neargo.shop.food.dto.UpdateMenuReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/UpdateMenuReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/UpdateMenuReq.java)
 
 ### UpdateMenuReq
 
@@ -4891,7 +4891,7 @@
 
 ## ai.neargo.shop.food.dto.UpdateModifierReq
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/UpdateModifierReq.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/UpdateModifierReq.java)
 
 ### UpdateModifierReq
 
@@ -4906,7 +4906,7 @@
 
 ## ai.neargo.shop.food.dto.WeekScheduleInput
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/WeekScheduleInput.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/WeekScheduleInput.java)
 
 ### WeekScheduleInput
 
@@ -4919,7 +4919,7 @@
 
 ## ai.neargo.shop.food.policy.FoodLocalStockBalance
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/policy/FoodLocalStockBalance.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/policy/FoodLocalStockBalance.java)
 
 ### FoodLocalStockBalance
 
@@ -4930,7 +4930,7 @@
 
 ## ai.neargo.shop.food.policy.FoodLocalStockReservationProgress
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/policy/FoodLocalStockReservationProgress.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/policy/FoodLocalStockReservationProgress.java)
 
 ### FoodLocalStockReservationProgress
 
@@ -4950,7 +4950,7 @@
 
 ## ai.neargo.shop.food.policy.MenuCatalogPricePolicy
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/policy/MenuCatalogPricePolicy.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/policy/MenuCatalogPricePolicy.java)
 
 ### Identity
 
@@ -4984,7 +4984,7 @@
 
 ## ai.neargo.shop.food.policy.MenuSelectionFeasibilityPolicy
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/policy/MenuSelectionFeasibilityPolicy.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/policy/MenuSelectionFeasibilityPolicy.java)
 
 ### GroupResult
 
@@ -5031,7 +5031,7 @@
 
 ## ai.neargo.shop.food.policy.PublicationMarketPolicy
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/policy/PublicationMarketPolicy.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/policy/PublicationMarketPolicy.java)
 
 ### Identity
 
@@ -5045,7 +5045,7 @@
 
 ## ai.neargo.shop.food.policy.SelectionFeasibility
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/policy/SelectionFeasibility.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/policy/SelectionFeasibility.java)
 
 ### Result
 
@@ -5067,7 +5067,7 @@
 
 ## ai.neargo.shop.food.policy.ServiceCalendarPolicy
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/policy/ServiceCalendarPolicy.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/policy/ServiceCalendarPolicy.java)
 
 ### DayRule
 
@@ -5079,7 +5079,7 @@
 
 ## ai.neargo.shop.food.service.DiningChannelFulfillmentSignalPort
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/service/DiningChannelFulfillmentSignalPort.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/service/DiningChannelFulfillmentSignalPort.java)
 
 ### Signal
 
@@ -5098,7 +5098,7 @@
 
 ## ai.neargo.shop.food.service.DiningChannelOrderService
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/service/DiningChannelOrderService.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/service/DiningChannelOrderService.java)
 
 ### Binding
 
@@ -5131,7 +5131,7 @@
 
 ## ai.neargo.shop.food.service.DiningTransactionRecoveryService
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/service/DiningTransactionRecoveryService.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/service/DiningTransactionRecoveryService.java)
 
 ### Report
 
@@ -5144,7 +5144,7 @@
 
 ## ai.neargo.shop.food.service.FoodMaintenanceService
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/service/FoodMaintenanceService.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/service/FoodMaintenanceService.java)
 
 ### Report
 
@@ -5155,7 +5155,7 @@
 
 ## ai.neargo.shop.food.service.FoodReturnStockService
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/service/FoodReturnStockService.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/service/FoodReturnStockService.java)
 
 ### Apply
 
@@ -5185,7 +5185,7 @@
 
 ## ai.neargo.shop.food.service.FoodStockReconciliationService
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/service/FoodStockReconciliationService.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/service/FoodStockReconciliationService.java)
 
 ### DifferenceVO
 
@@ -5219,7 +5219,7 @@
 
 ## ai.neargo.shop.food.service.FoodStockSyncService
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/service/FoodStockSyncService.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/service/FoodStockSyncService.java)
 
 ### ConfigVO
 
@@ -5286,7 +5286,7 @@
 
 ## ai.neargo.shop.food.service.QueueNotificationService
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/service/QueueNotificationService.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/service/QueueNotificationService.java)
 
 ### NoticeVO
 
@@ -5301,7 +5301,7 @@
 
 ## ai.neargo.shop.food.service.ScheduledDiningDispatchService
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/service/ScheduledDiningDispatchService.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/service/ScheduledDiningDispatchService.java)
 
 ### Report
 
@@ -5313,7 +5313,7 @@
 
 ## ai.neargo.shop.food.spi.BottleCustodyInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/BottleCustodyInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/BottleCustodyInternalApi.java)
 
 ### DepositCommand
 
@@ -5349,7 +5349,7 @@
 
 ## ai.neargo.shop.food.spi.BundleInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/BundleInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/BundleInternalApi.java)
 
 ### CreateCommand
 
@@ -5390,7 +5390,7 @@
 
 ## ai.neargo.shop.food.spi.BusinessCloseInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/BusinessCloseInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/BusinessCloseInternalApi.java)
 
 ### ProposeCarryCommand
 
@@ -5476,7 +5476,7 @@
 
 ## ai.neargo.shop.food.spi.BusinessOperationsInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/BusinessOperationsInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/BusinessOperationsInternalApi.java)
 
 ### ServiceFormRegisterOrganizationCommand
 
@@ -5914,7 +5914,7 @@
 
 ## ai.neargo.shop.food.spi.BusinessReturnApprovalInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/BusinessReturnApprovalInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/BusinessReturnApprovalInternalApi.java)
 
 ### Approve
 
@@ -5949,7 +5949,7 @@
 
 ## ai.neargo.shop.food.spi.BusinessReturnInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/BusinessReturnInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/BusinessReturnInternalApi.java)
 
 ### CreateCommand
 
@@ -5983,7 +5983,7 @@
 
 ## ai.neargo.shop.food.spi.BusinessShareInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/BusinessShareInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/BusinessShareInternalApi.java)
 
 ### CreateCommand
 
@@ -6031,7 +6031,7 @@
 
 ## ai.neargo.shop.food.spi.CartInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/CartInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/CartInternalApi.java)
 
 ### CreateCommand
 
@@ -6135,7 +6135,7 @@
 
 ## ai.neargo.shop.food.spi.CatalogInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/CatalogInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/CatalogInternalApi.java)
 
 ### ScheduledQuery
 
@@ -6171,7 +6171,7 @@
 
 ## ai.neargo.shop.food.spi.CheckInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/CheckInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/CheckInternalApi.java)
 
 ### OpenCommand
 
@@ -6273,7 +6273,7 @@
 
 ## ai.neargo.shop.food.spi.ConfigRevisionInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/ConfigRevisionInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/ConfigRevisionInternalApi.java)
 
 ### PageReceipt
 
@@ -6334,7 +6334,7 @@
 
 ## ai.neargo.shop.food.spi.DiningBatchQueryInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningBatchQueryInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningBatchQueryInternalApi.java)
 
 ### Listing
 
@@ -6347,7 +6347,7 @@
 
 ## ai.neargo.shop.food.spi.DiningChannelSourceFactsPort
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningChannelSourceFactsPort.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningChannelSourceFactsPort.java)
 
 ### CurrentEvidence
 
@@ -6361,7 +6361,7 @@
 
 ## ai.neargo.shop.food.spi.DiningCheckoutInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningCheckoutInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningCheckoutInternalApi.java)
 
 ### Create
 
@@ -6415,7 +6415,7 @@
 
 ## ai.neargo.shop.food.spi.DiningDeliveryInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningDeliveryInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningDeliveryInternalApi.java)
 
 ### StaffSave
 
@@ -6454,7 +6454,7 @@
 
 ## ai.neargo.shop.food.spi.DiningIdentityInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningIdentityInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningIdentityInternalApi.java)
 
 ### DeviceQuery
 
@@ -6541,7 +6541,7 @@
 
 ## ai.neargo.shop.food.spi.DiningOrderAuthorityInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningOrderAuthorityInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningOrderAuthorityInternalApi.java)
 
 ### PlanCommand
 
@@ -6553,7 +6553,7 @@
 
 ## ai.neargo.shop.food.spi.DiningOrderChanged
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningOrderChanged.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningOrderChanged.java)
 
 ### DiningOrderChanged
 
@@ -6570,7 +6570,7 @@
 
 ## ai.neargo.shop.food.spi.DiningOrderInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningOrderInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningOrderInternalApi.java)
 
 ### CancellationSource
 
@@ -6636,7 +6636,7 @@
 
 ## ai.neargo.shop.food.spi.DiningPickupVerificationInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningPickupVerificationInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningPickupVerificationInternalApi.java)
 
 ### Command
 
@@ -6661,7 +6661,7 @@
 
 ## ai.neargo.shop.food.spi.DiningPricingInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningPricingInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningPricingInternalApi.java)
 
 ### StaffQuote
 
@@ -6722,7 +6722,7 @@
 
 ## ai.neargo.shop.food.spi.DiningReportInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningReportInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningReportInternalApi.java)
 
 ### RealtimeQuery
 
@@ -6773,7 +6773,7 @@
 
 ## ai.neargo.shop.food.spi.DiningReturnInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningReturnInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningReturnInternalApi.java)
 
 ### CustomerApply
 
@@ -6810,7 +6810,7 @@
 
 ## ai.neargo.shop.food.spi.DiningSessionInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningSessionInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningSessionInternalApi.java)
 
 ### RotateCommand
 
@@ -6861,7 +6861,7 @@
 
 ## ai.neargo.shop.food.spi.DiningTransactionRecoveryInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningTransactionRecoveryInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DiningTransactionRecoveryInternalApi.java)
 
 ### Scan
 
@@ -6871,7 +6871,7 @@
 
 ## ai.neargo.shop.food.spi.DishInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DishInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/DishInternalApi.java)
 
 ### Lookup
 
@@ -6902,7 +6902,7 @@
 
 ## ai.neargo.shop.food.spi.FoodKdsInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/FoodKdsInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/FoodKdsInternalApi.java)
 
 ### Grant
 
@@ -6938,7 +6938,7 @@
 
 ## ai.neargo.shop.food.spi.FoodMaintenanceInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/FoodMaintenanceInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/FoodMaintenanceInternalApi.java)
 
 ### Run
 
@@ -6949,7 +6949,7 @@
 
 ## ai.neargo.shop.food.spi.FoodPrintInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/FoodPrintInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/FoodPrintInternalApi.java)
 
 ### Command
 
@@ -6961,7 +6961,7 @@
 
 ## ai.neargo.shop.food.spi.FoodReturnStockInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/FoodReturnStockInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/FoodReturnStockInternalApi.java)
 
 ### Command
 
@@ -6996,7 +6996,7 @@
 
 ## ai.neargo.shop.food.spi.FoodStationRuntimeInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/FoodStationRuntimeInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/FoodStationRuntimeInternalApi.java)
 
 ### Scope
 
@@ -7038,7 +7038,7 @@
 
 ## ai.neargo.shop.food.spi.FoodStockManagementInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/FoodStockManagementInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/FoodStockManagementInternalApi.java)
 
 ### ItemCreate
 
@@ -7206,7 +7206,7 @@
 
 ## ai.neargo.shop.food.spi.FoodStockSyncInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/FoodStockSyncInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/FoodStockSyncInternalApi.java)
 
 ### Dispatch
 
@@ -7218,7 +7218,7 @@
 
 ## ai.neargo.shop.food.spi.FoodSupportInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/FoodSupportInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/FoodSupportInternalApi.java)
 
 ### ReadinessQuery
 
@@ -7244,7 +7244,7 @@
 
 ## ai.neargo.shop.food.spi.KitchenInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/KitchenInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/KitchenInternalApi.java)
 
 ### PackingCommand
 
@@ -7364,7 +7364,7 @@
 
 ## ai.neargo.shop.food.spi.KitchenReturnInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/KitchenReturnInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/KitchenReturnInternalApi.java)
 
 ### Query
 
@@ -7387,7 +7387,7 @@
 
 ## ai.neargo.shop.food.spi.MenuChannelBindingInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/MenuChannelBindingInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/MenuChannelBindingInternalApi.java)
 
 ### CreateCommand
 
@@ -7431,7 +7431,7 @@
 
 ## ai.neargo.shop.food.spi.MenuInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/MenuInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/MenuInternalApi.java)
 
 ### PageReceipt
 
@@ -7525,7 +7525,7 @@
 
 ## ai.neargo.shop.food.spi.ModifierInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/ModifierInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/ModifierInternalApi.java)
 
 ### CreateCommand
 
@@ -7558,7 +7558,7 @@
 
 ## ai.neargo.shop.food.spi.OfflineDraftInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/OfflineDraftInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/OfflineDraftInternalApi.java)
 
 ### ChallengeCommand
 
@@ -7616,7 +7616,7 @@
 
 ## ai.neargo.shop.food.spi.OptionGroupInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/OptionGroupInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/OptionGroupInternalApi.java)
 
 ### ReplaceCommand
 
@@ -7657,7 +7657,7 @@
 
 ## ai.neargo.shop.food.spi.PricingSourceInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/PricingSourceInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/PricingSourceInternalApi.java)
 
 ### StaffCommand
 
@@ -7678,7 +7678,7 @@
 
 ## ai.neargo.shop.food.spi.ProductionConsumptionInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/ProductionConsumptionInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/ProductionConsumptionInternalApi.java)
 
 ### PendingCommand
 
@@ -7731,7 +7731,7 @@
 
 ## ai.neargo.shop.food.spi.QueueInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/QueueInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/QueueInternalApi.java)
 
 ### IssueCommand
 
@@ -7795,7 +7795,7 @@
 
 ## ai.neargo.shop.food.spi.QueueNotificationPort
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/QueueNotificationPort.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/QueueNotificationPort.java)
 
 ### Request
 
@@ -7817,7 +7817,7 @@
 
 ## ai.neargo.shop.food.spi.RecipeInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/RecipeInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/RecipeInternalApi.java)
 
 ### PageReceipt
 
@@ -7867,7 +7867,7 @@
 
 ## ai.neargo.shop.food.spi.ReservationInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/ReservationInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/ReservationInternalApi.java)
 
 ### Lookup
 
@@ -7930,7 +7930,7 @@
 
 ## ai.neargo.shop.food.spi.SalesRestrictionInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/SalesRestrictionInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/SalesRestrictionInternalApi.java)
 
 ### PageReceipt
 
@@ -7971,7 +7971,7 @@
 
 ## ai.neargo.shop.food.spi.ServiceCalendarInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/ServiceCalendarInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/ServiceCalendarInternalApi.java)
 
 ### Command
 
@@ -7986,7 +7986,7 @@
 
 ## ai.neargo.shop.food.spi.ServiceEntitlementInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/ServiceEntitlementInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/ServiceEntitlementInternalApi.java)
 
 ### GrantCommand
 
@@ -8053,7 +8053,7 @@
 
 ## ai.neargo.shop.food.spi.StationInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/StationInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/StationInternalApi.java)
 
 ### CreateCommand
 
@@ -8106,7 +8106,7 @@
 
 ## ai.neargo.shop.food.spi.StoreOperationInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/StoreOperationInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/StoreOperationInternalApi.java)
 
 ### Lookup
 
@@ -8118,7 +8118,7 @@
 
 ## ai.neargo.shop.food.spi.StorePolicyPublicationInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/StorePolicyPublicationInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/StorePolicyPublicationInternalApi.java)
 
 ### Command
 
@@ -8132,7 +8132,7 @@
 
 ## ai.neargo.shop.food.spi.TableInternalApi
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/TableInternalApi.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/spi/TableInternalApi.java)
 
 ### Lookup
 
@@ -8235,7 +8235,7 @@
 
 ## ai.neargo.shop.spi.food.BundleChanged
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/BundleChanged.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/BundleChanged.java)
 
 ### BundleChanged
 
@@ -8251,7 +8251,7 @@
 
 ## ai.neargo.shop.spi.food.CartChanged
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/CartChanged.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/CartChanged.java)
 
 ### CartChanged
 
@@ -8266,7 +8266,7 @@
 
 ## ai.neargo.shop.spi.food.CheckChanged
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/CheckChanged.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/CheckChanged.java)
 
 ### CheckChanged
 
@@ -8286,7 +8286,7 @@
 
 ## ai.neargo.shop.spi.food.ConfigPublished
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/ConfigPublished.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/ConfigPublished.java)
 
 ### ConfigPublished
 
@@ -8299,7 +8299,7 @@
 
 ## ai.neargo.shop.spi.food.DiningDeviceChanged
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/DiningDeviceChanged.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/DiningDeviceChanged.java)
 
 ### DiningDeviceChanged
 
@@ -8315,7 +8315,7 @@
 
 ## ai.neargo.shop.spi.food.DiningOrderAccepted
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/DiningOrderAccepted.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/DiningOrderAccepted.java)
 
 ### DiningOrderAccepted
 
@@ -8333,7 +8333,7 @@
 
 ## ai.neargo.shop.spi.food.DiningQueueChanged
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/DiningQueueChanged.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/DiningQueueChanged.java)
 
 ### DiningQueueChanged
 
@@ -8351,7 +8351,7 @@
 
 ## ai.neargo.shop.spi.food.DiningServiceEvent
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/DiningServiceEvent.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/DiningServiceEvent.java)
 
 ### DiningServiceEvent
 
@@ -8376,7 +8376,7 @@
 
 ## ai.neargo.shop.spi.food.DiningSessionChanged
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/DiningSessionChanged.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/DiningSessionChanged.java)
 
 ### DiningSessionChanged
 
@@ -8392,7 +8392,7 @@
 
 ## ai.neargo.shop.spi.food.DiningStationRuntimeChanged
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/DiningStationRuntimeChanged.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/DiningStationRuntimeChanged.java)
 
 ### DiningStationRuntimeChanged
 
@@ -8410,7 +8410,7 @@
 
 ## ai.neargo.shop.spi.food.DishChanged
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/DishChanged.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/DishChanged.java)
 
 ### DishChanged
 
@@ -8427,7 +8427,7 @@
 
 ## ai.neargo.shop.spi.food.FoodStockSyncRequested
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/FoodStockSyncRequested.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/FoodStockSyncRequested.java)
 
 ### FoodStockSyncRequested
 
@@ -8443,7 +8443,7 @@
 
 ## ai.neargo.shop.spi.food.MenuChanged
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/MenuChanged.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/MenuChanged.java)
 
 ### MenuChanged
 
@@ -8462,7 +8462,7 @@
 
 ## ai.neargo.shop.spi.food.MenuChannelBindingChanged
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/MenuChannelBindingChanged.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/MenuChannelBindingChanged.java)
 
 ### MenuChannelBindingChanged
 
@@ -8478,7 +8478,7 @@
 
 ## ai.neargo.shop.spi.food.ModifierChanged
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/ModifierChanged.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/ModifierChanged.java)
 
 ### ModifierChanged
 
@@ -8494,7 +8494,7 @@
 
 ## ai.neargo.shop.spi.food.OptionGroupChanged
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/OptionGroupChanged.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/OptionGroupChanged.java)
 
 ### OptionGroupChanged
 
@@ -8510,7 +8510,7 @@
 
 ## ai.neargo.shop.spi.food.RecipeChanged
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/RecipeChanged.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/RecipeChanged.java)
 
 ### RecipeChanged
 
@@ -8526,7 +8526,7 @@
 
 ## ai.neargo.shop.spi.food.ReservationChanged
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/ReservationChanged.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/ReservationChanged.java)
 
 ### ReservationChanged
 
@@ -8543,7 +8543,7 @@
 
 ## ai.neargo.shop.spi.food.SalesRestrictionChanged
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/SalesRestrictionChanged.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/SalesRestrictionChanged.java)
 
 ### SalesRestrictionChanged
 
@@ -8558,7 +8558,7 @@
 
 ## ai.neargo.shop.spi.food.ServiceCalendarSaved
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/ServiceCalendarSaved.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/ServiceCalendarSaved.java)
 
 ### ServiceCalendarSaved
 
@@ -8574,7 +8574,7 @@
 
 ## ai.neargo.shop.spi.food.StationChanged
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/StationChanged.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/StationChanged.java)
 
 ### StationChanged
 
@@ -8590,7 +8590,7 @@
 
 ## ai.neargo.shop.spi.food.StorePolicyPublished
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/StorePolicyPublished.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/StorePolicyPublished.java)
 
 ### StorePolicyPublished
 
@@ -8605,7 +8605,7 @@
 
 ## ai.neargo.shop.spi.food.TableAreaChanged
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/TableAreaChanged.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/TableAreaChanged.java)
 
 ### TableAreaChanged
 
@@ -8623,7 +8623,7 @@
 
 ## ai.neargo.shop.spi.food.TableChanged
 
-[源码](../../../backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/TableChanged.java)
+[源码](../../../backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/spi/food/TableChanged.java)
 
 ### TableChanged
 

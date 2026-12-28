@@ -42,6 +42,15 @@ describe("枚举对账 · 按字段", () => {
     skipped: { key: string; why: string }[];
   };
 
+  it("预留额度的数据库状态与实际转换谓词一致", () => {
+    const mapper = readFileSync(join(import.meta.dirname, "../../../backend/shop-core/src/main/java",
+      "ai/neargo/shop/promotion/mapper/PmtActivityReservationMapper.java"), "utf8");
+    const transition = mapper.match(/status='([A-Z_]+)' AND #\{status\} IN \(([^)]+)\)/);
+    expect(transition).not.toBeNull();
+    const targets = [...transition![2]!.matchAll(/'([A-Z_]+)'/g)].map((m) => m[1]);
+    expect(new Set(surface().get("pmt_reservation.status"))).toEqual(new Set([transition![1], ...targets]));
+  });
+
   it("岗位示例注释与旧预约动作注释不能截断真实受控域", () => {
     const root = join(import.meta.dirname, "../../..");
     const positions = readFileSync(join(root,

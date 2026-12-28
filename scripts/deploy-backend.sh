@@ -6,7 +6,10 @@
 #   scripts/deploy-backend.sh            # 从当前 HEAD 打包并上线
 #   REF=55793a7d1 scripts/deploy-backend.sh   # 发指定提交（与 deploy-frontend.sh 的 REF 同义）
 #   HOST=soukmind-tx scripts/deploy-backend.sh
+#   BUILD_PROFILES=food-embedded,beauty-embedded scripts/deploy-backend.sh  # 同时打入餐饮与美业
+#   BUILD_PROFILES=commerce-embedded,retail-commerce-embedded scripts/deploy-backend.sh  # 零售接入销售渠道
 #   BUILD_PROFILES=food-embedded,commerce-embedded,food-commerce-embedded,retail-commerce-embedded scripts/deploy-backend.sh
+#   默认不打包销售渠道和桥接。业务模块由产物决定，复用预构建包时无需 BUILD_PROFILES。
 #   REF=<sha> PREBUILT_JAR=/absolute/path/shop-app.jar scripts/deploy-backend.sh
 #   DRY=1 scripts/deploy-backend.sh      # 只打包与核对，不切软链、不重启
 #   scripts/deploy-backend.sh --rollback # 切回上一版并守到 health=200
@@ -27,10 +30,18 @@ HOST="${HOST:-soukmind-tx}"
 #   scripts/deploy-backend.sh            # 主应用（默认，行为与此前逐字一致）
 #   scripts/deploy-backend.sh pay-svc    # 支付域独立进程
 #   （电子元器件 elec-svc 2026-09-30 迁到独立项目 ai-hxkey：在那边用 scripts/deploy.sh 发）
+ROLLBACK=0
+if [ "${1:-}" = "--rollback" ]; then ROLLBACK=1; shift; fi
+if [[ "$ROLLBACK" = 1 && -n "${PREBUILT_JAR:-}${BUILD_PROFILES:-}" ]] ||
+   [[ "${1:-}" = pay-svc && -n "${BUILD_PROFILES:-}" ]]; then
+    echo "回滚不接受构建参数，支付服务不接受业务模块参数" >&2
+    exit 2
+fi
+if [ "$#" -gt 1 ]; then echo "用法：$0 [--rollback] [shop-app|pay-svc]" >&2; exit 2; fi
 APP="${1:-shop-app}"
 case "$APP" in
     shop-app)
-        MVN_MODULE="shop-app"; JAR_IN_REPO="shop-app/target/shop-app-0.1.0-SNAPSHOT.jar"
+        JAR_IN_REPO="shop-app/target/shop-app-0.1.0-SNAPSHOT.jar"
         REMOTE_DIR="${REMOTE_DIR:-/data/app/ai-shop/shop-app}"; LINK_NAME="shop-app.jar"
         SERVICE="${SERVICE:-ai-shop}"
         HEALTH="${HEALTH:-http://localhost:8081/actuator/health}" ;;
@@ -111,6 +122,7 @@ say "本次要上线的是 ${REF} = $HEAD_SHA  $HEAD_MSG"
 #   · 没动 → jar 的行为与闸门验过的一致，打印一行说明就走（今天那次就是这一档）
 #   · 动了 → **拦下来**，列出是哪几笔，要显式 ALLOW_GATE_DRIFT=1 才继续
 # 只打印不拦的话，它就是又一条「打了一路没人看见」的警告 —— 这个仓库今天刚清掉两条那种。
+source "$ROOT/scripts/lib/backend-gate-paths.sh"
 GATE_FILE="$(git rev-parse --git-dir)/gate-verified-sha"
 if [ -f "$GATE_FILE" ]; then
     # 用 --short 归一化，**不要 cut -c1-7**：这个仓库的 --short 给的是 8 位，
@@ -119,6 +131,9 @@ if [ -f "$GATE_FILE" ]; then
     # 看起来完全正常。写这段的时候就踩了一次。
     GATE_SHA="$(git rev-parse --short "$(head -1 "$GATE_FILE")")"
     GATE_WHAT="$(sed -n '2p' "$GATE_FILE")"
+    if ! grep -q '业务模块矩阵通过$' "$GATE_FILE"; then
+        die "旧验收记录缺少业务模块矩阵，请重新执行 scripts/check-head-compiles.sh $HEAD_SHA"
+    fi
     if [ "$GATE_SHA" = "$HEAD_SHA" ]; then
         ok "闸门验的就是这一版（${GATE_SHA}）${GATE_WHAT:+ —— $GATE_WHAT}"
     elif git merge-base --is-ancestor "$HEAD_SHA" "$GATE_SHA" 2>/dev/null; then
@@ -132,7 +147,7 @@ if [ -f "$GATE_FILE" ]; then
   先跑 scripts/check-head-compiles.sh ${HEAD_SHA}，或确认过之后 ALLOW_GATE_DRIFT=1 再跑本脚本。"
         fi
     else
-        DRIFT="$(git log --oneline "$GATE_SHA..$HEAD_SHA" -- backend backend-plugins 2>/dev/null || true)"
+        DRIFT="$(git log --oneline "$GATE_SHA..$HEAD_SHA" -- "${BACKEND_GATE_PATHS[@]}")"
         if [ -z "$DRIFT" ]; then
             say "闸门验的是 ${GATE_SHA}，本次构建 $HEAD_SHA —— 其间**没有 backend 改动**，jar 行为一致"
         elif [ "${ALLOW_GATE_DRIFT:-}" = "1" ]; then
@@ -159,22 +174,6 @@ fi
 # 变了就停下来问人，而不是覆盖掉。
 BEFORE="$(ssh -o ConnectTimeout=10 "$HOST" "readlink -f '$LINK' 2>/dev/null || echo none")"
 say "出发时线上：$(basename "$BEFORE")"
-
-# ── 回滚 ─────────────────────────────────────────────────────────────────
-#
-# 做成一条命令，而不是出事时让人照着提示拼 ssh —— 人在那个时刻最不该做的
-# 就是现场拼命令。目标取自服务器上的 deploy.log 倒数第二行。
-if [ "${1:-}" = "--rollback" ]; then
-    PREV="$(ssh "$HOST" "tail -n 2 '$REMOTE_DIR/deploy.log' 2>/dev/null | head -n 1 | awk '{print \$3}'")"
-    [ -n "$PREV" ] || die "deploy.log 里没有上一版可回退（它是 2026-08-29 才开始记的）"
-    ssh "$HOST" "test -f '$REMOTE_DIR/$PREV'" || die "上一版的包已经不在了：$PREV"
-    say "回滚到 $PREV"
-    ssh "$HOST" "sudo ln -sfn '$PREV' '$LINK' && sudo systemctl restart '$SERVICE'"
-    wait_healthy || die "回滚后没等到 health=200 —— 现在线上是挂的，看日志：
-    ssh $HOST 'sudo journalctl -u $SERVICE -n 80 --no-pager'"
-    ok "已回滚到 $PREV"
-    exit 0
-fi
 
 # ── 排队：服务器上的锁 ────────────────────────────────────────────────────
 #
@@ -215,51 +214,74 @@ cleanup() {
     # 远端 /tmp 里的包：成功路径上 install 之后已经删过，这里兜的是中途退出 ——
     # MD5 不一致、「线上被别人换过」、以及 DRY=1（**每跑一次就留一个 86MB**）。
     # 2026-09-14 在服务器 /tmp 里清点出 5 个这样的残留，近 1G。
-    [ -n "${JAR_NAME:-}" ] && ssh "$HOST" "rm -f /tmp/$JAR_NAME" >/dev/null 2>&1 || true
+    [ "$ROLLBACK" = 0 ] && [ -n "${JAR_NAME:-}" ] && ssh "$HOST" "rm -f /tmp/$JAR_NAME" >/dev/null 2>&1 || true
     release_lock
 }
 trap cleanup EXIT
 
-# ── ② 从干净 HEAD 副本构建 ────────────────────────────────────────────────
-#
-# **不在主工作区打包。** 这个目录常有多个会话同时在改，主工作区里别人未提交的
-# 半成品会被一起烘进 jar 推上线，而 git status 里那些行看起来跟你毫无关系。
-TS="$(date +%Y%m%d-%H%M)"
-# **名字里带上提交号。** 时间戳答不了「线上跑的是哪个提交」——
-# 2026-08-29 为这个问题反推了四轮。带上 SHA 之后 readlink 一眼就是答案。
-JAR_NAME="$APP-$TS-$HEAD_SHA.jar"
-if [ -n "${PREBUILT_JAR:-}" ]; then
-    LOCAL_JAR="$PREBUILT_JAR"
-    say "复用已构建产物 $LOCAL_JAR"
-else
+prepare_release() {
+    # ── ② 从干净 HEAD 副本构建 ────────────────────────────────────────────────
+    #
+    # **不在主工作区打包。** 这个目录常有多个会话同时在改，主工作区里别人未提交的
+    # 半成品会被一起烘进 jar 推上线，而 git status 里那些行看起来跟你毫无关系。
+    TS="$(date +%Y%m%d-%H%M%S)"
+    # **名字里带上提交号。** 时间戳答不了「线上跑的是哪个提交」——
+    # 2026-08-29 为这个问题反推了四轮。带上 SHA 之后 readlink 一眼就是答案。
+    JAR_NAME="$APP-$TS-$HEAD_SHA.jar"
     WT="$(mktemp -d)/deploy-head"
     git worktree add -q --detach "$WT" "$FULL_SHA"
-    BUILD_ARGS=()
-    [ -n "${BUILD_PROFILES:-}" ] && BUILD_ARGS+=("-P$BUILD_PROFILES")
-    say "构建中（干净副本${BUILD_PROFILES:+，profiles=$BUILD_PROFILES}）…"
-    ( cd "$WT/backend" && mvn -o package "${BUILD_ARGS[@]}" -pl "$MVN_MODULE" -am -DskipTests -q -Dgit.sha="$FULL_SHA" ) \
-        || die "构建失败"
-    LOCAL_JAR="$WT/backend/$JAR_IN_REPO"
-fi
-[ -f "$LOCAL_JAR" ] || die "构建完了却找不到 jar：$LOCAL_JAR"
-BUILT_SHA="$(unzip -p "$LOCAL_JAR" META-INF/build-info.properties | sed -n 's/^build.gitSha=//p' | tr -d '\r')"
-[ "$BUILT_SHA" = "$FULL_SHA" ] || die "Build metadata does not match exact full source SHA: ${BUILT_SHA:-missing}"
-ok "构建完成 $(du -h "$LOCAL_JAR" | cut -f1)"
+    if [ -n "${PREBUILT_JAR:-}" ]; then
+        LOCAL_JAR="$PREBUILT_JAR"
+        say "复用已构建产物 $LOCAL_JAR"
+        if [ "$APP" = shop-app ]; then
+            python3 "$ROOT/scripts/check-business-modules.py" --jar "$LOCAL_JAR" --source "$WT"
+        fi
+    else
+        if [ "$APP" = shop-app ]; then
+            python3 "$ROOT/scripts/check-business-modules.py" --package --offline --sha "$FULL_SHA" --source "$WT"
+        else
+            (cd "$WT/backend" && mvn -o package -pl "$MVN_MODULE" -am -DskipTests -q -Dgit.sha="$FULL_SHA")
+        fi
+        LOCAL_JAR="$WT/backend/$JAR_IN_REPO"
+    fi
+    [ -f "$LOCAL_JAR" ] || die "构建完了却找不到 jar：$LOCAL_JAR"
+    BUILT_SHA="$(unzip -p "$LOCAL_JAR" META-INF/build-info.properties | sed -n 's/^build.gitSha=//p' | tr -d '\r')"
+    [ "$BUILT_SHA" = "$FULL_SHA" ] || die "Build metadata does not match exact full source SHA: ${BUILT_SHA:-missing}"
+    ok "构建完成 $(du -h "$LOCAL_JAR" | cut -f1)"
 
-# ── ③ 传包并核对 ─────────────────────────────────────────────────────────
-#
-# **新文件名，不覆盖在跑的那个。** 直接 cp 到在跑的 jar 上会让 JVM 的接口挂起
-# 且不打任何日志（[[jar-overwrite-hangs-jvm]]），而回滚也没了退路。
-say "上传 $JAR_NAME"
-scp -q "$LOCAL_JAR" "$HOST:/tmp/$JAR_NAME"
-LOCAL_MD5="$(md5 -q "$LOCAL_JAR" 2>/dev/null || md5sum "$LOCAL_JAR" | cut -d' ' -f1)"
-REMOTE_MD5="$(ssh "$HOST" "md5sum /tmp/$JAR_NAME | cut -d' ' -f1")"
-[ "$LOCAL_MD5" = "$REMOTE_MD5" ] || die "MD5 不一致，传输出问题了（本地 $LOCAL_MD5 / 远端 ${REMOTE_MD5}）"
-ok "MD5 一致 $LOCAL_MD5"
+    # ── ③ 传包并核对 ─────────────────────────────────────────────────────────
+    #
+    # **新文件名，不覆盖在跑的那个。** 直接 cp 到在跑的 jar 上会让 JVM 的接口挂起
+    # 且不打任何日志（[[jar-overwrite-hangs-jvm]]），而回滚也没了退路。
+    say "上传 $JAR_NAME"
+    scp -q "$LOCAL_JAR" "$HOST:/tmp/$JAR_NAME"
+    LOCAL_MD5="$(md5 -q "$LOCAL_JAR" 2>/dev/null || md5sum "$LOCAL_JAR" | cut -d' ' -f1)"
+    REMOTE_MD5="$(ssh "$HOST" "md5sum /tmp/$JAR_NAME | cut -d' ' -f1")"
+    [ "$LOCAL_MD5" = "$REMOTE_MD5" ] || die "MD5 不一致，传输出问题了（本地 $LOCAL_MD5 / 远端 ${REMOTE_MD5}）"
+    ok "MD5 一致 $LOCAL_MD5"
 
-if [ "${DRY:-}" = "1" ]; then
-    ok "DRY=1：到此为止，没有切软链、没有重启"
-    exit 0
+    if [ "${DRY:-}" = "1" ]; then
+        ok "DRY=1：到此为止，没有切软链、没有重启"
+        exit 0
+    fi
+}
+
+# 回滚和部署共用锁、漂移检查、重启、健康与进程版本校验。
+if [ "$ROLLBACK" = 1 ]; then
+    JAR_NAME="$(ssh "$HOST" "cat '$REMOTE_DIR/deploy.log'" | awk -v current="$(basename "$BEFORE")" '
+        $3 != last { previous = last; last = $3 }
+        END { if (last == current && previous != "") print previous; else exit 1 }
+    ')" || die "发布记录与当前版本不一致或缺少上一版"
+    [[ "$JAR_NAME" =~ ^${APP}-[0-9]{8}-[0-9]{4,6}-([0-9a-f]{7,40})\.jar$ ]] || die "回滚包名称无效"
+    HEAD_SHA="${BASH_REMATCH[1]}"
+    FULL_SHA="$(ssh "$HOST" "unzip -p '$REMOTE_DIR/$JAR_NAME' META-INF/build-info.properties" \
+        | sed -n 's/^build.gitSha=//p' | tr -d '\r')"
+    [[ "$FULL_SHA" =~ ^[0-9a-f]{40}$ && "$FULL_SHA" = "$HEAD_SHA"* ]] || die "回滚包提交号不匹配"
+    HEAD_MSG="回滚"
+    say "回滚到 $JAR_NAME"
+    if [ "${DRY:-}" = "1" ]; then exit 0; fi
+else
+    prepare_release
 fi
 
 # ── ④ 切换前再看一次线上 ──────────────────────────────────────────────────
@@ -273,9 +295,10 @@ if [ "$NOW" != "$BEFORE" ]; then
 fi
 ok "线上仍是出发时那一版，可以切"
 
-ssh "$HOST" "sudo install -o root -g root -m 644 /tmp/$JAR_NAME '$REMOTE_DIR/$JAR_NAME' \
-    && sudo ln -sfn '$JAR_NAME' '$LINK' \
-    && rm -f /tmp/$JAR_NAME"
+if [ "$ROLLBACK" = 0 ]; then
+    ssh "$HOST" "test ! -e '$REMOTE_DIR/$JAR_NAME' && sudo install -o root -g root -m 644 /tmp/$JAR_NAME '$REMOTE_DIR/$JAR_NAME'"
+fi
+ssh "$HOST" "sudo ln -sfn '$JAR_NAME' '$LINK'"
 ok "软链已指向 $JAR_NAME"
 
 # 留一行给下一个来部署的人看 —— 谁、什么时候、哪个提交
@@ -362,5 +385,4 @@ if ! ssh "$HOST" "cd '$REMOTE_DIR' || exit 0
 fi
 
 printf '\n\033[32m上线完成\033[0m  %s  ←  %s %s\n' "$JAR_NAME" "$HEAD_SHA" "$HEAD_MSG"
-printf '回滚：ssh %s "sudo ln -sfn %s %s && sudo systemctl restart %s"\n' \
-    "$HOST" "$(basename "$BEFORE")" "$LINK" "$SERVICE"
+printf '回滚：%s --rollback %s\n' "$0" "$APP"

@@ -26,7 +26,10 @@ def main():
     parser.add_argument('--food-jar', required=True, type=Path)
     parser.add_argument('--commerce-jar', required=True, type=Path)
     parser.add_argument('--mysql-bin', type=Path, default=Path('/opt/homebrew/opt/mysql@9.7/bin'))
+    parser.add_argument('--upgrade-clone', action='store_true', help='Apply pending FOOD migrations on the disposable clone before validation')
     args = parser.parse_args()
+    if not __debug__:
+        parser.error('Verification requires Python assertions')
     if not re.fullmatch(r'food_host_smoke(?:_[a-z0-9_]{1,32})?', args.template):
         parser.error('Only an existing local food_host_smoke test template is allowed')
     config = configparser.ConfigParser(interpolation=None)
@@ -58,7 +61,8 @@ def main():
                 process.kill()
                 process.wait()
 
-    def launch(name, jar, extra):
+    def launch(name, jar):
+        mode = 'migrate' if name == 'food' and args.upgrade_clone else 'validate'
         env = os.environ.copy()
         env.update(SPRING_DATASOURCE_URL='jdbc:mysql://127.0.0.1:3308/' + schema + '?allowPublicKeyRetrieval=true&useSSL=false',
                    SPRING_DATASOURCE_USERNAME=db.get('user', 'root'), SPRING_DATASOURCE_PASSWORD=db.get('password', ''),
@@ -73,9 +77,9 @@ def main():
                                         '--spring.autoconfigure.exclude=org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration,org.springframework.boot.data.redis.autoconfigure.DataRedisReactiveAutoConfiguration,org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration',
                                         '--shop.seed.enabled=false', '--shop.job.enabled=false',
                                         '--shop.outbox.enabled=false', '--shop.food.local-stock.enabled=true',
-                                        '--shop.food.migration.mode=validate', '--shop.commerce.migration.mode=validate',
+                                        '--shop.food.migration.mode=' + mode,
                                         '--shop.services.internal-token=${SHOP_INTERNAL_TOKEN}',
-                                        '--shop.food.scope-key=${SHOP_FOOD_SCOPE_KEY}'] + extra,
+                                        '--shop.food.scope-key=${SHOP_FOOD_SCOPE_KEY}'],
                                        env=env, stdout=output, stderr=subprocess.STDOUT)
         processes.append(process)
         deadline = time.monotonic() + 120
@@ -135,8 +139,14 @@ def main():
             subprocess.run(mysql + [schema], stdin=source, check=True)
         dump.unlink()
         print('Restore complete; starting real standalone jars (stateless internal APIs, Redis auto-configuration excluded)', flush=True)
-        process, food = launch('food', args.food_jar, ['--shop.food.enabled=true', '--shop.commerce.enabled=false'])
-        _, commerce = launch('commerce', args.commerce_jar, ['--shop.food.enabled=false', '--shop.commerce.enabled=true'])
+        history = f'`{schema}`.fnb_flyway_history'
+        if args.upgrade_clone:
+            # Require a real migration history before enabling Flyway migrate, which can otherwise baseline.
+            if not int(sql(f"SELECT COUNT(*) FROM {history} WHERE type='SQL' AND success=1")):
+                raise RuntimeError('Cannot upgrade a clone without applied FOOD migrations')
+        process, food = launch('food', args.food_jar)
+        assert sql(f'SELECT COUNT(*) FROM {history} WHERE success=0') == '0'
+        _, commerce = launch('commerce', args.commerce_jar)
         for base, health in ((food, '/actuator/health/readiness'), (commerce, '/actuator/health')):
             deadline = time.monotonic() + 30
             while call(base, health)[0] != 200:
@@ -174,7 +184,7 @@ def main():
         assert call(commerce, authority_path, authority)[0] == 404, 'Original missing identity, no fabricated mapping'
         print('Signed API and database checks passed; restarting FOOD OS process', flush=True)
         stop(process)
-        _, food = launch('food-restarted', args.food_jar, ['--shop.food.enabled=true', '--shop.commerce.enabled=false'])
+        _, food = launch('food-restarted', args.food_jar)
         assert food_call('items/create', create)['itemNo'] == item['itemNo'], 'Persisted receipt after OS restart'
         assert str(food_call('balances/get', {**query, 'itemNo': item['itemNo']})['onHand']) == '10.123456'
         print('PASS: actual FOOD/commerce jars, native clone, signed scope, stock mutation/idempotency, FOOD OS restart')

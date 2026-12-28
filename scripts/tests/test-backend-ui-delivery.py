@@ -2,6 +2,7 @@ import json
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('backend_orphan', Path(__file__).resolve().parents[1] / 'check-app-backend-orphan.py')
 module = importlib.util.module_from_spec(spec)
@@ -47,6 +48,24 @@ class DeferredBackendDeliveryTest(unittest.TestCase):
         missing = {f"{row['app']} {row['method']} {module.norm(row['path'])}" for row in data['entries']}
         self.assertEqual(len(missing), 6)
         self.assertEqual(module.read_deferred_delivery(file, 'docs/api/food-business-support.openapi.json', missing), missing)
+
+    def test_android_exits_require_production_sources_and_intact_history(self):
+        manifest = module.ROOT / "docs/api/native-android-app-exits.json"
+        data = json.loads(manifest.read_text())
+        handlers = {(method, module.norm(path)) for row in data["calls"] for method, path in row["endpoints"]}
+        historical = ("GET", module.norm("/biz/activities/{activityNo}/effect"))
+        self.assertNotIn(historical, handlers)
+        handlers.add(historical)
+        self.assertEqual(module.native_android_exits(handlers), handlers)
+        with patch.object(Path, "read_bytes", return_value=b"{}"), self.assertRaises(ValueError):
+            module.native_android_exits(handlers)
+        first = data["calls"][0]
+        for invalid in ({"source": first["source"].replace("/main/", "/test/")},
+                        {"source": "../" + first["source"]}, {"commit": "0" * 40},
+                        {"endpoints": [*first["endpoints"], first["endpoints"][0]]}):
+            altered = {**data, "calls": [{**first, **invalid}, *data["calls"][1:]]}
+            with patch.object(Path, "read_text", return_value=json.dumps(altered)), self.assertRaises(ValueError):
+                module.native_android_exits(handlers)
 
     def test_extra_manifest_contract_must_be_a_docs_api_file(self):
         with self.assertRaises(ValueError): module.published_paths('../secrets.json')

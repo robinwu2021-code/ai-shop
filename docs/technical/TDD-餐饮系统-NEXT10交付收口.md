@@ -41,7 +41,7 @@ Controller、Service/Impl、DTO/VO、Mapper沿既有餐饮包规划；不在core
 
 ```sh
 # 下列Maven命令均加 -Dmaven.repo.local=/private/tmp/food-next08c-m2，JAVA_HOME指向JDK21
-mvn -o -f backend-plugins/shop-industry-food/pom.xml verify
+mvn -o -f backend-modules/shop-industry-food/pom.xml verify
 # 通过MAVEN_OPTS传入同一私有缓存
 python3 scripts/verify-food-primary-mysql.py
 mvn -o -f backend/pom.xml -pl shop-app -am test -Dtest=FoodEmbeddedWiringTest -Dsurefire.failIfNoSpecifiedTests=false

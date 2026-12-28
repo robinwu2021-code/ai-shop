@@ -367,7 +367,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, effe
     assert.equal(createHash('sha256').update(paymentMigration).digest('hex'),
       'ca76b6512cf79c6f25fa71a4441f533e03cc609c6320611a0dcdc9634a10f745', 'V600 differs from root pin');
     if (beautySource) {
-      const observation = e.readFileSync(root + 'backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/'
+      const observation = e.readFileSync(root + 'backend-modules/shop-industry-beauty/beauty-core/src/main/resources/'
         + 'db/industry/beauty/V8__beauty_source_observation.sql');
       assert.equal(observation.length, 4582, 'V8 size differs from actual-file pin');
       assert.equal(createHash('sha256').update(observation).digest('hex'),

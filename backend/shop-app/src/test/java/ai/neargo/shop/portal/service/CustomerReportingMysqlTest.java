@@ -75,8 +75,10 @@ class CustomerReportingMysqlTest {
   }
   @Test void operatingEntityBootstrapSupportsHistoricalAndMysql9AccountCollations(){
     // Full MySQL9 historical replay normalizes legacy tables to 0900; V648 remains frozen at 520.
-    db.execute("ALTER TABLE usr_account CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
-    db.execute("ALTER TABLE mch_account CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
+    db.execute("ALTER TABLE usr_account CONVERT TO CHARACTER SET utf8mb4");
+    db.execute("ALTER TABLE mch_account CONVERT TO CHARACTER SET utf8mb4");
+    assertEquals(2,db.queryForObject("SELECT COUNT(DISTINCT table_collation) FROM information_schema.tables "
+        + "WHERE table_schema=? AND table_name IN ('usr_account','mch_account','mch_operating_entity')",Integer.class,schema));
     assertEquals("U1",reporting.operatingEntity(all,"OE0").ownerUserNo());
     assertEquals("U1",reporting.operatingEntity(one,"OE0").ownerUserNo());
     assertThrows(BizException.class,()->reporting.operatingEntity(empty,"OE0"));

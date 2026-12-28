@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 1342" width="1380" height="1342" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="支付回写   ·   从渠道成功到门店结清"><title>支付回写   ·   从渠道成功到门店结清</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 1342" width="1380" height="1342" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="支付回写   ·   从渠道成功到门店结清">
+<desc>事件推送与 Pocket 轮询可以并行。实线为请求或处理，虚线为异步消息或返回。</desc><title>支付回写   ·   从渠道成功到门店结清</title>
 <rect x="0" y="0" width="1380" height="1342" rx="0" fill="#f5f8fc" stroke="none"/>
 <text x="34" y="47" text-anchor="start" font-size="30" font-weight="750" fill="#152e49" data-max="0">支付回写   ·   从渠道成功到门店结清</text>
 <text x="35" y="80" text-anchor="start" font-size="17" font-weight="500" fill="#50657b" data-max="1260">事件推送与 Pocket 轮询可以并行。实线为请求或处理，虚线为异步消息或返回。</text>

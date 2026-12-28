@@ -77,7 +77,7 @@ upgrade checks, AC selectors, and a monotonic-revision ablation. No generic sche
 - New table: bty_source_observation (nonmonetary source facts and watermarks)
 - Future source: docs/technical/design/schema/beauty-source-observation-schema.json
 - Future generator: scripts/gen-beauty-source-observation-schema.mjs
-- Future output: backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V8__beauty_source_observation.sql
+- Future output: backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V8__beauty_source_observation.sql
 - Candidate exact UTF-8 bytes: 4582, LF, final LF included
 - Candidate SHA-256: c5b54d574624a5265366cf4bf7897ec949d107bd302f171539c461a89a9d8343
 
@@ -231,9 +231,9 @@ these are controlled local alias fixtures, not 101 real accepted purchases.
 Added planned HOST owned BeautySourceCheckoutIT.java and narrow --beauty-source mode in existing
 verify-checkout-payment.mjs. HOST uses actual member/trade/payment/beauty beans and true C session; only
 a post-owner-commit prepare response drop is injected. Real money is settled by TEST channel owner.
-No HOST result claimed yet; plugin artifacts must first be refreshed in the explicit offline cache.
+No HOST result claimed yet; business module artifacts must first be refreshed in the explicit offline cache.
 
-Checkpoint 19: offline plugin install /tmp/task58-host-plugin-install.log passed (tests skipped, no test claim).
+Checkpoint 19: offline business module install /tmp/task58-host-plugin-install.log passed (tests skipped, no test claim).
 HOST /tmp/task58-host-source-first.log executed3 but all were context errors: fixture checkoutClock and
 production beautyReceptionClock made owner ObjectProvider<Clock> ambiguous. Not business RED. Own UUID
 cleanup verified. New HOST-only TestConfiguration selects existing fixture checkoutClock as primary; no
@@ -319,9 +319,9 @@ appointment21. These are one final snapshot, not cumulative independent cases ad
 Own UUID cleanup completed for codex-beauty-jdbc-978ed4d1-83f8-49a3-a08c-a648d177f819. Fresh XML copies and
 per-file SHA256 are preserved in /tmp/task58-evidence/final-core/summary.json before ordinary tests can overwrite them.
 
-Final plugin refresh command:
+Final business module refresh command:
 ~~~sh
-JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home PATH=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin:$PATH mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-plugins/shop-industry-beauty/pom.xml install -DskipTests
+JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home PATH=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin:$PATH mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-modules/shop-industry-beauty/pom.xml install -DskipTests
 ~~~
 /tmp/task58-final-plugin-install.log: all six reactor modules BUILD SUCCESS. This is compile/package/install
 validation only. HOST and remaining finite ordinary gates are recorded below when complete.
@@ -374,19 +374,19 @@ All paths below are relative to the assigned worktree; line references are the f
 
 | Actual file:line | Read/write and ownership evidence |
 | --- | --- |
-| backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ServiceSubmissionAccess.java:39 | Current merchant/grants before owner IO; buyer() at54 resolves trusted USER or current CLAIMED guest against scoped immutable receipt. |
-| backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionQuery.java:58 | Root/context/original reception/OPEN scope hash/task/frozen definition parent checks, reused before local mutations. |
-| backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionServiceImpl.java:146 | Endpoint acceptance and selection; action receipt full-hash replay at435; scope append at476; only after durable commit may prepare. |
-| backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionServiceImpl.java:533 | GET observes only; recovery receipt at571; lease/resume at683; availability invalidation at828; current buyer recheck at855; safe projection at951. |
-| backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSourceObservation.java:91 | Claim short TX -> owner source outside TX -> completion short TX. history129/invalidateKnown145 preserve scoped canonical evidence and invalidate epoch. |
-| backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSourceObservation.java:218 | Canonical row lock, superseded higher and trusted UNKNOWN branches, monotonic highest/equal pair gates; QuantityLine301 excludes money; classify332 checks owner contract. |
-| backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSourceBinding.java:66 | Pure-local bind transaction; locked81 orders observation, sorted guards, root, sorted tasks, submission. Exact epoch/verified facts, lease/scope and quantity CAS before immutable binding/task/action/root commit. |
-| backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderBillServiceImpl.java:92 | Read-only RR local snapshot167, owner reads229 outside TX, bounded snapshot retry; nullable source sums and exact per-currency508; trace579. No payment/receipt write. |
-| backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ServiceSourceFacts.java:37 | Pure current-source money validation/dedup/gross-net-refund; canonical receipt key131. No persisted amounts. |
-| backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/mapper/BeautyMappers.java:752 | Scoped keyset100 original submission manifest; lease claim782 and finish801; local exact CAS, no port calls. |
-| backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/mapper/BeautyMappers.java:978 | allocateObservedQuantity: held+increment <= historical source_qty AND current netQuantity AND exact READY epoch/highest=verified pair. |
-| backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/mapper/BeautyMappers.java:1210 | Canonical index reads/row lock; completion1239 writes explicit NULL fields under identity+version CAS. |
-| backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySourceConfiguration.java:34 | Concrete DAG: observation/access/query/binding/submission/bill, primary named TX manager and reception Clock; lazy optional CheckoutPort. No future providers or OfflineReceiptPort write dependency. |
+| backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ServiceSubmissionAccess.java:39 | Current merchant/grants before owner IO; buyer() at54 resolves trusted USER or current CLAIMED guest against scoped immutable receipt. |
+| backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionQuery.java:58 | Root/context/original reception/OPEN scope hash/task/frozen definition parent checks, reused before local mutations. |
+| backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionServiceImpl.java:146 | Endpoint acceptance and selection; action receipt full-hash replay at435; scope append at476; only after durable commit may prepare. |
+| backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionServiceImpl.java:533 | GET observes only; recovery receipt at571; lease/resume at683; availability invalidation at828; current buyer recheck at855; safe projection at951. |
+| backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSourceObservation.java:91 | Claim short TX -> owner source outside TX -> completion short TX. history129/invalidateKnown145 preserve scoped canonical evidence and invalidate epoch. |
+| backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSourceObservation.java:218 | Canonical row lock, superseded higher and trusted UNKNOWN branches, monotonic highest/equal pair gates; QuantityLine301 excludes money; classify332 checks owner contract. |
+| backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSourceBinding.java:66 | Pure-local bind transaction; locked81 orders observation, sorted guards, root, sorted tasks, submission. Exact epoch/verified facts, lease/scope and quantity CAS before immutable binding/task/action/root commit. |
+| backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderBillServiceImpl.java:92 | Read-only RR local snapshot167, owner reads229 outside TX, bounded snapshot retry; nullable source sums and exact per-currency508; trace579. No payment/receipt write. |
+| backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ServiceSourceFacts.java:37 | Pure current-source money validation/dedup/gross-net-refund; canonical receipt key131. No persisted amounts. |
+| backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/mapper/BeautyMappers.java:752 | Scoped keyset100 original submission manifest; lease claim782 and finish801; local exact CAS, no port calls. |
+| backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/mapper/BeautyMappers.java:978 | allocateObservedQuantity: held+increment <= historical source_qty AND current netQuantity AND exact READY epoch/highest=verified pair. |
+| backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/mapper/BeautyMappers.java:1210 | Canonical index reads/row lock; completion1239 writes explicit NULL fields under identity+version CAS. |
+| backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySourceConfiguration.java:34 | Concrete DAG: observation/access/query/binding/submission/bill, primary named TX manager and reception Clock; lazy optional CheckoutPort. No future providers or OfflineReceiptPort write dependency. |
 
 The actual shared owner methods/versions audited in design remain unchanged. Beauty calls prepare/readQuote/findOperation/
 source only; the HOST test calls existing C HTTP for confirm/place/pay and B HTTP for cash. No beauty code calls
@@ -409,9 +409,9 @@ Task58 product and includes the actual shared owner UNKNOWN assertion added to t
 are archived at /tmp/task58-evidence/final-host/summary.json. Only an isolated V538 structural fixture plus exact
 V539/V540 and official beauty V1-V8 migration is claimed; it is not a replay of every platform historical migration.
 
-Ordinary plugin gates used:
+Ordinary business module gates used:
 ~~~sh
-JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home PATH=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin:$PATH mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-plugins/shop-industry-beauty/pom.xml test -Dtest=BeautyCheckExpressionTest,BeautyPersistenceWiringTest,BeautyWriteGuardHostWiringTest,BeautyConditionalWiringTest,BeautySourceWiringTest,BeautyArchitectureTest,BeautyWebIsolationTest,BookingProtocolContractTest,BookingServerWiringTest -Dsurefire.failIfNoSpecifiedTests=false
+JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home PATH=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin:$PATH mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-modules/shop-industry-beauty/pom.xml test -Dtest=BeautyCheckExpressionTest,BeautyPersistenceWiringTest,BeautyWriteGuardHostWiringTest,BeautyConditionalWiringTest,BeautySourceWiringTest,BeautyArchitectureTest,BeautyWebIsolationTest,BookingProtocolContractTest,BookingServerWiringTest -Dsurefire.failIfNoSpecifiedTests=false
 ~~~
 /tmp/task58-final-plugin-gates.log: core25, web4, channel1, architecture13 pass. Two BookingServerWiringTest
 context assertions failed because its existing explicit mapper-mock list omitted the newly required observation
@@ -420,9 +420,9 @@ prospective-owned fixture now includes observation/guard/tradeBinding mappers an
 manager mock transactionManager to match the actual qualifier. It does not inject a fake CheckoutPort/provider.
 Only those two cases were rerun:
 ~~~sh
-JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home PATH=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin:$PATH mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-plugins/shop-industry-beauty/pom.xml -pl beauty-server -am test -Dtest=BookingServerWiringTest -Dsurefire.failIfNoSpecifiedTests=false
+JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home PATH=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin:$PATH mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-modules/shop-industry-beauty/pom.xml -pl beauty-server -am test -Dtest=BookingServerWiringTest -Dsurefire.failIfNoSpecifiedTests=false
 ~~~
-/tmp/task58-server-wiring-green.log: 2/0/0/0, BUILD SUCCESS. Final selected plugin gate cases total45 with no
+/tmp/task58-server-wiring-green.log: 2/0/0/0, BUILD SUCCESS. Final selected business module gate cases total45 with no
 failures/errors/skips; they include one wiring case also present in native92 and are not summed as unique business AC.
 No further native rerun was needed: post-core changes only wrapped test SQL literals/extracted an identical taskNo
 local and updated this ordinary wiring fixture; product bytes were unchanged.
@@ -443,7 +443,7 @@ Generators/checks actually run after implementation:
 - `python3 scripts/gen-beauty-database-design.py --check`: PASS (41 table designs/10 generated files current).
 - `node scripts/gen-beauty-source-observation-schema.mjs --check`: PASS, exact frozen V8.
 - `node scripts/check-sql-portability.mjs --check`: PASS, 162 historical hits/51 files/54 known entries, no new hit;
-  /tmp/task58-final-sql.log. This global script scans backend, not plugins.
+  /tmp/task58-final-sql.log. This global script scans backend, not business modules.
 - `/tmp/task58-targeted-sql-portability.mjs` uses the unchanged 10 original rules and masking on actual
   BeautyMappers.java and V8 SQL, zero baseline exemptions, and fails on any hit: 0 hits, exit0,
   /tmp/task58-targeted-sql-final.log. Initial temporary adaptation incorrectly compared this reduced target set
@@ -494,54 +494,54 @@ provider or second ledger has been added.
 ~~~text
 .superpowers/sdd/beauty-backend/task-58-design.md
 .superpowers/sdd/beauty-backend/task-58-report.md
-backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/BusinessTraceVO.java
-backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/CurrencyBillVO.java
-backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/ReceiptSummaryVO.java
-backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/RecoverSubmissionReq.java
-backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/RecoveryRequestVO.java
-backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/ServiceSubmissionVO.java
-backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/SourceBillVO.java
-backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/SourceObservationVO.java
-backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/SubmissionTaskVO.java
-backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/SubmitServicesReq.java
-backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/WorkOrderBillVO.java
-backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/service/ServiceSubmissionService.java
-backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/service/WorkOrderBillService.java
-backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/service/WorkOrderService.java
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyAppointmentConfiguration.java
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyCheckExpression.java
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyDataScopeRegistration.java
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyPersistenceConfiguration.java
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyReceptionConfiguration.java
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySchemaReady.java
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySchemaValidator.java
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySourceConfiguration.java
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyWriteGuardConfiguration.java
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/entity/BtySourceObservation.java
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/mapper/BeautyMappers.java
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ServiceSourceFacts.java
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ServiceSubmissionAccess.java
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceOperationQueryServiceImpl.java
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceOperationRecoveryServiceImpl.java
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSourceBinding.java
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSourceObservation.java
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionQuery.java
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionServiceImpl.java
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderBillServiceImpl.java
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderQuery.java
-backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderServiceImpl.java
-backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V8__beauty_source_observation.sql
-backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/config/BeautyCheckExpressionTest.java
-backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautyExecutionFixture.java
-backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautyPersistenceWiringTest.java
-backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautySchemaMigrationIT.java
-backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautySourceWiringTest.java
-backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautyWriteGuardHostWiringTest.java
-backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ServiceSourceObservationIT.java
-backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ServiceSubmissionIT.java
-backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/SourceFixture.java
-backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/WorkOrderBillIT.java
-backend-plugins/shop-industry-beauty/beauty-server/src/test/java/ai/neargo/shop/beauty/scenario/BookingServerWiringTest.java
+backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/BusinessTraceVO.java
+backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/CurrencyBillVO.java
+backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/ReceiptSummaryVO.java
+backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/RecoverSubmissionReq.java
+backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/RecoveryRequestVO.java
+backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/ServiceSubmissionVO.java
+backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/SourceBillVO.java
+backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/SourceObservationVO.java
+backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/SubmissionTaskVO.java
+backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/SubmitServicesReq.java
+backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/WorkOrderBillVO.java
+backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/service/ServiceSubmissionService.java
+backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/service/WorkOrderBillService.java
+backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/service/WorkOrderService.java
+backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyAppointmentConfiguration.java
+backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyCheckExpression.java
+backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyDataScopeRegistration.java
+backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyPersistenceConfiguration.java
+backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyReceptionConfiguration.java
+backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySchemaReady.java
+backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySchemaValidator.java
+backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySourceConfiguration.java
+backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyWriteGuardConfiguration.java
+backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/entity/BtySourceObservation.java
+backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/mapper/BeautyMappers.java
+backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ServiceSourceFacts.java
+backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ServiceSubmissionAccess.java
+backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceOperationQueryServiceImpl.java
+backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceOperationRecoveryServiceImpl.java
+backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSourceBinding.java
+backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSourceObservation.java
+backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionQuery.java
+backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionServiceImpl.java
+backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderBillServiceImpl.java
+backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderQuery.java
+backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderServiceImpl.java
+backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V8__beauty_source_observation.sql
+backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/config/BeautyCheckExpressionTest.java
+backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautyExecutionFixture.java
+backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautyPersistenceWiringTest.java
+backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautySchemaMigrationIT.java
+backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautySourceWiringTest.java
+backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautyWriteGuardHostWiringTest.java
+backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ServiceSourceObservationIT.java
+backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ServiceSubmissionIT.java
+backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/SourceFixture.java
+backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/WorkOrderBillIT.java
+backend-modules/shop-industry-beauty/beauty-server/src/test/java/ai/neargo/shop/beauty/scenario/BookingServerWiringTest.java
 backend/shop-app/src/main/resources/i18n/messages.properties
 backend/shop-app/src/main/resources/i18n/messages_ar.properties
 backend/shop-app/src/main/resources/i18n/messages_en.properties
@@ -575,7 +575,7 @@ BLOCKED=incomplete is superseded by root's review ruling.
 
 ### Per-finding changes and focused evidence
 
-All source paths below share backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/;
+All source paths below share backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/;
 test paths share the corresponding src/test/java/ai/neargo/shop/beauty/scenario/ directory.
 
 | Finding | Actual correction | Actual native selector and assertions |
@@ -627,7 +627,7 @@ codex-beauty-jdbc-37d66ab4-6e5a-49c6-8e03-3e8c2f544bb0.
 One remaining125-character test SQL literal was then wrapped into two concatenated identical literals; no runtime
 SQL/expectation/product behavior changed. Final compile command:
 ~~~sh
-JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home PATH=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin:$PATH mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-plugins/shop-industry-beauty/pom.xml -pl beauty-core -am test-compile -DskipTests
+JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home PATH=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin:$PATH mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-modules/shop-industry-beauty/pom.xml -pl beauty-core -am test-compile -DskipTests
 ~~~
 /tmp/task58-r1-final-compile.log: BUILD SUCCESS, exit0; compile-only, not another test execution.
 
@@ -674,7 +674,7 @@ at MemberGuestRegistrationServiceImpl.java:181–187, reached through get at97 a
 at62 / ReceptionIdentity.guest at24. Treating it as checkout availability improperly completed the lease to
 SOURCE_PENDING/SOURCE_UNKNOWN and returned a normal view.
 
-In backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/
+In backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/
 ServiceSubmissionServiceImpl.java:780, NOT_FOUND normalization now surrounds only owner.findOperation for the
 original operation. That exact absence still invalidates the known canonical observation and completes the lease
 as SOURCE_PENDING/SOURCE_UNKNOWN. The existing original readQuote handling is retained. The outer catch at837
@@ -729,7 +729,7 @@ These are four unique focused cases; the two RED cases are not added again to th
 After GREEN, one124-character test SQL literal was split into identical concatenated literals, with no SQL,
 expectation or production behavior change. Final compile-only command:
 ~~~sh
-JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home PATH=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin:$PATH mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-plugins/shop-industry-beauty/pom.xml -pl beauty-core -am test-compile -DskipTests
+JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home PATH=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin:$PATH mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-modules/shop-industry-beauty/pom.xml -pl beauty-core -am test-compile -DskipTests
 ~~~
 /tmp/task58-r2-compile.log: exit0, BUILD SUCCESS; no additional test execution is claimed.
 Scoped checks: python3 scripts/gen-beauty-java-method-design.py --check PASS;

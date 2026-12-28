@@ -75,9 +75,9 @@ Round1 exact changed source paths (7 existing +1 newly released test; overall ro
 
 | Path | Change |
 |---|---|
-| `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySchemaValidator.java` | Literal-preserving trigger token comparison |
-| `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionServiceImpl.java` | CREATED MANUAL_PREPARE source-facts gate before new recovery acceptance |
-| `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/config/BeautySchemaValidatorTest.java` | New focused actual startup-comparison regression |
+| `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySchemaValidator.java` | Literal-preserving trigger token comparison |
+| `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionServiceImpl.java` | CREATED MANUAL_PREPARE source-facts gate before new recovery acceptance |
+| `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/config/BeautySchemaValidatorTest.java` | New focused actual startup-comparison regression |
 | `backend/shop-app/src/test/java/ai/neargo/shop/scenario/ManualSourceBindingIT.java` | Genuine recovery controls/negatives and bounded live trigger drift |
 | `scripts/gen-beauty-manual-source-observation-schema.mjs` | Closed intended trigger grammar |
 | `scripts/tests/beauty-manual-source-observation-schema.test.mjs` | Comma-FROM/statement rejection and byte-identical output |

@@ -11,6 +11,7 @@ export interface BackendStaff {
   realName: string;
   roles?: string[];
   perms?: string[];
+  businessModules?: string[];
   status?: string;
   /**
    * 数据域（2026-08-11 后端补上）。空 = 不限定。
@@ -92,7 +93,7 @@ function mapLogin(raw: BackendLogin, username = ""): LoginResp {
   };
   return {
     username: staff?.username ?? username,
-    role: toOpsRole(staff?.roles?.[0]), token: raw?.token ?? "", perms: staff?.perms ?? [],
+    role: toOpsRole(staff?.roles?.[0]), token: raw?.token ?? "", perms: staff?.perms ?? [], businessModules: staff?.businessModules,
     merchantNo: staff?.merchantNo, communityNo: staff?.communityNo, pickupNo: staff?.pickupNo,
     mustChangePassword: staff?.mustChangePassword === true,
   };
@@ -120,6 +121,7 @@ export async function verifySharedOpsToken(token: string) {
     throw new Error("Unable to verify the shared operations session. Please retry.");
   }
   return {
+    businessModules: staff.businessModules,
     token, username: staff.username, role: toOpsRole(staff.roles[0]),
     perms: Array.isArray(staff.perms) ? staff.perms.filter((p): p is string => typeof p === "string") : [],
     merchantNo: staff.merchantNo, communityNo: staff.communityNo, pickupNo: staff.pickupNo,
@@ -155,7 +157,7 @@ export const dashboardHttp: DashboardApi = {
       role: toOpsRole(staff?.roles?.[0]),
       // me 不换发 token —— 调用方保留手里那张
       token: "",
-      perms: staff?.perms ?? [],
+      perms: staff?.perms ?? [], businessModules: staff?.businessModules,
       merchantNo: staff?.merchantNo,
       communityNo: staff?.communityNo,
       pickupNo: staff?.pickupNo,

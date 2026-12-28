@@ -339,7 +339,7 @@ METERED 费率段连续性；Bundle 三形态。
 
 **闸门**：
 1. `-Pcore-only` 三行业场景全绿（一套库为真的唯一硬判据）；
-2. ArchUnit：`product.domain.**` 禁 import 框架与 BaseEntity；基座禁 import 行业包；系统代码禁读 attributes；
+2. ArchUnit：`product.domain.**` 禁 import 框架与 BaseEntity；基座禁 import 业务模块；系统代码禁读 attributes；
 3. form-schema 契约测试：字段集与 SaveCommand 一致（前后端分岔唯一防线）；
 4. 反向验证：撤掉任一新判定（能力拒收、quota 条件 UPDATE、resolve），对应用例必须变红且点名正确；
 5. pre-push 既有闸：权限矩阵逐格、界面清单、`vue-tsc`。

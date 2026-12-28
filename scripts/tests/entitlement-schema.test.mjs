@@ -1,3 +1,4 @@
+import { waitForMysql } from './mysql-ready.mjs';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -11,17 +12,7 @@ test('target schema enforces daily quota, tenant uniqueness, conditional holds a
     docker(['run', '--detach', '--name', name, '--network', 'none', '--tmpfs', '/var/lib/mysql',
         '--env', 'MYSQL_ALLOW_EMPTY_PASSWORD=yes', '--env', 'MYSQL_DATABASE=entitlement_test', 'mysql:9.7.2']);
     try {
-        let ready = false;
-        for (let attempt = 0; attempt < 60; attempt++) {
-            try {
-                docker(['exec', name, 'mysql', '-uroot', '-N', 'entitlement_test', '-e', 'SELECT 1']);
-                ready = true;
-                break;
-            } catch {
-                await new Promise(resolve => setTimeout(resolve, 500));
-            }
-        }
-        assert.ok(ready, 'isolated database did not become ready');
+        await waitForMysql(name, 'entitlement_test');
         const sql = (value, database = 'entitlement_test') => execFileSync('docker', ['exec', '-i', name, 'mysql', '-uroot', '-N',
             database], { input: value, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
         for (const owner of ['core', 'pay']) {
@@ -83,6 +74,11 @@ test('target schema enforces daily quota, tenant uniqueness, conditional holds a
             + 'V499__stored_value_total_balance_bound.sql', import.meta.url), 'utf8'), 'stored_value_credit_fixture');
         sql(readFileSync(new URL('../../backend/shop-app/src/main/resources/db/migration/'
             + 'V501__stored_value_receipt_lifecycle.sql', import.meta.url), 'utf8'), 'stored_value_credit_fixture');
+        // 活动权益的整退合同同时扩展凭证与对账单。用原迁移验证，不改写 DDL。
+        for (const migration of ['V535__store_stored_value_statements.sql', 'V712__stored_value_whole_refund.sql']) {
+            sql(readFileSync(new URL(`../../backend/shop-app/src/main/resources/db/migration/${migration}`,
+                import.meta.url), 'utf8'), 'stored_value_credit_fixture');
+        }
         sql('CREATE DATABASE recharge_source_fixture');
         sql(readFileSync(new URL('../../backend/shop-app/src/main/resources/db/migration/'
             + 'V500__recharge_source_intent.sql', import.meta.url), 'utf8'), 'recharge_source_fixture');
@@ -94,6 +90,13 @@ test('target schema enforces daily quota, tenant uniqueness, conditional holds a
             const columns = database => sql(`SELECT column_name,column_type,is_nullable FROM information_schema.columns
                 WHERE table_schema='${database}' AND table_name='${table}' ORDER BY ordinal_position`);
             assert.equal(columns('stored_value_credit_fixture'), columns('entitlement_test'), table);
+        }
+        for (const database of ['stored_value_credit_fixture', 'entitlement_test']) {
+            const refund = `INSERT INTO sv_voucher(tenant_no,voucher_no,account_no,account_seq,biz_type,biz_no,
+                payload_hash,principal_delta,bonus_delta,after_principal_minor,after_bonus_minor,occurred_at,
+                created_at,updated_at,created_by,updated_by) VALUES ('MAIN','v1','a1',1,'REFUND','r1',
+                REPEAT('a',64),1,0,1,0,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),'TEST','TEST')`;
+            assert.throws(() => sql(refund, database), /ck_sv_refund_origin/, database);
         }
         const credentialAudit = "created_at,updated_at,created_by,updated_by";
         sql(`INSERT INTO ent_code_token(tenant_no,token_hash,instance_no,user_no,entity_no,request_key_hash,`

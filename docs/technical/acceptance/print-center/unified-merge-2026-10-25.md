@@ -54,7 +54,7 @@
 
 ### 后端集中命令
 
-临时聚合POM包含本工作区的backend与backend-plugins/shop-industry-food；使用JDK21，餐饮HTTP用例需要本机临时端口。
+临时聚合POM包含本工作区的backend与backend-modules/shop-industry-food；使用JDK21，餐饮HTTP用例需要本机临时端口。
 
 ```sh
 mvn -o -f /tmp/print-unified-reactor-pom.xml -P '!food-embedded' \

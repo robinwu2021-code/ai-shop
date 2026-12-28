@@ -38,6 +38,7 @@ import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 // DDL 解析只有一份 —— 见 ddl.mjs 的文件头「为什么必须只有一份」
+import { assertScanScope, backendModules } from "./lib/backend-modules.mjs";
 import { readSchema, MIGRATION_DIR, INVENTORY_MIGRATION_DIR } from "./lib/ddl.mjs";
 
 /**
@@ -71,6 +72,8 @@ export const FIELDS = [
   // PairedTransferService.View) expose strings; no finite TypeScript declaration exists in any client.
   // Booking/command/schedule domains are server-owned protocols. Register the backend domains without
   // inventing a client type or equating paired transfers to the four-state ordinary TransferStatus.
+  // 参与活动的预留状态只在服务端流转，另由 enum-fields 校验 Mapper 的转换条件。
+  { concept: "活动额度预留状态", field: "pmt_reservation.status", backend: { ddl: ["pmt_reservation", "status"] }, clients: [] },
   { concept: "跨账本成对调拨状态", field: "inv_paired_transfer.status", backend: { ddl: ["inv_paired_transfer", "status"] }, clients: [] },
   { concept: "访客登记认领状态", field: "mbr_guest_registration.state", backend: { ddl: ["mbr_guest_registration", "state"] }, clients: [] },
   { concept: "资源持有过期协议", field: "mch_booking_hold.expiration_policy", backend: { ddl: ["mch_booking_hold", "expiration_policy"] }, clients: [] },
@@ -283,7 +286,7 @@ export const FIELDS = [
     concept: "供应商收款账户的状态",
     field: "mch_payout_account.status",
     backend: {
-      javaConst: "shop-merchant/src/main/java/ai/neargo/shop/merchant/entity/MchPayoutAccount.java",
+      javaConst: "shop-merchant/src/main/java/ai/neargo/shop/merchant/paymerchant/entity/MchPayoutAccount.java",
       only: ["PENDING", "ACTIVE", "REJECTED", "DISABLED"],
     },
     clients: [
@@ -294,7 +297,7 @@ export const FIELDS = [
     concept: "供应商收款账户的形态",
     field: "mch_payout_account.account_type",
     backend: {
-      javaConst: "shop-merchant/src/main/java/ai/neargo/shop/merchant/entity/MchPayoutAccount.java",
+      javaConst: "shop-merchant/src/main/java/ai/neargo/shop/merchant/paymerchant/entity/MchPayoutAccount.java",
       only: ["PERSONAL_BANK_CARD", "CORPORATE"],
     },
     clients: [
@@ -833,6 +836,19 @@ function javaConstValues(rel, only) {
   const out = [];
   for (const m of src.matchAll(/static final String \w+\s*=\s*"([A-Z][A-Z0-9_]*)"/g)) {
     out.push(m[1]);
+  }
+  // 契约可以直接引用另一模块的实体或接口常量，按全限定类名解析真实值。
+  const references = /static final String \w+\s*=\s*((?:\w+\.)+\w+)\.(\w+)\s*;/g;
+  for (const [, owner, name] of src.matchAll(references)) {
+    const backend = join(ROOT, "backend");
+    const sources = assertScanScope(backendModules(backend))
+      .map((mod) => join(backend, mod, "src/main/java", ...owner.split(".")) + ".java")
+      .filter(existsSync);
+    if (sources.length !== 1) throw new Error("不能唯一定位常量类 " + owner);
+    const constant = new RegExp('\\bString\\s+' + name + '\\s*=\\s*"([A-Z][A-Z0-9_]*)"\\s*;');
+    const value = readFileSync(sources[0], "utf8").match(constant)?.[1];
+    if (!value) throw new Error("不能解析常量 " + owner + "." + name);
+    out.push(value);
   }
   return only ? out.filter((v) => only.includes(v)) : out;
 }

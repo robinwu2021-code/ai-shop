@@ -10,21 +10,29 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 
 class InventoryFlywayDataSourceTest {
+    private static String legacyCollation() throws Exception {
+        var resource = new org.springframework.core.io.ClassPathResource("db/inventory/V17__execution_stock_retention.sql");
+        var sql = resource.getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        var table = java.util.regex.Pattern.compile("DEFAULT CHARSET=utf8mb4 COLLATE=(\\w+)").matcher(sql);
+        assertThat(table.find()).isTrue();
+        return table.group(1);
+    }
+
     @Test
-    void onlySqlCollationTokensChangeWhileQuotedTextAndCommentsRemainIntact() {
-        String sql = "-- COLLATE utf8mb4_uca1400_ai_ci\n"
-                + "CREATE TABLE `COLLATE utf8mb4_uca1400_ai_ci` ("
-                + "s VARCHAR(32) COLLATE utf8mb4_uca1400_ai_ci "
-                + "COMMENT 'it''s COLLATE utf8mb4_uca1400_ai_ci', "
-                + "t VARCHAR(32) COMMENT \"COLLATE utf8mb4_uca1400_ai_ci\") "
-                + "/* COLLATE=utf8mb4_uca1400_ai_ci */ COLLATE=utf8mb4_uca1400_ai_ci;";
-        assertThat(InventoryFlywayDataSource.rewrite(sql)).isEqualTo(sql
-                .replace("s VARCHAR(32) COLLATE utf8mb4_uca1400_ai_ci", "s VARCHAR(32) COLLATE utf8mb4_unicode_520_ci")
-                .replace("*/ COLLATE=utf8mb4_uca1400_ai_ci", "*/ COLLATE=utf8mb4_unicode_520_ci"));
-        assertThat(InventoryFlywayDataSource.rewrite("SELECT 'escaped \\' COLLATE utf8mb4_uca1400_ai_ci'"))
-                .isEqualTo("SELECT 'escaped \\' COLLATE utf8mb4_uca1400_ai_ci'");
-        assertThat(InventoryFlywayDataSource.rewrite("ALTER TABLE x COLLATE utf8mb4_uca1400_ai_ci_suffix"))
-                .endsWith("utf8mb4_uca1400_ai_ci_suffix");
+    void onlySqlCollationTokensChangeWhileQuotedTextAndCommentsRemainIntact() throws Exception {
+        String legacy = legacyCollation();
+        String template = "-- COLLATE %1$s\nCREATE TABLE `COLLATE %1$s` ("
+                + "s VARCHAR(32) COLLATE %2$s COMMENT 'it''s COLLATE %1$s', "
+                + "t VARCHAR(32) COMMENT \"COLLATE %1$s\") /* COLLATE=%1$s */ COLLATE=%2$s;";
+        assertThat(InventoryFlywayDataSource.rewrite(template.formatted(legacy, legacy)))
+                .isEqualTo(template.formatted(legacy, "utf8mb4_unicode_520_ci"));
+        for (String unchanged : new String[] {
+                "SELECT 'escaped \\' COLLATE " + legacy + "'",
+                "ALTER TABLE x COLLATE " + legacy + "_suffix",
+                "ALTER TABLE x COLLATE utf8mb4_bin"
+        }) {
+            assertThat(InventoryFlywayDataSource.rewrite(unchanged)).isEqualTo(unchanged);
+        }
     }
 
     @Test
@@ -39,7 +47,7 @@ class InventoryFlywayDataSourceTest {
         when(meta.getDatabaseProductVersion()).thenReturn("9.7.2");
         when(raw.createStatement()).thenReturn(statement);
         Connection migrated = new InventoryFlywayDataSource(source).getConnection();
-        String original = "ALTER TABLE x COLLATE=utf8mb4_uca1400_ai_ci";
+        String original = "ALTER TABLE x COLLATE=" + legacyCollation();
         String expected = "ALTER TABLE x COLLATE=utf8mb4_unicode_520_ci";
         migrated.createStatement().execute(original);
         migrated.createStatement().addBatch(original);

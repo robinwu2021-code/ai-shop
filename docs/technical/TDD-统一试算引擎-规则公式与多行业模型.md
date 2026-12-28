@@ -23,7 +23,7 @@
 
 ![多行业试算引擎类图](./diagrams/unified-pricing-class-model.svg)
 
-图中为目标类关系，不是现有已实现类。Java类放原有common.pricing、trade.service/impl与spi体系；行业适配实现留在各行业包，核心不依赖Food实体。ClientPricingRuntime为未来前端独立运行时，遵从规则规范，不是Java接口的浏览器继承类。
+图中为目标类关系，不是现有已实现类。Java类放原有common.pricing、trade.service/impl与spi体系；行业适配实现留在各业务模块，核心不依赖Food实体。ClientPricingRuntime为未来前端独立运行时，遵从规则规范，不是Java接口的浏览器继承类。
 
 | 行业 | 行业适配器提供 | 通用内核不关心 |
 |---|---|---|

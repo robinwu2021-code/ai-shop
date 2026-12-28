@@ -428,122 +428,122 @@
 
 ## 餐饮（29）
 
-网关判权：网关放行，登录由业务层判 29。构建：插件 shop-industry-food 29。生产：未部署 29。
+网关判权：网关放行，登录由业务层判 29。构建：业务模块 shop-industry-food 29。生产：未部署 29。
 
 ### x/food/batches（2）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/mp/x/food/batches/{batchNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpOrderBatchController |
-| POST | `/mp/x/food/batches/{batchNo}/settlements` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpSettlementController |
+| GET | `/mp/x/food/batches/{batchNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpOrderBatchController |
+| POST | `/mp/x/food/batches/{batchNo}/settlements` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpSettlementController |
 
 ### x/food/carts（5）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/mp/x/food/carts/{cartNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpCartController |
-| GET | `/mp/x/food/carts/{cartNo}/delivery` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningDeliveryController |
-| PUT | `/mp/x/food/carts/{cartNo}/delivery` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningDeliveryController |
-| PUT | `/mp/x/food/carts/{cartNo}/lines/{sourceLineRef}` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpCartController |
-| POST | `/mp/x/food/carts/{cartNo}/lines/{sourceLineRef}:archive` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpCartController |
+| GET | `/mp/x/food/carts/{cartNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpCartController |
+| GET | `/mp/x/food/carts/{cartNo}/delivery` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpDiningDeliveryController |
+| PUT | `/mp/x/food/carts/{cartNo}/delivery` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpDiningDeliveryController |
+| PUT | `/mp/x/food/carts/{cartNo}/lines/{sourceLineRef}` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpCartController |
+| POST | `/mp/x/food/carts/{cartNo}/lines/{sourceLineRef}:archive` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpCartController |
 
 ### x/food/catalog（1）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/mp/x/food/catalog` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpCatalogController |
+| GET | `/mp/x/food/catalog` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpCatalogController |
 
 ### x/food/quotes（2）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/mp/x/food/quotes/{quoteNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningPricingController |
-| POST | `/mp/x/food/quotes/{quoteNo}:confirm` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningPricingController |
+| GET | `/mp/x/food/quotes/{quoteNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpDiningPricingController |
+| POST | `/mp/x/food/quotes/{quoteNo}:confirm` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpDiningPricingController |
 
 ### x/food/returns（2）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/mp/x/food/returns/{returnNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningReturnController |
-| POST | `/mp/x/food/returns/{returnNo}:cancel` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningReturnController |
+| GET | `/mp/x/food/returns/{returnNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpDiningReturnController |
+| POST | `/mp/x/food/returns/{returnNo}:cancel` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpDiningReturnController |
 
 ### x/food/sessions（2）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| POST | `/mp/x/food/sessions` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningSessionController |
-| POST | `/mp/x/food/sessions/{sessionNo}:end` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningSessionController |
+| POST | `/mp/x/food/sessions` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpDiningSessionController |
+| POST | `/mp/x/food/sessions/{sessionNo}:end` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpDiningSessionController |
 
 ### x/food/settlements（4）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/mp/x/food/settlements/{settlementNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpSettlementController |
-| POST | `/mp/x/food/settlements/{settlementNo}:cancel` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpSettlementController |
-| POST | `/mp/x/food/settlements/{settlementNo}:finalize` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpSettlementController |
-| POST | `/mp/x/food/settlements/{settlementNo}:pay` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpSettlementController |
+| GET | `/mp/x/food/settlements/{settlementNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpSettlementController |
+| POST | `/mp/x/food/settlements/{settlementNo}:cancel` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpSettlementController |
+| POST | `/mp/x/food/settlements/{settlementNo}:finalize` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpSettlementController |
+| POST | `/mp/x/food/settlements/{settlementNo}:pay` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpSettlementController |
 
 ### x/food/stores（11）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| POST | `/mp/x/food/stores/{storeNo}/batches` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpOrderBatchController |
-| POST | `/mp/x/food/stores/{storeNo}/carts` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpCartController |
-| POST | `/mp/x/food/stores/{storeNo}/dining-device-sessions` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningDeviceSessionController |
-| POST | `/mp/x/food/stores/{storeNo}/offline-drafts/capture` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpOfflineDraftController |
-| POST | `/mp/x/food/stores/{storeNo}/offline-drafts/challenge` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpOfflineDraftController |
-| POST | `/mp/x/food/stores/{storeNo}/offline-drafts/enroll` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpOfflineDraftController |
-| POST | `/mp/x/food/stores/{storeNo}/offline-drafts/lease` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpOfflineDraftController |
-| POST | `/mp/x/food/stores/{storeNo}/offline-drafts/replay` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpOfflineDraftController |
-| POST | `/mp/x/food/stores/{storeNo}/offline-drafts/state` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpOfflineDraftController |
-| POST | `/mp/x/food/stores/{storeNo}/quotes` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningPricingController |
-| POST | `/mp/x/food/stores/{storeNo}/returns` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningReturnController |
+| POST | `/mp/x/food/stores/{storeNo}/batches` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpOrderBatchController |
+| POST | `/mp/x/food/stores/{storeNo}/carts` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpCartController |
+| POST | `/mp/x/food/stores/{storeNo}/dining-device-sessions` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpDiningDeviceSessionController |
+| POST | `/mp/x/food/stores/{storeNo}/offline-drafts/capture` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpOfflineDraftController |
+| POST | `/mp/x/food/stores/{storeNo}/offline-drafts/challenge` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpOfflineDraftController |
+| POST | `/mp/x/food/stores/{storeNo}/offline-drafts/enroll` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpOfflineDraftController |
+| POST | `/mp/x/food/stores/{storeNo}/offline-drafts/lease` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpOfflineDraftController |
+| POST | `/mp/x/food/stores/{storeNo}/offline-drafts/replay` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpOfflineDraftController |
+| POST | `/mp/x/food/stores/{storeNo}/offline-drafts/state` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpOfflineDraftController |
+| POST | `/mp/x/food/stores/{storeNo}/quotes` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpDiningPricingController |
+| POST | `/mp/x/food/stores/{storeNo}/returns` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-food | 未部署 | MpDiningReturnController |
 
 ## 服务业（12）
 
-网关判权：网关放行，登录由业务层判 12。构建：插件 shop-industry-beauty 12。生产：未部署 12。
+网关判权：网关放行，登录由业务层判 12。构建：业务模块 shop-industry-beauty 12。生产：未部署 12。
 
 ### x/beauty/appointments（7）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/mp/x/beauty/appointments` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-| POST | `/mp/x/beauty/appointments` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-| POST | `/mp/x/beauty/appointments/previews` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-| GET | `/mp/x/beauty/appointments/{appointmentNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-| POST | `/mp/x/beauty/appointments/{appointmentNo}/cancellations` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-| POST | `/mp/x/beauty/appointments/{appointmentNo}/changes` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-| POST | `/mp/x/beauty/appointments/{appointmentNo}/changes/previews` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+| GET | `/mp/x/beauty/appointments` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-beauty | 未部署 | MpAppointmentController |
+| POST | `/mp/x/beauty/appointments` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-beauty | 未部署 | MpAppointmentController |
+| POST | `/mp/x/beauty/appointments/previews` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-beauty | 未部署 | MpAppointmentController |
+| GET | `/mp/x/beauty/appointments/{appointmentNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-beauty | 未部署 | MpAppointmentController |
+| POST | `/mp/x/beauty/appointments/{appointmentNo}/cancellations` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-beauty | 未部署 | MpAppointmentController |
+| POST | `/mp/x/beauty/appointments/{appointmentNo}/changes` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-beauty | 未部署 | MpAppointmentController |
+| POST | `/mp/x/beauty/appointments/{appointmentNo}/changes/previews` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-beauty | 未部署 | MpAppointmentController |
 
 ### x/beauty/arrivals（1）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| POST | `/mp/x/beauty/arrivals` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpReceptionController |
+| POST | `/mp/x/beauty/arrivals` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-beauty | 未部署 | MpReceptionController |
 
 ### x/beauty/availability（1）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| POST | `/mp/x/beauty/availability/queries` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAvailabilityController |
+| POST | `/mp/x/beauty/availability/queries` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-beauty | 未部署 | MpAvailabilityController |
 
 ### x/beauty/services（1）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/mp/x/beauty/services/{skuNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpServiceController |
+| GET | `/mp/x/beauty/services/{skuNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-beauty | 未部署 | MpServiceController |
 
 ### x/beauty/stores（1）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/mp/x/beauty/stores/{storeNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpStoreController |
+| GET | `/mp/x/beauty/stores/{storeNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-beauty | 未部署 | MpStoreController |
 
 ### x/beauty/work-orders（1）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/mp/x/beauty/work-orders/{workOrderNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpWorkOrderController |
+| GET | `/mp/x/beauty/work-orders/{workOrderNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 业务模块 shop-industry-beauty | 未部署 | MpWorkOrderController |
 
 ## 平台与通用（2）
 

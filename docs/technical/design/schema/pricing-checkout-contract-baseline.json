@@ -321,7 +321,7 @@
       ],
       "evidence": [
         {
-          "file": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+          "file": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
           "line": 1064,
           "anchor": "CREATE TABLE `fnb_settlement_item`",
           "sha256": "215d76bf3a1c23aefc31bbbaa1eea25fd62c7bad3d7eb9123f5a84f0cc347aa9"
@@ -399,7 +399,7 @@
           "sha256": "e6e3c5ba04ef0c6074680489de88e738a9af935a310f2adeef465e000182eb29"
         },
         {
-          "file": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+          "file": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
           "line": 1220,
           "anchor": "CREATE TABLE `fnb_cash_shift`",
           "sha256": "215d76bf3a1c23aefc31bbbaa1eea25fd62c7bad3d7eb9123f5a84f0cc347aa9"
@@ -541,7 +541,7 @@
           "KEY `ix_food_store` (`entity_no`, `store_no`, `updated_at`, `id`)"
         ],
         "evidence": {
-          "file": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+          "file": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
           "line": 1039,
           "anchor": "CREATE TABLE `fnb_settlement`",
           "sha256": "215d76bf3a1c23aefc31bbbaa1eea25fd62c7bad3d7eb9123f5a84f0cc347aa9"
@@ -632,7 +632,7 @@
           "KEY `ix_food_ref_1` (`entity_no`, `check_no`, `id`)"
         ],
         "evidence": {
-          "file": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+          "file": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
           "line": 1064,
           "anchor": "CREATE TABLE `fnb_settlement_item`",
           "sha256": "215d76bf3a1c23aefc31bbbaa1eea25fd62c7bad3d7eb9123f5a84f0cc347aa9"
@@ -723,7 +723,7 @@
           "KEY `ix_food_ref_1` (`entity_no`, `cash_shift_no`, `id`)"
         ],
         "evidence": {
-          "file": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+          "file": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
           "line": 1090,
           "anchor": "CREATE TABLE `fnb_charge_intent`",
           "sha256": "215d76bf3a1c23aefc31bbbaa1eea25fd62c7bad3d7eb9123f5a84f0cc347aa9"
@@ -813,7 +813,7 @@
           "KEY `ix_food_store` (`entity_no`, `store_no`, `updated_at`, `id`)"
         ],
         "evidence": {
-          "file": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+          "file": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
           "line": 1220,
           "anchor": "CREATE TABLE `fnb_cash_shift`",
           "sha256": "215d76bf3a1c23aefc31bbbaa1eea25fd62c7bad3d7eb9123f5a84f0cc347aa9"
@@ -900,7 +900,7 @@
           "KEY `ix_food_ref_1` (`entity_no`, `shift_no`, `id`)"
         ],
         "evidence": {
-          "file": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+          "file": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
           "line": 1246,
           "anchor": "CREATE TABLE `fnb_cash_entry`",
           "sha256": "215d76bf3a1c23aefc31bbbaa1eea25fd62c7bad3d7eb9123f5a84f0cc347aa9"
@@ -991,7 +991,7 @@
           "KEY `ix_food_ref_1` (`entity_no`, `check_no`, `id`)"
         ],
         "evidence": {
-          "file": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+          "file": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
           "line": 1116,
           "anchor": "CREATE TABLE `fnb_return`",
           "sha256": "215d76bf3a1c23aefc31bbbaa1eea25fd62c7bad3d7eb9123f5a84f0cc347aa9"
@@ -1075,7 +1075,7 @@
           "KEY `ix_food_ref_3` (`entity_no`, `component_no`, `id`)"
         ],
         "evidence": {
-          "file": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+          "file": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
           "line": 1142,
           "anchor": "CREATE TABLE `fnb_return_item`",
           "sha256": "215d76bf3a1c23aefc31bbbaa1eea25fd62c7bad3d7eb9123f5a84f0cc347aa9"

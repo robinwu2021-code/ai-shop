@@ -65,7 +65,7 @@ export const PUBLIC = new Map([
 export function scanEndpoints(root = ROOT) {
   // Optional channel controllers retain the same permission checks as core controllers.
   const files = execFileSync("rg", ["-l", '"/ops', "--glob", "*.java", "--glob", "!**/src/test/**", "backend",
-    "backend-plugins/shop-commerce-integration/commerce-web/src/main/java"], {
+    "backend-modules/shop-commerce-integration/commerce-web/src/main/java"], {
     cwd: root, encoding: "utf8",
   }).trim().split("\n").filter(f => f.includes("/src/main/java/") && !f.includes("/target/"));
 

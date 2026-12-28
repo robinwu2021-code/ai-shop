@@ -44,12 +44,12 @@ I2建立需求槽位后迭代回溯，所有外部候选/人员/排班/容量读
 # RED后原样用于GREEN；I1两例随完整native业务执行
 node scripts/verify-beauty-persistence.mjs --appointment-business-only
 mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 \
-  -f backend-plugins/shop-industry-beauty/pom.xml -pl beauty-core -am test \
+  -f backend-modules/shop-industry-beauty/pom.xml -pl beauty-core -am test \
   -Dtest=AppointmentMatchingSearchTest,AppointmentIncompleteSearchTest \
   -Dsurefire.failIfNoSpecifiedTests=false
 # 最终完整beauty测试与依赖install；复制server后构建并复制embedded
 mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 \
-  -f backend-plugins/shop-industry-beauty/pom.xml install
+  -f backend-modules/shop-industry-beauty/pom.xml install
 mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 \
   -f backend/pom.xml -pl shop-app -am package -Pbeauty-embedded -DskipTests
 BEAUTY_BM03_ARTIFACT_DIR=/tmp/beauty-bm03-fix-artifacts \

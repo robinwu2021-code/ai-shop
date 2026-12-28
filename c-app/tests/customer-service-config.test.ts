@@ -66,3 +66,18 @@ describe("微信客服的接入参数", () => {
     expect(s.customerService).toEqual({ corpId: "", url: "" });
   });
 });
+
+it("旧启动配置和刷新失败都不能保留已撤下的行业入口", async () => {
+  setActivePinia(createPinia());
+  const config = useConfigStore();
+  const path = "/pages/food/menu";
+  bootstrapConfig.mockResolvedValueOnce({ businessModules: ["food"] })
+    .mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({});
+  await config.load();
+  expect(config.allowsLink(path)).toBe(true);
+  await config.load(true);
+  expect(config.allowsLink(path)).toBe(false);
+  await config.load(true);
+  expect(config.allowsLink(path)).toBe(false);
+  expect(config.allowsLink("/pages/orders/index")).toBe(true);
+});

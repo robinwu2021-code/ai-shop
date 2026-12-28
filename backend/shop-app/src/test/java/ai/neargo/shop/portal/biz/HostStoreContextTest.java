@@ -18,7 +18,7 @@ import java.util.Optional;
 
 /**
  * TDD-B端建店默认经营市场 AC6：门店经营上下文在可移植 commerce 的 StoreContext 上平铺宿主字段，
- * 与 Flutter 契约 CurrentStoreCommercialContext 的可选字段同名。
+ * 与 商户端契约 CurrentStoreCommercialContext 的可选字段同名。
  */
 class HostStoreContextTest {
 

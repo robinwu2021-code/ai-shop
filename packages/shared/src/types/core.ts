@@ -62,6 +62,8 @@ export type TrafficSource = "MERCHANT_OWNED" | "PLATFORM";
  * 拿到的只有编译期常量，改一个开关要重新发版、小程序还要重新提审）。
  */
 export interface BootstrapConfig {
+  /** 本次部署提供的业务模块代码。缺失时只提供基础业务，仍须校验用户权限。 */
+  businessModules?: string[];
   /** 默认皮肤（`fresh` / `brand` …）。用户没挑过时按它渲染 */
   defaultSkin: string;
   /** 平台开关。取值见各自的使用点，例如 `merchant.apply.mp-visible` */

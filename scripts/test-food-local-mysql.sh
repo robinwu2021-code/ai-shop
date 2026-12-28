@@ -23,5 +23,5 @@ fi
 export FOOD_HOST_SMOKE_DISPOSABLE=true
 TASK_TESTS="${1:-FoodEmbeddedStartupIT}"
 exec mvn -o -f "$TASK_ROOT/backend/pom.xml" \
-  -Pfood-embedded,commerce-embedded,food-commerce-embedded,retail-commerce-embedded \
+  -Pfood-embedded,food-verify,commerce-embedded,food-commerce-embedded,retail-commerce-embedded \
   -pl shop-app -am test "-Dtest=$TASK_TESTS" -Dsurefire.failIfNoSpecifiedTests=false

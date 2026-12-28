@@ -62,14 +62,14 @@ async function verifySourceServices() {
     const address = ownDocker(['port',name,'3306/tcp']);
     assert.match(address,/^127\.0\.0\.1:[0-9]+$/);
     const reports = [...new Set(selectors.map(value => value.split('#')[0]))].map(test => ({
-      test, file:root + 'backend-plugins/shop-industry-beauty/beauty-core/target/surefire-reports/'
+      test, file:root + 'backend-modules/shop-industry-beauty/beauty-core/target/surefire-reports/'
         + 'TEST-ai.neargo.shop.beauty.scenario.' + test + '.xml'
     }));
     for (const report of reports) rmSync(report.file,{force:true});
     const jdbc = 'jdbc:mysql://' + address
       + '/mysql?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC';
-    const result = spawnSync('mvn', ['-o','-Dmaven.repo.local=/tmp/codex-beauty-bm01-m2',
-      '-f',root + 'backend-plugins/shop-industry-beauty/pom.xml','-pl','beauty-core','-am','test',
+    const result = spawnSync('mvn', ['-o',
+      '-f',root + 'backend/pom.xml', '-Pbeauty-verify','-pl',':beauty-core','-am','test',
       '-Dtest=' + selected,'-Dsurefire.failIfNoSpecifiedTests=false','-Dbeauty.test.admin-url=' + jdbc],
       {cwd:root,env:{...process.env,BEAUTY_NATIVE_MYSQL_PASSWORD:password,
         JAVA_HOME:'/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home'},stdio:'inherit',timeout:600000});
@@ -146,17 +146,17 @@ try {
     : process.argv.includes('--execution-only') ? 'AppointmentPersistenceIT,ServiceTaskPersistenceIT'
     : process.argv.includes('--catalog-only') ? 'BeautyCatalogIT'
     : 'AppointmentBusinessIT,ResourceIntentPersistenceIT,ResourceIntentMigrationIT,BeautySchemaMigrationIT,PolicyDefinitionPersistenceIT,BeautyPlatformFlywayIT,BeautyPolicyPublicationIT,BeautyCatalogIT,PublicCatalogIT,AppointmentPersistenceIT,ServiceTaskPersistenceIT,SourceAllocationConcurrencyIT,ServiceSubmissionPersistenceIT');
-  const result = spawnSync('mvn', ['-o', '-Dmaven.repo.local=/tmp/codex-beauty-bm01-m2', '-f', root + 'backend-plugins/shop-industry-beauty/pom.xml', '-pl', 'beauty-core', '-am', 'test', `-Dtest=${selection}`, '-Dsurefire.failIfNoSpecifiedTests=false', `-Dbeauty.test.admin-url=${jdbc}`], {cwd: root, env: process.env, stdio: 'inherit'});
+  const result = spawnSync('mvn', ['-o', '-f', root + 'backend/pom.xml', '-Pbeauty-verify', '-pl', ':beauty-core', '-am', 'test', `-Dtest=${selection}`, '-Dsurefire.failIfNoSpecifiedTests=false', `-Dbeauty.test.admin-url=${jdbc}`], {cwd: root, env: process.env, stdio: 'inherit'});
   assert.equal(result.status, 0, 'Beauty disposable JDBC integration tests failed');
   if (process.argv.includes('--include-server')) {
-    const server = spawnSync('mvn', ['-o', '-Dmaven.repo.local=/tmp/codex-beauty-bm01-m2', '-f', root + 'backend-plugins/shop-industry-beauty/pom.xml',
-      '-pl', 'beauty-server', '-am', 'test', '-Dtest=BeautyStandaloneEndToEndIT',
+    const server = spawnSync('mvn', ['-o', '-f', root + 'backend/pom.xml', '-Pbeauty-verify',
+      '-pl', ':beauty-server', '-am', 'test', '-Dtest=BeautyStandaloneEndToEndIT',
       '-Dsurefire.failIfNoSpecifiedTests=false', `-Dbeauty.test.admin-url=${jdbc}`],
       {cwd: root, env: process.env, stdio: 'inherit'});
     assert.equal(server.status, 0, 'Beauty standalone real TCP-to-database integration failed');
   }
   if (process.argv.includes('--include-host')) {
-    const host = spawnSync('mvn', ['-o', '-Dmaven.repo.local=/tmp/codex-beauty-bm01-m2', '-f', root + 'backend/pom.xml', '-pl', 'shop-app', '-am',
+    const host = spawnSync('mvn', ['-o', '-f', root + 'backend/pom.xml', '-pl', 'shop-app', '-am',
       '-Pbeauty-embedded', 'test', '-Dtest=BeautyPolicyEndToEndIT', '-Dsurefire.failIfNoSpecifiedTests=false',
       `-Dbeauty.test.admin-url=${jdbc}`], {cwd: root, env: process.env, stdio: 'inherit'});
     assert.equal(host.status, 0, 'Beauty real HTTP-to-database integration failed');

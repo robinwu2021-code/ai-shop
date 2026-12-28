@@ -27,7 +27,7 @@
 
 ## 2. 公共合同与精确DTO
 
-模块根统一为 `backend-plugins/shop-industry-beauty`。公共接口包 `ai.neargo.shop.beauty.service`；所有下列DTO包 `ai.neargo.shop.beauty.dto`。
+模块根统一为 `backend-modules/shop-industry-beauty`。公共接口包 `ai.neargo.shop.beauty.service`；所有下列DTO包 `ai.neargo.shop.beauty.dto`。
 
 ```java
 // beauty-api/.../service/AppointmentService.java，052 additive
@@ -290,7 +290,7 @@ node scripts/verify-beauty-persistence.mjs
 
 JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
 mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 \
--f backend-plugins/shop-industry-beauty/pom.xml test
+-f backend-modules/shop-industry-beauty/pom.xml test
 
 node scripts/check-sql-portability.mjs
 python3 scripts/gen-beauty-java-method-design.py
@@ -300,7 +300,7 @@ python3 scripts/gen-beauty-database-design.py --check
 
 native按实际fixture建库量每批≤3case分组，使用现成runner的cached mysql:8.4 / pull never / UUID / --rm / localhost TCP / readiness / finally仅清本容器；BEAUTY_TEST_DISK=1对应64MB buffer和performance_schema OFF，无host/shared mount。一个自己的容器，不碰food/pricing。已绿未改套件不反复重跑；大套件连接EOF此前无OOM证据，不强归因。
 
-host测试先install受影响共享/beauty模块到隔离m2，再使用已有native配置或增加精确host测试选择（不能把默认BeautyPolicyEndToEndIT当作新链已验）。BeautyArchitectureTest明确扫插件，BackendI18nParityTest扫共享错误码/三语；新增错误优先复用BAD_REQUEST/FORBIDDEN/NOT_FOUND/CONFLICT/既有美业identity与reschedule码，若确需新增则三语同补。
+host测试先install受影响共享/beauty模块到隔离m2，再使用已有native配置或增加精确host测试选择（不能把默认BeautyPolicyEndToEndIT当作新链已验）。BeautyArchitectureTest明确扫业务模块，BackendI18nParityTest扫共享错误码/三语；新增错误优先复用BAD_REQUEST/FORBIDDEN/NOT_FOUND/CONFLICT/既有美业identity与reschedule码，若确需新增则三语同补。
 
 方法生成真源为 `docs/technical/design/schema/beauty-java-method-design.json`，对应生成两份Java/方法清单；DTO字段相关API真源同步后重生成，不把目标160个接口宣称已交付。数据库不变，字典只校验一致性，不改V1–V7字节。三项继承global guard（旧OpsPoints FQN、旧V506 parser单空格、JobLockConfiguration顶层store登记）如实列未清，不扩生产修复，不声称全部backend绿。
 

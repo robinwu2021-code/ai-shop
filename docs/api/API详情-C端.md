@@ -399,6 +399,7 @@
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
+| `businessModules` | `string`\[\] | 否 | 本次部署提供的业务模块代码。缺失时只提供基础业务，仍须校验用户权限。 |
 | `defaultSkin` | `string` | 是 | 默认皮肤（`fresh` / `brand` …）。用户没挑过时按它渲染 |
 | `features` | [`Record_string_boolean`](#record_string_boolean) | 是 | 平台开关。取值见各自的使用点，例如 `merchant.apply.mp-visible` |
 | `minAppVer` | `string` | 是 | 低于它要提示升级 |
@@ -3928,6 +3929,7 @@ Locate owned wallet by durable document　🔒
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
+| `businessModules` | `string`\[\] | 否 | 本次部署提供的业务模块代码。缺失时只提供基础业务，仍须校验用户权限。 |
 | `defaultSkin` | `string` | 是 | 默认皮肤（`fresh` / `brand` …）。用户没挑过时按它渲染 |
 | `features` | [`Record_string_boolean`](#record_string_boolean) | 是 | 平台开关。取值见各自的使用点，例如 `merchant.apply.mp-visible` |
 | `minAppVer` | `string` | 是 | 低于它要提示升级 |

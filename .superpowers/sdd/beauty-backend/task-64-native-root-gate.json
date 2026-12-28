@@ -35,17 +35,17 @@
       "sha256": "dbb1f97598f6053b993068444e7c879098e4a5b6f1997b9a1600c38210e18c9e"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyCheckoutClientConfiguration.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyCheckoutClientConfiguration.java",
       "bytes": 2092,
       "sha256": "4a357321494ca0c4c348ebd7e08a84fe0e45e56b9a4adeb8697e4aadc8cb9509"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPort.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPort.java",
       "bytes": 5874,
       "sha256": "50eac048e2bd5df0f234f7a462e5a36aa6448f477504427f58dcd69ad500ab78"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPortTest.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPortTest.java",
       "bytes": 19507,
       "sha256": "3095924edff8e13ba329ab0e2f335d9dbe35d086d34a867069c5ba862f273ef3"
     },
@@ -475,32 +475,32 @@
       "sha256": "91629fba57c3f002d64fabc9323e086324dd5b367478011c67d69d5a7c77cddb"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-channel/target/classes/ai/neargo/shop/beauty/config/BeautyCheckoutClientConfiguration.class",
+      "path": "backend-modules/shop-industry-beauty/beauty-channel/target/classes/ai/neargo/shop/beauty/config/BeautyCheckoutClientConfiguration.class",
       "bytes": 2368,
       "sha256": "0a4d1cb1772eefa62dc7a934024ad2a5ac070423d2e1d804c1ad169ded7faf2c"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-channel/target/classes/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPort.class",
+      "path": "backend-modules/shop-industry-beauty/beauty-channel/target/classes/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPort.class",
       "bytes": 11821,
       "sha256": "72b308250bfccf99c2ca7ca906756fa38e3afc8383e3dd6bd16fa58a8d484d33"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-channel/target/test-classes/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPortTest$1.class",
+      "path": "backend-modules/shop-industry-beauty/beauty-channel/target/test-classes/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPortTest$1.class",
       "bytes": 1306,
       "sha256": "15191b87e43940efff4566050a287a7ca59a35faf728ead215ac5ebf09e0607e"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-channel/target/test-classes/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPortTest$2.class",
+      "path": "backend-modules/shop-industry-beauty/beauty-channel/target/test-classes/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPortTest$2.class",
       "bytes": 1264,
       "sha256": "c70baa750bb47f7a780e6cfbfe84c5ff51d8a3cb245bce77e84d871d4ff11212"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-channel/target/test-classes/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPortTest$3.class",
+      "path": "backend-modules/shop-industry-beauty/beauty-channel/target/test-classes/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPortTest$3.class",
       "bytes": 1330,
       "sha256": "e6d35f6f54ef2bcbe8f18fe1fc72f00156445d0676c41077ea3764c6ffc1a307"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-channel/target/test-classes/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPortTest.class",
+      "path": "backend-modules/shop-industry-beauty/beauty-channel/target/test-classes/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPortTest.class",
       "bytes": 24435,
       "sha256": "9d70e051e3deb0c69b09f6878a54f5e7cc34f5a4c0cd281cb282be0d52f405e1"
     },

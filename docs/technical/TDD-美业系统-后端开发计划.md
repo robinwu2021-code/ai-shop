@@ -6,7 +6,7 @@
 
 ## 当前执行记录（2026-10-22）
 
-实现位于独立 beauty-data worktree，保护原工作区未提交的餐饮与前端变更。代码入口：[美业工程](../../backend-plugins/shop-industry-beauty/README.md)。
+实现位于独立 beauty-data worktree，保护原工作区未提交的餐饮与前端变更。代码入口：[美业工程](../../backend-modules/shop-industry-beauty/README.md)。
 
 | 任务 | 实施状态 | 实际交付与边界 |
 |---|---|---|
@@ -43,7 +43,7 @@ CHECK比较使用闭合语法树保留运算优先级，5项专门测试通过�
 
 **Goal：** 先完成美业工程与数据层，再逐步交付“项目定义→人员资源匹配→预约/日历→接待工单→先付服务/履约”的完整闭环，之后按P2/P3/P4扩展。
 
-**Architecture：** 同仓独立reactor `backend-plugins/shop-industry-beauty`，beauty-api/core/web/channel/server五模块。Service接口与DTO在api，业务/Entity/Mapper在core，用户Controller在web，协议适配在channel，server仅独立内部业务启动。商品、订单、资金、人员资源、库存、通知打印由原所有者提供，不复制账本。
+**Architecture：** 同仓独立reactor `backend-modules/shop-industry-beauty`，beauty-api/core/web/channel/server五模块。Service接口与DTO在api，业务/Entity/Mapper在core，用户Controller在web，协议适配在channel，server仅独立内部业务启动。商品、订单、资金、人员资源、库存、通知打印由原所有者提供，不复制账本。
 
 **Tech Stack：** 沿shop-parent/neargo-parent的Java21、Boot4、MyBatis-Plus、Flyway及现有认证/数据域/任务/outbox/可观测设施；不自行升级基础版本或建立第二套规范。
 
@@ -184,7 +184,7 @@ Task60拆分为“60A代码与质量收尾”和“60B统一部署关口”：60
 
 ### 2.1 文件责任与首次执行准备
 
-- `R=backend-plugins/shop-industry-beauty`，工程根；`A=R/beauty-api/src/main/java/ai/neargo/shop/beauty`。
+- `R=backend-modules/shop-industry-beauty`，工程根；`A=R/beauty-api/src/main/java/ai/neargo/shop/beauty`。
 - `D=R/beauty-core/src/main/java/ai/neargo/shop/beauty`；`W=R/beauty-web/src/main/java/ai/neargo/shop/beauty`；`C=R/beauty-channel/src/main/java/ai/neargo/shop/beauty`。
 - `S=R/beauty-server/src/main/java/ai/neargo/shop/beauty/server`；`T=R/beauty-core/src/test/java/ai/neargo/shop/beauty`。
 - 美业表与方法真源为`docs/technical/design/schema/beauty-database-design.json`及`beauty-java-method-design.json`；公共新增只修改其真正所有者路径。
@@ -206,7 +206,7 @@ Task60拆分为“60A代码与质量收尾”和“60B统一部署关口”：60
 
 **文件：** `D/config/BeautyAutoConfiguration.java`、`BeautyProperties.java`；`W/config/BeautyWebAutoConfiguration.java`及独立条件；两模块AutoConfiguration.imports；`S/config/BeautyServerConfiguration.java`、`BeautyInternalSecurityConfiguration.java`；宿主仅在实际可挂载时修改其POM/配置，不复制用户Controller。
 
-**产出：** shop.beauty.enabled默认false，enabled时deployment显式embedded/standalone；web不引用core配置，独立server不引用户web；关闭时无Mapper/Controller/Job注册。内部身份采用平台既有协议，不引第二套用户登录。
+**产出：** 默认不打包美业，按[业务模块方案](./TDD-餐饮与美业按需打包.md)选择 beauty-embedded 或 beauty-standalone；web不引用core配置，独立server不引用户web；未打包时无Mapper/Controller/Job注册。内部身份采用平台既有协议，不引第二套用户登录。
 
 - [x] 写`disabledRegistersNoBusinessComponents`、`webLoadsWithoutCore`、`standaloneHasNoPublicRoutes`、`missingRequiredDeploymentFailsClosed`，验证真实Bean/RequestMapping而非以401冒充路由不存在。
 - [x] 看红灯后实现互斥装配，保留平台原数据源、安全链和全局扫描约束；新增组件自身也受开关保护。
@@ -927,7 +927,7 @@ Owned仅纯lineage模块、原lineage测试、生成器live说明行和其实际
 
 ### 2.30 Task60A-A6：统一SQL方言扫描覆盖（2026-10-24）
 
-档位0，既有AC5的永久守卫。精确接口、两文件及验证见[A6 brief](../../.superpowers/sdd/beauty-backend/task-60a-a6-brief.md)。固定CLI同时扫描backend与backend-plugins/shop-industry-beauty，共用唯一RULES、SQLmask、路径/规则baseline判据，不增加baseline或跳过测试目录。
+档位0，既有AC5的永久守卫。精确接口、两文件及验证见[A6 brief](../../.superpowers/sdd/beauty-backend/task-60a-a6-brief.md)。固定CLI同时扫描backend与backend-modules/shop-industry-beauty，共用唯一RULES、SQLmask、路径/规则baseline判据，不增加baseline或跳过测试目录。
 
 只读验证确认原整文件mask会删掉Java注解字符串与SQL textblock，单加目录仍漏Java。采用同checker内有界提取静态Java字符串/textblock后再复用原SQLmask；忽略Java注释/字符，保留原文件行号。不解析动态运行时SQL、不加AST依赖，不改SQL/Java/mask/known。额外实际违规须交根处理，不绕过。
 
@@ -1341,9 +1341,9 @@ Task68C执行结果：两个脚本已本地提交 1b222220605d87c2400da144668add
 
 ```sh
 # 工程结构/编译及当期完整reactor测试
-mvn -f backend-plugins/shop-industry-beauty/pom.xml verify
+mvn -f backend-modules/shop-industry-beauty/pom.xml verify
 # 当期定向测试；测试类创建后再运行，不能以不存在测试的跳过作为通过
-mvn -f backend-plugins/shop-industry-beauty/pom.xml -pl beauty-core -am test -Dtest=PolicyDefinitionPersistenceTest -Dsurefire.failIfNoSpecifiedTests=false
+mvn -f backend-modules/shop-industry-beauty/pom.xml -pl beauty-core -am test -Dtest=PolicyDefinitionPersistenceTest -Dsurefire.failIfNoSpecifiedTests=false
 # 真实SQL及隔离MySQL/MariaDB测试的具体命令随DATA-02工具落地登记
 # 任何Java/方法/字段/任务真源变动后重新生成相应清单
 python3 scripts/gen-beauty-java-method-design.py --check
@@ -1398,9 +1398,9 @@ fb8fc86d50a394422be408b94278d50989d8ef8a feat(trade): add cash and offline manua
  b-app/src/i18n/locale/ar.ts                                                                                                            |    1 +
  b-app/src/i18n/locale/en.ts                                                                                                            |    1 +
  b-app/src/i18n/locale/zh-CN.ts                                                                                                         |    1 +
- backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyCheckoutClientConfiguration.java  |   16 +++
- backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPort.java     |  137 ++++++++++++++++++
- backend-plugins/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPortTest.java |  394 +++++++++++++++++++++++++++++++++++++++++++++++++++
+ backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyCheckoutClientConfiguration.java  |   16 +++
+ backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPort.java     |  137 ++++++++++++++++++
+ backend-modules/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPortTest.java |  394 +++++++++++++++++++++++++++++++++++++++++++++++++++
  backend/shop-app/src/main/java/ai/neargo/shop/invbridge/InventoryMirrorConsumer.java                                                   |   23 ++-
  backend/shop-app/src/main/java/ai/neargo/shop/invbridge/port/DualWriteStockPort.java                                                   |   23 +--
  backend/shop-app/src/main/java/ai/neargo/shop/invbridge/port/InventoryStockPort.java                                                   |   25 +++-
@@ -2318,7 +2318,7 @@ BAPI012～016落在共用shop-merchant；美业继续引用人员/任职/岗位/
 | 原子变更证据 | 既有mch_schedule_change_log严格记录reason/actor/前后资源修订；ScheduleChanged复用平台发布器。无真实消费者归档仅显式开关；不新增表/独立流水/旧slot改写 |
 | 独立事实运输 | shop-base MerchantFactsInternalApi；平台portal/internal.InternalMerchantFactsController；beauty-channel的三Remote*Port及BeautyMerchantClientConfiguration，独立server导入；原Personnel/Resource/ScheduleWindowsPort是唯一权威 |
 | 凭证、范围与错误 | MerchantFactsControllerTest含真实GlobalExceptionHandler，三种拥有方歧义明确HTTP409；MerchantFactsTransportTest真实TCP；ScheduleControllerTest真实安全过滤器；ScheduleInputTest及有效期守卫消融 |
-| 实际构件部署 | scripts/verify-beauty-bm02-deployment.mjs复用BM01框架并扩展lib/beauty-bm02-runtime.mjs；外部测试驱动`backend-plugins/shop-industry-beauty/beauty-server/src/test/java/ai/neargo/shop/beauty/server/fixture/BeautyMerchantFactsProbe.java`纳入beauty-server测试编译，以实际提取server类路径启动原应用，不新增生产探针入口或提供方替身 |
+| 实际构件部署 | scripts/verify-beauty-bm02-deployment.mjs复用BM01框架并扩展lib/beauty-bm02-runtime.mjs；外部测试驱动`backend-modules/shop-industry-beauty/beauty-server/src/test/java/ai/neargo/shop/beauty/server/fixture/BeautyMerchantFactsProbe.java`纳入beauty-server测试编译，以实际提取server类路径启动原应用，不新增生产探针入口或提供方替身 |
 
 人员revision和资源revision不同：既有人员建档生成STAFF时资源初始revision=0，人员为1；周规则写入必须从资源目录/班表响应读取实际resourceRevision，不凭人员revision猜测。
 
@@ -2596,7 +2596,7 @@ V1–V5未改，V6只加身份NULL成对guard，27私表，ready=6；[V6执行�
 CLAIMED→USER同时实际REPLACE已由静态链路核对兼容，但未独立执行此组合；作为Task60真实模块验证补充项，不把静态核对写成测试通过。下一项55D直客接待、原号恢复及后台有界对账，仍先精确设计后编码，统一MySQL9.7.2。55整体与BM04尚未完成，公开接线59、模块真实部署60，未向远程或生产发布。
 
 
-Task60 验证闸门补充：现 scripts/check-sql-portability.mjs 的 targets()只扫描 backend，未覆盖 backend-plugins。完成模块部署前须让同一规则集定向覆盖当前美业插件SQL（不复制第二套规则、不放宽known-sql-dialect基线、不扩成无关插件治理），并验证真实坏SQL反例能触发；本轮旧gate通过只代表其实际扫描范围。D新Mapper资格查询另以真实MySQL9.7.2与针对性语法核对验证，不能把旧gate结果描述为插件SQL已被扫描。
+Task60 验证闸门补充：现 scripts/check-sql-portability.mjs 的 targets()只扫描 backend，未覆盖 backend-modules。完成模块部署前须让同一规则集定向覆盖当前美业业务模块SQL（不复制第二套规则、不放宽known-sql-dialect基线、不扩成无关业务模块治理），并验证真实坏SQL反例能触发；本轮旧gate通过只代表其实际扫描范围。D新Mapper资格查询另以真实MySQL9.7.2与针对性语法核对验证，不能把旧gate结果描述为业务模块SQL已被扫描。
 
 **55D当前开发状态（2026-10-23）：** 精确方案[task-55d-design.md](../../.superpowers/sdd/beauty-backend/task-55d-design.md)已技术核对，实施BASE612b8c081。MySQL9.7.2首批两项直客测试均到达业务入口并因行为未实现断言失败（2 failures/0 errors），不是环境或编译错误。已有部分实现保留继续；全部验证与独立审查尚未完成，不标记55D或BM04完成。当前本机正常64MiBbuffer、自有实例串行验证，不再使用已失败的128MiB校准模式。
 
@@ -2606,7 +2606,7 @@ Task60 验证闸门补充：现 scripts/check-sql-portability.mjs 的 targets()�
 
 首轮审查4项Important已在R1逐项关闭；R1引入的创建head锁等待跨资源start竞态在R2关闭，最终Scoped Spec PASS / Quality APPROVED，无未关闭Critical/Important。审查报告：[首轮](../../.superpowers/sdd/beauty-backend/review-task-55d.md)、[R1](../../.superpowers/sdd/beauty-backend/review-task-55d-r1.md)、[R2](../../.superpowers/sdd/beauty-backend/review-task-55d-r2.md)；[实施报告及逐AC证据](../../.superpowers/sdd/beauty-backend/task-55d-report.md)保留准确快照时序。
 
-验证分批而非重复加总：首轮D整类21及后补11、真实HOST最新1（此前HOST回归5另记）、严格迁移24及相关5；R1原生D33+B2+C4=39、最终定向7、完整普通插件118；R2最新定向12和装配/架构23通过。有效SQL防线消融1断言失败后还原通过；R1各问题真实RED、R2锁等待真实业务RED均保留，前期夹具/观测失败不计业务证据。R2测试以真实独立行锁和线程阻塞点同步，依赖当前JDK21/JDBC栈，不把监控表观测写成最终GREEN。V1–V7字节不变，ready7/27私表，统一本机MySQL9.7.2，未推送或远程部署。
+验证分批而非重复加总：首轮D整类21及后补11、真实HOST最新1（此前HOST回归5另记）、严格迁移24及相关5；R1原生D33+B2+C4=39、最终定向7、完整普通业务模块118；R2最新定向12和装配/架构23通过。有效SQL防线消融1断言失败后还原通过；R1各问题真实RED、R2锁等待真实业务RED均保留，前期夹具/观测失败不计业务证据。R2测试以真实独立行锁和线程阻塞点同步，依赖当前JDK21/JDBC栈，不把监控表观测写成最终GREEN。V1–V7字节不变，ready7/27私表，统一本机MySQL9.7.2，未推送或远程部署。
 
 原Minor M1为故障注入WARN与既有Flyway/HOST环境警告分类，继续留在全分支审查，不称日志pristine；SQL gate现有扫描范围、未穷举的身份排列/交错和真实资源owner部署等边界详见报告，后续60按既定闸门验收。Task55本地业务完成，BM04整体未完成。接下来按[Task56任务](../../.superpowers/sdd/beauty-backend/task-56-brief.md)先精确设计，再交真实共用报价/普通建单/受管理履约；57资金、58来源账单、59协议、60大模块真实部署顺序保持。
 
@@ -2623,7 +2623,7 @@ R1真实默认入口先1断言失败，另2项H2 JSON错误；抽象fixture条�
 
 V539固定8444bytes/SHA256 5a8e346341e5b378403761f2a77555c0558ff6b27a6071584207a9d8f9e14d3b，首次执行前根独立固定，此后不变；beauty V1–V7/ready7/27不变。原生平台用V538结构夹具追加冻结V539，不代表全历史Flyway升级；库存独立库仍未原生验证。仅自有缓存mysql9.7.2串行/finally清理，未推送/远程部署。
 
-共享静态当前及隔离HEAD基线均19项11通过/8失败：预约权限三语、B端common.delete、实体CHECK解析与12表清单、库存文案参数；属于本美业分支旧预约接线的亦为本项目部署前必修，不称无关历史。旧OpsPoints权限矩阵/文档索引生成漂移同样未放宽checker，不称全backend或全生成gate绿。Task60须连同JobLock迁已登记包、beauty域登记、插件SQL定向覆盖、真实认领+REPLACE和告警分类收口。
+共享静态当前及隔离HEAD基线均19项11通过/8失败：预约权限三语、B端common.delete、实体CHECK解析与12表清单、库存文案参数；属于本美业分支旧预约接线的亦为本项目部署前必修，不称无关历史。旧OpsPoints权限矩阵/文档索引生成漂移同样未放宽checker，不称全backend或全生成gate绿。Task60须连同JobLock迁已登记包、beauty域登记、业务模块SQL定向覆盖、真实认领+REPLACE和告警分类收口。
 
 Task56本地owner完成；BM04整体尚未完成。按[Task57任务](../../.superpowers/sdd/beauty-backend/task-57-brief.md)先审计真实资金owner、全部open入口、原号/凭证/权限与新SQL，再技术核对、RED/编码/原生和独立审查。58来源绑定账单、59美业协议、60大模块真实JAR部署顺序保持，BM05仍关闭。
 
@@ -2668,7 +2668,7 @@ V8 已在首次执行前由根独立核对实际文件：4582 字节，SHA256 c5
 
 产品提交`c9d9518798ee74f93d7a1f899d356c4760d57b43`，94个精确审查文件：46个新增、48个修改。交付18个公开映射、19个typed美业内部方法和4个反向B交易owner方法，保持160目标编号；默认关闭、api-only及embedded/standalone接线，机器身份不代C确认/建单/付款。预约OPEN别名使用同一canonical052业务意图，保留原请求重放、schema1恢复和双旧意图冲突；无新DDL，8份私有迁移及平台537～540字节未变。BM05执行及canStart仍关闭。
 
-独立R0规格/质量审查发现公开path校验及详情任务关联两项Important；R1已修复并独立复审通过，无新增阻塞。公开11路径在业务提供方选择前校验非空白/max32；B/C详情按真实owner顺序严格比对root.taskNos与嵌套任务。R1定向Ingress51、Responses3、Machine11共65项无失败/错误/跳过，插件及两形态HOST夹具编译通过。此前工单native30、核心native33、真实owner7和两项消融证据分别归档，不把重叠回归相加。证据与边界见[报告](../../.superpowers/sdd/beauty-backend/task-59-report.md)、[初审](../../.superpowers/sdd/beauty-backend/review-task-59.md)、[修复复审](../../.superpowers/sdd/beauty-backend/review-task-59-r1.md)。
+独立R0规格/质量审查发现公开path校验及详情任务关联两项Important；R1已修复并独立复审通过，无新增阻塞。公开11路径在业务提供方选择前校验非空白/max32；B/C详情按真实owner顺序严格比对root.taskNos与嵌套任务。R1定向Ingress51、Responses3、Machine11共65项无失败/错误/跳过，业务模块及两形态HOST夹具编译通过。此前工单native30、核心native33、真实owner7和两项消融证据分别归档，不把重叠回归相加。证据与边界见[报告](../../.superpowers/sdd/beauty-backend/task-59-report.md)、[初审](../../.superpowers/sdd/beauty-backend/review-task-59.md)、[修复复审](../../.superpowers/sdd/beauty-backend/review-task-59-r1.md)。
 
 这只是Task59代码阶段验收。HOST仍有已登记的全限定名/beauty-store包登记两项架构失败，进入60A；弱授权负例夹具和既有告警同样保留。实际AC15～18双子JVM、真实会话撤权/完整owner链及token-bypass消融待全部P1～P4代码后统一部署执行，未标通过。下一项为60A代码质量设计审计，之后继续BM05；不以Task59代码提交表示整个BM04部署准出。
 
@@ -2733,7 +2733,7 @@ A5b审查另确认继承Important：quote_no使结算报价误连到营销。本
 
 ### 32.17 60A-A6统一SQL方言扫描代码验收（2026-10-24）
 
-产品`9136d67c98ff24a6448cd009511e3685370d2dfb`仅扫描器与新增Node测试。CLI固定扫描backend和美业插件，共用原十规则、SQL掩码及精确path/rule基线；Java普通字符串/textblock有界提取后扫描，保留原文件行号，导入不运行扫描，缺根明确失败。
+产品`9136d67c98ff24a6448cd009511e3685370d2dfb`仅扫描器与新增Node测试。CLI固定扫描backend和美业业务模块，共用原十规则、SQL掩码及精确path/rule基线；Java普通字符串/textblock有界提取后扫描，保留原文件行号，导入不运行扫描，缺根明确失败。
 
 真实RED9项/7失败、最小修复及最终9项通过；移除beauty目录与回退Java整文件mask两次消融真实1/3失败、逐字恢复。实际--check exit0：162处/51文件、54已知、fresh0/stale0，未扩baseline；SQLmask和known逐字不变。独立规格PASS/质量APPROVE，无重要问题。[报告](../../.superpowers/sdd/beauty-backend/task-60a-a6-report.md)、[审查](../../.superpowers/sdd/beauty-backend/review-task-60a-a6.md)。
 

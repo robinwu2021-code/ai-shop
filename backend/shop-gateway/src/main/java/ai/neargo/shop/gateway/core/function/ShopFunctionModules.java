@@ -1,6 +1,9 @@
 package ai.neargo.shop.gateway.core.function;
 
+import ai.neargo.shop.common.BusinessModules;
+import ai.neargo.shop.common.ConditionalOnSalesChannel;
 import java.util.List;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -8,7 +11,7 @@ import org.springframework.context.annotation.Configuration;
 /**
  * 仓库内各模块的功能点声明（TDD-网关层与统一权限 §2.6）。
  *
- * <p>一个模块一个 bean，装配条件与该模块自己的开关相同：模块没开，声明就不在，它的功能点在登记表里不存在。
+ * <p>一个模块一个 bean，装配条件与模块入口一致。模块未装配，声明就不在，它的功能点在登记表里不存在。
  * 声明集中写在网关而不是散在各模块里：各模块不依赖网关（依赖方向是网关 → 模块），没有地方放这个接口的实现。
  */
 @Configuration(proxyBeanMethods = false)
@@ -31,8 +34,21 @@ public class ShopFunctionModules {
         return module(ModuleOwnership.PAY);
     }
 
-    /** 服务业（预约、服务项目）。 */
+    /** 餐饮共用零售权限码，仅登记业务可用性，不能带走共享权限。 */
     @Bean
+    @ConditionalOnClass(name = BusinessModules.FOOD_WEB)
+    FunctionModule foodFunctions() {
+        return module(ModuleOwnership.FOOD);
+    }
+
+    @Bean
+    @ConditionalOnSalesChannel
+    FunctionModule salesChannelFunctions() {
+        return module(ModuleOwnership.SALES_CHANNEL);
+    }
+
+    @Bean
+    @ConditionalOnClass(name = BusinessModules.BEAUTY_WEB)
     FunctionModule serviceFunctions() {
         return module(ModuleOwnership.SERVICE);
     }

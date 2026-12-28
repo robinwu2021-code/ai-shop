@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {renderFoodV1,writeFrozenMigration,assertFrozenFoodV1} from './lib/food-schema-sql.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const s=JSON.parse(fs.readFileSync(path.join(root,'docs/technical/design/schema/food-system-design.json'),'utf8'));
-const file=path.join(root,'backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql');
+const file=path.join(root,'backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql');
 const sql=renderFoodV1(s);
 assertFrozenFoodV1(sql);
 if(process.argv.includes('--check')){

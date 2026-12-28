@@ -49,7 +49,7 @@ OptionGroupConfigVO 沿 API113 的既有类型：configNo、kind=OPTION_GROUP、
 | RemoteOptionGroupServiceTest（4项） | 真实原 typed HTTP 三方法、鉴权token、400/403/404/409/503不重试；异常创建/详情/分页回执拒绝；类缺失 RED 后 GREEN |
 | FoodOptionGroupPrimaryDatabaseTest | 冻结 V1/V2、真实主库 JSON、三个内部端点缺token401/有效token非法body400、typed创建/重放/列表/详情/跨主体404/冲突409；商品订单哨兵表零写入 |
 
-命令：`mvn -o -Dmaven.repo.local=/private/tmp/food-next08c-m2 -f backend-plugins/shop-industry-food/pom.xml ...`，JDK21。业务5项、公开接口3项、远程4项均实际通过；沙箱拒绝回环端口及Mockito附加后在允许的测试环境重跑通过，未修改业务代码绕过测试。
+命令：`mvn -o -Dmaven.repo.local=/private/tmp/food-next08c-m2 -f backend-modules/shop-industry-food/pom.xml ...`，JDK21。业务5项、公开接口3项、远程4项均实际通过；沙箱拒绝回环端口及Mockito附加后在允许的测试环境重跑通过，未修改业务代码绕过测试。
 
 `JAVA_HOME=... MAVEN_OPTS=-Dmaven.repo.local=/private/tmp/food-next08c-m2 python3 scripts/verify-food-primary-mysql.py`：17 + guards112 + standalone3 = **132实际通过，无跳过**。新写保护测试与独立typed接口均纳入脚本下限校验；只使用新建临时数据库和容器，结束销毁。
 

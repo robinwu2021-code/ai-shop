@@ -33,7 +33,7 @@ test('shared printing/reporting never get food-owned mapper/entity copies',()=>{
  for(const id of ['FOOD-API-065','FOOD-API-066','FOOD-API-067']){
   const e=get(id);
   assert.equal(e.controllerClass,'ai.neargo.shop.food.api.biz.BizPrintJobController');
-  assert(e.controllerFile.startsWith('backend-plugins/shop-industry-food/food-web/src/main/java/'));
+  assert(e.controllerFile.startsWith('backend-modules/shop-industry-food/food-web/src/main/java/'));
   assert.equal(e.serviceClass,'ai.neargo.shop.printing.service.PrintService');
   assert.equal(e.serviceFile,'backend/shop-core/src/main/java/ai/neargo/shop/printing/service/PrintService.java');
   assert.equal(e.targetPublicRouteStatus,'PLANNED_SHARED_B_ENTRY_NOT_REGISTERED');
@@ -75,18 +75,18 @@ test('food controllers belong to food-web while platform mounts them and contrac
  const v=build();const external=v.endpoints.filter(e=>/^\/(biz|mp|ops)\//.test(e.path));
  assert.equal(external.length,164);
  for(const e of external){
-  const expected=e.controllerClass.startsWith('ai.neargo.shop.food.')?'backend-plugins/shop-industry-food/food-web/src/main/java/':'backend/shop-app/src/main/java/';
+  const expected=e.controllerClass.startsWith('ai.neargo.shop.food.')?'backend-modules/shop-industry-food/food-web/src/main/java/':'backend/shop-app/src/main/java/';
   assert(e.controllerFile.startsWith(expected),e.apiId+' controller is outside its owning module');
  }
  assert.equal(external.filter(e=>e.controllerClass.startsWith('ai.neargo.shop.food.')).length,164);
  for(const e of v.endpoints.filter(e=>e.serviceClass.startsWith('ai.neargo.shop.food.'))){
-  assert(e.serviceFile.startsWith('backend-plugins/shop-industry-food/food-api/src/main/java/'),e.apiId+' service interface must be shared');
-  assert(e.serviceImplFile.startsWith('backend-plugins/shop-industry-food/food-core/src/main/java/'),e.apiId+' business implementation escaped core');
+  assert(e.serviceFile.startsWith('backend-modules/shop-industry-food/food-api/src/main/java/'),e.apiId+' service interface must be shared');
+  assert(e.serviceImplFile.startsWith('backend-modules/shop-industry-food/food-core/src/main/java/'),e.apiId+' business implementation escaped core');
  }
  for(const d of v.dtoTypes.filter(d=>d.className.startsWith('ai.neargo.shop.food.'))){
-  assert(d.sourceFile.startsWith('backend-plugins/shop-industry-food/food-api/src/main/java/'));
+  assert(d.sourceFile.startsWith('backend-modules/shop-industry-food/food-api/src/main/java/'));
   assert.equal(d.owner,'food-api');
  }
  const sync=v.endpoints.find(e=>e.apiId==='FOOD-API-084');
- assert(sync.controllerFile.startsWith('backend-plugins/shop-industry-food/food-core/src/main/java/'));
+ assert(sync.controllerFile.startsWith('backend-modules/shop-industry-food/food-core/src/main/java/'));
 });

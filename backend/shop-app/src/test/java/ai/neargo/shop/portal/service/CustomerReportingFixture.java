@@ -1,5 +1,6 @@
 package ai.neargo.shop.portal.service;
 
+import ai.neargo.shop.common.jdbc.LegacyTableCollation;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -64,7 +65,7 @@ public final class CustomerReportingFixture {
       var ddl=Pattern.compile("(?is)CREATE TABLE (?:IF NOT EXISTS )?"+table+"\\s*\\(.*?\\)\\s*ENGINE[^;]*;").matcher(sql);
       if(!ddl.find())throw new IllegalStateException("Missing production DDL: "+table);
       // Legacy source collation adaptation only; preserve all columns, keys and native generated constraints.
-      db.execute(ddl.group().replace("utf8mb4_uca1400_ai_ci","utf8mb4_unicode_520_ci"));
+      db.execute(LegacyTableCollation.UNICODE_520.adapt(ddl.group()));
     }
   }
   private static void insert(JdbcTemplate db,String table,String columns,Object... values) {

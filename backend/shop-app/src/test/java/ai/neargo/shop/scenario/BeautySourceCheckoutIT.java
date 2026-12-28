@@ -62,8 +62,6 @@ import java.util.function.Supplier;
 @Import(BeautySourceCheckoutIT.TestClockSelection.class)
 @TestPropertySource(
         properties = {
-            "shop.beauty.enabled=true",
-            "shop.beauty.deployment=embedded",
             "shop.beauty.migration.mode=migrate"
         })
 @EnabledIfSystemProperty(named = "beauty.source.test.native", matches = "true")

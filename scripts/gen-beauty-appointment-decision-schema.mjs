@@ -12,7 +12,7 @@ const tables = renderBeautyAppointmentTables(design);
 const sql = '-- Immutable original source decision fence metadata; V1/V2/V3 remain frozen.\n'
   + '-- Frozen V1 remains unchanged; permission and resource authority live in services.\n\n'
   + tables.join('\n\n') + '\n';
-const file = fileURLToPath(new URL('../backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/'
+const file = fileURLToPath(new URL('../backend-modules/shop-industry-beauty/beauty-core/src/main/resources/'
   + 'db/industry/beauty/V4__beauty_appointment_resource_decision.sql', import.meta.url));
 if (process.argv.includes('--check')) {
   if (fs.readFileSync(file, 'utf8') !== sql) throw new Error('Beauty V4 differs from reviewed design');

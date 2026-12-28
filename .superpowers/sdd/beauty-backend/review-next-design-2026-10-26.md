@@ -49,7 +49,7 @@
 
 ### M1 · C01 已登记问题：未成单人工来源的合法空金额被远程投影拒绝
 
-**位置：** `backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPort.java:207`；既有记录 `docs/technical/TDD-美业系统-后端开发计划.md:1242`，当前 C01 明确收尾。
+**位置：** `backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPort.java:207`；既有记录 `docs/technical/TDD-美业系统-后端开发计划.md:1242`，当前 C01 明确收尾。
 
 实际 owner `backend/shop-core/src/main/java/ai/neargo/shop/trade/service/impl/ManualServiceAdmissionServiceImpl.java:1072` 在 parent 不存在时给 dueMinor=null，但 `:1088` 仍返回真实 AWAITING_RECEIPT 展示对象；远程 sourceDisplay 无条件要求非空 dueMinor。合法未成单查询会变成依赖不可用。
 

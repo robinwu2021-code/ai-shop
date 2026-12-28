@@ -4,35 +4,31 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.ShopApplication;
 import java.io.IOException;
-import java.util.Map;
+import java.util.Arrays;
+import org.springframework.beans.factory.FactoryBean;
 import org.mybatis.spring.mapper.MapperScannerConfigurer;
 import org.springframework.boot.context.TypeExcludeFilter;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.type.classreading.MetadataReader;
 import org.springframework.core.type.classreading.MetadataReaderFactory;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.util.TestPropertyValues;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.ConfigurationClassPostProcessor;
-import org.springframework.core.env.MapPropertySource;
 
 /** Parse the real host configuration without starting jobs, migrations or external connections. */
-@EnabledIfSystemProperty(named = "food.build.shape", matches = "embedded")
 class FoodHostConfigurationParsingTest {
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void realHostScanKeepsRetailAndFoodCatalogsDistinct(boolean enabled) throws IOException {
+    @Test
+    void realHostOnlyRegistersPackagedModules() throws IOException {
         try (var context = new AnnotationConfigApplicationContext()) {
             context.getDefaultListableBeanFactory().setAllowBeanDefinitionOverriding(false);
-            context.getEnvironment().setActiveProfiles("api", "ops");
+            context.getEnvironment().setActiveProfiles("api", "ops", "worker");
+            TestPropertyValues.of("shop.job.enabled=true", "shop.commerce.events.enabled=true")
+                    .applyTo(context.getEnvironment());
             for (var source : new YamlPropertySourceLoader().load("application", new ClassPathResource("application.yml"))) {
                 context.getEnvironment().getPropertySources().addLast(source);
             }
-            context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("food-host", Map.of(
-                    "shop.food.enabled", Boolean.toString(enabled), "shop.food.deployment", "embedded",
-                    "shop.food.migration.mode", "validate")));
             var tests = getClass().getProtectionDomain().getCodeSource().getLocation().toExternalForm();
             context.getBeanFactory().registerSingleton("productionOnlyScan", new TypeExcludeFilter() {
                 @Override
@@ -55,7 +51,31 @@ class FoodHostConfigurationParsingTest {
             assertThat(factory.getBeanDefinition("sysIdempotentMapper").getFactoryMethodName()).isNull();
             assertThat(context.getBeanDefinition("mpCatalogController").getBeanClassName())
                     .isEqualTo("ai.neargo.shop.portal.mp.MpCatalogController");
-            assertThat(context.containsBeanDefinition("foodMpCatalogController")).isEqualTo(enabled);
+            String food = System.getProperty("food.build.shape", "retail");
+            String beauty = System.getProperty("beauty.build.shape", "retail");
+            assertThat(context.containsBeanDefinition("foodMpCatalogController")).isEqualTo(!food.equals("retail"));
+            assertThat(context.containsBeanDefinition("bizStorePolicyController")).isEqualTo(!beauty.equals("retail"));
+            assertThat(context.containsBeanDefinition("foodSqlSessionTemplate")).isEqualTo(food.equals("embedded"));
+            assertThat(context.containsBeanDefinition("beautySqlSessionTemplate")).isEqualTo(beauty.equals("embedded"));
+            boolean channel = Boolean.getBoolean("channel.build.embedded");
+            var mappers = Arrays.stream(factory.getBeanDefinitionNames())
+                    .map(factory::getBeanDefinition)
+                    .map(definition -> definition.getAttribute(FactoryBean.OBJECT_TYPE_ATTRIBUTE))
+                    .filter(Class.class::isInstance)
+                    .map(type -> ((Class<?>) type).getPackageName())
+                    .toList();
+            assertThat(mappers.contains("ai.neargo.shop.food.mapper")).isEqualTo(food.equals("embedded"));
+            assertThat(mappers.contains("ai.neargo.shop.beauty.mapper")).isEqualTo(beauty.equals("embedded"));
+            assertThat(mappers.contains("ai.neargo.shop.commerce.mapper")).isEqualTo(channel);
+            assertThat(context.containsBeanDefinition("commerceSchemaReady")).isEqualTo(channel);
+            assertThat(context.containsBeanDefinition("commerceRecoveryDeclaration")).isEqualTo(channel);
+            assertThat(context.containsBeanDefinition("commerceProductSourceEventConsumer")).isEqualTo(channel);
+            assertThat(context.containsBeanDefinition("commerceTaxSourceEventConsumer")).isEqualTo(channel);
+            assertThat(context.containsBeanDefinition("appointmentRecoveryJob")).isEqualTo(beauty.equals("embedded"));
+            assertThat(context.containsBeanDefinition("foodScheduledDispatchJob")).isEqualTo(!food.equals("retail"));
+            assertThat(context.containsBeanDefinition("foodScopeSigning")).isEqualTo(food.equals("standalone"));
+            assertThat(context.containsBeanDefinition("platformRemoteBeautyExecutionSource"))
+                    .isEqualTo(beauty.equals("standalone"));
         }
     }
 }

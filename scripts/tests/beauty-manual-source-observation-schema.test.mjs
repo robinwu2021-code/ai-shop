@@ -52,7 +52,7 @@ test('trigger grammar rejects arbitrary SET and executable statements', () => {
 });
 
 test('reviewed V9 output remains byte-identical to the frozen migration', () => {
-  const frozen = fs.readFileSync(new URL('../../backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/'
+  const frozen = fs.readFileSync(new URL('../../backend-modules/shop-industry-beauty/beauty-core/src/main/resources/'
     + 'db/industry/beauty/V9__beauty_manual_source_observation.sql', import.meta.url), 'utf8');
   assert.equal(renderManualSourceSchema(design), frozen);
 });

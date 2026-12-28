@@ -56,7 +56,7 @@
 | A 同库直调 | 4 | 消费者只写与发布方同一个库的表，例如活动权益决定、储值充值准备、发票打印事实、微信发货回执 | 同事务直接调用，删事件 |
 | 混合 | 34 | 一个事件挂着多类消费者，最常见的是“通知（D）＋写别的库（B）”：订单已付、发货、完成、售后各节点、SKU 变更等 | 按消费者拆开：通知走提交后再发；跨库的那一个保留可靠投递 |
 | B 跨库必达 | 22 | 写另一个库，丢了会不一致：下单→裂变与风控、卡券占用、积分来源、库存镜像、物流快照→子单 | 保留可靠投递 |
-| C 外部调用 | 33 | 物流 23 处（快递100、微信跟踪与绑定、渠道订阅）、NearPay 门店同步、审批送审、渠道插件的重读提示 | 保留可靠投递 |
+| C 外部调用 | 33 | 物流 23 处（快递100、微信跟踪与绑定、渠道订阅）、NearPay 门店同步、审批送审、渠道业务模块的重读提示 | 保留可靠投递 |
 | F 中继 | 12 | 支付权益、库存双写、打印、商户存档的转发与桥接代码 | 随收敛删掉或合并 |
 
 结论：真正需要可靠投递的，是 B、C 两类加上混合里的跨库部分，大约 55 到 89 处，集中在订单、物流、卡券与储值、库存、打印这几条链；
@@ -88,9 +88,9 @@
 |---|---|
 | 同一事件多处重复发布 | 子单完成 5 处、旧券结账决定 5 处、发货 3 处、下单 3 处；卡券占用由两个服务并行发布 |
 | 两层发件箱 | 积分来源事实本身已经是一张待投递表，又为它另发一个事件 |
-| 配置自相矛盾 | `CATALOG_SOURCE_CHANGED` 在 `application.yml` 里列为只存档，插件又订阅了它；只存档通道发现有消费者就抛错，所以插件一启用就会出问题 |
+| 配置自相矛盾 | `CATALOG_SOURCE_CHANGED` 在 `application.yml` 里列为只存档，业务模块又订阅了它；只存档通道发现有消费者就抛错，所以业务模块一启用就会出问题 |
 | 打印事实写错了地方 | 打印事实表在交易事务里写，拆库后就跨库了；应由打印一侧的消费者在平台服务库落事实 |
-| 分类依赖开关与部署形态 | 卡券、储值在 `shop.pay.deployment=embedded` 时同库，`standalone` 时变成 HTTP 调用；报表、渠道插件、餐饮渠道事件各有开关，关掉时对应的消费者不存在 |
+| 分类依赖开关与部署形态 | 卡券、储值在 `shop.pay.deployment=embedded` 时同库，`standalone` 时变成 HTTP 调用；报表、渠道业务模块、餐饮渠道事件各有开关，关掉时对应的消费者不存在 |
 | 餐饮与 KDS | 出品事件和 KDS 事件在新设计里是同一张表，可以同事务直接写；standalone 时这两个处理方跑在平台进程里、经 HTTP 回调餐饮服务，要先放回餐饮进程 |
 
 **由此改写 Q1。** 可靠投递只剩上面那一部分，问题不再是“发件箱放哪”，而是“这部分的待投递记录放哪”：
@@ -168,7 +168,7 @@
 | 打印事实 | `ORDER_PRINT_FACT_READY`、`ORDER_PRINT_CONTROL_CHANGED`、`BUSINESS_PRINT_FACT_READY` | 3 | 平台服务库打印 |
 | 库存镜像 | `INV_MIRROR_RESTORE_ORIGINAL`、`INV_MIRROR_ALLOCATE` | 3 | 库存库；**按 SKU 顺序消费** |
 | 发货快照回写 | `LGS_SHIPMENT_SNAPSHOT` | 2 | 门店交易库子单状态；**按子单顺序消费** |
-| 商城渠道源 | `CATALOG_SOURCE_CHANGED`、`PRICING_TAX_SOURCE_CHANGED`、`FOOD_DISH_CHANGED`、`FOOD_CONFIG_PUBLISHED`、`FOOD_SERVICE_CALENDAR_SAVED`、`FOOD_STORE_POLICY_PUBLISHED` | 8 | 商城渠道插件 |
+| 商城渠道源 | `CATALOG_SOURCE_CHANGED`、`PRICING_TAX_SOURCE_CHANGED`、`FOOD_DISH_CHANGED`、`FOOD_CONFIG_PUBLISHED`、`FOOD_SERVICE_CALENDAR_SAVED`、`FOOD_STORE_POLICY_PUBLISHED` | 8 | 商城渠道业务模块 |
 | 混合的跨库部分 | 交易 19 处（报表脏日、库存出库、自动开票、卡券、风控、运单登记）、商品 5 处（库存投影、渠道源）、餐饮 7 处（打印、报表、渠道回传）、菜单停用 1 处、运单签收调微信确认 1 处 | 33 | 各自的库或外部系统 |
 
 报表脏日（`ReportCorrectionConsumer`）出现在十几个事件里。报表模块若有每日重算兜底，它可以降到 ②（Q8）。
@@ -255,7 +255,7 @@
 | C3 | **已做（2026-11-27）**：某店发布失败即停在它前面、下一轮重试，游标只越过已持久接收的门店；A13 可改 MQ 直发（near-pay 侧按修订号幂等待确认） | 清单 A13 |
 | C4 | `CompensationSweeper` 的“卡住数”改读死信队列（现读发件箱 `FAILED`），在物流事件切中间件前做。**暂缓**：物流事件要等 A5（生产作业）才切中间件，现在改无处可用 | 清单 A8 |
 | C5 | **已做（2026-11-27，69b2bedd8）**，见 §2.2 1f；`FoodWriteGuardConfiguration` 的包装含餐饮路由决定，留给餐饮模块。`PlatformPublicationPublisher` **已删（2026-11-27）** | 清单 §〇 C |
-| C6 | **已做（2026-11-27）**：22 个测试去掉无人读取的 `*.publication.archive-only` 属性。`BeautyOutboxConfiguration` 仍在用（美业服务单独启动时补发件箱门面），保留。`CATALOG_SOURCE_CHANGED` **不矛盾**：只存档名单是默认值，商城插件装上时经 `OutboxRouteContribution` 把路由撤出名单。**但查出新问题**：商城渠道源与餐饮渠道源的消费者（`CommerceProductSourceEventConsumer`、`CommerceTaxSourceEventConsumer`、`FoodCatalogSourceEventConsumer` 等）实现的是统一模式的 `OutboxHandler` 而不是 `OutboxConsumer`，默认旧投递模式下不运行，`BrokerSubscriptions` 也不接管 —— 这些事件类型（清单 B13）进中间件名单前，要先把它们接到 `OutboxConsumer` 或让订阅编排认 `OutboxHandler`。**后者已做（2026-11-27，db01df756）**：统一投递模式的处理者可经中间件投递；商城、餐饮各自要不要切，由各模块定 | §1.4 |
+| C6 | **已做（2026-11-27）**：22 个测试去掉无人读取的 `*.publication.archive-only` 属性。`BeautyOutboxConfiguration` 仍在用（美业服务单独启动时补发件箱门面），保留。`CATALOG_SOURCE_CHANGED` **不矛盾**：只存档名单是默认值，商城业务模块装上时经 `OutboxRouteContribution` 把路由撤出名单。**但查出新问题**：商城渠道源与餐饮渠道源的消费者（`CommerceProductSourceEventConsumer`、`CommerceTaxSourceEventConsumer`、`FoodCatalogSourceEventConsumer` 等）实现的是统一模式的 `OutboxHandler` 而不是 `OutboxConsumer`，默认旧投递模式下不运行，`BrokerSubscriptions` 也不接管 —— 这些事件类型（清单 B13）进中间件名单前，要先把它们接到 `OutboxConsumer` 或让订阅编排认 `OutboxHandler`。**后者已做（2026-11-27，db01df756）**：统一投递模式的处理者可经中间件投递；商城、餐饮各自要不要切，由各模块定 | §1.4 |
 | C7 | **已做（2026-11-27）**：收成 `trade.event.SubOrderCompletion.publishIfCompleted`；逐字段比对 5 处未发现缺漏，统一为“子单已 COMPLETED 才发” | 清单 N4 |
 | C8 | **已做（2026-11-27）**：拆成“短事务校验 → 无事务调微信 → 短事务按版本条件收尾并记运单已上传” | 清单 S2 |
 | C9 | 存量投完后删 `WxUploadedConsumer`（只为消化切换前的 `WX_SHIPPING_UPLOADED`） | §1.5 ① |
@@ -388,7 +388,7 @@
 - 端口 `ai.neargo.shop.spi.idempotency.RequestIdempotencyPort`（`shop-base`）：`execute`（带/不带请求摘要）、`findCompleted`、`ConcurrentRequestException`，语义即 S1–S8。
   唯一实现 `shop-store-mybatis` 的 `idem.port.RequestIdempotencyPortImpl`（`ArchitectureTest` 要求端口实现在 `.port` 包），逻辑原样搬自 `IdempotencyService`；
   回执表仍是 `sys_idempotent`（在基础能力的 `idem` 包里，随 2a 的 `common` 句柄一起换库）。迁移期 `IdempotencyService` 只是转发给实现，最后一批迁完即删。
-- 调用方只依赖端口；守卫 `RequestIdempotencyPortGuardTest` 扫描后端与插件的 `src/main/java`，与 `backend/known-idempotency-service-refs.txt` 比，引用 `IdempotencyService` 的文件只准变少。
+- 调用方只依赖端口；守卫 `RequestIdempotencyPortGuardTest` 扫描后端与业务模块的 `src/main/java`，与 `backend/known-idempotency-service-refs.txt` 比，引用 `IdempotencyService` 的文件只准变少。
 - 分三批：主干（`shop-core`、`shop-merchant`）→ 美业 → 餐饮；只换类型与装配，不动各模块的业务逻辑与键、端点、摘要的取法。
   **已完成**：端口 + 主干 18e27062a、美业 2821a4f2f、餐饮 288d997c9、删转发器 260735a0b；守卫名单已清空。
 - 清理不加（见 S8）。将来要清，须先逐个端点核对是否有确定键依赖永久回执。
@@ -398,7 +398,7 @@
 
 档位：1（新增 spi 端口、删 spi 上的常量与方法；不动库表、端点、权限码、i18n）。
 
-**读写面盘点**（`backend/` 主工程；`backend/commerce` 与 `backend-plugins` 另算）：
+**读写面盘点**（`backend/` 主工程；`backend/commerce` 与 `backend-modules` 另算）：
 
 | 旧件 | 写 | 跨域读 | 所在 |
 |---|---|---|---|
@@ -407,7 +407,7 @@
 | `sys_business_type` | 商城 `SysBusinessTypeRepository` | 商城自己；商城新代码已读 `sys_dict_item`（`BUSINESS_TYPE`） | `backend/commerce`，商城库 |
 | `sys_pay_channel` | `PayChannelMasterServiceImpl`（支付数据源） | `PayChannelMasterPort.channelName` ← `OrderServiceImpl`、`MerchantPaymentServiceImpl`×2 | `pay-channel` |
 | 渠道常量 | — | `PayChannels.FREE`、`FreePayGateway.CHANNEL`（转引 FREE）、`MerchantQueryPort.CHANNEL_FREE_PAY_CHANNELS`、`StoreOrderSettlementServiceImpl.CHANNEL_OFFLINE`、`TestPayGateway.CHANNEL` | 散在 4 个模块 |
-| `cim_provider` | 渠道接入插件 | 插件自己 | `backend-plugins/shop-commerce-integration` |
+| `cim_provider` | 渠道接入业务模块 | 业务模块自己 | `backend-modules/shop-commerce-integration` |
 
 **哪些是同一概念**（按设计 `sys_dict_item` 的字典类型判，不按行数或引用数）：
 
@@ -416,7 +416,7 @@
 | `BUSINESS_TYPE` 经营类型与子行业 | `sys_store_industry`、`sys_business_type` | 同一棵树：行业行即经营类型（FOOD/RETAIL/SERVICE），子行业挂在下面并指明经营类型。两张表是同一概念的重复建模 |
 | `ONBOARD_INDUSTRY` 进件行业 | `sys_industry` | **不同概念**：码是 CATERING/LIFE_SERVICE…，每行挂小微准入、积分强制，是通道准入口径（V360 注释明说不能为意向加行）。与经营类型不并，单独一个类型 |
 | `PAY_CHANNEL` 支付渠道 | `sys_pay_channel` + 散落的渠道码常量 | 同一概念：表是运营维护的渠道，常量是代码里认得的码。`FREE/OFFLINE/STUB/TEST` 不进表（不是运营可开关的渠道），收成 `PayChannels` 一处 |
-| `CHANNEL_PRODUCT` 渠道产品 | `cim_provider` | **不同概念**：销售渠道方（外卖、电商平台），与支付渠道无关。在插件工程里，本次不动 |
+| `CHANNEL_PRODUCT` 渠道产品 | `cim_provider` | **不同概念**：销售渠道方（外卖、电商平台），与支付渠道无关。在业务模块工程里，本次不动 |
 
 **做法**：
 
@@ -430,7 +430,7 @@
   `PayChannelMasterPort.channelName` 删掉。`PayChannelMasterPort` 余下的“可下单通道 = 开着 ∩ 有网关实现”是支付业务判断，不是字典，留在原处。
 - 常量：`MerchantQueryPort.CHANNEL_FREE_PAY_CHANNELS` 移成 `PayChannels.NO_CHANNEL_ACCOUNT`，`PayChannels` 补 `OFFLINE`、`TEST`、`STUB`；
   `FreePayGateway.CHANNEL`、`TestPayGateway.CHANNEL`、`StoreOrderSettlementServiceImpl.CHANNEL_OFFLINE` 三个别名删掉，直接用它。
-- 不在本项：`sys_business_type`（商城库、商城会话）、`cim_provider`（插件工程）；运营端维护两张旧表的写入口不动（写仍归属主，读走端口）。
+- 不在本项：`sys_business_type`（商城库、商城会话）、`cim_provider`（业务模块工程）；运营端维护两张旧表的写入口不动（写仍归属主，读走端口）。
 
 
 #### 1b 续：字典组的守卫基线（会话甲，2026-11-27）
@@ -447,7 +447,7 @@
 - **读方改道**：主数据快照的进件行业改读 `DictionaryPort`（`OnboardIndustryDictionarySource` 带 `DictItem.ATTR_MICRO_ALLOWED`、按排序给出）；
   `BizRegionController`、`MpCatalogController`、`MasterDataPortImpl` 改用 `RegionService.LEVEL_*`，`EstateCacheServiceImpl` 回填坐标改调 `RegionService.recordCoordinate`；
   结算币种、积分资金适配改用 `PayChannelMasterService.brief` 返回的 `ChannelBrief`（不暴露实体）；`DevSeeder` 授权码种子改经 `AuthCodeAdminService`。
-- **不动的 19 处**：渠道接入插件 13（`cim_provider`/`cim_product_profile`，插件工程自管，1b 已判为另一字典类型）；商城 `sys_business_type` 2（商城库，商城新代码已读 `sys_dict_item`）；
+- **不动的 19 处**：渠道接入业务模块 13（`cim_provider`/`cim_product_profile`，业务模块工程自管，1b 已判为另一字典类型）；商城 `sys_business_type` 2（商城库，商城新代码已读 `sys_dict_item`）；
   支付产品的三个读方 `RouteSelectionPolicy`、`PayMerchantBackfillImpl`、`OnboardingServiceImpl`（商户产品按 `pay_channel_product.id` 关联，并进 `sys_dict_item` 前要先定产品编码与引用方式，属支付设计）；
   `OpsPayChannelAppServiceImpl`（运营端渠道维护拿实体组装视图，改视图要一并改维护接口）。
 
@@ -593,7 +593,7 @@
 | R10.3 | 库存事件不再进 `inv_outbox`：内嵌部署时库存事务提交后由平台直接接手（名单内类型发中间件，否则写基础能力库的 `sys_outbox`） | — | **已做（2026-11-27）**：`InventoryEventSink.takesOverAfterCommit()`（默认 false）；`StockPostingServiceImpl` 在全部出口都接手时只登记提交后交付、回滚不交、交付失败记错误日志待兜底；`PlatformInventoryEventSink` 接手（统一模式除外），转发放在基础能力库 `REQUIRES_NEW` 事务里。`PostingEventHandoffTest` 4 个、`PlatformInventoryEventSinkTest` +1、`InventoryFlowTest` 改为断言不写 `inv_outbox`。**偏差**：①独立部署的 `inventory-svc` 没有任何出口（宿主走 `inv_event_log` 拉取接口），照旧写本库 `inv_outbox`，不给它装基础能力库数据源——v2 是内嵌部署，装了也没有消费者；②`InvOutboxDispatchJob` 保留，用来排空存量积压；③统一模式的库存源（`JdbcOutboxStore.Source.INVENTORY`、`inv_` 前缀表）随统一模式一起归 R10.6 清理 |
 | R10.4 | 支付权益 `pay_ent_outbox`、积分 `pts_outbox` 并入 | **R3 / Q6：PAY 是否单独部署**——单独部署则 near-pay 进程也要写基础能力库 | 等 R3 |
 | R10.5 | 商城内核 `commerce_outbox` 并入 | 商城内核是独立产品库（`ai.neargo.commerce`），由商城模块决定是否改 | ➖ 归商城模块 |
-| R10.6 | 统一模式的只存档路由（`archive-only` 配置、`OutboxRouteContribution`、`ARCHIVED` 状态）清理 | 涉及餐饮、商城插件的路由声明，归各模块；R10.1 后 `OutboxEventBus` 已不再产生无人消费的行 | ➖ 归各模块 |
+| R10.6 | 统一模式的只存档路由（`archive-only` 配置、`OutboxRouteContribution`、`ARCHIVED` 状态）清理 | 涉及餐饮、商城业务模块的路由声明，归各模块；R10.1 后 `OutboxEventBus` 已不再产生无人消费的行 | ➖ 归各模块 |
 
 ## §3 待你定
 

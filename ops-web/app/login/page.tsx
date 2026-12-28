@@ -91,6 +91,7 @@ function LoginForm() {
           role: r.role,
           token: r.token,
           perms: r.perms,
+          businessModules: r.businessModules,
           merchantNo: r.merchantNo,
           communityNo: r.communityNo,
           pickupNo: r.pickupNo,

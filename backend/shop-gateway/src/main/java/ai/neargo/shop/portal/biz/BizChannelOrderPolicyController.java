@@ -1,5 +1,6 @@
 package ai.neargo.shop.portal.biz;
 
+import ai.neargo.shop.common.ConditionalOnSalesChannel;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -17,7 +18,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -39,7 +39,7 @@ import java.util.Set;
 @Profile("api")
 @RestController
 @Validated
-@ConditionalOnProperty(prefix = "shop.trade.channel", name = "enabled", havingValue = "true")
+@ConditionalOnSalesChannel
 @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
 public class BizChannelOrderPolicyController {
     private final IndustryChannelOrderPolicyService policies;

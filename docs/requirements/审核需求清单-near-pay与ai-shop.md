@@ -157,7 +157,7 @@
 | G14 | SH | 储值清分对账确认、争议、收款确认 | 发行方 ↔ 门店 | ✅ | — | 业务（双方对账） | BizStoredValueSettlementController |
 | G15 | SH | 线下储值充值确认（套餐 / 发行方） | 商家自确认 | ✅ | — | 业务（自确认） | BizStoredValuePlanRechargeController |
 
-### 2.8 库存、行业插件
+### 2.8 库存、业务模块
 
 | # | 系统 | 审核事项 | 发起 → 审核 | 现状 | 两人 | 归属 | 依据 |
 |---|---|---|---|---|---|---|---|
@@ -265,7 +265,7 @@
 
 本清单由两次只读盘点合成（2026-11-23）：
 - **near-pay**：`backend/pay/*`、`ops-web/lib/catalog.ts`；需求来自 `ref/*`、`docs/product/*`、`docs/database/design-v2/10、02`、`docs/delivery/05-BM25-业务审批`、`docs/technical/TDD-单人审批开关与确认审核.md`、`TDD-业务审核接入与人员流转方案.md`
-- **ai-shop**：`backend/*`、`backend-plugins/*`、`ops-web`、`b-app`；需求来自 `docs/requirements/*`、`docs/qa/线上验收-用例-*`、`docs/v2/*`
+- **ai-shop**：`backend/*`、`backend-modules/*`、`ops-web`、`b-app`；需求来自 `docs/requirements/*`、`docs/qa/线上验收-用例-*`、`docs/v2/*`
 
 各行的精确行号在盘点报告里，需要时可以按事项编号补进本表。
 

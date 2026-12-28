@@ -1,6 +1,6 @@
 # 餐饮其余 25 张旧表的目标
 
-2026-11-27 实施建议。以下逐表选定承接对象或退役路径，补齐[核对清单](legacy-table-inventory.tsv)。建议依据 [ADR-068](../../../docs/technical/ADR/ADR-068-门店交易库按耦合簇换表与行业插件公用部分并回.md)、[数据库划分清单](../../../docs/technical/design/schema/db-split-manifest.csv)、[库存库表设计](../../../docs/technical/design/数据库设计/库/08-库存库.md)与现有业务实现。新表名和增列均为提案，未应用 DDL。现场 25 张源表均为空，在线调用、配置、在途工作及事务边界仍需核对。
+2026-11-27 实施建议。以下逐表选定承接对象或退役路径，补齐[核对清单](legacy-table-inventory.tsv)。建议依据 [ADR-068](../../../docs/technical/ADR/ADR-068-门店交易库按耦合簇换表与业务模块公用部分并回.md)、[数据库划分清单](../../../docs/technical/design/schema/db-split-manifest.csv)、[库存库表设计](../../../docs/technical/design/数据库设计/库/08-库存库.md)与现有业务实现。新表名和增列均为提案，未应用 DDL。现场 25 张源表均为空，在线调用、配置、在途工作及事务边界仍需核对。
 
 ## 库存事实与操作（9 张）
 

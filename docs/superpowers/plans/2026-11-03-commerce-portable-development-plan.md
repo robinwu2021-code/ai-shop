@@ -93,7 +93,7 @@
 
 **Files:** Create core的 `catalog/business/BusinessTypeService.java`、`catalog/end/BusinessEndService.java`、`catalog/plan/IndustryPublicationService.java`、`catalog/product/SkuPublicationService.java`；Create api/catalog相应命令与结果；Test `IndustryPublicationTest.java`、`SkuPublicationTest.java`、`CatalogWritePermissionTest.java`。
 
-**Interfaces:** `CatalogFacade.publishIndustry(ActorContext, IndustryPublicationCommand)`→`PublicationResult`；命令含typeCode、三档版本号、候选SKU版本号及expectedCatalogVersion。`publishSku`仅引用已发布Plan，行业包内允许互相匹配的草稿同时发布。
+**Interfaces:** `CatalogFacade.publishIndustry(ActorContext, IndustryPublicationCommand)`→`PublicationResult`；命令含typeCode、三档版本号、候选SKU版本号及expectedCatalogVersion。`publishSku`仅引用已发布Plan，业务模块内允许互相匹配的草稿同时发布。
 
 - [ ] 先写失败测试：三档恰好FREE／PRO／CHAIN；FREE必要端、端验收、SYSTEM不可售、同code去重、高档超集；首次草稿发布无循环；失败全部回滚，已购版本不变。
 - [ ] 测试类型名称／排序编辑与enabled发布权限分别校验；新建enabled=true不能绕过；套餐最多一个Plan组件，赠送分摊为0、天数／件数单位明确。

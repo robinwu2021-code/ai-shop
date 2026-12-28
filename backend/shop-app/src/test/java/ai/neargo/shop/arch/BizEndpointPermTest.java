@@ -930,7 +930,7 @@ class BizEndpointPermTest {
                             "pay:sv:account:read");
                     put("/biz/order/{orderNo}/points-earning", BizPerms.ORDER_VIEW);
 
-                    // ALL batch: exact original grants; plugin routes are inspected, never made
+                    // ALL batch: exact original grants; business module routes are inspected, never made
                     // public.
                     put("/biz/x/commerce/account-operations", BizPerms.STORE_ADMIN);
                     put(
@@ -1361,19 +1361,19 @@ class BizEndpointPermTest {
                     out.addAll(BizEndpointSource.parse(source).endpoints());
             }
         }
-        // These original plugin B sources carry the same explicit permission decision contract.
+        // These original B-end sources in business modules carry the same explicit permission decision contract.
         // Scan the whole commerce B directory so a future unregistered handler fails closed.
         for (Path source :
                 List.of(
                         root.getParent()
                                 .resolve(
-                                        "backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/biz"),
+                                        "backend-modules/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/biz"),
                         root.getParent()
                                 .resolve(
-                                        "backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBottleCustodyController.java"),
+                                        "backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBottleCustodyController.java"),
                         root.getParent()
                                 .resolve(
-                                        "backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizServiceEntitlementController.java"))) {
+                                        "backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizServiceEntitlementController.java"))) {
             if (Files.isDirectory(source)) {
                 try (Stream<Path> files = Files.walk(source)) {
                     for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList())

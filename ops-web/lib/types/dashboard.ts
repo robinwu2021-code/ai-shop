@@ -30,6 +30,8 @@ export interface LoginResp {
    * 直接比会全判 false。
    */
   perms: string[];
+  /** 本次部署提供的业务模块代码。缺失时只提供基础业务，仍须校验用户权限。 */
+  businessModules?: string[];
   /** 商家运营（BD）等受限角色的数据域；平台全量角色为空 */
   merchantNo?: string;
   /** 受限角色的社区数据域 */

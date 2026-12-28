@@ -61,7 +61,7 @@ V2 状态总清单 → 基础工作流抽象（Engagement）→ 行业工作流�
 
 **相位机与骨架方法 `final`** —— 子类不能加相位、不能加边、不能改守卫（受限继承三规之一）。
 
-## 2.3 领域类（放 `shop-industry-spi`，零依赖 —— 行业包要继承它）
+## 2.3 领域类（放 `shop-industry-spi`，零依赖 —— 业务模块要继承它）
 
 ```java
 public abstract class Engagement {                       // 基础工作流
@@ -158,7 +158,7 @@ class ServiceWorkOrder extends Engagement {
 |---|---|---|
 | 热查询 | 「按社区逛全部商品」要跨品类一张表 | **不存在跨行业查台账的热查询** —— 没人把台账和工单混在一个列表看 |
 | 列差异 | 子类各多两三列 | 台账与工单几乎没有共同业务列（桌号 vs 技师行） |
-| 归属 | 全在基座 | **行业表在行业包**，独立 Flyway 历史，随包装卸 |
+| 归属 | 全在基座 | **行业表在业务模块**，独立 Flyway 历史，随包装卸 |
 | 结论 | 单表 + 判别列 | **一行业一张表 + 骨架列契约** |
 
 **同一个映射问题，两个相反的答案 —— 判据是热查询与归属，不是偏好。**
@@ -193,7 +193,7 @@ settling_at · closed_at · void_reason · 审计四列 + version + deleted
 # 五 · 领域层代码结构
 
 ```
-shop-industry-spi/                      ← 零依赖，行业包编译期依赖它
+shop-industry-spi/                      ← 零依赖，业务模块编译期依赖它
 ├── workflow/Engagement.java  Phase.java  WorkflowNo.java
 ├── workflow/EngagementInvariants.java   ← E1–E7（§六）
 └── (既有) IndustryPackage / OrderLifecycleListener / Core*Api …

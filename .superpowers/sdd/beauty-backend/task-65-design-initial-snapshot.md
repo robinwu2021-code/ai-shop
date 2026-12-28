@@ -23,7 +23,7 @@ Baseline `df39678f30f530388c3c7dbe4e5d0d6557d7755b`, branch `codex/beauty-founda
 
 ### 1.1 Current source audit (paths are relative to the sole worktree)
 
-Abbreviations below are exact path expansions, also used in the modification inventories: `B=backend/shop-base/src/main/java/ai/neargo/shop`; `A=backend/shop-app/src/main/java/ai/neargo/shop`; `C=backend/shop-core/src/main/java/ai/neargo/shop`; `I=backend/shop-inventory/src/main/java/ai/neargo/shop/inventory`; `Y=backend-plugins/shop-industry-beauty`; `YA=Y/beauty-api/src/main/java/ai/neargo/shop/beauty`; `YC=Y/beauty-core/src/main/java/ai/neargo/shop/beauty`; `YH=Y/beauty-channel/src/main/java/ai/neargo/shop/beauty`; `YW=Y/beauty-web/src/main/java/ai/neargo/shop/beauty`; `YS=Y/beauty-server/src/main/java/ai/neargo/shop/beauty`.
+Abbreviations below are exact path expansions, also used in the modification inventories: `B=backend/shop-base/src/main/java/ai/neargo/shop`; `A=backend/shop-app/src/main/java/ai/neargo/shop`; `C=backend/shop-core/src/main/java/ai/neargo/shop`; `I=backend/shop-inventory/src/main/java/ai/neargo/shop/inventory`; `Y=backend-modules/shop-industry-beauty`; `YA=Y/beauty-api/src/main/java/ai/neargo/shop/beauty`; `YC=Y/beauty-core/src/main/java/ai/neargo/shop/beauty`; `YH=Y/beauty-channel/src/main/java/ai/neargo/shop/beauty`; `YW=Y/beauty-web/src/main/java/ai/neargo/shop/beauty`; `YS=Y/beauty-server/src/main/java/ai/neargo/shop/beauty`.
 
 | Actual owner/source | Current constraint and consequence |
 |---|---|

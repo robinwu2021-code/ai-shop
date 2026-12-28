@@ -15,7 +15,7 @@ const sql = '-- Beauty V7: preserve each capacity demand unit as a distinct plan
   + '-- V1-V6 and all existing rows remain unchanged; planned_assignment_no stays unique.\n\n'
   + 'ALTER TABLE `' + design.table + '`\n    DROP INDEX `' + design.dropUniqueIndex + '`,\n'
   + '    ADD INDEX `' + design.addIndex + '` (' + columns.map(c => '`' + c + '`').join(', ') + ');\n';
-const file = fileURLToPath(new URL('../backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/'
+const file = fileURLToPath(new URL('../backend-modules/shop-industry-beauty/beauty-core/src/main/resources/'
   + 'db/industry/beauty/V7__beauty_appointment_assignment_units.sql', import.meta.url));
 if (process.argv.includes('--check')) {
   if (fs.readFileSync(file, 'utf8') !== sql) throw new Error('Frozen V7 drift');

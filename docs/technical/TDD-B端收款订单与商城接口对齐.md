@@ -39,8 +39,8 @@
 | B1 | 零售商品订单列表：只列本店零售订单，按状态筛选，付款与履约两个标签（R01） | `GET /biz/order` 加 `caller=RETAIL` 过滤 |
 | B2 | 零售订单完整详情：顾客（会员、电话、地址、备注）、商品明细、金额明细（折扣、运费、应付、实付、币种）、付款列表（方式、金额、支付订单号，可跳收款详情）、履约时间线、发票、订单号与来源、操作记录（R02） | 新 `GET /biz/order/{subOrderNo}/full` → `MerchantOrderFullVO{order: OrderVO, currency, remark, customer, source, payments[], operations[], invoice}`；`OrderVO.amount.currency` 改取主单币种 |
 | B3 | 发货、售后、同意退款（R03–R05） | 复用 `/biz/order/{no}/ship*`、`/biz/after-sale/*` |
-| B4 | 餐饮点餐列表与桌台订单完整详情（含逐道菜状态、退菜划线、服务费、分开付、操作记录）（F01–F07） | **分期**：插件有 check / batch / kitchen / settlement，但没有带金额的汇总视图，也没有 B 端结账、现金、分开付接口（§1） |
-| B5 | 美业预约列表与完整服务单（执行人、加项、储值抵扣、业绩）（B01–B05） | **分期**：插件声明 `OUT_OF_SERVICE`，业绩与储值抵扣未实现（§1） |
+| B4 | 餐饮点餐列表与桌台订单完整详情（含逐道菜状态、退菜划线、服务费、分开付、操作记录）（F01–F07） | **分期**：业务模块有 check / batch / kitchen / settlement，但没有带金额的汇总视图，也没有 B 端结账、现金、分开付接口（§1） |
+| B5 | 美业预约列表与完整服务单（执行人、加项、储值抵扣、业绩）（B01–B05） | **分期**：业务模块声明 `OUT_OF_SERVICE`，业绩与储值抵扣未实现（§1） |
 
 ### C. 商城
 
@@ -89,14 +89,14 @@
   - 币种写死 `CNY`，实付取的是应付。
   - 列表不按 `caller` 过滤，餐饮、美业的核心订单会混进零售列表。
 
-### 餐饮（`backend-plugins/shop-industry-food`）
+### 餐饮（`backend-modules/shop-industry-food`）
 
 - 有 check / batch / kitchen task / settlement / 退菜 / 加菜（新 batch）。
 - 但 check 和 batch 列表都不带金额，金额只在 batch 详情和 settlement 里。
 - B 端不能结账，现金、分开付、储值都没有接口（`fnb_cash_*` 表没有 controller）。
-- 外送平台单在 commerce-integration 插件里（`STORE_ADMIN`）。
+- 外送平台单在 commerce-integration 业务模块里（`STORE_ADMIN`）。
 
-### 美业（`backend-plugins/shop-industry-beauty`）
+### 美业（`backend-modules/shop-industry-beauty`）
 
 - README 声明 `OUT_OF_SERVICE`。
 - 预约列表不带顾客和金额，没有工单列表，业绩 / 提成未实现。
@@ -117,7 +117,7 @@
 - 运营端支付页面（只复用其查询服务，不改接口）。
 - 渠道回调。
 - 结算模块 `/biz/settle/*`。
-- 餐饮和美业插件代码（本期不改）。
+- 餐饮和美业业务模块代码（本期不改）。
 
 ---
 
@@ -130,7 +130,7 @@
 | **P1** | 收款：A1–A9 | 无；先做（用户要求「订单首先要展示支付订单」） |
 | **P2** | 零售订单：B1–B3 | 无 |
 | **P3** | 商城：C1–C8 | 是否并入 `codex/mall-hardware-without-inventory` 的后端提交：P3 开工前再问（2026-11-05 用户决定） |
-| P4 | 餐饮、美业订单视图 | 插件补齐 B 端结账与汇总视图；另立 TDD |
+| P4 | 餐饮、美业订单视图 | 业务模块补齐 B 端结账与汇总视图；另立 TDD |
 
 ### 契约变更
 

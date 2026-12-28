@@ -347,7 +347,7 @@
 
 **文件：**
 
-- 新增各来源所有者的PrintSourceFactsPort实现/适配，例如backend-plugins/shop-industry-food/内printing包及正式美业模块的对应包
+- 新增各来源所有者的PrintSourceFactsPort实现/适配，例如backend-modules/shop-industry-food/内printing包及正式美业模块的对应包
 - 扩展 backend/shop-app/src/main/java/ai/neargo/shop/printbridge/PrintSourceRegistry.java
 - 新增 backend/shop-app/src/test/java/ai/neargo/shop/scenario/PrintSceneSourceContractTest.java
 
@@ -385,7 +385,7 @@
 
 仅在PRT-01～16代码清单完成后开始。先冻结代码版本，记录提交号、JDK、Node及依赖锁文件版本。
 
-- [ ] 后端全模块构建：`mvn -f backend/pom.xml -DskipTests -DskipITs package`。print聚合及print-agent必须已纳入根反应堆；包含与根工程分离的行业插件时，补充其正式构建入口并登记。
+- [ ] 后端全模块构建：`mvn -f backend/pom.xml -DskipTests -DskipITs package`。print聚合及print-agent必须已纳入根反应堆；包含与根工程分离的业务模块时，补充其正式构建入口并登记。
 - [ ] 保留测试源码编译，禁止用`-Dmaven.test.skip=true`绕过。核对Surefire/Failsafe和自定义插件配置，保证本阶段不执行测试；实际参数以仓库配置为准。
 - [ ] B端统一类型检查：`npm run type-check -w ai-shop-b-app`；构建：`npm run build:h5 -w ai-shop-b-app`。不把H5构建通过当作页面交互通过。
 - [ ] Windows构建机生成代理可执行安装包，打包运行时、字体、SQLite迁移及受保护凭据配置；打包通过不代表真实队列已验证。
@@ -410,7 +410,7 @@
 | T09 | 对账、补打、巡检与通知 | 04、14 | 不打印/漏打处理、UNKNOWN不盲重试、原票与补票分离、通知失败不重打、完成通知去重 |
 | T10 | B端交互与整体验收 | 10、11、16 | 订单入口、设备/模板/任务管理、模拟与PDF下载、权限拒绝、异常提示；交付矩阵与操作文档 |
 
-执行顺序：T01→T02→T03→T04→T05→T06→T07→T08→T09→T10。各任务保留的定向测试入口在本阶段使用。后端基线以全反应堆`mvn -f backend/pom.xml verify`执行，并确认集成测试插件实际纳入相应测试；B端执行正式测试入口及交互验收，行业插件使用其正式测试入口。不得仅靠`-pl shop-app -am`漏掉未被应用依赖的print-agent测试。
+执行顺序：T01→T02→T03→T04→T05→T06→T07→T08→T09→T10。各任务保留的定向测试入口在本阶段使用。后端基线以全反应堆`mvn -f backend/pom.xml verify`执行，并确认集成测试插件实际纳入相应测试；B端执行正式测试入口及交互验收，业务模块使用其正式测试入口。不得仅靠`-pl shop-app -am`漏掉未被应用依赖的print-agent测试。
 
 补充自动化用例：PrnEntityMappingTest、PrintMapperWiringTest、PrintApiClassAlignmentTest；把23实体、22 Mapper和83端点核对纳入T01。按生产接线方式启动，检验空来源/空adapter集合、模拟/PDF worker和恢复/清理Job；不只在单测中手工new对象。
 

@@ -30,7 +30,7 @@
 | # | 核对的问题 | 结果 | 对计划的影响 |
 |---|---|---|---|
 | 1 | `shop-base-auth` 里哪些类能搬进网关模块 | **都不搬。** 令牌过滤器、`PermChecker`、令牌存储的各个实现，被留在原处的类（`LoginUser`、`GlobalExceptionHandler`、`BizContextFilter` 等）、`shop-core` 的两个运营端入口、以及餐饮和美业的测试引用：测试里 `MemoryTokenStore` 82 处、`MerchantTokenAuthFilter` 22 处、`PermChecker` 16 处 | 方案 §2.19「搬约 17 个类」取消，这些类留在 `shop-base-auth`，网关模块直接用。要改的两处原地改：`RedisTokenStore` 的键前缀、`PermChecker` 记录通过的权限码 |
-| 2 | 出口包与桥接包是否依赖按部署形态切换的构建配置 | 不依赖。`shop-app` 的构建配置只增减行业插件的 web、core、channel 模块；主代码在不带任何配置时就能编译 | 这些构建配置原样留在 `shop-app`；`shop-gateway` 的 pom 只需要 `shop-app` 现有 38 个常规依赖中的一部分，M1 编译时确定 |
+| 2 | 出口包与桥接包是否依赖按部署形态切换的构建配置 | 不依赖。`shop-app` 的构建配置只增减业务模块的 web、core、channel 模块；主代码在不带任何配置时就能编译 | 这些构建配置原样留在 `shop-app`；`shop-gateway` 的 pom 只需要 `shop-app` 现有 38 个常规依赖中的一部分，M1 编译时确定 |
 | 3 | 桥接包与 `shop-app` 其余部分的装配关系 | 组件扫描与 Mapper 扫描的根都是 `ai.neargo.shop`。搬过去的类包名不变，仍被扫到，不需要改装配 | 新写的网关代码放在 `ai.neargo.shop.gateway` 下，同样自动被扫到，不必写自动装配登记 |
 
 核对中另外发现的四件事，都进了任务清单：
@@ -104,7 +104,7 @@ mvn -pl shop-app -am test -Dtest='EndpointSnapshotTest,SecurityChainSnapshotTest
 | 发布清单 | 9 | `scripts/release/` 下 `brand-p1` 至 `brand-p6`、`points-bc`、`points-ops` 的 `.json`，以及 `scripts/lib/persistence-owners.json` | 把 `shop-app/src/main/java/` 换成 `shop-gateway/src/main/java/`，只换命中要搬的包的那些行（共 97 行） |
 | 校验与生成脚本 | 8 | `scripts/verify-manual-service-admission.mjs`、`verify-manual-counter-source.mjs`、`verify-personnel-operator.mjs`、`gen-beauty-api-design.py`、`release/points-jobs.mjs`、`release/points-bc.mjs`、`release/points-jobs.test.mjs`、`tests/test-document-number-rollout.py`、`tests/legacy-coupon-inventory.test.mjs` | 同上；改完各跑一遍自带的检查 |
 | 前端共享测试 | 2 | `packages/shared/tests/entity-alignment.test.ts`、`stock-shared-source-label.test.ts` | 同上；跑 `packages/shared` 的 vitest |
-| 读 Java 源码路径的后端测试 | 24 | `shop-app` 的 `arch/` 下 19 个（`ArchitectureTest`、`BizEndpointPermTest`、`OpsEndpointPermTest`、`ControllerProfileTest`、`FunctionPointPermAlignmentTest`、`BizResourceAuthorization`、`BackendI18nParityTest`、`BizKeyConventionTest`、`ClientIpSingleSourceTest`、`CrossDomainWriteConventionTest`、`LoginAuditWiringTest`、`OrphanModuleTest`、`OutboxWiringTest`、`PayAuditTrailTest`、`PayCallerConstructionTest`、`PayHasNoControllerTest`、`ScheduledJobConventionTest`、`SessionTablesAreSelfContainedTest`、`TableHasProducerTest`）；`shop-app` 其他目录 4 个（`PermSeedParityE2eTest`、`InvMirrorEventCoverageTest`、`ExecutionBeanNamesTest`、`PricingConfigServiceTest`）；商城插件 1 个（`CommerceArchitectureTest`） | 逐个读：扫的目录里有要搬的包，就把 `shop-gateway` 的源码目录加进扫描面；只读某个固定文件的，改路径 |
+| 读 Java 源码路径的后端测试 | 24 | `shop-app` 的 `arch/` 下 19 个（`ArchitectureTest`、`BizEndpointPermTest`、`OpsEndpointPermTest`、`ControllerProfileTest`、`FunctionPointPermAlignmentTest`、`BizResourceAuthorization`、`BackendI18nParityTest`、`BizKeyConventionTest`、`ClientIpSingleSourceTest`、`CrossDomainWriteConventionTest`、`LoginAuditWiringTest`、`OrphanModuleTest`、`OutboxWiringTest`、`PayAuditTrailTest`、`PayCallerConstructionTest`、`PayHasNoControllerTest`、`ScheduledJobConventionTest`、`SessionTablesAreSelfContainedTest`、`TableHasProducerTest`）；`shop-app` 其他目录 4 个（`PermSeedParityE2eTest`、`InvMirrorEventCoverageTest`、`ExecutionBeanNamesTest`、`PricingConfigServiceTest`）；商城业务模块 1 个（`CommerceArchitectureTest`） | 逐个读：扫的目录里有要搬的包，就把 `shop-gateway` 的源码目录加进扫描面；只读某个固定文件的，改路径 |
 | 只读资源路径的测试 | 约 50 | 迁移脚本、种子等 | 不用改：资源不搬 |
 
 读 Java 源码路径的那 24 个是重点：它们多数是「扫一遍源码找违规」的守卫，路径不改不会报错，只会少扫一块。每改一个，都用「在 `shop-gateway` 里放一个违规样例看能不能抓到」确认。
@@ -207,7 +207,7 @@ Nacos 3.3.0 在 .80，v2 与支付都已登记，v2 配了支付回落地址。�
 | 2 | C 端 15 个写接口要不要登录（其余 106 条已配） | 逐条定：要登录还是公开 |
 | 3 | B 端门店准入还关着的 83 条入口要不要开 | 产品决定；开的方式是补登记，代码已备好 |
 | 4 | b-app 调管理空间接口时统一带 `X-Management-No` 头 | 6 条入口的空间号在请求体里，不带头网关不判；要改 b-app |
-| 5 | 餐饮、美业、商城集成三个插件要不要打进 v2 的包 | 共 408 个入口整块未部署；餐饮要先在正式库执行它的迁移 |
+| 5 | 餐饮、美业、商城集成三个业务模块要不要打进 v2 的包 | 共 408 个入口整块未部署；餐饮要先在正式库执行它的迁移 |
 | 6 | 带条件的入口（定时任务 7、门店维度储值与报表 29）要不要在 v2 上打开 | 是开关，不是代码 |
 | 7 | 上传文件：v2 在 .80、现有版本在 166，旧图在 v2 上是裂图 | 共享目录、对象存储，还是 v2 只读 166 的，要定 |
 | 8 | v2 连不到支付进件服务（`/biz/pay/v2/*` 6 条 502；渠道账户认领也不可用） | `NEARPAY_BIZ_ORIGIN` 是 127.0.0.1；要支付给内网开口，或改走网关签名调用 |
@@ -412,7 +412,7 @@ Tests run: 2, Failures: 0, Errors: 0, Skipped: 0 -- in ai.neargo.shop.arch.Secur
 | 任务 1.8：三条新规则，现状可能已有违规要记基线 | 两条新规则（三端出口互不引用；桥接包不引用出口），现状零违规，没有基线。「`shop-gateway` 不依赖 `shop-app`」不写规则 | 那是模块依赖方向，反过来 Maven 直接报循环依赖 |
 | 历史任务记录 `.superpowers/sdd/**` | 其中被脚本读取的 `.json` 清单改了路径；叙述性的 `.md` 报告没有动 | 报告记录的是当时的状态 |
 
-没有做的两项，留到合并前：本机启动后三端各登录一次的冒烟（快照里的探测已覆盖「各端只认自己的令牌」，但没有走真实登录）；餐饮、美业插件模块里改过的 3 个测试文件只在带对应构建配置时才编译，本次默认构建没有编到它们。
+没有做的两项，留到合并前：本机启动后三端各登录一次的冒烟（快照里的探测已覆盖「各端只认自己的令牌」，但没有走真实登录）；餐饮、美业业务模块里改过的 3 个测试文件只在带对应构建配置时才编译，本次默认构建没有编到它们。
 
 **M2 的真实输出**（2026-11-18，分支 `feat/gateway-m2-end-base`，叠在 M1 之上）：
 
@@ -955,7 +955,7 @@ classes 77 run 281 fail 2 err 0 skip 2        # 2 条失败自 M0 起就有，�
 | AC37 匿名照常通过；停用后回 404 | `…anonymousPassesAndDisableWorks` | 通过 |
 
 没有做的：C 端的公开地址清单没有进库（哪些不用登录仍只在 c-app 的接口声明里）；C 端 v2 的对外入口；
-餐饮与服务业插件里的 41 个 C 端入口不在默认构建里，所以也不在索引里。
+餐饮与服务业业务模块里的 41 个 C 端入口不在默认构建里，所以也不在索引里。
 
 **「B 端只问商家身份的入口归为只要求登录」的真实输出**（2026-11-19，分支 `feat/gateway-mp-index`；方案 §2.26；接口验证清单第 4 条）：
 
@@ -972,7 +972,7 @@ B 端资源清点：共 608，需功能点 445，留给方法判 0，只需登�
 |---|---|---|
 | AC38 归为只要求登录并带依据入库；只认整条表达式 | `BizResourceIndexTest.merchantOnlyEndpointsAreLoginWithBasis`、`…parserKeepsTheTwoEndsApart` | 通过 |
 
-接口清单（按源码全量，含插件与带条件的入口）里 B 端「留给入口判」从 149 条降到 6 条。
+接口清单（按源码全量，含业务模块与带条件的入口）里 B 端「留给入口判」从 149 条降到 6 条。
 同一条用例也断言了页面接口返回的锁定状态：带依据的行不锁，真正不带注解的行（登录、验证码）仍锁。**没有部署**，生产索引里还是旧的类别。
 
 **「连接池可配」的真实输出**（2026-11-19，分支 `feat/gateway-mp-index`；§2.6b 第 5 条）：

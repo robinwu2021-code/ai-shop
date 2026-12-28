@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, symlinkSync, copyFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -11,7 +11,11 @@ function check(source) {
   try {
     put("scripts/check-i18n-orphan.mjs", "");
     copyFileSync(new URL("../check-i18n-orphan.mjs", import.meta.url), join(root, "scripts/check-i18n-orphan.mjs"));
+    copyFileSync(new URL("../management-guard-refs.mjs", import.meta.url), join(root, "scripts/management-guard-refs.mjs"));
+    mkdirSync(join(root, "node_modules"));
+    symlinkSync(new URL("../../node_modules/typescript", import.meta.url), join(root, "node_modules/typescript"), "dir");
     put("scripts/lib/i18n-locale.mjs", "");
+    copyFileSync(new URL("../lib/management-route-refs.mjs", import.meta.url), join(root, "scripts/lib/management-route-refs.mjs"));
     copyFileSync(new URL("../lib/i18n-locale.mjs", import.meta.url), join(root, "scripts/lib/i18n-locale.mjs"));
     copyFileSync(new URL("../lib/i18n-dynamic-prefixes.mjs", import.meta.url), join(root, "scripts/lib/i18n-dynamic-prefixes.mjs"));
     put("backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/brand/impl/ManagementScopeServiceImpl.java", `private static final Map<String,Set<String>> PERMISSIONS=Map.of(

@@ -115,3 +115,24 @@ describe("门店列表 · 拉不到时", () => {
     expect(storage.has(STORAGE.storeNo)).toBe(false);
   });
 });
+
+it("打包范围优先于店主通配，过期的切店响应不能恢复业务模块", async () => {
+  const m = useMerchantStore();
+  m.token = "owner";
+  m.storeNo = "A";
+  let finish!: (data: unknown) => void;
+  mBizScope.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  const previous = m.loadScope();
+  m.storeNo = "B";
+  await m.loadScope();
+  finish({ perms: ["*"], businessModules: ["beauty"] });
+  await previous;
+  expect(m.can("biz:booking:view")).toBe(false);
+  expect(m.can("biz:store")).toBe(true);
+  mBizScope.mockResolvedValueOnce({ perms: ["*"], businessModules: ["beauty"] });
+  await m.loadScope();
+  expect(m.can("biz:booking:view")).toBe(true);
+  mBizScope.mockRejectedValueOnce(new Error("offline"));
+  await m.loadScope();
+  expect(m.allowsLink("/pages/beauty/home")).toBe(false);
+});

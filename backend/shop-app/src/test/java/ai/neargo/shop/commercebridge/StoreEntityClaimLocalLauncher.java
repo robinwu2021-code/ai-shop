@@ -1,5 +1,6 @@
 package ai.neargo.shop.commercebridge;
 
+import ai.neargo.shop.common.jdbc.LegacyTableCollation;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -304,12 +305,7 @@ public final class StoreEntityClaimLocalLauncher {
         String sql = new ClassPathResource("db/migration/" + migration).getContentAsString(StandardCharsets.UTF_8);
         var match = Pattern.compile("(?s)ALTER TABLE\\s+" + Pattern.quote(table) + "\\s+.*?;").matcher(sql);
         if (!match.find()) throw new IllegalStateException("Missing production ALTER: " + migration + "/" + table);
-        f.db.jdbc.execute(mysqlDdl(match.group()));
-    }
-
-    private static String mysqlDdl(String sql) {
-        // Execution-only adaptation of frozen MariaDB-era collation. JSON/CHECK/ENGINE stay original.
-        return sql.replace("utf8mb4_uca1400_ai_ci", "utf8mb4_0900_ai_ci");
+        f.db.jdbc.execute(LegacyTableCollation.MYSQL_DEFAULT.adapt(match.group()));
     }
 
     private static void production(BizLoginStoreNativeMysqlTest.LoginFixture f,String migration,String... tables) throws IOException {
@@ -317,7 +313,7 @@ public final class StoreEntityClaimLocalLauncher {
         for (String table : tables) {
             var match = Pattern.compile("(?s)CREATE TABLE(?: IF NOT EXISTS)?\\s+" + Pattern.quote(table) + "\\s*\\(.*?\n\\)(?:\\s*ENGINE[^;]*)?\\s*;").matcher(sql);
             if (!match.find()) throw new IllegalStateException("Missing production CREATE: " + table);
-            f.db.jdbc.execute(mysqlDdl(match.group()));
+            f.db.jdbc.execute(LegacyTableCollation.MYSQL_DEFAULT.adapt(match.group()));
         }
     }
     private static void loopback(String value) {

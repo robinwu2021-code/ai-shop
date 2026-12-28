@@ -1956,11 +1956,7 @@
     "dtoModule": "food-api",
     "implementationModule": "food-core",
     "standaloneSurface": "/internal/food/** only",
-    "deploymentProperty": "shop.food.deployment",
-    "values": [
-      "embedded",
-      "standalone"
-    ],
+    "buildProfiles": ["food-embedded", "food-standalone"],
     "authOwner": "platform existing auth and BizContext",
     "paymentAuthority": "existing SettlePort/pay bridge -> independent PAY; full collection/refund remote chain must be audited",
     "stockAuthority": "PLATFORM通过原StoreStockReader读取；DUAL/INVENTORY无获准可售读提供方时UNKNOWN；订单写权威不因目录变化",

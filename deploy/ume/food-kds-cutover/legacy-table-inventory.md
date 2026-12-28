@@ -2,7 +2,7 @@
 
 2026-11-27 上海时间，使用 .61 的 MySQL 只读目录核对 `ai_shop_ume`。源库共有 **139** 张 `fnb_*` 基表。对 139 张表在同一个只读一致性快照内逐表执行 `COUNT(*)`，结果均为零，含 `fnb_flyway_history`。在现场 `n_trade`、`n_industry` 查找同名表，得到 **14** 张同名和 **125** 张名称缺口，14 张同名表都在 `n_industry`。查看其他域设计去向时也核对了相应的现场 `n_*` 库。
 
-[逐表 TSV](legacy-table-inventory.tsv) 按源表名排序，每个源表恰有一行。源库统一是 `ai_shop_ume`。仓库依据是 [ADR-068](../../../docs/technical/ADR/ADR-068-门店交易库按耦合簇换表与行业插件公用部分并回.md)、[旧表新表对照](../../../docs/technical/零售域-旧表新表对照.md)、[2026-11-27 定稿调整](../../../docs/technical/零售域-第二段建议方案与表清单.md)及各库表说明和字段设计。涉及不同方向时采用已确认的 ADR 及定稿调整，同时保留 [KDS 已执行 SQL](01-industry-kds.sql) 的现场落点。取证未写入生产库。[剩余 25 张的承接提案](legacy-table-dispositions.md)给出待实施的目标、跨域边界与退役条件。
+[逐表 TSV](legacy-table-inventory.tsv) 按源表名排序，每个源表恰有一行。源库统一是 `ai_shop_ume`。仓库依据是 [ADR-068](../../../docs/technical/ADR/ADR-068-门店交易库按耦合簇换表与业务模块公用部分并回.md)、[旧表新表对照](../../../docs/technical/零售域-旧表新表对照.md)、[2026-11-27 定稿调整](../../../docs/technical/零售域-第二段建议方案与表清单.md)及各库表说明和字段设计。涉及不同方向时采用已确认的 ADR 及定稿调整，同时保留 [KDS 已执行 SQL](01-industry-kds.sql) 的现场落点。取证未写入生产库。[剩余 25 张的承接提案](legacy-table-dispositions.md)给出待实施的目标、跨域边界与退役条件。
 
 | `mapping_status` | 全部 | 名称缺口 | 含义 |
 | --- | ---: | ---: | --- |

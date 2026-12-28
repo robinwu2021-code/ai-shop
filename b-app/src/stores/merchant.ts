@@ -1,5 +1,6 @@
 // 商家登录态 + 资料。对应 C 端的 stores/user —— 但两端是不同的账号体系：
 // 同一个人可以既是消费者（C 端 cUserNo）又是商家（B 端 merchantNo），互不影响。
+import { allowsLink, allowsPermission, businessModules } from "@shared/business-modules";
 import { defineStore } from "pinia";
 import { api } from "@/api";
 import { STORAGE } from "@shared/utils/constants";
@@ -34,6 +35,8 @@ export const useMerchantStore = defineStore("merchant", {
      * 点了报 70006」。
      */
     perms: [] as string[],
+    businessModules: [] as string[],
+    scopeRevision: 0,
     /** 主体已获批的经营类目码。类目选择器据它标出「你还不能卖这一类」 */
     categoryCodes: [] as string[],
     /**
@@ -64,6 +67,8 @@ export const useMerchantStore = defineStore("merchant", {
 
   getters: {
     isLogin: (s) => !!s.token,
+    allowsLink: (s) => (url: string) => allowsLink(s.businessModules, url),
+    supports: (s) => (code: string) => allowsPermission(s.businessModules, code),
     /**
      * 类目资质校验**是否真的拦人**（运营端可开关，走 `/biz/context`）。
      *
@@ -150,6 +155,7 @@ export const useMerchantStore = defineStore("merchant", {
      * 也不要先亮出来再消失 —— 后者看着像界面在抽风。
      */
     can: (s) => (code: string) => {
+      if (!allowsPermission(s.businessModules, code)) return false;
       // 这次部署没打包发票模块（-Dinvoice.exclude）：发票入口一律不亮，店主的 "*" 也不例外。
       // 只认明确的 false —— 没下发这个键的旧后端一直带着发票模块。
       if (s.switches.invoice === false && code.startsWith("biz:invoice:")) return false;
@@ -158,6 +164,16 @@ export const useMerchantStore = defineStore("merchant", {
   },
 
   actions: {
+    resetScope() {
+      this.scopeRevision++;
+      this.scopeLoading = null;
+      this.perms = [];
+      this.businessModules = [];
+      this.staffRoles = [];
+      this.categoryCodes = [];
+      this.switches = {};
+    },
+
     restore() {
       this.token = (uni.getStorageSync(STORAGE.token) as string) || "";
       // 有令牌就凭它把 profile 拉回来。persist 只是「秒开」的缓存（可能缺失/过期），
@@ -192,6 +208,7 @@ export const useMerchantStore = defineStore("merchant", {
     async loginWithTicket(ticket: string) {
       const resp = await api.mAutomationLogin(ticket);
       if (resp.realm !== "B") throw new Error("票据不是店主身份");
+      this.resetScope();
       this.token = resp.token;
       uni.setStorageSync(STORAGE.token, resp.token);
       await this.loadProfile();
@@ -200,6 +217,7 @@ export const useMerchantStore = defineStore("merchant", {
 
     async login(req: LoginReq) {
       const resp = await api.mLogin(req);
+      this.resetScope();
       this.token = resp.token;
       this.profile = resp.merchant;
       uni.setStorageSync(STORAGE.token, resp.token);
@@ -228,6 +246,7 @@ export const useMerchantStore = defineStore("merchant", {
      */
     async staffLogin(phone: string, code: string) {
       const resp = await api.mStaffLogin({ phone, code });
+      this.resetScope();
       this.token = resp.token;
       this.profile = resp.merchant;
       uni.setStorageSync(STORAGE.token, resp.token);
@@ -309,6 +328,7 @@ export const useMerchantStore = defineStore("merchant", {
        */
       const crossEntity = !!storeNo && this.stores.length > 0
         && !this.stores.some((x) => x.storeNo === storeNo);
+      this.resetScope();
       this.storeNo = storeNo;
       if (storeNo) uni.setStorageSync(STORAGE.storeNo, storeNo);
       else uni.removeStorageSync(STORAGE.storeNo);
@@ -398,10 +418,12 @@ export const useMerchantStore = defineStore("merchant", {
     async ensureScope() {
       if (this.perms.length) return;
       // 多个页面同时挂载时复用同一次请求，不打 N 遍
-      this.scopeLoading ??= this.loadScope().finally(() => {
-        this.scopeLoading = null;
-      });
-      await this.scopeLoading;
+      const pending = this.scopeLoading ??= this.loadScope();
+      try {
+        await pending;
+      } finally {
+        if (this.scopeLoading === pending) this.scopeLoading = null;
+      }
     },
 
     /**
@@ -411,6 +433,10 @@ export const useMerchantStore = defineStore("merchant", {
      * 继续看到入口（虽然点了会被后端拒），而清空至少与后端一致。
      */
     async loadScope() {
+      const revision = ++this.scopeRevision;
+      const { token, storeNo } = this;
+      const stale = () => revision !== this.scopeRevision || token !== this.token || storeNo !== this.storeNo;
+      this.businessModules = [];
       if (!this.token) {
         this.perms = [];
         this.staffRoles = [];
@@ -418,12 +444,15 @@ export const useMerchantStore = defineStore("merchant", {
       }
       try {
         const scope = await api.mBizScope();
+        if (stale()) return null;
+        this.businessModules = businessModules(scope.businessModules);
         this.perms = scope.perms ?? [];
         this.staffRoles = scope.staffRoles ?? [];
         this.categoryCodes = scope.categoryCodes ?? [];
         this.switches = scope.switches ?? {};
         return scope;
       } catch (e) {
+        if (stale()) return null;
         this.perms = [];
         this.staffRoles = [];
         /*
@@ -473,12 +502,11 @@ export const useMerchantStore = defineStore("merchant", {
     },
 
     logout() {
+      this.resetScope();
       this.token = "";
       this.profile = null;
       // 门店也要清：换个人登录还留着上一位的门店号，是最难查的一类"数据不对"
       this.stores = [];
-      this.perms = [];
-      this.staffRoles = [];
       this.storePicked = false;
       void this.switchStore("");
       uni.removeStorageSync(STORAGE.token);

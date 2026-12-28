@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
  */
 public final class FeedbackDiagnostics {
 
-    /** App 内存里最多 300 条（system_status.dart）；上限不能低于它，否则正常回报会被截掉最近的那段 */
+    /** App 内存里最多 300 条；上限不能低于它，否则正常回报会被截掉最近的那段 */
     public static final int MAX_ENTRIES = 300;
     static final int METHOD_MAX = 8;
     static final int PATH_MAX = 256;

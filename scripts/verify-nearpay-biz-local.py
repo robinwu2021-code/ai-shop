@@ -2,6 +2,7 @@
 """Loopback, two-JVM/MySQL9 onboarding acceptance. Never connects to a vendor or production DB."""
 
 import argparse
+from lib.client_acceptance import executable, verify_client
 import base64
 import configparser
 import hashlib
@@ -42,7 +43,8 @@ def main():
     parser.add_argument("--near-pay-root", type=Path, default=ROOT.parent / "near-pay")
     parser.add_argument("--near-pay-repository", type=Path, required=True)
     parser.add_argument("--mysql-config", type=Path, default=Path.home() / ".config/mysql9/client.cnf")
-    parser.add_argument("--app-root", type=Path, help="Also run the actual Flutter HTTP client against both JVMs")
+    parser.add_argument('--client-runner', type=executable, required=False,
+                        help='Local executable receiving SCENARIO READY_FILE')
     parser.add_argument("--skip-build", action="store_true", help="Use already compiled current test classpaths")
     args = parser.parse_args()
     output = Path(tempfile.mkdtemp(prefix="ai-shop-nearpay-local-"))
@@ -320,20 +322,11 @@ def main():
         finally:
             mysql("RENAME TABLE mch_session_unavailable TO mch_session;", host_schema)
         app_verified = False
-        if args.app_root:
-            app_env = env.copy()
-            app_env["NEARPAY_ALIGNMENT_READY"] = str(output / "host-ready.json")
-            with (output / "flutter-http.log").open("w") as stream:
-                run = subprocess.run([
-                    str(args.app_root / "tooling/flutterw"), "test", "--no-pub",
-                    "test/integration/nearpay_aishop_runtime_test.dart", "--reporter=expanded"],
-                    cwd=args.app_root / "apps/merchant_app", env=app_env,
-                    stdout=stream, stderr=subprocess.STDOUT, timeout=180)
-            if run.returncode:
-                raise RuntimeError("Flutter HTTP acceptance failed; see " + str(output / "flutter-http.log"))
+        if args.client_runner:
+            verify_client(args.client_runner, 'nearpay', output / 'host-ready.json', output / 'client-http.log')
             app_verified = True
-            print("Flutter HTTP client passed against both JVMs", flush=True)
-        for logfile in [output / "ai-shop.log", output / "near-pay.log"] + ([output / "flutter-http.log"] if args.app_root else []):
+            print("External HTTP client passed against both JVMs", flush=True)
+        for logfile in [output / "ai-shop.log", output / "near-pay.log"] + ([output / "client-http.log"] if args.client_runner else []):
             content = logfile.read_text(errors="replace")
             tokens = [value for key, value in host.items() if key.endswith("Token")]
             if any(secret in content for secret in secrets_for_log_check + tokens + [env["ALIGNMENT_MASTER_KEY"]]):
@@ -345,7 +338,7 @@ def main():
                        and re.fullmatch(pattern, c["path"].split("?", 1)[0]) for c in checks), route
             covered += 1
         result = {"status": "PASS", "checks": len(checks), "mysqlVersion": version,
-                  "handoffRoutesCovered": covered, "flutterHttpVerified": app_verified,
+                  "handoffRoutesCovered": covered, "clientHttpVerified": app_verified,
                   "aiShopHead": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                   "nearPayHead": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=args.near_pay_root, text=True).strip(),
                   "privateImageSha256": hashlib.sha256(image).hexdigest(), "requests": checks,

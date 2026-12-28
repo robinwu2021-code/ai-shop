@@ -113,7 +113,7 @@ shop:
       datasource: service
   trade:
     channel:
-      # New external receivable admission is opt-in; this does not enable a supplier or local cash acknowledgement.
+      # 仅控制交易侧新外部应收准入。销售渠道、桥接和接口按构件装配。
       enabled: ${SHOP_TRADE_CHANNEL_ENABLED:false}
   ops:
     auth:

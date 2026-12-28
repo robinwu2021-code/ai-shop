@@ -64,57 +64,57 @@
       "actual": "7e6b2f09f809f8a2e80b16c028869a8a69cd4b1e866753447f3ae94815b375c9"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderPreparation.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderPreparation.java",
       "expected": "2ed9e900773578229ff521e9400700642bb74e9e0ff152d6ca6b1fd199c97aa2",
       "actual": "2ed9e900773578229ff521e9400700642bb74e9e0ff152d6ca6b1fd199c97aa2"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionServiceImpl.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionServiceImpl.java",
       "expected": "b0a68a54c365ceac3ea128a0a0cab3b7ddb5cca2eafef378678d76e19fc7ca76",
       "actual": "b0a68a54c365ceac3ea128a0a0cab3b7ddb5cca2eafef378678d76e19fc7ca76"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/mapper/BeautyMappers.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/mapper/BeautyMappers.java",
       "expected": "11577a6d91e727fe03a6b5a7a670ad317d65cc953e4c54d5cd1ecb30b8ec034b",
       "actual": "11577a6d91e727fe03a6b5a7a670ad317d65cc953e4c54d5cd1ecb30b8ec034b"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V1__beauty_p1_tables.sql",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V1__beauty_p1_tables.sql",
       "expected": "ac2a539664c42fdb7e4893f1359879fc5affbe4b24f95aae1809cd25f11061a4",
       "actual": "ac2a539664c42fdb7e4893f1359879fc5affbe4b24f95aae1809cd25f11061a4"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V2__beauty_appointment_resource_fence.sql",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V2__beauty_appointment_resource_fence.sql",
       "expected": "5b6768928018b68635c9c081b200a2cb6202d40645c5db62c91c558cc49d4114",
       "actual": "5b6768928018b68635c9c081b200a2cb6202d40645c5db62c91c558cc49d4114"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V3__beauty_appointment_business.sql",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V3__beauty_appointment_business.sql",
       "expected": "c8d54df07cabc5b0903e0dd4fba73e2b7fc4aa75539a148837cc5837deaa8da7",
       "actual": "c8d54df07cabc5b0903e0dd4fba73e2b7fc4aa75539a148837cc5837deaa8da7"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V4__beauty_appointment_resource_decision.sql",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V4__beauty_appointment_resource_decision.sql",
       "expected": "7df4e8d2e3aeeb57bf1e704004957d996912a17021c5f58842ac91152e7a003a",
       "actual": "7df4e8d2e3aeeb57bf1e704004957d996912a17021c5f58842ac91152e7a003a"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V5__beauty_reception_work_order.sql",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V5__beauty_reception_work_order.sql",
       "expected": "8e9aec144736ee3502fb9c0f9c4c95edf6f4a02c1cecbd597ff0c3b51aa4eab5",
       "actual": "8e9aec144736ee3502fb9c0f9c4c95edf6f4a02c1cecbd597ff0c3b51aa4eab5"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V6__beauty_reception_identity_guard.sql",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V6__beauty_reception_identity_guard.sql",
       "expected": "220ed777c56a77c22cf835f2a5bcc42ccb41cc98a4348831df06e0e404b89f20",
       "actual": "220ed777c56a77c22cf835f2a5bcc42ccb41cc98a4348831df06e0e404b89f20"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V7__beauty_appointment_assignment_units.sql",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V7__beauty_appointment_assignment_units.sql",
       "expected": "8894786048bf04ca45eff129a83fa7776da867994d72dff2343a91b215d6d3f2",
       "actual": "8894786048bf04ca45eff129a83fa7776da867994d72dff2343a91b215d6d3f2"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V8__beauty_source_observation.sql",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V8__beauty_source_observation.sql",
       "expected": "c5b54d574624a5265366cf4bf7897ec949d107bd302f171539c461a89a9d8343",
       "actual": "c5b54d574624a5265366cf4bf7897ec949d107bd302f171539c461a89a9d8343"
     },

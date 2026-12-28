@@ -85,6 +85,11 @@ components:
     BootstrapConfig:
       type: "object"
       properties:
+        businessModules:
+          type: "array"
+          items:
+            type: "string"
+          description: "本次部署提供的业务模块代码。缺失时只提供基础业务，仍须校验用户权限。"
         defaultSkin:
           type: "string"
           description: "默认皮肤（`fresh` / `brand` …）。用户没挑过时按它渲染"
@@ -4758,6 +4763,11 @@ components:
     BizScope:
       type: "object"
       properties:
+        businessModules:
+          type: "array"
+          items:
+            type: "string"
+          description: "本次部署提供的业务模块代码。缺失时只提供基础业务，仍须校验用户权限。"
         merchantNo:
           type: "string"
           description: "当前用户所属的商家主体"

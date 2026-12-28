@@ -95,8 +95,7 @@ B端（收银平板/服务员/厨房/商家运营/老板App） → 平台 /biz/x
 
 | 项 | 规则 |
 |---|---|
-| `shop.food.enabled` | 默认false，平台餐饮入口和相关装配受控 |
-| `shop.food.deployment` | embedded/standalone，沿支付命名；替代上一版提议shop.food.mode（尚无实现，无需保留兼容别名） |
+| 餐饮业务模块 | 默认不打包。用 `-Pfood-embedded` 内嵌实现，或用 `-Pfood-standalone` 接入独立服务 |
 | `shop.pay.deployment` | 使用现有embedded/standalone；目标验收独立PAY，不因餐饮embedded就改为本地支付 |
 | `shop.inventory.stock-authority` | 沿现有PLATFORM/DUAL/INVENTORY语义；目标正式库存权威为INVENTORY，DUAL不是独立服务上线完成态 |
 | 进销存进程路由 | 当前未核验到统一既有开关；先确认真实服务合同，再在权威装配处补路由，不杜撰一个现成inventory.deployment属性 |

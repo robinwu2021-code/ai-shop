@@ -18,7 +18,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.ObjectMapper;
 
-/** Shared platform printing is independent of whether the restaurant plugin is enabled. */
+/** Shared platform printing is independent of whether the food module is packaged. */
 @Configuration(proxyBeanMethods=false)
 public class PrintingConfiguration {
     @Bean PrintDataScopeRegistration printDataScopeRegistration() { return new PrintDataScopeRegistration(); }

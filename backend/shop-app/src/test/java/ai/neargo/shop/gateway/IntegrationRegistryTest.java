@@ -16,9 +16,9 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
- * 网关代理的五类对象（零售、商城、餐饮、服务业、支付、库存）的统一接入配置（TDD-网关层与统一权限 §2.22）。不起 Spring。
+ * 网关代理的六类对象（零售、销售渠道、餐饮、美业、支付、库存）的统一接入配置（TDD-网关层与统一权限 §2.22）。不起 Spring。
  */
-@DisplayName("网关 · 五类对象的接入配置")
+@DisplayName("网关 · 六类对象的接入配置")
 class IntegrationRegistryTest {
 
     private static final ServiceLocator NONE = service -> Optional.empty();
@@ -28,11 +28,46 @@ class IntegrationRegistryTest {
     }
 
     private static IntegrationRegistry registry(MockEnvironment env, ServiceLocator locator) {
-        return new IntegrationRegistry(env, locator);
+        return new IntegrationRegistry(env, name -> switch (name) {
+            case "FOOD", "BEAUTY" -> Optional.of("http://localhost:8086");
+            default -> locator.baseUrlOf(name);
+        });
     }
 
     @Test
-    @DisplayName("★★★ 不配新键：默认值取自现有开关（商城认 commerce.enabled），现有部署一个环境变量都不用改")
+    void onlyRemoteModulesRequireAnAddress() {
+        if ("standalone".equals(System.getProperty("food.build.shape"))
+                || "standalone".equals(System.getProperty("beauty.build.shape"))) {
+            assertThatThrownBy(() -> new IntegrationRegistry(new MockEnvironment(), NONE))
+                    .isInstanceOf(IllegalStateException.class).hasMessageMatching(".*(FOOD|BEAUTY).*");
+        } else {
+            new IntegrationRegistry(new MockEnvironment(), NONE);
+        }
+    }
+
+    @Test
+    void industryRoutesFollowPackagedModules() {
+        for (String module : new String[] {"food", "beauty"}) {
+            String shape = System.getProperty(module + ".build.shape", "retail");
+            boolean included = !shape.equals("retail");
+            String mode = shape.equals("standalone") ? "standalone" : "embedded";
+            String opposite = mode.equals("embedded") ? "standalone" : "embedded";
+            var stale = new MockEnvironment()
+                    .withProperty("shop." + module + ".enabled", Boolean.toString(!included))
+                    .withProperty("shop." + module + ".deployment", opposite)
+                    .withProperty("shop.gateway.integrations." + module + ".enabled", Boolean.toString(!included))
+                    .withProperty("shop.gateway.integrations." + module + ".mode", opposite);
+            for (var env : new MockEnvironment[] {new MockEnvironment(), stale}) {
+                var registry = registry(env, NONE);
+                assertThat(registry.blocked("/biz/x/" + module + "/orders")).as(module).isEqualTo(!included);
+                assertThat(registry.blocked("/mp/x/" + module + "/orders")).as(module).isEqualTo(!included);
+                assertThat(registry.integrations().get(module).getMode()).isEqualTo(mode);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("库存和支付沿用各自配置，销售渠道由构建决定")
     void defaultsComeFromTheExistingSwitches() {
         MockEnvironment env = new MockEnvironment()
                 .withProperty("commerce.enabled", "true")
@@ -40,8 +75,7 @@ class IntegrationRegistryTest {
                 .withProperty("shop.pay.deployment", "standalone");
         IntegrationRegistry registry = registry(env, only("PAY", "http://pay:8083"));
         assertThat(registry.integrations()).containsOnlyKeys("retail", "commerce", "food", "beauty", "pay", "inventory");
-        assertThat(registry.integrations().get("commerce").isEnabled()).isTrue();
-        assertThat(registry.integrations().get("food").isEnabled()).isFalse();
+        assertThat(registry.integrations().get("commerce").isEnabled()).isEqualTo(Boolean.getBoolean("channel.build.embedded"));
         assertThat(registry.integrations().get("pay").getMode()).isEqualTo("standalone");
         assertThat(registry.integrations().get("inventory").isEnabled()).isTrue();
         assertThat(registry.integrations().get("retail").getMode()).isEqualTo("embedded");
@@ -50,7 +84,7 @@ class IntegrationRegistryTest {
     @Test
     @DisplayName("★★★ 定位：按最长前缀、按段匹配（/ops/pay 不吞 /ops/payments 的地址）；不在任何对象下的地址不归谁")
     void ownerIsTheLongestSegmentPrefix() {
-        IntegrationRegistry registry = registry(new MockEnvironment().withProperty("commerce.enabled", "true"), NONE);
+        IntegrationRegistry registry = registry(new MockEnvironment(), NONE);
         assertThat(registry.ownerOf("/biz/x/commerce/orders")).contains("commerce");
         assertThat(registry.ownerOf("/biz/goods")).contains("retail");
         assertThat(registry.ownerOf("/biz/payment/refund")).contains("pay");
@@ -63,16 +97,34 @@ class IntegrationRegistryTest {
     }
 
     @Test
-    @DisplayName("★★★ 关掉的对象：它的前缀下一律 404，入口收不到；别的对象、零售照常")
-    void disabledIntegrationAnswers404() throws Exception {
-        IntegrationRegistry registry = registry(new MockEnvironment().withProperty("commerce.enabled", "false"), NONE);
-        IntegrationGateFilter gate = new IntegrationGateFilter(registry);
+    void salesChannelRoutesFollowTheJarEvenWithConflictingMallAndGatewaySettings() throws Exception {
+        boolean packed = Boolean.getBoolean("channel.build.embedded");
+        var stale = new MockEnvironment()
+                .withProperty("commerce.enabled", Boolean.toString(!packed))
+                .withProperty("shop.gateway.integrations.commerce.enabled", Boolean.toString(!packed))
+                .withProperty("shop.gateway.integrations.commerce.mode", "standalone");
+        for (var env : new MockEnvironment[] {new MockEnvironment(), stale}) {
+            var registry = registry(env, NONE);
+            assertThat(registry.integrations().get("commerce").getMode()).isEqualTo("embedded");
+            var gate = new IntegrationGateFilter(registry);
+            for (String path : new String[] {"/biz/x/commerce/orders", "/ops/x/commerce/providers"}) {
+                var chain = new MockFilterChain();
+                var response = new MockHttpServletResponse();
+                gate.doFilter(new MockHttpServletRequest("GET", path), response, chain);
+                assertThat(response.getStatus()).as(path).isEqualTo(packed ? 200 : 404);
+                assertThat(chain.getRequest() != null).as(path).isEqualTo(packed);
+            }
+        }
+    }
 
-        MockFilterChain blockedChain = new MockFilterChain();
-        MockHttpServletResponse blocked = new MockHttpServletResponse();
-        gate.doFilter(new MockHttpServletRequest("GET", "/biz/x/commerce/orders"), blocked, blockedChain);
+    @Test
+    void disabledIntegrationAnswers404() throws Exception {
+        var gate = new IntegrationGateFilter(registry(new MockEnvironment(), NONE));
+        var blockedChain = new MockFilterChain();
+        var blocked = new MockHttpServletResponse();
+        gate.doFilter(new MockHttpServletRequest("GET", "/biz/inventory/items"), blocked, blockedChain);
         assertThat(blocked.getStatus()).isEqualTo(404);
-        assertThat(blockedChain.getRequest()).as("入口收不到").isNull();
+        assertThat(blockedChain.getRequest()).isNull();
 
         MockFilterChain passChain = new MockFilterChain();
         MockHttpServletResponse pass = new MockHttpServletResponse();
@@ -85,14 +137,14 @@ class IntegrationRegistryTest {
     @DisplayName("★★★ 显式配置覆盖默认值：只写一项，其余仍取默认")
     void explicitKeysOverrideDefaults() {
         MockEnvironment env = new MockEnvironment()
-                .withProperty("commerce.enabled", "true")
-                .withProperty("shop.gateway.integrations.commerce.enabled", "false")
+                .withProperty("shop.inventory.enabled", "true")
+                .withProperty("shop.gateway.integrations.inventory.enabled", "false")
                 .withProperty("shop.gateway.integrations.pay.read-timeout", "PT9S");
         IntegrationRegistry registry = registry(env, NONE);
-        assertThat(registry.integrations().get("commerce").isEnabled()).isFalse();
-        assertThat(registry.integrations().get("commerce").getEnds()).containsKey("biz");
+        assertThat(registry.integrations().get("inventory").isEnabled()).isFalse();
+        assertThat(registry.integrations().get("inventory").getEnds()).containsKey("biz");
         assertThat(registry.integrations().get("pay").getReadTimeout()).hasSeconds(9);
-        assertThat(registry.blocked("/biz/x/commerce/orders")).isTrue();
+        assertThat(registry.blocked("/biz/inventory/items")).isTrue();
     }
 
     @Test
@@ -103,9 +155,6 @@ class IntegrationRegistryTest {
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("pay").hasMessageContaining("PAY");
         assertThat(registry(env, only("PAY", "http://pay:8083")).integrations().get("pay").getMode())
                 .isEqualTo("standalone");
-        MockEnvironment off = new MockEnvironment().withProperty("shop.food.deployment", "standalone");
-        assertThat(registry(off, NONE).integrations().get("food").isEnabled())
-                .as("没开的对象不查地址").isFalse();
     }
 
     @Test

@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.common.ConditionalOnSalesChannel;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
@@ -20,7 +21,6 @@ import ai.neargo.shop.trade.policy.ChannelFulfillmentDeltaPolicy;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -39,7 +39,7 @@ import java.util.Optional;
  * actions are never backfilled.
  */
 @Service
-@ConditionalOnProperty(name = "shop.trade.channel.enabled", havingValue = "true")
+@ConditionalOnSalesChannel
 public final class ChannelFulfillmentEvidenceStore {
     private final IndustryChannelOrderStore source;
     private final ChannelFulfillmentEvidenceMapper rows;

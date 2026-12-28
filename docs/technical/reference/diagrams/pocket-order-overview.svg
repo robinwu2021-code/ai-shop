@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 1140" width="1380" height="1140" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="门店订单调用架构"><title>门店订单调用架构</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 1140" width="1380" height="1140" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="门店订单调用架构">
+<desc>前三种入口共用终端尝试，普通订单码单独建支付单。紫色虚线表示异步结果。固定码见下方独立入口。</desc><title>门店订单调用架构</title>
 <rect x="0" y="0" width="1380" height="1140" rx="0" fill="#f5f8fc" stroke="none"/>
 <text x="34" y="47" text-anchor="start" font-size="30" font-weight="750" fill="#152e49" data-max="0">门店订单调用架构</text>
 <text x="35" y="80" text-anchor="start" font-size="17" font-weight="500" fill="#50657b" data-max="1260">前三种入口共用终端尝试，普通订单码单独建支付单。紫色虚线表示异步结果。固定码见下方独立入口。</text>

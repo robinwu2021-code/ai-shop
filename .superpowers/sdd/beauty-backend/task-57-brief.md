@@ -28,7 +28,7 @@
 13. 覆盖PaymentOperationNativeMysqlTest、OfflineReceiptFlowTest、PaymentInitiationCashRaceFlowTest、PaymentLedgerCloseRaceFlowTest及旧资金/现金/checkout受影响回归，确切实际类/方法在设计审计后列明。至少一个真正防线最小消融RED→逐字节还原GREEN，区分前置RED。支付的独立进程崩溃/原号恢复证据不能仅以删除cache或新Service对象代替。
 14. 本机cached mysql:9.7.2、普通DISK64M；正确Docker context colima-hxkey-tests/profile hxkey-tests；各批MemAvailable>=524288KiB，只自有UUID串行/pullnever/loopback/随机独立库/秘密env/finally清自己，不停其它容器/改VM/动远程或共享autotest。JDK21=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home，Maven -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2。
 15. 56教训：真正native-only测试在具体类显式条件隔离，普通Maven不误跑；专用runner强制真实native且核新报告非零/0skip/0failure/error。保留错误native配置硬失败，不吞错误、不把skip当资金验证。不得改全局POM排除/放宽checker来造绿。
-16. 与变化相符的pay/trade/零售餐饮/架构/三语/SQL/生成验证。56报告§20与根进度列出Task60基线债：OpsPoints FQN、store迁job.config与beauty域登记、旧V506/实体CHECK解析、12表清单、预约权限三语、common.delete、库存文案参数、生成漂移、插件SQL定向覆盖、CLAIMED→USER+真实REPLACE及55D M1告警分类。保留准确归属，不称全backend绿；本任务新增失败必须本步修，不借旧债遮掩。
+16. 与变化相符的pay/trade/零售餐饮/架构/三语/SQL/生成验证。56报告§20与根进度列出Task60基线债：OpsPoints FQN、store迁job.config与beauty域登记、旧V506/实体CHECK解析、12表清单、预约权限三语、common.delete、库存文案参数、生成漂移、业务模块SQL定向覆盖、CLAIMED→USER+真实REPLACE及55D M1告警分类。保留准确归属，不称全backend绿；本任务新增失败必须本步修，不借旧债遮掩。
 17. report持续记录逐AC、实际全commands/logs/counts/SQL冻结/firstGREEN与消融/未验边界/精确owned。根mainTDD/progress/brief/preflight/整体方案/ADR/reviews不进产品stage；你的design/report owned。完成后未commit冻结tree+精确diff交根独立spec/quality审查，放行后才精确提交，不push/merge/deploy。整个BM04真实JAR部署仍60，57不等于整个美业资金与来源闭环完成。
 
 ## 设计审计补充裁决（2026-10-23）

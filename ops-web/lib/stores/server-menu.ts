@@ -10,6 +10,9 @@
 //
 // 库里那份本来就是 `gen-perm-seed.mjs` 从 nav.ts 生成的，两边同源；
 // 所以「回落」不是降级到另一套文案，只是回落到**生成它的那一份**。
+import { allowsLink, allowsPermission } from "../../../packages/shared/src/business-modules";
+import { useAuth } from "@/lib/auth";
+import { moduleMenu } from "@/lib/module-menu";
 import { useMemo } from "react";
 import { create } from "zustand";
 import { api } from "@/lib/api";
@@ -55,18 +58,22 @@ export const useServerMenu = create<ServerMenuState>()((set) => ({
   overlay: {},
   loaded: false,
   load: async () => {
+    const { token, businessModules } = useAuth.getState();
     try {
       const fns = normalizeLegacyPaymentMenu(normalizeLegacyPointsMenu(await api.menu()));
+      if (useAuth.getState().token !== token || useAuth.getState().businessModules !== businessModules) return;
       const byHref: Record<string, MenuPoint> = {};
       const overlay: NavOverlay = { sections: {}, leaves: {} };
       for (const f of fns ?? []) {
         // L1：分区自己的名字、图标、顺序也由库驱动
+        if (f.href && !allowsLink(businessModules, f.href)) continue;
         if (f.href) {
           overlay.sections![f.href] = { name: f.name, icon: f.icon ?? undefined, sort: f.sort };
         }
         for (const p of f.points ?? []) {
           // ACTION 是页面内的按钮级授权，塞进导航会多出几十行看不懂的项
           if (p.pointType === "ACTION" || !p.href) continue;
+          if (!allowsLink(businessModules, p.href) || !allowsPermission(businessModules, p.permCode ?? "")) continue;
           byHref[p.href] = p;
           overlay.leaves![p.href] = {
             name: p.name,
@@ -82,12 +89,20 @@ export const useServerMenu = create<ServerMenuState>()((set) => ({
       set({ byHref, hrefSet: new Set(Object.keys(byHref)), overlay,
             loaded: Object.keys(byHref).length > 0 });
     } catch {
-      // 失败不清空已有的：宁可用上一次的结果，也不要突然变成空菜单
-      set({ loaded: false });
+      // 同一身份的临时失败保留已过滤的菜单，切换身份或缩减交付范围时同步清除。
+      if (useAuth.getState().token === token) set({ loaded: false });
     }
   },
   clear: () => set({ byHref: {}, hrefSet: new Set<string>(), overlay: {}, loaded: false }),
 }));
+
+useAuth.subscribe((current, previous) => {
+  if (current.token !== previous.token || current.role !== previous.role
+      || previous.businessModules.some((code) => !current.businessModules.includes(code))
+      || previous.perms.some((code) => !current.perms.includes(code))) {
+    useServerMenu.getState().clear();
+  }
+});
 
 /** 这一项后端有没有实现。未加载时按「有」处理（回落到静态 nav 的判断） */
 export function isPointUnimplemented(byHref: Record<string, MenuPoint>, href: string): boolean {
@@ -101,20 +116,23 @@ export function isPointUnimplemented(byHref: Record<string, MenuPoint>, href: st
  * 这里的 useMemo 结果是稳定的 `NAV`，不会触发下游重渲染。
  */
 export function useNavTree(): NavSection[] {
+  const modules = useAuth((s) => s.businessModules);
   const overlay = useServerMenu((s) => s.overlay);
-  return useMemo(() => overlayNav(NAV, overlay), [overlay]);
+  return useMemo(() => moduleMenu(overlayNav(NAV, overlay), modules), [overlay, modules]);
 }
 
 /** Five primary roots; backend state may disable leaves, never restore old root labels/order. */
 export function usePlatformNavTree(): NavSection[] {
+  const modules = useAuth((s) => s.businessModules);
   const overlay = useServerMenu((s) => s.overlay);
-  return useMemo(() => platformNav().map(s => ({ ...s, children: s.children?.map(l => ({
+  return useMemo(() => moduleMenu(platformNav(), modules).map(s => ({ ...s, children: s.children?.map(l => ({
     ...l, soon: l.soon || overlay.leaves?.[l.href]?.soon,
-  })) })), [overlay]);
+  })) })), [overlay, modules]);
 }
 
 /** Complete browse/search catalog, including aliases. */
 export function useCatalogNavTree(): NavSection[] {
+  const modules = useAuth((s) => s.businessModules);
   const overlay = useServerMenu((s) => s.overlay);
-  return useMemo(() => overlayNav(platformCatalog(), overlay), [overlay]);
+  return useMemo(() => moduleMenu(overlayNav(platformCatalog(), overlay), modules), [overlay, modules]);
 }

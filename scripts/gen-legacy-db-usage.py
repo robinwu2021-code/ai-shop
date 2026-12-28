@@ -7,7 +7,7 @@
 新库是 .61 上按瘦身设计建的 n_* 库，表名快照在 docs/technical/design/legacy-db/new-db-tables.json。
 
 选库规则与运行时一致（ModuleMapperScanConfig、MybatisPlusConfig、PayDataSourceConfig、
-各插件的 *PersistenceConfiguration）：
+各业务模块的 *PersistenceConfiguration）：
   句柄标记 PlatformTableMapper / TradeTableMapper / IndustryTableMapper / CommonTableMapper /
   PayMerchantTableMapper（及 *SqlMapper）→ 对应句柄；发票、打印、会员营销按包名；
   支付包其余 → 支付池；其余 BaseMapper / @Mapper → 主库。
@@ -62,7 +62,7 @@ BIZ_NAMES = {
     "shop.content": "内容：素材、帖子、问答、榜单", "shop.risk": "风控", "shop.link": "短链",
     "shop.media": "媒体文件", "shop.archive": "归档", "shop.idem": "请求防重", "shop.event": "事件发件箱",
     "shop.job": "任务运行记录", "shop.printing": "打印", "shop.invoice": "发票", "shop.logistics": "物流",
-    "shop.invbridge": "库存对接", "shop.paybridge": "支付对接", "shop.food": "餐饮插件", "shop.beauty": "美业插件",
+    "shop.invbridge": "库存对接", "shop.paybridge": "支付对接", "shop.food": "餐饮业务模块", "shop.beauty": "美业业务模块",
     "shop.commerce": "商城集成（平台商城）", "shop.retail": "零售渠道订单", "shop.report": "报表",
 }
 SQL_WORDS = {"select", "where", "set", "values", "dual", "information_schema", "the", "a", "and", "or", "on",
@@ -70,9 +70,10 @@ SQL_WORDS = {"select", "where", "set", "values", "dual", "information_schema", "
 
 
 def sources():
-    files = subprocess.run(["git", "ls-files", "backend/*.java", "backend-plugins/*.java"], cwd=ROOT,
-                           capture_output=True, text=True, check=True).stdout.split()
-    return [f for f in files if "/src/main/java/" in f]
+    files = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard",
+                            "backend/*.java", "backend-modules/*.java"], cwd=ROOT,
+                           capture_output=True, text=True, check=True).stdout.split("\0")
+    return sorted(f for f in files if "/src/main/java/" in f and (ROOT / f).is_file())
 
 
 def module_of(path: str) -> str:
@@ -259,6 +260,8 @@ def render(mappers, jdbc, legacy_refs, bound, suggest, missing, snap, consumers)
     add = L.append
     legacy_refs = [f for f in legacy_refs if not any(f.startswith(p) for p in OUT_OF_SCOPE)]
     add("# 旧库调用清单")
+    add("")
+    add("> 状态：按当前工作树自动生成，反映静态选库结果。")
     add("")
     add("> 由 `scripts/gen-legacy-db-usage.py` 生成，不要手改。迁完一个模块（绑新库、改表）后重跑。")
     add("")

@@ -23,7 +23,7 @@ Decisions and cost:
 
 ## 1. Audited source baseline
 
-Paths below are relative to the sole worktree. `B` means `backend-plugins/shop-industry-beauty`; `J` means `src/main/java/ai/neargo/shop`.
+Paths below are relative to the sole worktree. `B` means `backend-modules/shop-industry-beauty`; `J` means `src/main/java/ai/neargo/shop`.
 
 | Evidence | Actual delivered behavior |
 |---|---|
@@ -318,7 +318,7 @@ Runner invokes Maven `-o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2`, explicit
 
 Resource contract is literal: cached mysql:9.7.2; `--pull never`; context colima-hxkey-tests/profile hxkey-tests; MemAvailable>=524288KiB before each provision; serial own UUID container and DB names; random127.0.0.1 port; ordinary disk, innodb buffer64M; secrets through environment, not logs/committed command strings; finally remove only own resources. No shared/remote DB, other containers, VM setting changes or fallback provider. Platform fixture uses documented accepted schema bootstrap then original frozen V539/V540; beauty private schema uses actual V1..8. Evidence says exactly which history executed, never full historical platform replay if it did not.
 
-Transport commands (after release, JDK21 and same offline repository): beauty-web tests via plugin reactor -pl beauty-web -am; beauty-channel -pl beauty-channel -am; beauty-server -pl beauty-server -am; neutral `BoundInternalProtocolTest` via backend -pl shop-base -am; client compatibility via -pl svc-client -am; HOST `CheckoutBoundOwnerTransportTest` via -pl shop-app -am. Use `-Dsurefire.failIfNoSpecifiedTests=false` only for upstream reactor modules, still require named target XML nonzero.
+Transport commands (after release, JDK21 and same offline repository): beauty-web tests via business module reactor -pl beauty-web -am; beauty-channel -pl beauty-channel -am; beauty-server -pl beauty-server -am; neutral `BoundInternalProtocolTest` via backend -pl shop-base -am; client compatibility via -pl svc-client -am; HOST `CheckoutBoundOwnerTransportTest` via -pl shop-app -am. Use `-Dsurefire.failIfNoSpecifiedTests=false` only for upstream reactor modules, still require named target XML nonzero.
 
 Targeted existing regressions after change: BookingMachineTransportTest, BookingFactsTransportTest, BeautyBookingIngressTest, BookingServerWiringTest, BeautyDeploymentContractTest, BeautyArchitectureTest, GuestOwnerMachineTransportTest, BookingOwnerMachineTransportTest; core WorkOrderScopeIT/ReceptionBusinessIT/ServiceSubmissionIT/WorkOrderBillIT/ServiceSourceObservationIT; existing HOST BeautySourceCheckoutIT and CheckoutAuthenticationFlowTest/CheckoutCashPermissionFlowTest. At minimum retain `ServiceSubmissionIT#absentFindAfterQuoteFencesKnownBindingTicketAndEndsLease` and `ServiceSubmissionIT#postCheckoutClaimedGuestAbsencePropagatesWithoutAvailabilityCompletion` (both parameterized phases) plus `WorkOrderBillIT#ownerAuthorizationFailureIsNotPartialFinancialAvailability`. These are regression selections, not redesign or Task60 M1 repair.
 
@@ -326,7 +326,7 @@ Minimal ablations after GREEN: remove bound reply digest comparison → AC6 faul
 
 ### 6.2 Evidence limits and carried Task60 work
 
-Test contexts/TCP/native service bridges prove Task59 contracts. They do not replace Task60 actual packaged embedded/HOST+SERVER JAR launch/config/process/restart/upgrade proof or whole-BM04 review. No readiness Bean/test clock declares production readiness. Store/job registration, old OpsPoints FQN/DOMAINS work, V506/parser/SQL-plugin negative, old registry/label/generated drift, 55D warning triage, Task57 native selector M1 and Task58 cross-action winner M1 remain named Task60 debt. Task59 runs bounded affected regressions and reports preexisting failures separately; it cannot hide a new failure behind that list.
+Test contexts/TCP/native service bridges prove Task59 contracts. They do not replace Task60 actual packaged embedded/HOST+SERVER JAR launch/config/process/restart/upgrade proof or whole-BM04 review. No readiness Bean/test clock declares production readiness. Store/job registration, old OpsPoints FQN/DOMAINS work, V506/parser/SQL module negative, old registry/label/generated drift, 55D warning triage, Task57 native selector M1 and Task58 cross-action winner M1 remain named Task60 debt. Task59 runs bounded affected regressions and reports preexisting failures separately; it cannot hide a new failure behind that list.
 
 ## 7. Owned implementation surface proposed for root release
 

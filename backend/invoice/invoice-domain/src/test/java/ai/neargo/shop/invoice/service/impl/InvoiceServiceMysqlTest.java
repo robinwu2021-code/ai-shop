@@ -104,6 +104,8 @@ import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -1278,10 +1280,13 @@ class InvoiceServiceMysqlTest {
 
     static final Duration TEN_MIN = Duration.ofMinutes(10), DAY = Duration.ofHours(24), FIVE_DAYS = Duration.ofDays(5);
 
-    /** 每次查进度前把注销中的发票 updated_at 拨回，模拟「距上次检查已超过间隔」。 */
-    private int[] checkRevocationsNow() {
-        svc.update("UPDATE ivc_invoice SET updated_at = DATE_SUB(updated_at, INTERVAL 1 HOUR) WHERE status='REVOKING'");
-        return transmissions.checkRevocations(Instant.now(), TEN_MIN, DAY, FIVE_DAYS);
+    /** 进度检查固定在期末提醒窗口之前，同时设置两个时间，避免 ON UPDATE 改变轮询间隔。 */
+    private int[] checkRevocationsAfter(Duration pending) {
+        var now = TwPeriods.periodEnd(period).minus(FIVE_DAYS).minus(DAY);
+        var at = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
+        svc.update("UPDATE ivc_invoice SET revoke_requested_at=?, updated_at=? WHERE status='REVOKING'",
+                at.minus(pending), at.minus(TEN_MIN));
+        return transmissions.checkRevocations(now, TEN_MIN, DAY, FIVE_DAYS);
     }
 
     private String issuedAndSent(String sourceNo) {
@@ -1338,12 +1343,12 @@ class InvoiceServiceMysqlTest {
         var fiscal = invoices.get(SCOPE, no).fiscalNumber();
         int nextBefore = svc.queryForObject("SELECT next_no FROM ivc_number_range", Integer.class);
         invoices.revoke(SCOPE, no, "買方填錯");
-        assertArrayEquals(new int[] {0, 0, 0}, checkRevocationsNow(), "注销报文还没送达：不查");
+        assertArrayEquals(new int[] {0, 0, 0}, checkRevocationsAfter(TEN_MIN), "注销报文还没送达：不查");
         transmissions.transmitDue(10);
 
-        assertArrayEquals(new int[] {0, 0, 0}, checkRevocationsNow(), "PENDING：不动");
+        assertArrayEquals(new int[] {0, 0, 0}, checkRevocationsAfter(TEN_MIN), "PENDING：不动");
         provider.revokeStates.add(RevokeStatusCapability.RevokeState.DONE);
-        assertArrayEquals(new int[] {1, 0, 0}, checkRevocationsNow());
+        assertArrayEquals(new int[] {1, 0, 0}, checkRevocationsAfter(TEN_MIN));
         assertEquals(fiscal + "@" + TwPeriods.local(Instant.now()).toLocalDate(), provider.revokeChecks.getLast());
         assertEquals("REVOKED", invoices.get(SCOPE, no).status());
         assertEquals(null, svc.queryForObject("SELECT active_fiscal_key FROM ivc_invoice WHERE invoice_no=?", String.class, no));
@@ -1371,7 +1376,7 @@ class InvoiceServiceMysqlTest {
         invoices.revoke(SCOPE, no, "第一次");
         transmissions.transmitDue(10);
         provider.revokeStates.add(RevokeStatusCapability.RevokeState.FAILED);
-        assertArrayEquals(new int[] {0, 1, 0}, checkRevocationsNow());
+        assertArrayEquals(new int[] {0, 1, 0}, checkRevocationsAfter(TEN_MIN));
         var back = invoices.get(SCOPE, no);
         assertEquals("ISSUED", back.status());
         assertEquals("provider revoke failed", back.revocation().revokeError());
@@ -1395,12 +1400,12 @@ class InvoiceServiceMysqlTest {
         var fiscal = invoices.get(SCOPE, no).fiscalNumber();
         invoices.revoke(SCOPE, no, "x");
         transmissions.transmitDue(10);
-        svc.update("UPDATE ivc_invoice SET revoke_requested_at = DATE_SUB(revoke_requested_at, INTERVAL 2 DAY)");
-        assertArrayEquals(new int[] {0, 0, 1}, checkRevocationsNow(), "注销中超过 24 小时");
-        assertArrayEquals(new int[] {0, 0, 0}, checkRevocationsNow(), "只提醒一次");
+        assertArrayEquals(new int[] {0, 0, 0}, checkRevocationsAfter(DAY.minusSeconds(1)), "未满 24 小时");
+        assertArrayEquals(new int[] {0, 0, 1}, checkRevocationsAfter(DAY), "注销中达到 24 小时");
+        assertArrayEquals(new int[] {0, 0, 0}, checkRevocationsAfter(DAY.multipliedBy(2)), "只提醒一次");
 
         provider.revokeStates.add(RevokeStatusCapability.RevokeState.DONE);
-        checkRevocationsNow();
+        assertArrayEquals(new int[] {1, 0, 0}, checkRevocationsAfter(DAY.multipliedBy(2)));
         var end = TwPeriods.periodEnd(period);
         assertArrayEquals(new int[] {0, 0, 1}, transmissions.checkRevocations(end.minus(Duration.ofDays(1)), TEN_MIN, DAY,
                 FIVE_DAYS), "期末前未重开提醒");

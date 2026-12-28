@@ -230,25 +230,25 @@
       "matches": true
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSourceObservation.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSourceObservation.java",
       "bytes": 19816,
       "sha256": "1d904c9fdb5367ecc77caaa9b3a27c5b81e304bdaf5b0cad989c367a0f654df5",
       "matches": true
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ServiceSourceFacts.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ServiceSourceFacts.java",
       "bytes": 6690,
       "sha256": "c967c338d8c44e8dc753f64c382c6f258a9d62880e31d229225069745eab3e5f",
       "matches": true
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionServiceImpl.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionServiceImpl.java",
       "bytes": 57594,
       "sha256": "b0a68a54c365ceac3ea128a0a0cab3b7ddb5cca2eafef378678d76e19fc7ca76",
       "matches": true
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderQuery.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderQuery.java",
       "bytes": 15032,
       "sha256": "ff0c833722340c46b6d5e78f2385b2eb0ee90e523589ac57eb3f965720cf1ab2",
       "matches": true
@@ -284,7 +284,7 @@
       "matches": true
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V8__beauty_source_observation.sql",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V8__beauty_source_observation.sql",
       "bytes": 4582,
       "sha256": "c5b54d574624a5265366cf4bf7897ec949d107bd302f171539c461a89a9d8343",
       "matches": true

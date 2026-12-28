@@ -34,7 +34,7 @@ const DOMAIN_CN = {
 };
 
 const files = [];
-const pluginFiles = [];
+const businessModuleFiles = [];
 function walk(dir, output) {
   for (const f of readdirSync(dir)) {
     const p = join(dir, f);
@@ -50,7 +50,7 @@ function walk(dir, output) {
 walk(BACKEND, files);
 // Industry-owned SPI implementations live outside backend; include them only in implementation lookup.
 // The module/domain inventory below retains its original backend-only counting boundary.
-walk(join(ROOT, "backend-plugins"), pluginFiles);
+walk(join(ROOT, "backend-modules"), businessModuleFiles);
 
 /**
  * 「被实现过」的接口名。**从所有 java 文件收集，不能只从已分类的 rows 里收** ——
@@ -61,7 +61,7 @@ walk(join(ROOT, "backend-plugins"), pluginFiles);
  * 实现落在下一层）、以及泛型参数要剥掉。
  */
 const implemented = new Set();
-for (const p of [...files, ...pluginFiles]) {
+for (const p of [...files, ...businessModuleFiles]) {
   const src = readFileSync(p, "utf8");
   for (const m of src.matchAll(/\b(?:class|interface)\s+\w+[^{]*?\b(?:implements|extends)\s+([^{]+?)\s*\{/gs)) {
     for (const t of m[1].split(",")) {
@@ -158,7 +158,7 @@ L.push(`统计：**Controller ${count("Controller")} · Service ${count("Service
 L.push("");
 
 L.push("## 对齐判据");
-L.push("\n> 实现查找包含 backend-plugins 行业插件；模块与域的数量仍仅统计 backend。\n");
+L.push("\n> 实现查找包含 backend-modules 业务模块；模块与域的数量仍仅统计 backend。\n");
 L.push("");
 L.push("| 判据 | 数 | 不对的后果 |");
 L.push("|---|---|---|");

@@ -40,7 +40,7 @@ test('temporary reactor resolves only the exact current worktree modules', () =>
   try {
     const pom = aggregatePom(directory);
     const modules = [...pom.matchAll(/<module>([^<]+)<\/module>/g)].map(m => realpathSync(resolve(directory,m[1])));
-    assert.deepEqual(modules, ['backend','backend-plugins/shop-industry-beauty'].map(p => realpathSync(p)));
+    assert.deepEqual(modules, ['backend','backend-modules/shop-industry-beauty'].map(p => realpathSync(p)));
   } finally { rmSync(directory, {recursive:true,force:true}); }
 });
 

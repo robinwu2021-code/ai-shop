@@ -3,7 +3,7 @@
   "info": {
     "title": "Preserved live store creation and chain grant hotfix routes",
     "version": "2026-11-11",
-    "description": "Exact-source live API hotfix behavior retained by this release. Independently delivered Flutter UI already consumes all three routes; this is not a promise of future UI."
+    "description": "Exact-source live API hotfix behavior retained by this release. Three merchant routes are covered by this contract."
   },
   "paths": {
     "/biz/merchant/store-creation-context": {

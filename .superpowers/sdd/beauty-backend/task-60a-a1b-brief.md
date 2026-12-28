@@ -12,7 +12,7 @@ Ruling：重命名为AppointmentPreparation，更新构造/类型/嵌套Receptio
 
 以下10个现有文件在补充前均与BASE逐字相同，hash/原文根已冻结/tmp/task60a-a1b-baseline.json及/tmp/task60a-a1b-source-baseline。
 
-在backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/：
+在backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/：
 - service/impl/AppointmentPreparationService.java → service/impl/AppointmentPreparation.java。
 - service/impl/AppointmentServiceImpl.java。
 - service/impl/ReceptionRecovery.java。
@@ -29,7 +29,7 @@ Ruling：重命名为AppointmentPreparation，更新构造/类型/嵌套Receptio
 
 原green-host34/1失败已是真实RED，归档保留不覆盖；BLOCKED报告原文SHA dc15a8181045bec207d3af48c1160dd39d2cc47622bf50caef91ebaefd36f445、原8路径manifestSHA6bae15fa4eac85de96381ffe73aa9c59e1bde1b46bd5cbbf398f2a0622f66ea3保留历史。先新增a1b子目录保存增量baseline/证据。
 
-在确认本工作树beauty-core target也无运行占用后，JDK21/离线缓存沿原brief，精确额外构建：mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-plugins/shop-industry-beauty/beauty-core/pom.xml clean install -DskipTests。只clean此额外一个target，不cleanapi/web/channel或整个cache。构建准备skipTests不计测试通过。核core target/cache JAR新AppointmentPreparation唯一，旧AppointmentPreparationService及其inner classes为0，HOST/SERVER实际classpath匹配刷新core+原store JAR SHA。
+在确认本工作树beauty-core target也无运行占用后，JDK21/离线缓存沿原brief，精确额外构建：mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-modules/shop-industry-beauty/beauty-core/pom.xml clean install -DskipTests。只clean此额外一个target，不cleanapi/web/channel或整个cache。构建准备skipTests不计测试通过。核core target/cache JAR新AppointmentPreparation唯一，旧AppointmentPreparationService及其inner classes为0，HOST/SERVER实际classpath匹配刷新core+原store JAR SHA。
 
 然后复用A1 HOST embedded full命令（34项应全部通过）及SERVER clean test，SERVER的-Dtest扩成BeautyJobTargetTest,BookingServerWiringTest,BeautyBm04AssemblyTest以验证真实core配置类型接线（只跑后二类，不编辑其源码）。无native数据库或部署。若代码变化仅标识/接线，不重复未受影响的业务native。
 

@@ -43,7 +43,7 @@ docType 与端口类型：
 2. `CertDocumentReader` 增加按字节读取的入口，multipart 与 near-pay 回读共用缩放/PDF 校验。
 3. `PayEntityProfileApi#content`；新增 `BizEntityRecognitionController`（两个端点 + `EntityRecognitionType` 归一）。
 4. `CommerceRoutePolicy` 账号通道登记两条路由；`BizEndpointPermTest` 登记权限表达式。
-5. 外部消费者登记：`docs/api/entity-recognition.openapi.json` + `docs/api/backend-ui-delivery-entity-recognition-flutter.json`（App 在 ai-shop-bapp，不在本仓 b-app 扫描面内）。
+5. 外部消费者登记：`docs/api/entity-recognition.openapi.json` + `docs/api/backend-ui-delivery-entity-recognition.json`（App 在 ai-shop-bapp，不在本仓 b-app 扫描面内）。
 6. App 侧无需改动：开 `ENTITY_WORKSPACE_OCR=true` 即对接；建立后识别须等 near-pay §1 接口上线。
 
 ## §5 验证记录

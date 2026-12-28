@@ -1,3 +1,4 @@
+import { waitForMysql } from './mysql-ready.mjs';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
@@ -15,12 +16,7 @@ test('V452–V461 enforce exception audit, reconciliation, freeze permission and
     docker(['run','--detach','--name',name,'--network','none','--tmpfs','/var/lib/mysql',
         '--env','MYSQL_ALLOW_EMPTY_PASSWORD=yes','--env','MYSQL_DATABASE=entops','mysql:9.7.2']);
     try {
-        let ready=false;
-        for(let n=0;n<60;n++) {
-            try { sql('SELECT 1'); ready=true; break; }
-            catch { await new Promise(resolve => setTimeout(resolve,500)); }
-        }
-        assert.ok(ready,'isolated MySQL must start');
+        await waitForMysql(name, 'entops');
         sql(migration('V487__entitlement_grants_and_ledger.sql'));
         sql(migration('V512__entitlement_lifecycle_scan.sql'));
         assert.equal(sql("SELECT GROUP_CONCAT(column_name ORDER BY seq_in_index) FROM information_schema.statistics "

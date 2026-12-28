@@ -2,7 +2,7 @@
 
 > 状态：NEXT-07 源码核验完成；独立交易验收阻塞 · 2026-10-20。
 > 核验基线：`ec5aba9a5`，餐饮分支 `codex/food-next01`。本轮不新增接口、配置、迁移或运行时适配器。
-> [三端与独立服务方案](./TDD-餐饮系统-三端API与独立服务对齐.md) · [M0任务](./TDD-餐饮系统-M0基础工程与接入方案.md) · [工程实施收据](../../backend-plugins/shop-industry-food/README.md)。
+> [三端与独立服务方案](./TDD-餐饮系统-三端API与独立服务对齐.md) · [M0任务](./TDD-餐饮系统-M0基础工程与接入方案.md) · [工程实施收据](../../backend-modules/shop-industry-food/README.md)。
 
 ## §0 结论与需求对账
 

@@ -42,9 +42,9 @@ Exact commands (reused where the table names repeated store/HOST/SERVER runs):
 export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
 JAVA_HOME="$JAVA_HOME" mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend/shop-store-mybatis/pom.xml clean install -DskipTests
 JAVA_HOME="$JAVA_HOME" mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend/pom.xml -pl shop-app -Pbeauty-embedded clean test -Dbeauty.arch.required=true -Dtest=ArchitectureTest,JobTargetProfileTest,JobHandlerEndpointTest
-JAVA_HOME="$JAVA_HOME" mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-plugins/shop-industry-beauty/pom.xml -pl beauty-server clean test -Dtest=BeautyJobTargetTest
-JAVA_HOME="$JAVA_HOME" mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-plugins/shop-industry-beauty/beauty-core/pom.xml clean install -DskipTests
-JAVA_HOME="$JAVA_HOME" mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-plugins/shop-industry-beauty/pom.xml -pl beauty-server clean test -Dtest=BeautyJobTargetTest,BookingServerWiringTest,BeautyBm04AssemblyTest
+JAVA_HOME="$JAVA_HOME" mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-modules/shop-industry-beauty/pom.xml -pl beauty-server clean test -Dtest=BeautyJobTargetTest
+JAVA_HOME="$JAVA_HOME" mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-modules/shop-industry-beauty/beauty-core/pom.xml clean install -DskipTests
+JAVA_HOME="$JAVA_HOME" mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-modules/shop-industry-beauty/pom.xml -pl beauty-server clean test -Dtest=BeautyJobTargetTest,BookingServerWiringTest,BeautyBm04AssemblyTest
 JAVA_HOME="$JAVA_HOME" mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend/pom.xml -pl shop-app -Pbeauty-embedded clean test -Dbeauty.arch.required=true '-Dtest=ArchitectureTest#topLevelPackagesMustBeRegistered'
 python3 scripts/gen-beauty-java-method-design.py
 python3 scripts/gen-beauty-java-method-design.py --check

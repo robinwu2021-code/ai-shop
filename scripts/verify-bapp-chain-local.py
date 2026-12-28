@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise production bapp login and P1 repository against an isolated loopback MySQL9 JVM."""
 import argparse
+from lib.client_acceptance import executable, verify_client
 import configparser
 import json
 import os
@@ -17,7 +18,8 @@ JAVA = Path('/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin/
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--app-root', type=Path, default=ROOT.parent / 'ai-shop-bapp')
+    parser.add_argument('--client-runner', type=executable, required=True,
+                        help='Local executable receiving SCENARIO READY_FILE')
     parser.add_argument('--mysql-config', type=Path, default=Path.home() / '.config/mysql9/client.cnf')
     args = parser.parse_args()
     report = ROOT / 'backend/shop-app/target/surefire-reports/TEST-ai.neargo.shop.commercebridge.BizLoginStoreNativeMysqlTest.xml'
@@ -32,7 +34,7 @@ def main():
     output = Path(tempfile.mkdtemp(prefix='bapp-chain-native-'))
     output.chmod(0o700)
     ready = output / 'ready.json'
-    env.update(COMMERCE_CHAIN_READY_FILE=str(ready), BAPP_CHAIN_READY=str(ready))
+    env.update(COMMERCE_CHAIN_READY_FILE=str(ready))
     credentials = []
     with (output / 'host.log').open('w') as log:
         host = subprocess.Popen([str(JAVA), '-Xmx900m', '-XX:ActiveProcessorCount=2',
@@ -47,15 +49,9 @@ def main():
                 time.sleep(.2)
             private = json.loads(ready.read_text())
             credentials = [private['ownerPassword'], private['staffOtp']]
-            with (output / 'flutter.log').open('w') as flutter_log:
-                result = subprocess.run([str(args.app_root / 'tooling/flutterw'), 'test', '--no-pub',
-                    'test/integration/chain_aishop_runtime_test.dart', '--reporter=expanded'],
-                    cwd=args.app_root / 'apps/merchant_app', env=env,
-                    stdout=flutter_log, stderr=subprocess.STDOUT)
-            if result.returncode:
-                raise RuntimeError('Actual Dart HTTP acceptance failed; inspect ' + str(output / 'flutter.log'))
+            verify_client(args.client_runner, 'chain', ready, output / 'client-http.log')
             (output / 'result.json').write_text(json.dumps({
-                'status': 'PASS', 'nativeMysql': '127.0.0.1:3308', 'dartHttpVerified': True,
+                'status': 'PASS', 'nativeMysql': '127.0.0.1:3308', 'clientHttpVerified': True,
                 'scenarios': ['USR password login and cold restore', 'management without store selection',
                     'real brand creation/read', 'store join/switch/leave with impact checks and approvals',
                     'management space creation/switch',
@@ -68,7 +64,7 @@ def main():
                 host.terminate()
                 host.wait(timeout=20)
             ready.unlink(missing_ok=True)
-            for path in (output / 'host.log', output / 'flutter.log'):
+            for path in (output / 'host.log', output / 'client-http.log'):
                 if not path.exists():
                     continue
                 content = path.read_text()

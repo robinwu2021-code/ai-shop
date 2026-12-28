@@ -1,5 +1,6 @@
 package ai.neargo.shop.portal.internal;
 
+import ai.neargo.shop.common.ConditionalOnSalesChannel;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.trade.IndustryChannelFulfillmentSourceInternalApi;
@@ -8,7 +9,6 @@ import ai.neargo.shop.svc.InternalHttp;
 import ai.neargo.shop.svc.InternalServiceResponses;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -20,7 +20,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /** Service token is verified before an exact scoped original immutable receipt can be read. */
 @RestController
-@ConditionalOnProperty(name = "shop.trade.channel.enabled", havingValue = "true")
+@ConditionalOnSalesChannel
 public final class InternalChannelFulfillmentSourceController {
     private final IndustryChannelFulfillmentSourcePort source;
     private final ObjectMapper json;

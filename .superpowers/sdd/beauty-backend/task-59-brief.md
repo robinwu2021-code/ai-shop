@@ -29,7 +29,7 @@ Status: IMPLEMENTATION_APPROVED. Root technical gate passed the complete design/
 10. 本步优先无需新DDL：beauty当前V8 ready8/28，1–8及平台539/540已执行冻结，绝不改旧字节。若确需迁移，先报实际最大号/完整literal/bytes/hash/存量升级，根实际文件首次执行前pin。不要为网络重试新造第二业务/资金意图表。
 11. 遵CLAUDE/零售Java规范：Service/Impl+本域Mapper、正常imports/4space/新改行<=120/Javadoc、安全错误/三语、无Repository/循环Service。只owned，生成前后核状态，更新真源并生成，不改checker/棘轮遮盖债。
 12. native仅本机cached mysql:9.7.2/DISK64M、colima-hxkey-tests/profile hxkey-tests、MemAvailable>=524288KiB、串行自有UUID/random loopback/env秘密/--pull never/finally只清自己；不停止他人容器/改VM/共享库或远程环境。JDK21=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home，Maven -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2。native fresh XML非零0skip，普通隔离跳过不算业务验收。
-13. Task60仍有旧OpsPoints FQN、store/job与beauty域登记、V506/schema parser/标签/生成漂移、四旧Bregistry、SQL插件定向规则+坏SQL负例、Task57 M1 unknown/empty selector、Task58 M1跨动作幂等竞争测试误定胜者、55D告警及完整BM04构件部署/whole-branch审查等债。Task59按实际影响做有限回归，不宣称旧债清零，也不拿旧债掩新失败。
+13. Task60仍有旧OpsPoints FQN、store/job与beauty域登记、V506/schema parser/标签/生成漂移、四旧Bregistry、SQL业务模块定向规则+坏SQL负例、Task57 M1 unknown/empty selector、Task58 M1跨动作幂等竞争测试误定胜者、55D告警及完整BM04构件部署/whole-branch审查等债。Task59按实际影响做有限回归，不宣称旧债清零，也不拿旧债掩新失败。
 14. 设计报告给逐AC/完整签名/DTO/方法/Bean条件/权限及真实文件:行审计、错误传播/关闭能力/选型成本、预期有效RED selector与provider边界、精确owned。实施阶段真实RED→GREEN+最小消融/逐字恢复、当前证据归档和资源清理、完整hash/diff。先不stage/commit；根独立spec+quality审查后精确提交，不push/merge/deploy。根主TDD/progress/brief/ADR/pins/reviews不改。
 
 Accepted baseline is fixed above. This brief releases design only; implementation requires a separate root IMPLEMENTATION_BASE after concrete signature/Bean/transport verification. Do not modify root-owned brief/main TDD/progress/ADR/reviews/pins.

@@ -51,7 +51,7 @@ const isNew = computed(() => !current.value);
  * 后端建/改时还会再拒一次（70006）—— 端点是公开的。
  */
 const options = computed(() =>
-  perms.value.map((o) => ({ code: o.code, label: label(o.code, o.label) })),
+  perms.value.filter((o) => merchant.supports(o.code)).map((o) => ({ code: o.code, label: label(o.code, o.label) })),
 );
 
 const openStaff = (no: string) =>
@@ -89,7 +89,7 @@ async function load() {
     ?? roles.value.find((r) => r.roleCode === copyFrom.value);
   if (base) {
     name.value = current.value ? base.name : t("staff.copyOf", { name: base.name });
-    picked.value = base.perms.filter((p) => p !== "*" && p !== "biz:store:admin");
+    picked.value = base.perms.filter((p) => p !== "*" && p !== "biz:store:admin" && merchant.supports(p));
   }
 }
 

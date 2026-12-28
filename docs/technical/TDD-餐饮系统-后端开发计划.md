@@ -108,14 +108,14 @@
 
 | 路径（仓库根目录起） | 责任 |
 |---|---|
-| `backend-plugins/shop-industry-food/pom.xml` | 五模块reactor（新增food-web）、父POM及共享依赖解析 |
-| `backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/` | food.service接口、food.dto、spi.food内部契约；通用SPI保持唯一权威 |
-| `backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/` | ServiceImpl、内部入口、Entity、FoodMappers及策略/事件/Job/配置；三端Controller在food-web同名包，由宿主挂载 |
-| `backend-plugins/shop-industry-food/food-core/src/test/java/ai/neargo/shop/food/scenario/` | 模块业务、权限、真实数据库并发与恢复测试 |
-| `backend-plugins/shop-industry-food/food-channel/` | 远程底座及供应商协议适配 |
-| `backend-plugins/shop-industry-food/food-server/` | 独立业务启动、内部密钥与装配；无用户三端鉴权 |
+| `backend-modules/shop-industry-food/pom.xml` | 五模块reactor（新增food-web）、父POM及共享依赖解析 |
+| `backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/` | food.service接口、food.dto、spi.food内部契约；通用SPI保持唯一权威 |
+| `backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/` | ServiceImpl、内部入口、Entity、FoodMappers及策略/事件/Job/配置；三端Controller在food-web同名包，由宿主挂载 |
+| `backend-modules/shop-industry-food/food-core/src/test/java/ai/neargo/shop/food/scenario/` | 模块业务、权限、真实数据库并发与恢复测试 |
+| `backend-modules/shop-industry-food/food-channel/` | 远程底座及供应商协议适配 |
+| `backend-modules/shop-industry-food/food-server/` | 独立业务启动、内部密钥与装配；无用户三端鉴权 |
 | `backend/shop-app/src/main/java/ai/neargo/shop/industrybridge/food/port/` | 集成模式本地适配，调用权威Service |
-| `backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql` | 已应用冻结迁移，只读核验 |
+| `backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql` | 已应用冻结迁移，只读核验 |
 | `backend/shop-core/`及既有共享SPI提供模块 | CORE任务的权威扩展，实施前定位真实文件，不提前假定Port已存在 |
 | `backend/shop-report/`及共享打印模块 | 报表Row/DAO、共享打印模型；位置按平台已有实现核验后登记 |
 
@@ -390,9 +390,9 @@ GAP-01/02在MOD-01完整验收前关闭；GAP-03/04在称重/批量导入开放�
 
 ```bash
 # 桌台：逐任务选择Class#method；依赖模块可无该测试，但目标模块必须实际执行
-mvn -f backend-plugins/shop-industry-food/pom.xml -pl food-core -am test -Dtest='TableServiceTest#replayAreaCreation' -Dsurefire.failIfNoSpecifiedTests=false
+mvn -f backend-modules/shop-industry-food/pom.xml -pl food-core -am test -Dtest='TableServiceTest#replayAreaCreation' -Dsurefire.failIfNoSpecifiedTests=false
 # 餐饮全模块构建、测试（集成测试按项目实际Surefire/Failsafe配置登记）
-mvn -f backend-plugins/shop-industry-food/pom.xml verify
+mvn -f backend-modules/shop-industry-food/pom.xml verify
 # 对宿主/核心改动运行实际零售与架构回归；本命令只代表架构，不代替业务回归
 mvn -f backend/pom.xml -pl shop-app -am test -Dtest=ArchitectureTest -Dsurefire.failIfNoSpecifiedTests=false
 # 契约或类/方法真源变化后，重建清单并校验

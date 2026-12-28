@@ -170,13 +170,16 @@ class SchemaDriftTest {
     }
 
     @Test
-    void mixedAlterAddsColumnsWithoutTreatingKeysAsColumns() {
+    void mixedAlterAddsColumnsWithoutTreatingKeysAsColumns() throws IOException {
+        String migration = Files.readString(Path.of("src/main/resources/db/migration/V247__goods_pending_on_sale.sql"));
+        String addition = migration.substring(migration.indexOf("ALTER TABLE prd_goods") + "ALTER TABLE prd_goods".length(),
+                migration.lastIndexOf(';'));
         Map<String, Set<String>> tables = new LinkedHashMap<>();
         replay("CREATE TABLE ticket (\n  id BIGINT NOT NULL\n);", tables);
         replay("ALTER TABLE ticket MODIFY id BIGINT NULL, ADD customer_no VARCHAR(64) NULL, "
-                + "ADD COLUMN IF NOT EXISTS actor_no VARCHAR(64), ADD UNIQUE KEY uk_ticket (customer_no), "
+                + addition + ", ADD UNIQUE KEY uk_ticket (customer_no), "
                 + "ADD CONSTRAINT ck_ticket CHECK (id >= 0);", tables);
-        assertThat(tables.get("ticket")).containsExactlyInAnyOrder("id", "customer_no", "actor_no");
+        assertThat(tables.get("ticket")).containsExactlyInAnyOrder("id", "customer_no", "pending_on_sale");
     }
 
     @Test

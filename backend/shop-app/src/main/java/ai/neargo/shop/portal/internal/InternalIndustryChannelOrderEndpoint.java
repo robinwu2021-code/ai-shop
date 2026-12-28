@@ -1,5 +1,6 @@
 package ai.neargo.shop.portal.internal;
 
+import ai.neargo.shop.common.ConditionalOnSalesChannel;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderInternalApi;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderInternalApi.Request;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
  * Existing internal token admission precedes original source, scope, policy and inventory checks.
  */
 @RestController
+@ConditionalOnSalesChannel
 public final class InternalIndustryChannelOrderEndpoint {
     private final IndustryChannelOrderPort orders;
     private final String token;

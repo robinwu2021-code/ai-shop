@@ -43,11 +43,11 @@ const reports = [
   ['backend/shop-app', 'ai.neargo.shop.scenario.PersonnelOperatorFactsIT', ['indefiniteAssignmentReturnsLinked', 'finiteAssignmentBoundaryIsHalfOpen', 'expiredAssignmentAndStoppedPersonReturnUnlinked']],
   ['backend/shop-app', 'ai.neargo.shop.scenario.PersonnelOperatorProtocolTest', ['tokenThenRouteThenCurrentScopeAndFinallyContext']],
   ['backend/shop-app', 'ai.neargo.shop.arch.BizRoleSeedTest', []],
-  ['backend-plugins/shop-industry-beauty/beauty-channel', 'ai.neargo.shop.beauty.port.RemotePersonnelOperatorFactsPortTest', ['explicitNullValidToRoundTripsAsLinked', 'missingValidToAndInvalidIntervalObservationsAreUnavailable']]
+  ['backend-modules/shop-industry-beauty/beauty-channel', 'ai.neargo.shop.beauty.port.RemotePersonnelOperatorFactsPortTest', ['explicitNullValidToRoundTripsAsLinked', 'missingValidToAndInvalidIntervalObservationsAreUnavailable']]
 ];
 /** Maven module paths are relative but must canonically target the sole current worktree. */
 export function aggregatePom(directory) {
-  const targets = ['backend', 'backend-plugins/shop-industry-beauty'].map(p => realpathSync(join(root, p)));
+  const targets = ['backend', 'backend-modules/shop-industry-beauty'].map(p => realpathSync(join(root, p)));
   const modules = targets.map(target => {
     const module = relative(realpathSync(directory), target);
     assert.equal(realpathSync(resolve(directory, module)), target, 'wrong Task62 reactor source');
@@ -68,8 +68,8 @@ function provenance() {
     'backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/mapper/MerchantMappers.java',
     'backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/dto/OperatorPersonnelFactRow.java',
     'backend/shop-app/src/main/java/ai/neargo/shop/portal/internal/InternalPersonnelOperatorController.java',
-    'backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemotePersonnelOperatorFactsPort.java',
-    'backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyMerchantClientConfiguration.java',
+    'backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemotePersonnelOperatorFactsPort.java',
+    'backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyMerchantClientConfiguration.java',
     ...reports.map(([module, cls]) => module+'/src/test/java/'+cls.replaceAll('.', '/')+'.java')
   ];
   const entries = [];

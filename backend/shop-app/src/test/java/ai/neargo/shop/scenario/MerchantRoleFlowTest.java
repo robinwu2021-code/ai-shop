@@ -1,7 +1,9 @@
 package ai.neargo.shop.scenario;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
 
+import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.support.TestLogin;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -277,11 +279,11 @@ class MerchantRoleFlowTest {
         assertThat(body).as("管人的码不下发 —— 与建角色时的拒绝同一份定义")
                 .doesNotContain("biz:store:admin");
         // 少一条就是「有个功能授不出去」，多一条就是提权：数量本身要钉住
-        var actual=new HashSet<String>();
+        var actual = new ArrayList<String>();
         for(var option:json.readTree(body).get("data")) actual.add(option.get("code").asText());
         // 门店付款方式只给属主（TDD-门店付款方式-App设置 Q2 / AC6）：老板也不能把它授给店长、店员
-        assertThat(actual).doesNotContain(ai.neargo.shop.auth.BizPerms.PAY_STORE_METHOD);
-        assertThat(actual).containsExactlyInAnyOrderElementsOf(Set.of(
+        assertThat(actual).doesNotContain(BizPerms.PAY_STORE_METHOD);
+        var expected = new HashSet<>(Set.of(
                 "biz:receive","biz:verify","biz:ship","biz:order:view","biz:stock","biz:goods",
                 "biz:campaign","biz:review","biz:aftersale","biz:customer","biz:store","biz:finance",
                 "pay:sv:recharge:create","pay:sv:recharge:receive","pay:sv:recharge:read","pay:sv:account:read",
@@ -296,13 +298,17 @@ class MerchantRoleFlowTest {
                 // App 外收款记录（TDD-商户App外部记账）：记一笔 / 更正与作废
                 "mch:pay:offline:record","mch:pay:offline:manage",
                 "mch:pay:order:view","pay:cash:receive","trade:checkout:prepare","trade:manual-service:confirm",
-                "biz:booking:view","biz:booking:manage",
-                "biz:service:task:self","biz:service:task:view","biz:service:task:coordinate",
-                "biz:service:task:approve","biz:service:task:close",
                 // 发票（ADR-063）：查 / 开 / 作废折让可授；发票设置（统编、QR 密钥、号段）与跨店税配置一样不下发
                 "biz:invoice:read","biz:invoice:issue","biz:invoice:void",
                 // 门店零售单（TDD-统一订单与开票资料）：建单、改价、自订行选零税率 / 免税都可授
                 "biz:order:create","biz:order:reprice","biz:invoice:tax-override"));
+        // 以构建参数为独立期望。内嵌和独立入口都必须给全七项，默认零售必须全部排除。
+        if (!"retail".equals(System.getProperty("beauty.build.shape", "retail"))) {
+            expected.addAll(Set.of("biz:booking:view", "biz:booking:manage",
+                    "biz:service:task:self", "biz:service:task:view", "biz:service:task:coordinate",
+                    "biz:service:task:approve", "biz:service:task:close"));
+        }
+        assertThat(actual).containsExactlyInAnyOrderElementsOf(expected);
     }
 
     @Test
@@ -356,6 +362,7 @@ class MerchantRoleFlowTest {
 
         String staff = staffLogin(phone);
         String scope = mvc().perform(get("/biz/context").header("Authorization", "Bearer " + staff))
+                .andExpect(jsonPath("$.data.businessModules").isArray())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn().getResponse().getContentAsString();
 

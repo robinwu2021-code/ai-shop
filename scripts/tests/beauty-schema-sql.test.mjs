@@ -48,7 +48,7 @@ test('shared appointment renderer retains the frozen V3 and V4 bytes', async () 
   const input=JSON.parse(fs.readFileSync(new URL(`../../docs/technical/design/schema/beauty-appointment-${schema}-schema.json`,import.meta.url)));
   const actual=header+'\n-- Frozen V1 remains unchanged; permission and resource authority live in services.\n\n'
    +renderBeautyAppointmentTables(input).join('\n\n')+'\n';
-  const frozen=fs.readFileSync(new URL(`../../backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/${migration}`,import.meta.url),'utf8');
+  const frozen=fs.readFileSync(new URL(`../../backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/${migration}`,import.meta.url),'utf8');
   assert.equal(actual,frozen);
  }
 });

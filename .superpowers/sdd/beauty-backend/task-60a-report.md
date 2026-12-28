@@ -11,16 +11,16 @@
 | 债/AC | 当前file:line与实际事实 | 最小处理/片 |
 |---|---|---|
 | JobLock配置 | backend/shop-store-mybatis/src/main/java/ai/neargo/shop/store/config/JobLockConfiguration.java:1,22,37,47：store包、无条件@Bean、usingDbTime与executor；HA config/ShedLockConfig.java:3,9；beauty-server BeautyJobTargetConfiguration.java:5,16是两生产import | 同模块迁job.config；不改HOST依赖及SERVER外层条件，A1 |
-| disabled/锁测试 | backend-plugins/shop-industry-beauty/beauty-server/src/test/java/ai/neargo/shop/beauty/scenario/BeautyJobTargetTest.java:35,42,52；backend/shop-app/src/test/java/ai/neargo/shop/scenario/JobTargetProfileTest.java:88,98 | 已有disabled/锁/token测试，补唯一Bean/包位置；clean自身旧class后验证 |
+| disabled/锁测试 | backend-modules/shop-industry-beauty/beauty-server/src/test/java/ai/neargo/shop/beauty/scenario/BeautyJobTargetTest.java:35,42,52；backend/shop-app/src/test/java/ai/neargo/shop/scenario/JobTargetProfileTest.java:88,98 | 已有disabled/锁/token测试，补唯一Bean/包位置；clean自身旧class后验证 |
 | beauty业务域 | backend/shop-app/src/test/java/ai/neargo/shop/arch/ArchitectureTest.java:46,74 DOMAINS止于logistics；:136域间棘轮；:360/:372/:397各规则；:451登记门 | beauty登记DOMAINS。rg检查美业主源码未见直接import其它列举业务域或servlet/web runtime；这不是ArchUnit全绿证据，embedded必跑 |
 | Ops FQN | backend/shop-app/src/main/java/ai/neargo/shop/portal/ops/pay/OpsPointsInspectionController.java:84全限定PathVariable | 只import，A1 |
 | selector | scripts/verify-checkout-payment.mjs:9用`||`吞显式空；:10仅beauty regex；:33前已读迁移；:33起limactl；:96默认分支只filter已知类 | 空/未知/混合可能先provision，A2纯验证入口前置 |
 | secret/XML | 同runner:47 MYSQL_PWD=secret、:64 MYSQL_ROOT_PASSWORD=secret均在argv；:104起删report/:118读XML但无目标方法验证 | 禁止先运行旧脚本；复用scripts/verify-beauty-bm04-wire.mjs:88,115,120环境传值，A2 |
-| 竞争 | backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ServiceSubmissionIT.java:801 helper，:815 added分支，:891冲突/回放，:902固定SUBMIT_SOURCE，:905 prepare=1；:1074复用跨动作 | 两动作任一胜者，追加真实winner回执，A3 |
+| 竞争 | backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ServiceSubmissionIT.java:801 helper，:815 added分支，:891冲突/回放，:902固定SUBMIT_SOURCE，:905 prepare=1；:1074复用跨动作 | 两动作任一胜者，追加真实winner回执，A3 |
 | V506 | backend/shop-app/src/main/resources/db/migration/V506__entitlement_exception_action.sql:2单空格列，:23/24合法匿名CHECK。backend/shop-app/src/test/java/ai/neargo/shop/infra/SchemaDriftTest.java:62仅2+空白列regex；:219消费 | 不改冻结SQL；按结构解析，不用缩进判列，A4 |
 | CHECK续行/AND | scripts/lib/ddl.mjs:44 NOT_A_COLUMN不含CHECK；:132逐行；:148类型regex无结束边界。V517__entitlement_migration_alias.sql:35与V533__shared_resource_identity.sql:31,33的AND CHAR_LENGTH可能被CHAR前缀误判；现有scripts/tests/ddl-column-definitions.test.mjs:8已明确要求inline和多行CHECK | 顶层定义lexer+类型边界；不加AND字符串豁免，不改600上界；Python gen-test-schema.py:385–410已合并续行/保留CHECK，不能先假定它有同一错 |
 | 12非ORM表 | packages/shared/tests/entity-alignment.test.ts:38起精确NO_ENTITY_YET、:239表扫描、:253精确IGNORE、:266 stale；真实owner表见下表 | A5严格12名单，不加前缀、不造无用实体 |
-| 插件SQL漏扫 | scripts/check-sql-portability.mjs:38 RULES；:156 targets；:169仅walk backend；:186统一mask+RULES；末尾--check阻断 | A6同一规则加固定美业目录与真实坏SQL负例；原无--check退出0不能叫阻断通过 |
+| 业务模块SQL漏扫 | scripts/check-sql-portability.mjs:38 RULES；:156 targets；:169仅walk backend；:186统一mask+RULES；末尾--check阻断 | A6同一规则加固定美业目录与真实坏SQL负例；原无--check退出0不能叫阻断通过 |
 | 实际组合缺口 | backend/shop-app/src/test/java/ai/neargo/shop/scenario/BeautyReceptionIdentityIT.java:368仅CLAIMED→USER；:486明示fixture；:503 hold塞map；:576起@Primary替代resource/catalog/personnel/schedule。ResourceBookingExecutionIT.java:409真实REPLACE是独立资源owner测试 | 两个单测不等于一个组合，A7新in-process隔离native，真实owner不能替换 |
 | 当前claim正例 | backend/shop-app/src/test/java/ai/neargo/shop/scenario/BeautySourceCheckoutIT.java:167,215–226实际guest claim→buyer quote；没实际资源REPLACE。GuestRegistrationServiceImpl.java:76,81,113 current CLAIMED事实校验；WorkOrderCoordinator.java:657规范化 | 复用真实身份链，不伪造缺失CLAIMED实现；A7验证组合而非先改产品 |
 | booking词条 | backend/shop-base-auth/src/main/java/ai/neargo/shop/auth/BizPerms.java:103/105定义，:152/153中文为“查看预约”/“创建、调整及取消预约”；b-app/src/i18n/locale/zh-CN.ts:2827 perm段缺两码，en/ar同样未检索到booking | A8三语补齐，中文与后端逐字对账；旧“重复中文”理解为双真源一致性，当前两权限并非同文案，勿臆造duplicate bug |
@@ -57,7 +57,7 @@ M1当前仍在 `backend/shop-app/src/test/java/ai/neargo/shop/scenario/BeautyBm0
 
 M2原审查 `review-task-59.md`已明确四类历史输出位置：task-59-unit6-unused-mapper-host.log:337 deprecated；plugin.log:95 dynamic agent；/private/tmp/task59-evidence/aliases-3b86eabf-5e72-4e5e-932e-e7d25cd2e68c/maven.log:66 Flyway；owners-27f4486f-8256-4e2b-b319-26e7e61cba68/owners.log:563 duplicate mapper。此设计读取审查定位，未重新执行那些输出；存在与内容不能由“曾全绿”抹去。Task59 Important I1/I2已独立验收，与本项无关。
 
-55D原 `review-task-55d.md:33` 指向当前可读 `/private/tmp/task55d-coverage-final.log:140`：`Reception reconciliation deferred operation=BTRO261023E0RY8YE037 failure=IllegalStateException`；实际生产 `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionRecovery.java:46`记录operation和异常类。归属为故障注入恢复WARN，应测试捕获具体logger/operation后仍保留日志；不能捕获全日志或调ERROR静默屏蔽。该日志:76等有Flyway MySQL9.7超过verified8.1提示；:94 Sequence慢初始化是另一环境提示。HOST测试seed/security、native resolver/Netty、Mockito/CDS/动态agent、deprecated及mapper重复应逐条记录源与环境。没有足够证据说这些都已修复或无生产影响；A11只落实真实故障warn断言和分类，发现真实装配冲突再给根精确修复片。
+55D原 `review-task-55d.md:33` 指向当前可读 `/private/tmp/task55d-coverage-final.log:140`：`Reception reconciliation deferred operation=BTRO261023E0RY8YE037 failure=IllegalStateException`；实际生产 `backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionRecovery.java:46`记录operation和异常类。归属为故障注入恢复WARN，应测试捕获具体logger/operation后仍保留日志；不能捕获全日志或调ERROR静默屏蔽。该日志:76等有Flyway MySQL9.7超过verified8.1提示；:94 Sequence慢初始化是另一环境提示。HOST测试seed/security、native resolver/Netty、Mockito/CDS/动态agent、deprecated及mapper重复应逐条记录源与环境。没有足够证据说这些都已修复或无生产影响；A11只落实真实故障warn断言和分类，发现真实装配冲突再给根精确修复片。
 
 ## 4. 冻结与差异裁定
 

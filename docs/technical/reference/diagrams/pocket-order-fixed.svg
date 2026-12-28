@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 1432" width="1380" height="1432" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="门店固定二维码   ·   从立牌到播报与查单"><title>门店固定二维码   ·   从立牌到播报与查单</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 1432" width="1380" height="1432" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="门店固定二维码   ·   从立牌到播报与查单">
+<desc>商户配置一次，顾客每次输入金额后发起支付。固定码不创建 OS、TPA 或 SOC。</desc><title>门店固定二维码   ·   从立牌到播报与查单</title>
 <rect x="0" y="0" width="1380" height="1432" rx="0" fill="#f5f8fc" stroke="none"/>
 <text x="34" y="47" text-anchor="start" font-size="30" font-weight="750" fill="#152e49" data-max="0">门店固定二维码   ·   从立牌到播报与查单</text>
 <text x="35" y="80" text-anchor="start" font-size="17" font-weight="500" fill="#50657b" data-max="1260">商户配置一次，顾客每次输入金额后发起支付。固定码不创建 OS、TPA 或 SOC。</text>

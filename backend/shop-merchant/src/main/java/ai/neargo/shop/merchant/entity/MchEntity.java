@@ -1,8 +1,10 @@
 package ai.neargo.shop.merchant.entity;
 
 import ai.neargo.shop.common.BaseEntity;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -211,4 +213,9 @@ public class MchEntity extends BaseEntity {
      * 通道侧的按市场筛选早就实现了，缺的一直只是这个输入。
      */
     private String market;
+
+    /** 归属变更由认领流程写入，资料更新不得覆盖。 */
+    @JsonIgnore
+    @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
+    private String ownershipChangeNo;
 }

@@ -6,103 +6,103 @@
   "ownedSourceCount": 51,
   "files": [
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/ManualReceiptSummaryVO.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/ManualReceiptSummaryVO.java",
       "sha256": "4272fd68ab084389ef3b7a2a4c082f8111b2925c2d7e4de03962ce438deca45e"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V9__beauty_manual_source_observation.sql",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V9__beauty_manual_source_observation.sql",
       "sha256": "80eb14c95166709bec87787e7b19c573bd1747759c22d7280eae9a29fd8fdea7"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/SubmitServicesReq.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/SubmitServicesReq.java",
       "sha256": "d23592d4a89b70b5636ddb3696d70b79d0b8b61913be4479762871bb491d824b"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/ServiceSubmissionVO.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/ServiceSubmissionVO.java",
       "sha256": "8bdc574af5d01848967df8833d94b5df36f3dc207e88d8cbe17073f1570a8480"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/SourceObservationVO.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/SourceObservationVO.java",
       "sha256": "31f739604995b837ddba035bb68a1433c2d68b1943058eac6cd1031a6b5870eb"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/SourceBillVO.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/SourceBillVO.java",
       "sha256": "9f4688857239eec9b9f066aa7947e6ea8df586abd93f1f59b0947c6b9b81d48e"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/CurrencyBillVO.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/CurrencyBillVO.java",
       "sha256": "49a83ea040a9e64e4a1825463ed19560021c4ac129b221f5a34b3787a094937d"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ServiceSubmissionAccess.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ServiceSubmissionAccess.java",
       "sha256": "49d941113346551424d1555b3985482be0a8c8bedd85fea1725c217d8ea46f73"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionServiceImpl.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionServiceImpl.java",
       "sha256": "331d6bb1535198d4e3cdfbdda37f19465f6a10e904c87fc80f9cce210d070377"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionQuery.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionQuery.java",
       "sha256": "1fbe94cc5837c21596e690b47b2f5074d000972e3a81a45516af62c153c4f3a9"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSourceObservation.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSourceObservation.java",
       "sha256": "4af632c6909714e8d8426f40f0d7e901db438c4f69b465595d4255f04dc78610"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSourceBinding.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSourceBinding.java",
       "sha256": "796fb671119748fe82bb1ad79bb62ecd793eafd11943160608816336c0d20ec9"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderBillServiceImpl.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderBillServiceImpl.java",
       "sha256": "7a48c44d7123105860fbe40cb2a93d836bcf122079e655c89918d5eabce15952"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderQuery.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderQuery.java",
       "sha256": "f7655fbe48f042813f9ec74db1cf5544d176d4096aee3c42fe7d7d6885986cd1"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderServiceImpl.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderServiceImpl.java",
       "sha256": "f753cfc0dbbd8b6fd6b8a79c0b7d144516658d4e2f71513bfafb354fa23a6fdd"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/entity/BtySourceObservation.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/entity/BtySourceObservation.java",
       "sha256": "83fa964081777cd180c17d78a149d6e631e82b28a5599885ed76b39c0c74434d"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/entity/BtyTradeBinding.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/entity/BtyTradeBinding.java",
       "sha256": "6bafcfbea4624d3bad3849fdcb614c04ed35513d637c0e1477c744651971f512"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/entity/BtySourceAllocationGuard.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/entity/BtySourceAllocationGuard.java",
       "sha256": "0c75a7f026598b3e43441cd12bbd5a8f48828505029f7d72a160255ec8708701"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/mapper/BeautyMappers.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/mapper/BeautyMappers.java",
       "sha256": "704b66e2becadd56ff81fb9c70d782ff93e9bb1fe1d985d0d1e5e87030f76614"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySourceConfiguration.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySourceConfiguration.java",
       "sha256": "63fa5566513a2c0d19c45492c92536c505e513923c2670232a51e79c3d11bf6b"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyReceptionConfiguration.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyReceptionConfiguration.java",
       "sha256": "83db6375c04ff3abf5100f108be327fd3835fa2bf19ca8e5d0af46510b96601d"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySchemaValidator.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySchemaValidator.java",
       "sha256": "4575f4cb0a8dd3556da8908d87c540aadb5c94e9afa05eb3efd761645db6f720"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySchemaReady.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySchemaReady.java",
       "sha256": "514709de64b3b1ec2966b0595681adc579c15b7252c2878438c5b0b8a0789e7e"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyPersistenceConfiguration.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyPersistenceConfiguration.java",
       "sha256": "20554dad5279741e05ebeb9283689b129686ec24d5d594ac2ddff08a45e761d8"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyWriteGuardConfiguration.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyWriteGuardConfiguration.java",
       "sha256": "004d50b890b132705035ec4ccbda9fea92aa21945f7f16253f40c10c40a661f5"
     },
     {
@@ -122,23 +122,23 @@
       "sha256": "ab1f780e1b7e0763b741ac4a1c72919b4c113f6bccd96f24e640043485def23f"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPort.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPort.java",
       "sha256": "f01c2194eedbddfe7924b101222e992724d7c65b21b0f9c3c5861a6e0aac07b1"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/OpenWorkOrderReq.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/dto/OpenWorkOrderReq.java",
       "sha256": "7be9bbf36e8fdee541aa36312c44a5795625bc7a468e5d5d69e64742452b2c1c"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ReceptionIdentity.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/policy/ReceptionIdentity.java",
       "sha256": "51b3f249c504c34e687cd6a1a21bfb2bcac3702ac0f276c4625848951d0c93ea"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderCoordinator.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderCoordinator.java",
       "sha256": "69d72b3b729cf909fc3b93e8d9bc76c11a98d6b1c11ad7569fc6b718f6cfc183"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyCheckExpression.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyCheckExpression.java",
       "sha256": "b4b5bacd2401698a91177ab168e8ba21f0a2faf0b335964d1d5673a46d8c8af7"
     },
     {
@@ -158,31 +158,31 @@
       "sha256": "69c2c2bfa9f17a5a38f73d2b03342d84151c2d35fdcd4ba77cf3041fac8b778c"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/service/impl/ServiceSourceObservationTest.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/service/impl/ServiceSourceObservationTest.java",
       "sha256": "a51b3ad907c110bfc3139bf608bd86407f2ed20f1684f33ac180df32a8278ac9"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/service/impl/WorkOrderBillServiceImplTest.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/service/impl/WorkOrderBillServiceImplTest.java",
       "sha256": "4268b95d6d97cd07ea708af47ef0a4fadbe4995354bfcac4b289f0e50661ea04"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/config/BeautySchemaValidatorTest.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/config/BeautySchemaValidatorTest.java",
       "sha256": "a08c350a26c1389152df99d524b4de140e49c818d9d9a16e512ef3bc351ea3ee"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPortTest.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPortTest.java",
       "sha256": "36d7c6b30405a1b30c388b76a1089d28fe3409ae5256a1d283a3332c55915ffc"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautyPersistenceWiringTest.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautyPersistenceWiringTest.java",
       "sha256": "dea867123b12df3e20d255dd192d8e6485928e848099e68d617e1e0663a37631"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautyWriteGuardHostWiringTest.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautyWriteGuardHostWiringTest.java",
       "sha256": "b9cbcc7608602bde3be69e994b2f76553285e373535ce280bd361d65a38271a8"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautySchemaMigrationIT.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/BeautySchemaMigrationIT.java",
       "sha256": "28d847daf80c4b1a8a79f21e9f97b58e752865a19237da9344bec8998890fcb0"
     },
     {
@@ -194,7 +194,7 @@
       "sha256": "07e37527eeff415e91e07082e78bf75d420fbc25d08f08c94ba3c49397648fdc"
     },
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/config/BeautyCheckExpressionTest.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/config/BeautyCheckExpressionTest.java",
       "sha256": "67c706de83f9efc676e047be25248e5bea056c57723c308d661d0c066a0a72de"
     },
     {

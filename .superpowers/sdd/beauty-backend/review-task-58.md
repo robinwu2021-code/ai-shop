@@ -14,7 +14,7 @@ Independently parsed the archived XML and verified each XML SHA against its summ
 
 - `final-core`: **92 / 0 failures / 0 errors / 0 skipped**.
 - `final-host`: **4 / 0 / 0 / 0**.
-- `final-gates`: **68 / 2 / 0 / 0** in aggregate: plugin selections 45 passing; platform selections 23 with 2 architecture failures.
+- `final-gates`: **68 / 2 / 0 / 0** in aggregate: business module selections 45 passing; platform selections 23 with 2 architecture failures.
 
 No suite was rerun. The passing XML is valid evidence for its executed scenarios; it does not cover the missing terminal-owner and EXISTING recovery-receipt cases below. The bill test currently asserts incomplete for a BLOCKED source, so that green assertion does not establish the required financial-completeness separation.
 
@@ -28,7 +28,7 @@ It nevertheless misses explicit contracts for definitive owner rejection, recove
 
 ### I1. Definitive owner rejection strands the submission in a recoverable lease forever
 
-**Location:** [ServiceSubmissionServiceImpl.java:882](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionServiceImpl.java:882), with [BeautyMappers.java:761](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/mapper/BeautyMappers.java:761) and [BeautyMappers.java:795](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/mapper/BeautyMappers.java:795).
+**Location:** [ServiceSubmissionServiceImpl.java:882](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionServiceImpl.java:882), with [BeautyMappers.java:761](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/mapper/BeautyMappers.java:761) and [BeautyMappers.java:795](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/mapper/BeautyMappers.java:795).
 
 `resume` commits a RECOVERING lease before reading the owner. `verifyResult` accepts only QUOTED/CONFIRMED/PLACING/CREATED; a genuine REJECTED or REQUOTE_REQUIRED result throws CONFLICT. The catch does not finalize this result, and the new finish mapper admits only SOURCE_PENDING or BOUND. The real owner returns REJECTED for a RELEASED create intent and propagates stored REQUOTE_REQUIRED phases. This is therefore reachable with the actual owner, not only a hypothetical malformed port response.
 
@@ -38,7 +38,7 @@ It nevertheless misses explicit contracts for definitive owner rejection, recove
 
 ### I2. EXISTING-source recovery receipts return the wrong operation identifier
 
-**Location:** [ServiceSubmissionServiceImpl.java:616](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionServiceImpl.java:616); consumer [ServiceOperationRecoveryServiceImpl.java:47](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceOperationRecoveryServiceImpl.java:47).
+**Location:** [ServiceSubmissionServiceImpl.java:616](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionServiceImpl.java:616); consumer [ServiceOperationRecoveryServiceImpl.java:47](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceOperationRecoveryServiceImpl.java:47).
 
 The immutable RecoveryRequestVO sets `operationNo` to `command.operationNo()` (the checkout operation). The design specifies the original local `submissionNo`; the generic operation query/recovery dispatcher looks up that local identifier. PREPARE masks this because its identifiers coincide. An EXISTING submission has a distinct local submission number and existing checkout number.
 
@@ -48,7 +48,7 @@ The immutable RecoveryRequestVO sets `operationNo` to `command.operationNo()` (t
 
 ### I3. Binding eligibility incorrectly controls financial completeness and currency totals
 
-**Location:** [WorkOrderBillServiceImpl.java:381](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderBillServiceImpl.java:381), [WorkOrderBillServiceImpl.java:399](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderBillServiceImpl.java:399), [WorkOrderBillServiceImpl.java:522](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderBillServiceImpl.java:522).
+**Location:** [WorkOrderBillServiceImpl.java:381](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderBillServiceImpl.java:381), [WorkOrderBillServiceImpl.java:399](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderBillServiceImpl.java:399), [WorkOrderBillServiceImpl.java:522](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderBillServiceImpl.java:522).
 
 After validating current canonical money and attribution, the implementation adds SOURCE_OWNER_BLOCKED whenever `observed.ready()` is false, then defines source completeness as `reasons.isEmpty()`. Currency aggregation requires every source to be complete. Thus a fully attributed, current, financially complete historical source that is BLOCKED after refund/cancellation forces all its currency totals to null even though every required owner monetary fact is known and verified.
 
@@ -58,7 +58,7 @@ After validating current canonical money and attribution, the implementation add
 
 ### I4. A findOperation NOT_FOUND bypasses the required known-source fence
 
-**Location:** [ServiceSubmissionServiceImpl.java:815](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionServiceImpl.java:815).
+**Location:** [ServiceSubmissionServiceImpl.java:815](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ServiceSubmissionServiceImpl.java:815).
 
 The inner readQuote NOT_FOUND path invalidates known evidence, but after readQuote succeeds a NOT_FOUND from `findOperation` reaches the outer BizException catch. That catch only handles CHECKOUT_DEPENDENCY_UNAVAILABLE and immediately rethrows NOT_FOUND. No `invalidateKnown` call is made and the lease is left RECOVERING. The accepted design explicitly covers original absence from either readQuote or findOperation before source() is reached.
 
@@ -68,7 +68,7 @@ The inner readQuote NOT_FOUND path invalidates known evidence, but after readQuo
 
 ### I5. Two bill failure branches discard the historical source projection they just preserved
 
-**Location:** [WorkOrderBillServiceImpl.java:263](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderBillServiceImpl.java:263) and [WorkOrderBillServiceImpl.java:298](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderBillServiceImpl.java:298).
+**Location:** [WorkOrderBillServiceImpl.java:263](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderBillServiceImpl.java:263) and [WorkOrderBillServiceImpl.java:298](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/WorkOrderBillServiceImpl.java:298).
 
 The source reader loads historical order/suborder/observation and, on a missing provider or non-CREATED owner phase, calls invalidateKnown and computes an unavailable historical projection. Both branches then call `pending` with null order/suborder and null observation instead of those preserved values. The transport/NOT_FOUND catch branches do preserve the history, making equivalent availability outcomes inconsistent.
 
@@ -80,7 +80,7 @@ The source reader loads historical order/suborder/observation and, on a missing 
 
 ### M1. The cross-action idempotency race test assumes which contender wins
 
-**Location:** [ServiceSubmissionIT.java:894](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ServiceSubmissionIT.java:894); invoked for derived actions at [ServiceSubmissionIT.java:1066](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ServiceSubmissionIT.java:1066).
+**Location:** [ServiceSubmissionIT.java:894](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ServiceSubmissionIT.java:894); invoked for derived actions at [ServiceSubmissionIT.java:1066](/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ServiceSubmissionIT.java:1066).
 
 The race helper is used with one SUBMIT_SOURCE and one ADD_SOURCE contender sharing an endpoint key, but unconditionally asserts exactly one SUBMIT_SOURCE row. Its concurrent scheduling permits ADD_SOURCE to win legitimately; in that execution the correct permanent winner is ADD_SOURCE and the assertion fails.
 

@@ -14,14 +14,35 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 import javax.sql.DataSource;
+import tools.jackson.databind.json.JsonMapper;
 
 /** MySQL migration-only collation adaptation; original resources and business connections stay intact. */
 public final class InventoryFlywayDataSource extends DelegatingDataSource {
+    // V17 列和表必须与库存身份契约使用同一排序规则。
+    private static final Collations OWNER = Collations.load();
+
+    private record Collations(String source, String target) {
+        static Collations load() {
+            try (var stream = InventoryFlywayDataSource.class.getResourceAsStream(
+                    "/META-INF/shop/inventory-execution-retention-schema.json")) {
+                var contract = JsonMapper.builder().build().readTree(stream);
+                String source = contract.required("ownerCollation").asString();
+                String target = contract.required("mysqlOwnerCollation").asString();
+                if (!source.matches("utf8mb4_[a-z0-9_]+") || !target.matches("utf8mb4_[a-z0-9_]+")) {
+                    throw new IllegalStateException("Invalid inventory owner collation");
+                }
+                return new Collations(source, target);
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException("Cannot load inventory owner collations", e);
+            }
+        }
+    }
+
     // Quoted text and comments are matched first so only an SQL COLLATE token changes.
     private static final Pattern COLLATION = Pattern.compile(
             "'(?:''|\\\\.|[^'\\\\])*'|\"(?:\"\"|\\\\.|[^\"\\\\])*\"|`(?:``|[^`])*`"
                     + "|/\\*[\\s\\S]*?\\*/|--[^\\r\\n]*|#[^\\r\\n]*"
-                    + "|(\\bCOLLATE\\s*=?\\s*)utf8mb4_uca1400_ai_ci\\b", Pattern.CASE_INSENSITIVE);
+                    + "|(\\bCOLLATE\\s*=?\\s*)" + Pattern.quote(OWNER.source()) + "\\b", Pattern.CASE_INSENSITIVE);
 
     public InventoryFlywayDataSource(DataSource delegate) {
         super(delegate);
@@ -113,7 +134,7 @@ public final class InventoryFlywayDataSource extends DelegatingDataSource {
         var result = new StringBuilder();
         while (matcher.find()) {
             String replacement = matcher.group(1) == null ? matcher.group()
-                    : matcher.group(1) + "utf8mb4_unicode_520_ci";
+                    : matcher.group(1) + OWNER.target();
             matcher.appendReplacement(result, java.util.regex.Matcher.quoteReplacement(replacement));
         }
         return matcher.appendTail(result).toString();

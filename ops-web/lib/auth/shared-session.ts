@@ -66,7 +66,7 @@ export function onSharedSessionChange(event: StorageEvent, clearQueries: () => v
   clearQueries();
   useServerMenu.getState().clear();
   if (!next) {
-    if (mine) useAuth.setState({ token: "", username: "", perms: [] });
+    if (mine) useAuth.setState({ token: "", username: "", perms: [], businessModules: [] });
     toLogin();
   } else {
     reload();

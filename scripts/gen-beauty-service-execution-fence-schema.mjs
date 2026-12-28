@@ -10,8 +10,8 @@ import { writeFrozenMigration } from './lib/beauty-schema-sql.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const truth = 'docs/technical/design/schema/beauty-service-execution-fence-schema.json';
 const names = ['bty_service_execution_fence'];
-const migration = 'backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V10__beauty_service_execution_fence.sql';
-const resource = 'backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/META-INF/shop/beauty-service-execution-fence-schema.json';
+const migration = 'backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V10__beauty_service_execution_fence.sql';
+const resource = 'backend-modules/shop-industry-beauty/beauty-core/src/main/resources/META-INF/shop/beauty-service-execution-fence-schema.json';
 const identifier = value => {
   if (typeof value !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(value)) throw new Error('Invalid identifier');
   return value;

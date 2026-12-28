@@ -3,7 +3,7 @@
 Status: IMPLEMENTATION_APPROVED after A2 product 15b7143192da05eb6ae3242dffe25049cf685815 accepted. IMPLEMENTATION_BASE supplied after root docs commit. 档位0，测试纠正；无API/表/业务规则变更。需求来自 task-60a-design.md A3 与主TDD §2.25。
 
 唯一工作树 /Users/robin/.codex/worktrees/beauty-data/ai-shop-codex，codex/beauty-foundation。唯一产品owned3现有文件：
-- backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ServiceSubmissionIT.java
+- backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ServiceSubmissionIT.java
 - scripts/verify-beauty-bm04-wire.mjs（只aliases ServiceSubmissionIT精确方法名单）
 - scripts/tests/beauty-bm04-wire-runner.test.mjs（精确新选择的正反例）
 允许同目录task-60a-a3-report.md和task-60a-a3-evidence/。不得改生产Java、SourceFixture、SQL/POM/config/known/支付runner/根文档/其它切片；真实缺口带精确证据交根裁定。不派子agent，不stage/commit/push/merge/deploy。

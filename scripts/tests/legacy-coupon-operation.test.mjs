@@ -1,3 +1,4 @@
+import { waitForMysql } from './mysql-ready.mjs';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
@@ -12,12 +13,7 @@ test('native legacy operation distinguishes a no-hold abort and requires every f
     docker(['run','--detach','--name',name,'--network','none','--tmpfs','/var/lib/mysql',
         '--env','MYSQL_ALLOW_EMPTY_PASSWORD=yes','--env','MYSQL_DATABASE=legacyop','mysql:9.7.2']);
     try {
-        let ready=false;
-        for(let i=0;i<60;i++) {
-            try {sql('SELECT 1');ready=true;break;}
-            catch {await new Promise(resolve=>setTimeout(resolve,500));}
-        }
-        assert.ok(ready);
+        await waitForMysql(name, 'legacyop');
         sql(readFileSync(new URL('../../backend/shop-app/src/main/resources/db/migration/V518__legacy_coupon_pay_operation.sql',
             import.meta.url),'utf8'));
         const insert=no=>"INSERT INTO ent_legacy_coupon_operation(tenant_no,operation_no,checkout_no,origin_system,origin_no,"
@@ -62,12 +58,7 @@ test('native core checkout journal rejects terminal states without original deci
     docker(['run','--detach','--name',name,'--network','none','--tmpfs','/var/lib/mysql',
         '--env','MYSQL_ALLOW_EMPTY_PASSWORD=yes','--env','MYSQL_DATABASE=legacycheckout','mysql:9.7.2']);
     try {
-        let ready=false;
-        for(let i=0;i<60;i++) {
-            try {sql('SELECT 1');ready=true;break;}
-            catch {await new Promise(resolve=>setTimeout(resolve,500));}
-        }
-        assert.ok(ready);
+        await waitForMysql(name, 'legacycheckout');
         sql(readFileSync(new URL('../../backend/shop-app/src/main/resources/db/migration/V519__legacy_coupon_core_checkout.sql',import.meta.url),'utf8'));
         sql(`INSERT INTO ord_legacy_coupon_checkout(tenant_no,checkout_no,operation_no,user_no,entity_no,command_hash,
             stage_hash,economic_hash,fact_snapshot,status,created_at,updated_at,created_by,updated_by)
@@ -89,12 +80,7 @@ test('native upgrade keeps unknown delivery pending and binds acknowledgments to
     docker(['run','--detach','--name',name,'--network','none','--tmpfs','/var/lib/mysql',
         '--env','MYSQL_ALLOW_EMPTY_PASSWORD=yes','--env','MYSQL_DATABASE=legacyack','mysql:9.7.2']);
     try {
-        let ready=false;
-        for(let i=0;i<60;i++) {
-            try {sql('SELECT 1');ready=true;break;}
-            catch {await new Promise(resolve=>setTimeout(resolve,500));}
-        }
-        assert.ok(ready);
+        await waitForMysql(name, 'legacyack');
         sql(readFileSync(new URL('../../backend/shop-app/src/main/resources/db/migration/V519__legacy_coupon_core_checkout.sql',import.meta.url),'utf8'));
         const insert=no=>`INSERT INTO ord_legacy_coupon_checkout(tenant_no,checkout_no,operation_no,user_no,entity_no,command_hash,
             stage_hash,economic_hash,fact_snapshot,status,created_at,updated_at,created_by,updated_by)
@@ -124,12 +110,7 @@ test('native usage upgrade keeps standard store guarantees and records real lega
     docker(['run','--detach','--name',name,'--network','none','--tmpfs','/var/lib/mysql',
         '--env','MYSQL_ALLOW_EMPTY_PASSWORD=yes','--env','MYSQL_DATABASE=legacyusage','mysql:9.7.2']);
     try {
-        let ready=false;
-        for(let i=0;i<60;i++) {
-            try {sql('SELECT 1');ready=true;break;}
-            catch {await new Promise(resolve=>setTimeout(resolve,500));}
-        }
-        assert.ok(ready);
+        await waitForMysql(name, 'legacyusage');
         sql(readFileSync(new URL('../../backend/shop-app/src/main/resources/db/migration/V489__entitlement_use_and_daily_quota.sql',import.meta.url),'utf8'));
         const insert=`INSERT INTO ent_usage(tenant_no,usage_no,operation_no,user_no,entity_no,store_no,store_name,asset_kind,title,units,amount_minor,currency,items_snapshot,source_order_no,operator_no,status,occurred_at,created_at,updated_at,created_by,updated_by)
             VALUES('MAIN','U1','OP1','BUYER','M1','S1','Store','ORDER_COUPON','Coupon',1,100,'CNY','[]','SO1','T','COMMITTED',UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),'T','T')`;

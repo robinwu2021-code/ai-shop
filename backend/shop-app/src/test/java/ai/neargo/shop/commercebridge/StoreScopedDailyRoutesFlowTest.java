@@ -634,8 +634,8 @@ class StoreScopedDailyRoutesFlowTest {
     }
 
     @Test
-    @DisplayName("★★★ 餐饮插件 /biz/x/food/** 与外卖渠道 /biz/x/commerce/** 在新模型门店上能进门店（门店功能矩阵开发计划 E3；接口自带 @PreAuthorize 判权）")
-    void foodPluginRoutesPassAdmission() throws Exception {
+    @DisplayName("★★★ 餐饮模块 /biz/x/food/** 与外卖渠道 /biz/x/commerce/** 在新模型门店上能进门店（门店功能矩阵开发计划 E3；接口自带 @PreAuthorize 判权）")
+    void foodModuleRoutesPassAdmission() throws Exception {
         String[] o = newModelOwner("15965020120");
         for (String path : new String[] {
                 "/biz/x/food/stores/" + o[1] + "/tables", "/biz/x/food/queue-tickets",
@@ -661,7 +661,7 @@ class StoreScopedDailyRoutesFlowTest {
     }
 
     @Test
-    @DisplayName("★★★ 美业插件 /biz/x/beauty/** 与人员、资源、排班在新模型门店上能进门店（开发计划 B3；26 个接口服务层判权已逐条审计）")
+    @DisplayName("★★★ 美业模块 /biz/x/beauty/** 与人员、资源、排班在新模型门店上能进门店（开发计划 B3；26 个接口服务层判权已逐条审计）")
     void beautyAndStaffingRoutesPassAdmission() throws Exception {
         String[] o = newModelOwner("15965020121");
         for (String path : new String[] {"/biz/x/beauty/appointments", "/biz/x/beauty/appointments/A1",

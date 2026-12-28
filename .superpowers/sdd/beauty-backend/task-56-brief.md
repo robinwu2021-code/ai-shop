@@ -41,7 +41,7 @@
 17. 按既有§10/§11为56真实创建CheckoutContractTest、CheckoutPermissionFlowTest、CheckoutAuthenticationFlowTest、CheckoutPricingFlowTest、ManagedServiceCompletionFlowTest、CheckoutSourceFactsFlowTest、CheckoutNativeMysqlTest（具体归属和方法精确设计核实）；不存在/0执行/skip不是通过。真实TokenStore+认证filter/HTTP证据，不只MockUser；真实OrderService/product/mapper。明确fixture和外部通道边界，不声称部署过全owner。
 18. 行为RED先于实现，compile/setup/环境失败单列；重点真实唯一键/同键和异键并发、丢响应重启原号、缓存过期、变价及同额改出资在副作用前拒绝、行分摊一致、持久managed底层CAS和所有旧入口反例、零售/餐饮未管理正常路径。至少一个真实防线消融RED→还原GREEN，报告区分前置RED。
 19. 本机cached mysql:9.7.2，普通DISK64M，不用失败128MiB低内存；各批只读Colima MemAvailable>=512MiB，单自有UUID串行、pullnever/localhost/readiness/finally只清自己，不动他人容器/VM/远程。CHECKOUT_NATIVE_MYSQL_*按实际新runner/fixture准确设计；不要运行会drop共享autotest的scripts/test-on-mysql.sh。JDK21=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home，Maven -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2。
-20. 运行与变化相符的owner/retail/food/架构/三语/SQL/生成/迁移检查；旧OpsPoints/V506和beauty/store宿主欠账必须诚实保留给60，不放宽棘轮也不声称全backend绿。SQL现gate只扫backend，插件定向覆盖是60另项。不要无新风险重复大套件。
+20. 运行与变化相符的owner/retail/food/架构/三语/SQL/生成/迁移检查；旧OpsPoints/V506和beauty/store宿主欠账必须诚实保留给60，不放宽棘轮也不声称全backend绿。SQL现gate只扫backend，业务模块定向覆盖是60另项。不要无新风险重复大套件。
 21. 持续更新task-56-report.md，含逐AC方法/实际commands/logs/counts/未验证边界/精确owned。根mainTDD/progress/brief/整体方案/reviews是根文件，不进产品stage；设计/实施报告为你owned。未commit快照tree和diff交根独立spec/quality审查，放行才精确产品commit；不push/merge/共享或生产部署。大模块部署统一60；56不等于BM04完整交付，57资金/58绑定账单/59协议/60模块验收顺序不变。
 
 ## 既有身份安全合同补充（设计审计绑定）

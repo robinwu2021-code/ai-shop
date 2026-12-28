@@ -265,7 +265,7 @@ const cells = computed(() => {
     base.splice(2, 0, { key: "toVerify", n: t.toVerify, route: ROUTES.verify, perm: "biz:verify" });
     base.splice(3, 0, { key: "toPick", n: t.toPick, route: ROUTES.picking, perm: "biz:receive" });
   }
-  return base.filter((c) => merchant.can(c.perm));
+  return base.filter((c) => merchant.can(c.perm) && merchant.allowsLink(c.route));
 });
 
 /**
@@ -293,7 +293,7 @@ const entries = computed(() =>
     { key: "skuIdentity", label: t("skuIdentity.title"), route: ROUTES.skuIdentity, perm: "biz:goods" },
     // 营销是唯一入口：活动 / 优惠券 / 团购都在它下面（2026-09-18 店主）
     { key: "marketing", label: t("marketing.title"), route: ROUTES.marketing, perm: "biz:campaign" },
-  ].filter((e) => merchant.can(e.perm)));
+  ].filter((e) => merchant.can(e.perm) && merchant.allowsLink(e.route)));
 
 /**
  * 待办格子几列：**按个数挑，让最后一行别只剩一格**。格子数随角色与门店能力变（真机上福田店 5 个、

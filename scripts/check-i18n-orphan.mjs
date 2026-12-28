@@ -18,9 +18,10 @@
 // 用法：
 //   node scripts/check-i18n-orphan.mjs           # 列出来
 //   node scripts/check-i18n-orphan.mjs --check   # 超出基线就非零退出
-import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
+import { realpathSync, readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stripManagementPermissionData } from "./management-guard-refs.mjs";
 import { localeEntries } from "./lib/i18n-locale.mjs";
 
 import { concatenatedTranslationPrefixes } from "./lib/i18n-dynamic-prefixes.mjs";
@@ -153,7 +154,7 @@ function stripComments(s) {
     .replace(/<!--[\s\S]*?-->/g, " ");
 }
 
-function refsOf(files) {
+export function refsOf(files) {
   const keys = new Set();
   const prefixes = new Set();
   const translations = new Set();
@@ -172,60 +173,14 @@ function refsOf(files) {
       for (const m of tpl.matchAll(DYNAMIC)) prefixes.add(m[1]);
       for (const prefix of concatenatedTranslationPrefixes(tpl)) prefixes.add(prefix);
     }
+    // 提取授权枚举对应的展示词条。原始字面量仍须经过服务端权限目录校验。
+    if (script.includes("mManagementGrant")) stripManagementPermissionData(script, key => keys.add(key));
     for (const m of script.matchAll(LITERAL)) keys.add(m[1]);
     for (const m of script.matchAll(DYNAMIC)) prefixes.add(m[1]);
     for (const prefix of concatenatedTranslationPrefixes(script)) prefixes.add(prefix);
   }
+  for (const code of PERMISSION_CODES) if (!translations.has(code)) keys.delete(code);
   return { keys, prefixes, translations };
-}
-
-const known = existsSync(BASELINE)
-  ? new Set(
-      readFileSync(BASELINE, "utf8")
-        .split("\n")
-        .map((l) => l.trim())
-        .filter((l) => l && !l.startsWith("#")),
-    )
-  : new Set();
-
-let missing = [];
-let orphan = [];
-let phMiss = [];
-for (const { app, locale, src } of APPS) {
-  const file = join(ROOT, locale);
-  if (!existsSync(file)) continue;
-  const defined = keysOf(file);
-  const { keys, prefixes } = refsOf(sources([...src, ...SHARED]));
-  // 「缺 key」只看本端自己的源码：两端共用的常量表里躺着对方的 key
-  //（c-app 的 `tab.cart` 出现在 packages/shared，b-app 词条里当然没有），
-  // 拿共用层去比会凭空报一堆缺失。共用组件那一侧由 i18n-keys-exist 盯着。
-  const own = refsOf(sources(src));
-  for (const k of own.keys) {
-    if (PERMISSION_CODES.has(k) && !own.translations.has(k)) continue;
-    // 只对「看起来像本端词条」的字面量下判断：命名空间必须在词条表里存在，
-    // 否则会把 `api/goods.list`、`vue-i18n` 这类字符串一并算进来
-    const ns = k.split(".")[0];
-    if (![...defined].some((d) => d.startsWith(ns + "."))) continue;
-    if (!defined.has(k)) missing.push(`${app} ${k}`);
-  }
-  phMiss.push(...placeholderMisses(sources(src), entriesOf(file)));
-  for (const d of defined) {
-    if (keys.has(d)) continue;
-    if ([...prefixes].some((p) => d.startsWith(p))) continue;
-    orphan.push(`${app} ${d}`);
-  }
-}
-
-const freshOrphan = orphan.filter((o) => !known.has(o));
-console.log(`词条对账：用了但没有 ${missing.length}｜有了但没人用 ${orphan.length}（已知欠账 ${known.size}）`);
-for (const m of missing) console.log(`   ✗ 缺 ${m}`);
-for (const o of freshOrphan) console.log(`   ★新增 ${o}`);
-for (const p of phMiss) console.log(`   ✗ 占位符没传参 ${p.file} ${p.key}（缺 ${p.names.join(", ")}）`);
-
-const stale = [...known].filter((k) => !orphan.includes(k));
-if (stale.length) {
-  console.log(`\n✅ 这 ${stale.length} 条已经有人用了（或已删掉），把它们从基线里删掉：`);
-  for (const k of stale) console.log(`      ${k}`);
 }
 
 /*
@@ -260,26 +215,78 @@ function placeholderMisses(files, entries) {
   return out;
 }
 
-if (process.argv.includes("--check")) {
-  let bad = false;
-  if (missing.length) {
-    console.error(`\n✗ ${missing.length} 个 key 在代码里被引用、词条表里却没有。`);
-    console.error("  ⚠️ 这类问题不报错：那一格会把 key 本身原样显示给用户。");
-    bad = true;
+function main() {
+  const known = existsSync(BASELINE)
+    ? new Set(
+        readFileSync(BASELINE, "utf8")
+          .split("\n")
+          .map((l) => l.trim())
+          .filter((l) => l && !l.startsWith("#")),
+      )
+    : new Set();
+
+  let missing = [];
+  let orphan = [];
+  let phMiss = [];
+  for (const { app, locale, src } of APPS) {
+    const file = join(ROOT, locale);
+    if (!existsSync(file)) continue;
+    const defined = keysOf(file);
+    const { keys, prefixes } = refsOf(sources([...src, ...SHARED]));
+    // 「缺 key」只看本端自己的源码：两端共用的常量表里躺着对方的 key
+    //（c-app 的 `tab.cart` 出现在 packages/shared，b-app 词条里当然没有），
+    // 拿共用层去比会凭空报一堆缺失。共用组件那一侧由 i18n-keys-exist 盯着。
+    const own = refsOf(sources(src));
+    for (const k of own.keys) {
+      // 只对「看起来像本端词条」的字面量下判断：命名空间必须在词条表里存在，
+      // 否则会把 `api/goods.list`、`vue-i18n` 这类字符串一并算进来
+      const ns = k.split(".")[0];
+      if (![...defined].some((d) => d.startsWith(ns + "."))) continue;
+      if (!defined.has(k)) missing.push(`${app} ${k}`);
+    }
+    phMiss.push(...placeholderMisses(sources(src), entriesOf(file)));
+    for (const d of defined) {
+      if (keys.has(d)) continue;
+      if ([...prefixes].some((p) => d.startsWith(p))) continue;
+      orphan.push(`${app} ${d}`);
+    }
   }
-  if (freshOrphan.length) {
-    console.error(`\n✗ 新增了 ${freshOrphan.length} 条没人引用的词条。`);
-    console.error("  要么接上，要么删掉，要么登记进 known-orphan-i18n.txt 并写明为什么。");
-    bad = true;
-  }
-  if (phMiss.length) {
-    console.error(`\n✗ ${phMiss.length} 处词条带占位符，调用点却一个参数都没传。`);
-    console.error("  ⚠️ 这类问题不报错：界面上会原样印出 {n} 这样的花括号。");
-    bad = true;
-  }
+
+  const freshOrphan = orphan.filter((o) => !known.has(o));
+  console.log(`词条对账：用了但没有 ${missing.length}｜有了但没人用 ${orphan.length}（已知欠账 ${known.size}）`);
+  for (const m of missing) console.log(`   ✗ 缺 ${m}`);
+  for (const o of freshOrphan) console.log(`   ★新增 ${o}`);
+  for (const p of phMiss) console.log(`   ✗ 占位符没传参 ${p.file} ${p.key}（缺 ${p.names.join(", ")}）`);
+
+  const stale = [...known].filter((k) => !orphan.includes(k));
   if (stale.length) {
-    console.error(`\n✗ 基线里有 ${stale.length} 条已经不是孤儿了，删掉它们。`);
-    bad = true;
+    console.log(`\n✅ 这 ${stale.length} 条已经有人用了（或已删掉），把它们从基线里删掉：`);
+    for (const k of stale) console.log(`      ${k}`);
   }
-  if (bad) process.exit(1);
+
+  if (process.argv.includes("--check")) {
+    let bad = false;
+    if (missing.length) {
+      console.error(`\n✗ ${missing.length} 个 key 在代码里被引用、词条表里却没有。`);
+      console.error("  ⚠️ 这类问题不报错：那一格会把 key 本身原样显示给用户。");
+      bad = true;
+    }
+    if (freshOrphan.length) {
+      console.error(`\n✗ 新增了 ${freshOrphan.length} 条没人引用的词条。`);
+      console.error("  要么接上，要么删掉，要么登记进 known-orphan-i18n.txt 并写明为什么。");
+      bad = true;
+    }
+    if (phMiss.length) {
+      console.error(`\n✗ ${phMiss.length} 处词条带占位符，调用点却一个参数都没传。`);
+      console.error("  ⚠️ 这类问题不报错：界面上会原样印出 {n} 这样的花括号。");
+      bad = true;
+    }
+    if (stale.length) {
+      console.error(`\n✗ 基线里有 ${stale.length} 条已经不是孤儿了，删掉它们。`);
+      bad = true;
+    }
+    if (bad) process.exit(1);
+  }
 }
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();

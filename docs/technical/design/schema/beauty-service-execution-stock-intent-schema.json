@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "owner": "beauty-core/primary",
   "platformVersion": 11,
-  "migration": "backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V11__beauty_service_execution_stock_intent.sql",
-  "resource": "backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/META-INF/shop/beauty-service-execution-stock-intent-schema.json",
+  "migration": "backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V11__beauty_service_execution_stock_intent.sql",
+  "resource": "backend-modules/shop-industry-beauty/beauty-core/src/main/resources/META-INF/shop/beauty-service-execution-stock-intent-schema.json",
   "ownerIdentity": [
     {
       "table": "bty_source_observation",

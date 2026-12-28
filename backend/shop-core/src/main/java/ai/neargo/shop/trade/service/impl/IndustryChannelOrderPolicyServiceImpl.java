@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.ConditionalOnSalesChannel;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
@@ -18,7 +19,6 @@ import ai.neargo.shop.trade.service.IndustryChannelOrderPolicyService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -34,7 +34,7 @@ import java.util.Set;
  * Policy updates do not release existing reservations or reinterpret confirmed channel receivables.
  */
 @Service
-@ConditionalOnProperty(prefix = "shop.trade.channel", name = "enabled", havingValue = "true")
+@ConditionalOnSalesChannel
 public final class IndustryChannelOrderPolicyServiceImpl
         implements IndustryChannelOrderPolicyService {
     private static final long MAX_MINOR = 9_007_199_254_740_991L;

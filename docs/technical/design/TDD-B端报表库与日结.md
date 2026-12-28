@@ -585,7 +585,7 @@ J03事件覆盖规则：交易变更标记原订单归属日；退款/付款标�
 
 用户授权推送并部署后，统一分支正常推送；补齐三个新增枚举的原字典生成物，未跳过生成物/契约守卫。沿用SKIP_TEST_GATE避免重复全仓后端测试，干净提交编译通过，既有专项20项证据保持不变。
 
-- 运行提交：`9b2b527984bcdf58270e13934f0c956ecd6b74cd`。其后`7fe5f34cc`仅更新字典生成物，与运行提交无backend/backend-plugins差异。
+- 运行提交：`9b2b527984bcdf58270e13934f0c956ecd6b74cd`。其后`7fe5f34cc`仅更新字典生成物，与运行提交无backend/backend-modules差异。
 - 包：`/data/app/ai-shop/shop-app/shop-app-20261025-0944-9b2b52798.jar`，food-api/core/web集成，包含ReportStorageInitializer与ReportStorageInitJob。
 - 健康UP，实际运行SHA一致；CORE581、FOOD25、inventory14；FOOD111业务表加历史表共112，无失败迁移。餐饮模式validate。
 - 发布前业务库、独立库存库及配置已备份：`/data/app/ai-shop/backups/food-report-20261025T014118Z-9b2b52798`。配置文件SHA256与发布前一致；未启用ISOLATED或新统计任务。

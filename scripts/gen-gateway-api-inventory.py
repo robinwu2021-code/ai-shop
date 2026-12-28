@@ -6,7 +6,7 @@
 生产的包里有没有」。对齐网关与各业务对象（支付、零售、餐饮、服务业、库存）用的是这一份。
 
 来源只有源码，可复算：
-  · 入口   ← backend/ 与 backend-plugins/ 下 src/main 里的 @XxxMapping
+  · 入口   ← backend/ 与 backend-modules/ 下 src/main 里的 @XxxMapping
   · 权限   ← 紧挨着的 @PreAuthorize（方法上没有就取类上的），常量替换成码值
   · 公开   ← 各端装配类里的 defaultPublicPaths()
   · C 端要不要登录 ← c-app/src/api/endpoints.ts 的 auth 字段（C 端整条链在网关放行，登录由业务层判）
@@ -20,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / "docs" / "api"
-SCAN_ROOTS = [ROOT / "backend", ROOT / "backend-plugins"]
+SCAN_ROOTS = [ROOT / "backend", ROOT / "backend-modules"]
 
 ENDS = [
     ("ops", "运营端", ("/ops/", "/pay-ops/")),
@@ -313,9 +313,9 @@ def gateway_judgement(endpoint, end, publics, consumer):
 
 def build_of(endpoint):
     files = endpoint["files"]
-    if all(f.startswith("backend-plugins/") for f in files):
-        plugin = files[0].split("/")[1]
-        return f"插件 {plugin}"
+    if all(f.startswith("backend-modules/") for f in files):
+        module_name = files[0].split("/")[1]
+        return f"业务模块 {module_name}"
     return "默认构建"
 
 
@@ -410,8 +410,8 @@ def main():
         index.append(f"| {label} | {judged.get('能提前判', 0) or '—'} | {judged.get('只要求登录', 0) or '—'} | {defer or '—'} "
                      f"| {judged.get('公开', 0) or '—'} | {judged.get('网关放行，登录由业务层判', 0) or '—'} |")
     index += ["", "## 构建", "",
-              "「默认构建」是不带任何 Maven profile 打出来的包，也就是今天生产上跑的；「插件」要带对应的 profile 才会打进包里。", "",
-              "| 端 | 对象 | 默认构建 | 插件 |", "|---|---|---:|---:|"]
+              "默认构建仅包含基础功能。业务模块随对应的 Maven profile 打入宿主，详见[构建说明](../../backend-modules/README.md)。", "",
+              "| 端 | 对象 | 默认构建 | 业务模块 |", "|---|---|---:|---:|"]
     for code, label, _ in ENDS:
         for name in OBJECTS:
             rows = [row for row in per_end[code] if row["object"] == name]
@@ -432,8 +432,8 @@ def main():
             index.append(f"| {label} | {name} | {live or '—'} | {len(rows) - live or '—'} |")
     index += ["", "## 分类规则", "",
               "一个入口属于哪个对象，按下面的顺序取第一个命中的：", "",
-              "1. **餐饮**：地址里有 `/x/food`，或入口类在餐饮插件里。",
-              "2. **服务业**：地址里有 `/x/beauty`，或入口类在美业插件里，或地址的第一段是预约、服务任务一类，或权限码以 `biz:booking`、`biz:service` 开头。",
+              "1. **餐饮**：地址里有 `/x/food`，或入口类在餐饮业务模块里。",
+              "2. **服务业**：地址里有 `/x/beauty`，或入口类在美业业务模块里，或地址的第一段是预约、服务任务一类，或权限码以 `biz:booking`、`biz:service` 开头。",
               "3. **支付**：`/pay-ops/**`；地址的第一段是支付、退款、结算、储值、权益、收银、对账一类；入口类在支付模块里；"
               "或权限码以 `pay:`、`mch:pay:`、`ops:pay:`、`finance:` 开头。结算与财务归在这里。",
               "4. **库存**：地址里有 `/inventory`，入口类在库存模块里，或权限码以 `inventory:` 开头。",

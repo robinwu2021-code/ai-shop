@@ -1,5 +1,6 @@
 package ai.neargo.shop.platform.config.impl;
 
+import ai.neargo.shop.common.BusinessModules;
 import ai.neargo.shop.platform.config.BootstrapConfigService;
 import ai.neargo.shop.platform.config.ShopProperties;
 
@@ -70,7 +71,8 @@ public class BootstrapConfigServiceImpl implements BootstrapConfigService {
                 merchantApp(),
                 new BootstrapConfigService.KfChannel(
                         nz(props.getCustomerService().getCorpId()),
-                        nz(props.getCustomerService().getUrl())));
+                        nz(props.getCustomerService().getUrl())),
+                BusinessModules.customer());
     }
 
     /** 缺配置时发空串而不是 null —— 端上按「空 = 回落」判，null 会让那个判断多一种写法 */

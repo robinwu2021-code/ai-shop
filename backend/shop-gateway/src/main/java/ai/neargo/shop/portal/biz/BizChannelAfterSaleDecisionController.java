@@ -1,5 +1,6 @@
 package ai.neargo.shop.portal.biz;
 
+import ai.neargo.shop.common.ConditionalOnSalesChannel;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizContextFilter;
 import ai.neargo.shop.auth.BizPerms;
@@ -11,7 +12,6 @@ import ai.neargo.shop.spi.trade.IndustryChannelOrderPort.Scope;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,7 +32,7 @@ import java.util.Set;
  */
 @RestController
 @Profile("api")
-@ConditionalOnProperty(name = "shop.trade.channel.enabled", havingValue = "true")
+@ConditionalOnSalesChannel
 @PreAuthorize("@perm.canBiz('" + BizPerms.AFTERSALE + "')")
 public class BizChannelAfterSaleDecisionController {
     private final IndustryChannelAfterSalePort owner;

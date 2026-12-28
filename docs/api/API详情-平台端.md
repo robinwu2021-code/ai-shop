@@ -2804,6 +2804,7 @@ _无字段_
 | `challenge` | `string` | 否 | 第二因子挑战号（支付服务-安全规范 §2.7）。有值 = 密码对了、验证码已发到邮箱，**还没登录** —— 拿它和邮件里的 6 位码调 `verifyLogin` 换会话。 |
 | `challengeTo` | `string` | 否 | 验证码发到了哪个邮箱（后端已掩码），给用户确认「去哪收」 |
 | `perms` | `string`\[\] | 是 | **后端下发的权限码**（`staff.perms`）。判权以它为准。 `["*"]` = 超管通配。前端的 UI 码要先经 `UI_PERM_MAP` 翻译成后端码 再来这里查 —— 两边的粒度不同（前端 45 个、后端 14 个）， 直接比会全判 false。 |
+| `businessModules` | `string`\[\] | 否 | 本次部署提供的业务模块代码。缺失时只提供基础业务，仍须校验用户权限。 |
 | `merchantNo` | `string` | 否 | 商家运营（BD）等受限角色的数据域；平台全量角色为空 |
 | `communityNo` | `string` | 否 | 受限角色的社区数据域 |
 | `pickupNo` | `string` | 否 | 受限运营角色的取货点数据域；平台全量角色为空 |
@@ -2831,6 +2832,7 @@ _无字段_
 | `challenge` | `string` | 否 | 第二因子挑战号（支付服务-安全规范 §2.7）。有值 = 密码对了、验证码已发到邮箱，**还没登录** —— 拿它和邮件里的 6 位码调 `verifyLogin` 换会话。 |
 | `challengeTo` | `string` | 否 | 验证码发到了哪个邮箱（后端已掩码），给用户确认「去哪收」 |
 | `perms` | `string`\[\] | 是 | **后端下发的权限码**（`staff.perms`）。判权以它为准。 `["*"]` = 超管通配。前端的 UI 码要先经 `UI_PERM_MAP` 翻译成后端码 再来这里查 —— 两边的粒度不同（前端 45 个、后端 14 个）， 直接比会全判 false。 |
+| `businessModules` | `string`\[\] | 否 | 本次部署提供的业务模块代码。缺失时只提供基础业务，仍须校验用户权限。 |
 | `merchantNo` | `string` | 否 | 商家运营（BD）等受限角色的数据域；平台全量角色为空 |
 | `communityNo` | `string` | 否 | 受限角色的社区数据域 |
 | `pickupNo` | `string` | 否 | 受限运营角色的取货点数据域；平台全量角色为空 |
@@ -2858,6 +2860,7 @@ _无字段_
 | `challenge` | `string` | 否 | 第二因子挑战号（支付服务-安全规范 §2.7）。有值 = 密码对了、验证码已发到邮箱，**还没登录** —— 拿它和邮件里的 6 位码调 `verifyLogin` 换会话。 |
 | `challengeTo` | `string` | 否 | 验证码发到了哪个邮箱（后端已掩码），给用户确认「去哪收」 |
 | `perms` | `string`\[\] | 是 | **后端下发的权限码**（`staff.perms`）。判权以它为准。 `["*"]` = 超管通配。前端的 UI 码要先经 `UI_PERM_MAP` 翻译成后端码 再来这里查 —— 两边的粒度不同（前端 45 个、后端 14 个）， 直接比会全判 false。 |
+| `businessModules` | `string`\[\] | 否 | 本次部署提供的业务模块代码。缺失时只提供基础业务，仍须校验用户权限。 |
 | `merchantNo` | `string` | 否 | 商家运营（BD）等受限角色的数据域；平台全量角色为空 |
 | `communityNo` | `string` | 否 | 受限角色的社区数据域 |
 | `pickupNo` | `string` | 否 | 受限运营角色的取货点数据域；平台全量角色为空 |
@@ -16583,6 +16586,7 @@ Delivery state of an inventory/order synchronization event.
 | `challenge` | `string` | 否 | 第二因子挑战号（支付服务-安全规范 §2.7）。有值 = 密码对了、验证码已发到邮箱，**还没登录** —— 拿它和邮件里的 6 位码调 `verifyLogin` 换会话。 |
 | `challengeTo` | `string` | 否 | 验证码发到了哪个邮箱（后端已掩码），给用户确认「去哪收」 |
 | `perms` | `string`\[\] | 是 | **后端下发的权限码**（`staff.perms`）。判权以它为准。 `["*"]` = 超管通配。前端的 UI 码要先经 `UI_PERM_MAP` 翻译成后端码 再来这里查 —— 两边的粒度不同（前端 45 个、后端 14 个）， 直接比会全判 false。 |
+| `businessModules` | `string`\[\] | 否 | 本次部署提供的业务模块代码。缺失时只提供基础业务，仍须校验用户权限。 |
 | `merchantNo` | `string` | 否 | 商家运营（BD）等受限角色的数据域；平台全量角色为空 |
 | `communityNo` | `string` | 否 | 受限角色的社区数据域 |
 | `pickupNo` | `string` | 否 | 受限运营角色的取货点数据域；平台全量角色为空 |

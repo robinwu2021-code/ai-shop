@@ -69,7 +69,7 @@ class ClientVersionGateFilterTest {
     }
 
     @Test
-    @DisplayName("★★★ 不带版本头的请求放行（uni-app 版 b-app 与现有 Flutter 包都不带）")
+    @DisplayName("★★★ 不带版本头的请求放行（旧版商户客户端都不带）")
     void missing_headers_pass() throws Exception {
         assertThat(passed(run("POST", "/biz/goods/save", false))).isTrue();
     }

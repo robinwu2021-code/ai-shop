@@ -7,7 +7,7 @@ Status: DESIGN_PREFLIGHT_READY. Execution order updated2026-10-24: Task60A code/
 - Task57 M1: reject unknown/empty/unsupported native selectors before provision; each recognized selected class requires fresh nonzero XML, zero skips. Existing successful selections do not prove invalid selector rejection.
 - Task58 M1: ServiceSubmissionIT cross-action race must accept either legitimate SUBMIT_SOURCE or ADD_SOURCE winner, prove exactly one owned source submission and canonical immutable receipt matching the actual winner. Minor deferred outside Task58 Important fix loop; explicitly triage/fix before module acceptance.
 - Architecture: old OpsPointsInspectionController FQN remains failing; move store.config.JobLockConfiguration into existing job.config in same module, update ShedLock/BeautyJobTarget imports, preserve unique Bean/disabled-no-DataSource/lock-token behavior. Register beauty in DOMAINS as business domain, then fix actual crossings; no infra exemption or ratchet relaxation.
-- Native schema/SQL: old V506 single-space CHECK/parser boundary and shared AND parser; strict 12 no-entity-table handling; permanent SQL portability plugin coverage with same rules and deliberate bad-SQL negative, no rule/baseline weakening. Frozen migrations remain append-only.
+- Native schema/SQL: old V506 single-space CHECK/parser boundary and shared AND parser; strict 12 no-entity-table handling; permanent SQL portability business module coverage with same rules and deliberate bad-SQL negative, no rule/baseline weakening. Frozen migrations remain append-only.
 - Business missing scenario: CLAIMED-to-USER plus real resource-owner REPLACE integration, not only fixture proof.
 - Permissions/labels/generated debt: booking view/manage three languages and duplicate Chinese; old B common.delete/two STOCK_SHARED_SOURCE placeholders; old Ops role matrix eight rows and technical README four status/date drift; old B registry personnel assignments/account-links/status-changes and store-sales-catalog versions. Verify present state before editing; no broad automatic grant.
 - Warnings: Task55D fault WARN versus environment notices need explicit triage. Flyway/Mockito/CDS/config warnings are recorded limits, not passing checks.
@@ -45,7 +45,7 @@ Read-only findings only; no product edits/test execution in this preparation. La
 
 ## 当前60A实施状态（2026-10-24）
 
-A1/A1b架构已由产品94aa791edb445b56bec9bcd348724ecff4ad803a和review-task-60a-a1.md关闭：HOST34、SERVER11、定向消融/恢复及构件卫生均有真实证据；旧store路径和辅助类名仅保留上文原审计历史。下一片A2仅旧checkout runner+新unit文件，精确要求见task-60a-a2-brief.md。selector/M1竞争、SQL解析/12表/插件SQL、CLAIMED真实REPLACE、权限词条/生成物、M1夹具和告警triage仍按后续片推进，未因A1完成而清零。实际60B统一部署仍最后。
+A1/A1b架构已由产品94aa791edb445b56bec9bcd348724ecff4ad803a和review-task-60a-a1.md关闭：HOST34、SERVER11、定向消融/恢复及构件卫生均有真实证据；旧store路径和辅助类名仅保留上文原审计历史。下一片A2仅旧checkout runner+新unit文件，精确要求见task-60a-a2-brief.md。selector/M1竞争、SQL解析/12表/业务模块SQL、CLAIMED真实REPLACE、权限词条/生成物、M1夹具和告警triage仍按后续片推进，未因A1完成而清零。实际60B统一部署仍最后。
 
 60A-A2 code phase accepted product 15b7143192da05eb6ae3242dffe25049cf685815 after R0/R1/R2 review closure. FinalNode19pass; R1nativeone1/0/0/0 earliercheckpoint; pureR2 discoveryfix no native rerun byrootruling. Own artifacts sanitized/structureunchanged andresourcescleaned. Exact2files/noJavaSQLPOM/deployment. Remaining60A-A3–A11 mustcontinue; main§2.25/A3briefnowreleasedbeforeimplementation.
 

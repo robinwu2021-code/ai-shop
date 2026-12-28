@@ -1,7 +1,7 @@
 # TDD · 业务单收款汇总
 
 状态：已实现 · 档位：1（新增读端点；付款链接与外部记账请求体各加可选 `bizNo`；`ord_offline_record` 加一列 `biz_no`（V641，**带 DDL**））
-关联：[B端门店功能矩阵-执行方案](./B端门店功能矩阵-执行方案-2026-11-09.md) D5 / W1.3；[餐饮对照表](./B端餐饮-App接口与插件接口对照.md) 缺口 1；[服务业对照表](./B端服务业-App接口与插件接口对照.md) 缺口 2
+关联：[B端门店功能矩阵-执行方案](./B端门店功能矩阵-执行方案-2026-11-09.md) D5 / W1.3；[餐饮对照表](./B端餐饮-App接口与业务模块接口对照.md) 缺口 1；[服务业对照表](./B端服务业-App接口与业务模块接口对照.md) 缺口 2
 创建：2026-11-09
 
 ## §0 需求与落点
@@ -79,7 +79,7 @@ GET /biz/stores/{storeNo}/receivables/{bizNo}?dueMinor=500&currency=TWD      权
 | # | 问题 | 定案 |
 |---|---|---|
 | D14 | 静态收款码收的钱没有业务单号，算不算 | 首期不算；拆单收款一律用付款链接（链接可以当场出码给顾客扫） |
-| D15 | 应收由谁给 | 首期 App 传入（只读、不落库）；餐饮、美业插件以后可以直接调汇总服务自己判断「收齐」 |
+| D15 | 应收由谁给 | 首期 App 传入（只读、不落库）；餐饮、美业业务模块以后可以直接调汇总服务自己判断「收齐」 |
 | D16 | 收款服务要发版 | W1.3 与 near-pay 一起上 166；收款服务负责人确认 `collect` 加字段 |
 | D17（实施中发现） | 外部记账的 `orderNo` 只能填商城子单 | 加独立列 `biz_no`（V641）；W1.4 订金关联预约号也用这一列 |
 
@@ -91,6 +91,6 @@ GET /biz/stores/{storeNo}/receivables/{bizNo}?dueMinor=500&currency=TWD      权
 | AC2 | 同上（退 100 后已收 400、还差 100） |
 | AC3 | `BizReceivableFlowTest#offlineVoidAndCorrectionAreHonoured`（作废不计；更正 200→250 后多收 50） |
 | AC4、AC6 | `BizReceivableFlowTest#storedValueCountsCommittedOnlyAndForeignCurrencyIsAnAnomaly` |
-| AC7 | `BizReceivableFlowTest#scopedAndValidated`；`BizEndpointPermTest`；`StoreScopedDailyRoutesFlowTest#foodPluginRoutesPassAdmission` |
+| AC7 | `BizReceivableFlowTest#scopedAndValidated`；`BizEndpointPermTest`；`StoreScopedDailyRoutesFlowTest#foodModuleRoutesPassAdmission` |
 | 跨服务 | `PayBizInternalApiRoundTripTest#bizReceiptsCrossTheBoundary`、`#storeAndOperatorCrossTheBoundary`（`bizNo` 过边界） |
 | 回归 | `BizOfflineRecordFlowTest`（30）、`BizPaymentLinkFlowTest`（7）、`BizPayFlowTest`（7）、`SchemaGeneratorTest`、`SchemaDriftTest` |

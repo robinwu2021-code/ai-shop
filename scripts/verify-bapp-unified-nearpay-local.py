@@ -5,6 +5,7 @@ Uses already compiled test launchers and runs only the targeted bapp runtime acc
 No Maven build, remote deployment, shared schema, OPS session or vendor channel access.
 """
 import argparse
+from lib.client_acceptance import executable, verify_client
 import base64
 import configparser
 import json
@@ -47,7 +48,8 @@ def loopback_origin(origin):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--app-root', type=Path, default=ROOT.parent / 'ai-shop-bapp')
+    parser.add_argument('--client-runner', type=executable, required=True,
+                        help='Local executable receiving SCENARIO READY_FILE')
     parser.add_argument('--near-pay-root', type=Path, default=ROOT.parent / 'near-pay')
     parser.add_argument('--mysql-config', type=Path, default=Path.home() / '.config/mysql9/client.cnf')
     args = parser.parse_args()
@@ -91,8 +93,6 @@ def main():
         'ALIGNMENT_PAY_READY_FILE': str(pay_ready),
         'ALIGNMENT_MYSQL_USER': mysql_user, 'ALIGNMENT_MYSQL_PASSWORD': mysql_password,
         'ALIGNMENT_MASTER_KEY': master_key,
-        'BAPP_UNIFIED_NEARPAY_READY': str(app_ready),
-        'NEARPAY_ALIGNMENT_READY': str(app_ready),
     })
 
     def mysql(sql, schema=None):
@@ -203,17 +203,9 @@ def main():
         fd = os.open(app_ready, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, 'w') as stream:
             json.dump(merged, stream)
-        result['stage'] = 'actual-dart-http'
-        flutter_log = output / 'flutter-http.log'
-        with flutter_log.open('w') as stream:
-            flutter_log.chmod(0o600)
-            run = subprocess.run([str(args.app_root / 'tooling/flutterw'), 'test', '--no-pub',
-                                  'test/integration/unified_nearpay_runtime_test.dart', '--reporter=expanded'],
-                                 cwd=args.app_root / 'apps/merchant_app', env=env,
-                                 stdout=stream, stderr=subprocess.STDOUT)
-        if run.returncode:
-            raise RuntimeError('Unified near-pay Dart HTTP acceptance failed; inspect ' + str(flutter_log))
-        result.update(stage='complete', status='PASS', dartHttpVerified=True, membershipRowsRemapped=2,
+        result['stage'] = 'actual-client-http'
+        verify_client(args.client_runner, 'unified-nearpay', app_ready, output / 'client-http.log')
+        result.update(stage='complete', status='PASS', clientHttpVerified=True, membershipRowsRemapped=2,
                       scenarios=['credential verification and identity ticket entry', 'typed DB session and cold restore',
                                  'USER and linked MCH proxy membership isolation', 'private 2MiB attachment readback',
                                  'draft cancellation and original command replay', 'unowned merchant rejection'],

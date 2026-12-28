@@ -38,7 +38,7 @@ All Maven commands used JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.j
 | Final native owner + restart | node scripts/verify-member-guest-registration.mjs |13 distinct native scenarios pass, then a second separate JVM/application replays the original key against the same database:1/1; zero failures/errors/skips. /tmp/task54-native-complete.log. Last source formatting afterward only split long lines; final shared compile below includes it. |
 | Final platform impact suite | mvn -f backend/pom.xml -pl shop-app -am test -Dtest=MemberCodeResolveFlowTest,MemberGuestCryptoTest,GuestOwnerMachineTransportTest,BookingOwnerMachineTransportTest,BackendI18nParityTest,ArchitectureTest,SchemaDriftTest,SchemaGeneratorTest,BeautyEmbeddedWiringTest -Dsurefire.failIfNoSpecifiedTests=false |45 discovered,40 passed,2 profile skips,3 existing global guard failures named below. MemberCode8,crypto2,TCP2,i18n6,schema-generator1,embedded6 executed pass. /tmp/task54-platform-final.log |
 | Final shared install / compile | mvn -f backend/pom.xml -pl shop-core,shop-merchant,shop-store-mybatis,shop-base-auth -am install -DskipTests | BUILD SUCCESS; /tmp/task54-shared-install-final.log |
-| Final complete beauty reactor | mvn -f backend-plugins/shop-industry-beauty/pom.xml test |31 classes,109 tests,0 failures/errors/skips; includes GuestIdentityTransportTest3, existing protocol, conditional wiring, deployment and13 architecture cases. /tmp/task54-beauty-final.log |
+| Final complete beauty reactor | mvn -f backend-modules/shop-industry-beauty/pom.xml test |31 classes,109 tests,0 failures/errors/skips; includes GuestIdentityTransportTest3, existing protocol, conditional wiring, deployment and13 architecture cases. /tmp/task54-beauty-final.log |
 | Generation / dialect | python3 backend/scripts/gen-test-schema.py; node scripts/gen-glossary.mjs --check; node scripts/check-sql-portability.mjs; git diff --check | All pass; /tmp/task54-schema-generation-final.log, /tmp/task54-glossary-check.log, /tmp/task54-sql-final.log. No known-* ratchet changed. |
 
 Native scenarios, exact method names in MemberGuestRegistrationIT:
@@ -69,11 +69,11 @@ Native scenarios, exact method names in MemberGuestRegistrationIT:
 
 - `.superpowers/sdd/beauty-backend/task-54-design.md`
 - `.superpowers/sdd/beauty-backend/task-54-report.md`
-- `backend-plugins/shop-industry-beauty/README.md`
-- `backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyMerchantClientConfiguration.java`
-- `backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteCustomerIdentityPort.java`
-- `backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteGuestRegistrationPort.java`
-- `backend-plugins/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/scenario/GuestIdentityTransportTest.java`
+- `backend-modules/shop-industry-beauty/README.md`
+- `backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyMerchantClientConfiguration.java`
+- `backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteCustomerIdentityPort.java`
+- `backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteGuestRegistrationPort.java`
+- `backend-modules/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/scenario/GuestIdentityTransportTest.java`
 - `backend/shop-app/src/main/java/ai/neargo/shop/portal/internal/InternalCustomerIdentityController.java`
 - `backend/shop-app/src/main/java/ai/neargo/shop/portal/internal/InternalGuestRegistrationController.java`
 - `backend/shop-app/src/main/resources/db/migration/V537__shared_guest_registration.sql`

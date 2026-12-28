@@ -2,7 +2,7 @@
   "base": "d54e3f1b3b9a4ad391bd4917c3ebb1cee0e7ac57",
   "products": [
     {
-      "path": "backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/WalkInRecoveryIT.java",
+      "path": "backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/WalkInRecoveryIT.java",
       "sha256": "1732fc3d76e2ae50f161f1866a9f9ea4a23e8401c3736ec42cc2041615e24d40"
     },
     {
@@ -199,7 +199,7 @@
   },
   "currentClassMatchesInitialRestored": true,
   "unchangedFrozenSourcesBASEEqual": {
-    "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionRecovery.java": "f2f579e4e99efb13628c70a51bc9f934319aab21fd176fcd9ed13ff9c06e19c1",
+    "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/service/impl/ReceptionRecovery.java": "f2f579e4e99efb13628c70a51bc9f934319aab21fd176fcd9ed13ff9c06e19c1",
     "scripts/lib/sql-mask.mjs": "06d8a13a364fdc911433cfecc4e989d8a3f27a55c63bdbbf5994a2b275df7e48",
     "backend/known-sql-dialect.txt": "0edd37e78ae6e67d805327e9f2afe33361b6cee403a3bd75e0072bbc1c96f502"
   },

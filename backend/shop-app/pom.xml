@@ -235,6 +235,11 @@
                                   「这个包不是走部署流程出来的」。
                                 -->
                                 <gitSha>${git.sha}</gitSha>
+                                <modules.food-commerce>${channel.build.food}</modules.food-commerce>
+                                <modules.retail-commerce>${channel.build.retail}</modules.retail-commerce>
+                                <modules.sales-channel>${channel.build.embedded}</modules.sales-channel>
+                                <modules.beauty>${beauty.build.shape}</modules.beauty>
+                                <modules.food>${food.build.shape}</modules.food>
                             </additionalProperties>
                         </configuration>
                     </execution>
@@ -267,13 +272,16 @@
                     <argLine>-XX:MaxRAMPercentage=40 -Duser.timezone=Asia/Shanghai -javaagent:"${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar"</argLine>
                     <!-- 用属性而不是写死：空的 <excludedGroups/> 在 profile 合并时不会覆盖父值 -->
                     <systemPropertyVariables>
+                        <channel.build.embedded>${channel.build.embedded}</channel.build.embedded>
+                        <channel.build.retail>${channel.build.retail}</channel.build.retail>
+                        <channel.build.food>${channel.build.food}</channel.build.food>
                         <food.build.shape>${food.build.shape}</food.build.shape>
+                        <beauty.build.shape>${beauty.build.shape}</beauty.build.shape>
                         <!-- Spring 测试上下文缓存默认 32 个；本工程一个上下文就是整个单体。限到 8，超出的按 LRU 关掉。
                              只限缓存不够（2026-10-25 实测：12 与 4 都仍 OOM）—— 关掉的上下文不等于内存回来了：
                              H2 内存库带 DB_CLOSE_DELAY=-1，整个 JVM 共用一份，几百个测试类写进去的行一直留在堆上。
                              所以堆也要给够，见下面的 argLine。 -->
                         <spring.test.context.cache.maxSize>8</spring.test.context.cache.maxSize>
-                        <beauty.build.shape>${beauty.build.shape}</beauty.build.shape>
                     </systemPropertyVariables>
                     <!-- 默认堆是物理内存的 1/4（16G 机器 = 4G），全量跑到三百多个测试类就 OutOfMemoryError，
                          之后每个新上下文都加载失败、十几条无关测试连坐变红。surefire.heap 可在命令行覆盖。 -->
@@ -287,6 +295,10 @@
 
     <properties>
         <!-- 默认：跑全部非 e2e 的用例 -->
+        <!-- 写入包内清单并向 Surefire 声明各形态的测试期望，生产装配由实际依赖决定。 -->
+        <channel.build.embedded>false</channel.build.embedded>
+        <channel.build.retail>false</channel.build.retail>
+        <channel.build.food>false</channel.build.food>
         <food.build.shape>retail</food.build.shape>
         <beauty.build.shape>retail</beauty.build.shape>
         <git.sha>unknown</git.sha>
@@ -324,6 +336,26 @@
             <id>food-verify</id>
             <dependencies><dependency><groupId>ai.neargo.shop</groupId><artifactId>food-channel</artifactId>
                 <version>${project.version}</version><scope>test</scope></dependency></dependencies>
+            <!-- 原生联调夹具还依赖 commerce-embedded，随验证组合加载。 -->
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>build-helper-maven-plugin</artifactId>
+                        <version>3.5.0</version>
+                        <executions>
+                            <execution>
+                                <id>food-embedded-native-test-sources</id>
+                                <phase>generate-test-sources</phase>
+                                <goals><goal>add-test-source</goal></goals>
+                                <configuration>
+                                    <sources><source>src/food-embedded-test/java</source></sources>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
         </profile>
         <profile>
             <id>opskit</id>
@@ -332,25 +364,133 @@
                     <version>${project.version}</version></dependency>
             </dependencies>
         </profile>
+        <!-- 业务模块随构件装配，embedded 含本地实现，standalone 仅接入独立服务。 -->
         <profile>
-            <id>retail-commerce-embedded</id>
-            <dependencies>
-                <dependency><groupId>ai.neargo.shop</groupId><artifactId>retail-commerce</artifactId>
-                    <version>${project.version}</version></dependency>
-            </dependencies>
-        </profile>
-        <profile>
-            <id>food-commerce-embedded</id>
+            <id>food-embedded</id>
+            <properties>
+                <food.build.shape>embedded</food.build.shape>
+            </properties>
             <dependencies>
                 <dependency>
-                    <groupId>ai.neargo.shop</groupId><artifactId>food-commerce</artifactId>
+                    <groupId>ai.neargo.shop</groupId>
+                    <artifactId>food-web</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>ai.neargo.shop</groupId>
+                    <artifactId>food-core</artifactId>
                     <version>${project.version}</version>
                 </dependency>
             </dependencies>
         </profile>
+        <profile>
+            <id>food-standalone</id>
+            <properties>
+                <food.build.shape>standalone</food.build.shape>
+            </properties>
+            <dependencies>
+                <dependency>
+                    <groupId>ai.neargo.shop</groupId>
+                    <artifactId>food-web</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+            </dependencies>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-enforcer-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>food-standalone-no-local-writer</id>
+                                <goals>
+                                    <goal>enforce</goal>
+                                </goals>
+                                <configuration>
+                                    <rules>
+                                        <bannedDependencies>
+                                            <excludes>
+                                                <exclude>ai.neargo.shop:food-core</exclude>
+                                                <exclude>ai.neargo.shop:food-server</exclude>
+                                            </excludes>
+                                            <searchTransitive>true</searchTransitive>
+                                        </bannedDependencies>
+                                    </rules>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <profile>
+            <id>beauty-embedded</id>
+            <properties>
+                <beauty.build.shape>embedded</beauty.build.shape>
+            </properties>
+            <dependencies>
+                <dependency>
+                    <groupId>ai.neargo.shop</groupId>
+                    <artifactId>beauty-web</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>ai.neargo.shop</groupId>
+                    <artifactId>beauty-core</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
+            <id>beauty-standalone</id>
+            <properties>
+                <beauty.build.shape>standalone</beauty.build.shape>
+            </properties>
+            <dependencies>
+                <dependency>
+                    <groupId>ai.neargo.shop</groupId>
+                    <artifactId>beauty-web</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>ai.neargo.shop</groupId>
+                    <artifactId>beauty-channel</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
+            </dependencies>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-enforcer-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>beauty-standalone-no-local-writer</id>
+                                <goals>
+                                    <goal>enforce</goal>
+                                </goals>
+                                <configuration>
+                                    <rules>
+                                        <bannedDependencies>
+                                            <excludes>
+                                                <exclude>ai.neargo.shop:beauty-core</exclude>
+                                                <exclude>ai.neargo.shop:beauty-server</exclude>
+                                            </excludes>
+                                            <searchTransitive>true</searchTransitive>
+                                        </bannedDependencies>
+                                    </rules>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
 
         <profile>
             <id>commerce-embedded</id>
+            <properties><channel.build.embedded>true</channel.build.embedded></properties>
             <dependencies>
                 <dependency><groupId>ai.neargo.shop</groupId><artifactId>commerce-core</artifactId>
                     <version>${project.version}</version></dependency>
@@ -358,6 +498,25 @@
                     <version>${project.version}</version></dependency>
                 <dependency><groupId>ai.neargo.shop</groupId><artifactId>commerce-channel</artifactId>
                     <version>${project.version}</version></dependency>
+            </dependencies>
+        </profile>
+
+        <profile>
+            <id>retail-commerce-embedded</id>
+            <properties><channel.build.retail>true</channel.build.retail></properties>
+            <dependencies>
+                <dependency><groupId>ai.neargo.shop</groupId><artifactId>retail-commerce</artifactId>
+                    <version>${project.version}</version></dependency>
+            </dependencies>
+        </profile>
+        <profile>
+            <id>food-commerce-embedded</id>
+            <properties><channel.build.food>true</channel.build.food></properties>
+            <dependencies>
+                <dependency>
+                    <groupId>ai.neargo.shop</groupId><artifactId>food-commerce</artifactId>
+                    <version>${project.version}</version>
+                </dependency>
             </dependencies>
         </profile>
 
@@ -443,152 +602,6 @@
                 </plugins>
             </build>
         </profile>
-        <!-- 显式构建形态；运行时仍必须设置 shop.food.enabled/deployment。 -->
-        <profile>
-            <id>food-embedded</id>
-            <properties>
-                <food.build.shape>embedded</food.build.shape>
-            </properties>
-            <dependencies>
-                <dependency>
-                    <groupId>ai.neargo.shop</groupId>
-                    <artifactId>food-web</artifactId>
-                    <version>${project.version}</version>
-                </dependency>
-                <dependency>
-                    <groupId>ai.neargo.shop</groupId>
-                    <artifactId>food-core</artifactId>
-                    <version>${project.version}</version>
-                </dependency>
-            </dependencies>
-            <build>
-                <plugins>
-                    <plugin>
-                        <groupId>org.codehaus.mojo</groupId>
-                        <artifactId>build-helper-maven-plugin</artifactId>
-                        <version>3.5.0</version>
-                        <executions>
-                            <execution>
-                                <id>food-embedded-native-test-sources</id>
-                                <phase>generate-test-sources</phase>
-                                <goals><goal>add-test-source</goal></goals>
-                                <configuration>
-                                    <sources><source>src/food-embedded-test/java</source></sources>
-                                </configuration>
-                            </execution>
-                        </executions>
-                    </plugin>
-                </plugins>
-            </build>
-        </profile>
-        <!-- 显式构建形态；运行时仍必须设置 shop.food.enabled/deployment。 -->
-        <profile>
-            <id>food-standalone</id>
-            <properties>
-                <food.build.shape>standalone</food.build.shape>
-            </properties>
-            <dependencies>
-                <dependency>
-                    <groupId>ai.neargo.shop</groupId>
-                    <artifactId>food-web</artifactId>
-                    <version>${project.version}</version>
-                </dependency>
-            </dependencies>
-            <build>
-                <plugins>
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-enforcer-plugin</artifactId>
-                        <executions>
-                            <execution>
-                                <id>food-standalone-no-local-writer</id>
-                                <goals>
-                                    <goal>enforce</goal>
-                                </goals>
-                                <configuration>
-                                    <rules>
-                                        <bannedDependencies>
-                                            <excludes>
-                                                <exclude>ai.neargo.shop:food-core</exclude>
-                                                <exclude>ai.neargo.shop:food-server</exclude>
-                                            </excludes>
-                                            <searchTransitive>true</searchTransitive>
-                                        </bannedDependencies>
-                                    </rules>
-                                </configuration>
-                            </execution>
-                        </executions>
-                    </plugin>
-                </plugins>
-            </build>
-        </profile>
-
-        <!-- 显式构建形态；运行时仍必须设置 shop.beauty.enabled/deployment。 -->
-        <profile>
-            <id>beauty-embedded</id>
-            <properties>
-                <beauty.build.shape>embedded</beauty.build.shape>
-            </properties>
-            <dependencies>
-                <dependency>
-                    <groupId>ai.neargo.shop</groupId>
-                    <artifactId>beauty-web</artifactId>
-                    <version>${project.version}</version>
-                </dependency>
-                <dependency>
-                    <groupId>ai.neargo.shop</groupId>
-                    <artifactId>beauty-core</artifactId>
-                    <version>${project.version}</version>
-                </dependency>
-            </dependencies>
-        </profile>
-        <!-- 显式构建形态；运行时仍必须设置 shop.beauty.enabled/deployment。 -->
-        <profile>
-            <id>beauty-standalone</id>
-            <properties>
-                <beauty.build.shape>standalone</beauty.build.shape>
-            </properties>
-            <dependencies>
-                <dependency>
-                    <groupId>ai.neargo.shop</groupId>
-                    <artifactId>beauty-web</artifactId>
-                    <version>${project.version}</version>
-                </dependency>
-                <dependency>
-                    <groupId>ai.neargo.shop</groupId>
-                    <artifactId>beauty-channel</artifactId>
-                    <version>${project.version}</version>
-                </dependency>
-            </dependencies>
-            <build>
-                <plugins>
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-enforcer-plugin</artifactId>
-                        <executions>
-                            <execution>
-                                <id>beauty-standalone-no-local-writer</id>
-                                <goals>
-                                    <goal>enforce</goal>
-                                </goals>
-                                <configuration>
-                                    <rules>
-                                        <bannedDependencies>
-                                            <excludes>
-                                                <exclude>ai.neargo.shop:beauty-core</exclude>
-                                                <exclude>ai.neargo.shop:beauty-server</exclude>
-                                            </excludes>
-                                            <searchTransitive>true</searchTransitive>
-                                        </bannedDependencies>
-                                    </rules>
-                                </configuration>
-                            </execution>
-                        </executions>
-                    </plugin>
-                </plugins>
-            </build>
-        </profile>
-
         <profile>
             <id>e2e</id>
             <properties>

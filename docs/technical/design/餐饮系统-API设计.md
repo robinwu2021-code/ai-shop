@@ -8,14 +8,14 @@
 
 证据：[复杂菜品与营业日整批验收](../餐饮复杂菜品与营业日整批验收记录.md) · [非支付修复集成发布](../餐饮非支付修复发布记录.md) · [验收执行及发布记录](../TDD-餐饮功能验收与接口测试.md) · [逐项验收矩阵](./餐饮功能验收标准与证据矩阵.md) · [实际公开API](./餐饮系统-实际公开API对照.md) · [BIZ迁移及交付记录](../TDD-餐饮系统-BIZ01-12-交付验证.md)。
 
-> 历史与源码发现口径： 源码核对：2026-10-25；云端基线 FOOD V15（83张业务表＋历史表＝84张），源码迁移目标 FOOD V25 / CORE V587 / INVENTORY V15（仅源码发现，不代表已部署）。交付核验状态：DEPLOYED_EMBEDDED_VERIFIED；独立适配/原生专项及发布进展见交付验证记录，历史 V1/73 仅为当时初始化记录。PLANNED 对象保留为目标，不代表实现。
+> 历史与源码发现口径： 源码核对：2026-10-25；云端基线 FOOD V15（83张业务表＋历史表＝84张），源码迁移目标 FOOD V37 / CORE V725 / INVENTORY V27（仅源码发现，不代表已部署）。交付核验状态：DEPLOYED_EMBEDDED_VERIFIED；独立适配/原生专项及发布进展见交付验证记录，历史 V1/73 仅为当时初始化记录。PLANNED 对象保留为目标，不代表实现。
 > 由 `node scripts/gen-food-system-design.mjs` 生成；真源：[设计源](./schema/food-system-design.json)。实际 API、方法与迁移从原源码发现；不执行迁移。
 
 ## 当前源码实现清单（交付核验见记录）
 
 > 状态：静态源码投影，编译、专项测试和部署证据见[本批交付验证](../TDD-餐饮系统-BIZ01-12-交付验证.md)。
 
-云端基线为 FOOD V15，83 张业务表加 fnb_flyway_history 共84张；当前源码目标 FOOD V25 / CORE V581 / INVENTORY V14。实际三端注册数量以本节路由为准，未精确匹配的原ops专项目标继续保留规划。实际共享内部入口按原owner列出。本节仅静态读取源码，不表示测试通过、迁移已执行或已部署。后文目标规划及历史验收记录分别保留。
+云端基线为 FOOD V15，83 张业务表加 fnb_flyway_history 共84张；当前源码目标 FOOD V37 / CORE V725 / INVENTORY V27。实际三端注册数量以本节路由为准，未精确匹配的原ops专项目标继续保留规划。实际共享内部入口按原owner列出。本节仅静态读取源码，不表示测试通过、迁移已执行或已部署。后文目标规划及历史验收记录分别保留。
 
 | 端 | HTTP | 实际路径 | Controller方法 | 参数声明 | 返回类型 | 权限声明（源码） |
 |---|---|---|---|---|---|---|
@@ -8037,7 +8037,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/queue-tickets` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizQueueController.java:46`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizQueueController.java:46`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8056,7 +8056,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `GET /biz/x/food/queue-tickets` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizQueueController.java:53`。权限：`biz:order:view`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:order:view。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizQueueController.java:53`。权限：`biz:order:view`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:order:view。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8076,7 +8076,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `GET /biz/x/food/queue-tickets/{ticketNo}` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizQueueController.java:60`。权限：`biz:order:view`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:order:view。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizQueueController.java:60`。权限：`biz:order:view`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:order:view。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8094,7 +8094,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/queue-tickets:call-next` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizQueueController.java:66`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizQueueController.java:66`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8113,7 +8113,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/queue-tickets/{ticketNo}:call` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizQueueController.java:73`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizQueueController.java:73`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8133,7 +8133,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/queue-tickets/{ticketNo}:cancel` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizQueueController.java:80`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizQueueController.java:80`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8153,7 +8153,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/queue-tickets/{ticketNo}:no-show` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizQueueController.java:87`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizQueueController.java:87`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8173,7 +8173,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/queue-tickets/{ticketNo}:seat` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizQueueController.java:95`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizQueueController.java:95`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8192,7 +8192,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/queue-tickets/{ticketNo}:recover-seating` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizQueueController.java:102`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizQueueController.java:102`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8210,7 +8210,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `GET /biz/x/food/stores/{storeNo}/kitchen/tasks` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java:52`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java:52`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8231,7 +8231,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/tasks/{taskNo}:start` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java:67`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java:67`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8252,7 +8252,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/tasks/{taskNo}:ready` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java:76`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java:76`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8273,7 +8273,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/tasks/{taskNo}:serve` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java:85`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java:85`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8294,7 +8294,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/tasks/{taskNo}:hold` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java:94`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java:94`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8315,7 +8315,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/tasks/{taskNo}:fire` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java:103`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java:103`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8336,7 +8336,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/tasks/{taskNo}:urge` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java:112`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java:112`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8357,7 +8357,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/tasks/{taskNo}:void` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java:121`。权限：`biz:aftersale`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:aftersale。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java:121`。权限：`biz:aftersale`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:aftersale。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8378,7 +8378,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/tasks/{taskNo}:loss` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java:130`。权限：`biz:stock`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:stock。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java:130`。权限：`biz:stock`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:stock。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8397,7 +8397,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/tasks/{taskNo}:remake` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java:139`。权限：`biz:aftersale`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:aftersale。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java:139`。权限：`biz:aftersale`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:aftersale。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8418,7 +8418,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `GET /biz/x/food/tasks/{taskNo}/events` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java:147`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java:147`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8435,7 +8435,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/checks/{checkNo}/courses` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizCourseController.java:48`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizCourseController.java:48`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8454,7 +8454,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `GET /biz/x/food/checks/{checkNo}/courses` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizCourseController.java:55`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizCourseController.java:55`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8471,7 +8471,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/courses/{courseNo}:act` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizCourseController.java:60`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizCourseController.java:60`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8490,7 +8490,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/courses/{courseNo}:fire` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizCourseController.java:67`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizCourseController.java:67`。权限：`biz:receive`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:receive。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8510,7 +8510,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/batches/{batchNo}:handover` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningHandoverController.java:45`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningHandoverController.java:45`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8531,7 +8531,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `GET /biz/x/food/batches/{batchNo}/pickup-verification` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningPickupVerificationController.java:46`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningPickupVerificationController.java:46`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8549,7 +8549,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/batches/{batchNo}:verify-pickup` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningPickupVerificationController.java:53`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningPickupVerificationController.java:53`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8568,7 +8568,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/print-jobs` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintJobController.java:46`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintJobController.java:46`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8589,7 +8589,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `GET /biz/x/food/print-jobs` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintJobController.java:52`。权限：`biz:order:view`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:order:view。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintJobController.java:52`。权限：`biz:order:view`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:order:view。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8607,7 +8607,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `GET /biz/x/food/print-jobs/{jobNo}` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintJobController.java:58`。权限：`biz:order:view`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:order:view。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintJobController.java:58`。权限：`biz:order:view`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:order:view。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8624,7 +8624,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/print-jobs/{jobNo}:retry` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintJobController.java:63`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintJobController.java:63`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8641,7 +8641,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/print-jobs/{jobNo}:reprint` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintJobController.java:69`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintJobController.java:69`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8661,7 +8661,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/print-devices` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintDeviceController.java:45`。权限：`biz:store:admin`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:store:admin。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintDeviceController.java:45`。权限：`biz:store:admin`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:store:admin。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8678,7 +8678,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/print-devices/{deviceNo}:heartbeat` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintDeviceController.java:51`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintDeviceController.java:51`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8696,7 +8696,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/print-devices/{deviceNo}:claim` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintDeviceController.java:57`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintDeviceController.java:57`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8713,7 +8713,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/print-devices/{deviceNo}:acknowledge` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintDeviceController.java:62`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintDeviceController.java:62`。权限：`biz:verify`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:verify。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8731,7 +8731,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `GET /biz/x/food/print-configuration` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintConfigurationController.java:44`。权限：`biz:store:admin`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:store:admin。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintConfigurationController.java:44`。权限：`biz:store:admin`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:store:admin。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8747,7 +8747,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/print-configuration/templates` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintConfigurationController.java:47`。权限：`biz:store:admin`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:store:admin。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintConfigurationController.java:47`。权限：`biz:store:admin`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:store:admin。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8764,7 +8764,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/print-configuration/routes` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintConfigurationController.java:52`。权限：`biz:store:admin`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:store:admin。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintConfigurationController.java:52`。权限：`biz:store:admin`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:store:admin。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8781,7 +8781,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/business-days/{date}:open` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBusinessCloseController.java:46`。权限：`biz:finance`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:finance。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBusinessCloseController.java:46`。权限：`biz:finance`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:finance。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8799,7 +8799,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `GET /biz/x/food/reports/business-day` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBusinessCloseController.java:53`。权限：`biz:order:view`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:order:view。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBusinessCloseController.java:53`。权限：`biz:order:view`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:order:view。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8820,7 +8820,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/closes:preview` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBusinessCloseController.java:61`。权限：`biz:finance`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:finance。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBusinessCloseController.java:61`。权限：`biz:finance`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:finance。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8839,7 +8839,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `GET /biz/x/food/closes/{closeNo}` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBusinessCloseController.java:68`。权限：`biz:order:view`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:order:view。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBusinessCloseController.java:68`。权限：`biz:order:view`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:order:view。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8857,7 +8857,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/closes:sign` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBusinessCloseController.java:74`。权限：`biz:finance`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:finance。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBusinessCloseController.java:74`。权限：`biz:finance`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:finance。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8878,7 +8878,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/closes:adjust` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBusinessCloseController.java:81`。权限：`biz:finance`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:finance。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBusinessCloseController.java:81`。权限：`biz:finance`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:finance。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8899,7 +8899,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/production-events/{eventNo}:consume` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizProductionConsumptionController.java:50`。权限：`biz:stock`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:stock。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizProductionConsumptionController.java:50`。权限：`biz:stock`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:stock。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8916,7 +8916,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `GET /biz/x/food/production-events/{eventNo}` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizProductionConsumptionController.java:56`。权限：`biz:order:view`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:order:view。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizProductionConsumptionController.java:56`。权限：`biz:order:view`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:order:view。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8934,7 +8934,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `GET /biz/x/food/returns/{returnNo}/kitchen` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenReturnController.java:47`。权限：`biz:aftersale`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:aftersale。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenReturnController.java:47`。权限：`biz:aftersale`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:aftersale。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8951,7 +8951,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `POST /biz/x/food/returns/{returnNo}/kitchen` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenReturnController.java:53`。权限：`biz:aftersale`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:aftersale。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenReturnController.java:53`。权限：`biz:aftersale`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:aftersale。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -8970,7 +8970,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 `GET /biz/x/food/stores/{storeNo}/production-consumptions` · **CODED_PENDING_VERIFICATION**
 
-源码：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizProductionConsumptionController.java:39`。权限：`biz:order:view`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:order:view。
+源码：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizProductionConsumptionController.java:39`。权限：`biz:order:view`；可信BizContext主体/当前门店 + StoreDirectoryPort真实归属 + X-Store-No范围校验 + biz:order:view。
 
 | 输入位置 | 名称 | Java类型/DTO | 必须提供 | 默认值 | 声明约束 |
 |---|---|---|---|---|---|
@@ -9008,7 +9008,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.api.biz.BizPrintDeviceController.HeartbeatReq`
 
-来源：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintDeviceController.java`。
+来源：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintDeviceController.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9016,7 +9016,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.api.biz.BizPrintJobController.ReprintReq`
 
-来源：`backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintJobController.java`。
+来源：`backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintJobController.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9024,7 +9024,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentReq`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessCloseContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessCloseContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9036,7 +9036,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.BusinessCloseContracts.CloseVO`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessCloseContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessCloseContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9054,7 +9054,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.BusinessCloseContracts.DayVO`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessCloseContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessCloseContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9069,7 +9069,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.BusinessCloseContracts.Issue`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessCloseContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessCloseContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9078,7 +9078,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.BusinessCloseContracts.PreviewReq`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessCloseContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessCloseContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9087,7 +9087,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.BusinessCloseContracts.ReportVO`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessCloseContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessCloseContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9108,7 +9108,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.BusinessCloseContracts.SignReq`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessCloseContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/BusinessCloseContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9117,7 +9117,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.DiningPickupContracts.PickupVerificationVO`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningPickupContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningPickupContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9127,7 +9127,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.DiningPickupContracts.VerifyPickupReq`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningPickupContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/DiningPickupContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9136,7 +9136,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.KitchenContracts.CourseActionReq`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9147,7 +9147,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.KitchenContracts.CourseFireReq`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9156,7 +9156,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.KitchenContracts.CourseReq`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9165,7 +9165,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.KitchenContracts.CourseVO`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9178,7 +9178,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.KitchenContracts.EventVO`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9191,7 +9191,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.KitchenContracts.HandoverLine`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9200,7 +9200,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.KitchenContracts.HandoverReq`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9210,7 +9210,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.KitchenContracts.HandoverVO`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9222,7 +9222,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.KitchenContracts.RemakeReq`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9232,7 +9232,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.KitchenContracts.TaskDeltaReq`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9242,7 +9242,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.KitchenContracts.TaskVO`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9268,7 +9268,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.KitchenContracts.TicketVO`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9281,7 +9281,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.KitchenReturnContracts.HandleReq`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenReturnContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenReturnContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9291,7 +9291,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.KitchenReturnContracts.HandledVO`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenReturnContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenReturnContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9301,7 +9301,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.KitchenReturnContracts.ItemDecision`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenReturnContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenReturnContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9310,7 +9310,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.KitchenReturnContracts.ItemVO`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenReturnContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenReturnContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9322,7 +9322,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.KitchenReturnContracts.ReturnKitchenVO`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenReturnContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/KitchenReturnContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9334,7 +9334,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.OperationVO`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OperationVO.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/OperationVO.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9345,7 +9345,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.PrintDocumentReq`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/PrintDocumentReq.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/PrintDocumentReq.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9355,7 +9355,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.ProductionContracts.ConsumptionVO`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ProductionContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ProductionContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9376,7 +9376,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.ProductionContracts.LineVO`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ProductionContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ProductionContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9394,7 +9394,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.ProductionContracts.ListQuery`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ProductionContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/ProductionContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9408,7 +9408,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.QueueContracts.ChangeReq`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/QueueContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/QueueContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9417,7 +9417,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.QueueContracts.IssueReq`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/QueueContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/QueueContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9426,7 +9426,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.QueueContracts.QueueVO`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/QueueContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/QueueContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9441,7 +9441,7 @@ Keeta：首批规划渠道，按用户决定暂不接入；不注册真实适配
 
 #### `ai.neargo.shop.food.dto.QueueContracts.SeatQueueReq`
 
-来源：`backend-plugins/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/QueueContracts.java`。
+来源：`backend-modules/shop-industry-food/food-api/src/main/java/ai/neargo/shop/food/dto/QueueContracts.java`。
 
 | 字段 | Java类型 | 声明约束 |
 |---|---|---|
@@ -9684,7 +9684,7 @@ DINING_ORDER_ACCEPTED先持久化/重放原MAKE票，再读取共享打印配置
 
 默认KDS只读真实ACCEPTED批次、未CLOSED票及非SERVED/VOIDED任务；显式batchNo可查原历史。MAKE/REMAKE及原票引用保持，轮询不提供SSE/推送送达证明。
 
-CorePrint回执历史审查保留为历史证据；当前修复登记为CODED_PENDING_VERIFICATION，覆盖显式空闲/缺失信封、最新attempt与规范状态/responseCode、key与UUID及晚到/重复原回执。测试源码：`backend-plugins/shop-industry-food/food-channel/src/test/java/ai/neargo/shop/food/channel/CorePrintPortTest.java`。这不替代硬件真回执或将全目标判定完成。
+CorePrint回执历史审查保留为历史证据；当前修复登记为CODED_PENDING_VERIFICATION，覆盖显式空闲/缺失信封、最新attempt与规范状态/responseCode、key与UUID及晚到/重复原回执。测试源码：`backend-modules/shop-industry-food/food-channel/src/test/java/ai/neargo/shop/food/channel/CorePrintPortTest.java`。这不替代硬件真回执或将全目标判定完成。
 
 ## 十二、当前员工代客下单切片（本批后端编译及测试已执行）
 

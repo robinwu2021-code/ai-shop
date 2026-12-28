@@ -1,3 +1,4 @@
+import { waitForMysql } from './mysql-ready.mjs';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
@@ -12,12 +13,7 @@ test('native alias recognition preserves exact member uniqueness and cannot beco
     docker(['run','--detach','--name',name,'--network','none','--tmpfs','/var/lib/mysql',
         '--env','MYSQL_ALLOW_EMPTY_PASSWORD=yes','--env','MYSQL_DATABASE=sourcealias','mysql:9.7.2']);
     try {
-        let ready=false;
-        for(let i=0;i<60;i++) {
-            try {sql('SELECT 1');ready=true;break;}
-            catch {await new Promise(resolve=>setTimeout(resolve,500));}
-        }
-        assert.ok(ready);
+        await waitForMysql(name, 'sourcealias');
         sql(readFileSync(new URL('../../backend/shop-app/src/main/resources/db/migration/V517__entitlement_migration_alias.sql',
             import.meta.url),'utf8'));
         const insert=(no,pmt,mkt,key)=>"INSERT INTO ent_migration_alias(tenant_no,alias_no,entity_no,migration_batch_no,"

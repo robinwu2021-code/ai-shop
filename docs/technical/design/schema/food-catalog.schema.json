@@ -200,16 +200,16 @@
       "domain": "B",
       "rules": "配置版本冻结；关联对象同主体，SKU必须属于指定商品；具体选择规则见旧菜品模型，以下修订优先。",
       "introducedIn": "V1",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_dish",
         "introducedIn": "V1",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbDish",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbDish.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbDish.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.DishMapper"
         ],
@@ -266,16 +266,16 @@
       "domain": "B",
       "rules": "配置版本冻结；关联对象同主体，SKU必须属于指定商品；具体选择规则见旧菜品模型，以下修订优先。",
       "introducedIn": "V1",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_bundle",
         "introducedIn": "V1",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbBundle",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbBundle.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbBundle.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.BundleMapper"
         ],
@@ -355,16 +355,16 @@
       "domain": "B",
       "rules": "配置版本冻结；关联对象同主体，SKU必须属于指定商品；具体选择规则见旧菜品模型，以下修订优先。；草稿子关系按业务唯一键upsert/差集更新，不能统一逻辑删除再插入导致唯一键冲突；受控物理替换仅限未发布工作头，已发布快照永不修改。",
       "introducedIn": "V1",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_bundle_group",
         "introducedIn": "V1",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbBundleGroup",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbBundleGroup.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbBundleGroup.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.BundleGroupMapper"
         ],
@@ -464,16 +464,16 @@
       "domain": "B",
       "rules": "配置版本冻结；关联对象同主体，SKU必须属于指定商品；具体选择规则见旧菜品模型，以下修订优先。；草稿子关系按业务唯一键upsert/差集更新，不能统一逻辑删除再插入导致唯一键冲突；受控物理替换仅限未发布工作头，已发布快照永不修改。",
       "introducedIn": "V1",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_bundle_choice",
         "introducedIn": "V1",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbBundleChoice",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbBundleChoice.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbBundleChoice.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.BundleChoiceMapper"
         ],
@@ -554,16 +554,16 @@
       "domain": "B",
       "rules": "kind仅ADDON/COMBO；收费对象引用sales_sku_no；口味值复用prd_spec_value，不另建字典。",
       "introducedIn": "V1",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_modifier",
         "introducedIn": "V1",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbModifier",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbModifier.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbModifier.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper"
         ],
@@ -625,16 +625,16 @@
       "domain": "B",
       "rules": "配置版本冻结；关联对象同主体，SKU必须属于指定商品；具体选择规则见旧菜品模型，以下修订优先。；草稿子关系按业务唯一键upsert/差集更新，不能统一逻辑删除再插入导致唯一键冲突；受控物理替换仅限未发布工作头，已发布快照永不修改。",
       "introducedIn": "V1",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_modifier_component",
         "introducedIn": "V1",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbModifierComponent",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbModifierComponent.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbModifierComponent.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper"
         ],
@@ -715,16 +715,16 @@
       "domain": "B",
       "rules": "配置版本冻结；关联对象同主体，SKU必须属于指定商品；具体选择规则见旧菜品模型，以下修订优先。",
       "introducedIn": "V1",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_option_group",
         "introducedIn": "V1",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbOptionGroup",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbOptionGroup.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbOptionGroup.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.OptionGroupMapper"
         ],
@@ -832,16 +832,16 @@
       "domain": "B",
       "rules": "source_kind决定且仅允许一个引用非空；SPEC_VALUE须经prd_spec_dim语义及组绑定校验；不直接用PROP描述值作为顾客选择授权。；草稿子关系按业务唯一键upsert/差集更新，不能统一逻辑删除再插入导致唯一键冲突；受控物理替换仅限未发布工作头，已发布快照永不修改。",
       "introducedIn": "V1",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_option_group_item",
         "introducedIn": "V1",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbOptionGroupItem",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbOptionGroupItem.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbOptionGroupItem.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.OptionGroupItemMapper"
         ],
@@ -893,16 +893,16 @@
       "domain": "B",
       "rules": "配置版本冻结；关联对象同主体，SKU必须属于指定商品；具体选择规则见旧菜品模型，以下修订优先。；草稿子关系按业务唯一键upsert/差集更新，不能统一逻辑删除再插入导致唯一键冲突；受控物理替换仅限未发布工作头，已发布快照永不修改。",
       "introducedIn": "V1",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_dish_option_group",
         "introducedIn": "V1",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbDishOptionGroup",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbDishOptionGroup.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbDishOptionGroup.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.DishOptionGroupMapper"
         ],
@@ -1015,16 +1015,16 @@
       "domain": "B",
       "rules": "配置版本冻结；关联对象同主体，SKU必须属于指定商品；具体选择规则见旧菜品模型，以下修订优先。",
       "introducedIn": "V1",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_menu",
         "introducedIn": "V1",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbMenu",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbMenu.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbMenu.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.MenuMapper"
         ],
@@ -1076,16 +1076,16 @@
       "domain": "B",
       "rules": "配置版本冻结；关联对象同主体，SKU必须属于指定商品；具体选择规则见旧菜品模型，以下修订优先。；草稿子关系按业务唯一键upsert/差集更新，不能统一逻辑删除再插入导致唯一键冲突；受控物理替换仅限未发布工作头，已发布快照永不修改。",
       "introducedIn": "V1",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_menu_store",
         "introducedIn": "V1",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbMenuStore",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbMenuStore.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbMenuStore.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.MenuStoreMapper"
         ],
@@ -1174,16 +1174,16 @@
       "domain": "B",
       "rules": "配置版本冻结；关联对象同主体，SKU必须属于指定商品；具体选择规则见旧菜品模型，以下修订优先。；草稿子关系按业务唯一键upsert/差集更新，不能统一逻辑删除再插入导致唯一键冲突；受控物理替换仅限未发布工作头，已发布快照永不修改。；channel_scope_key不接受客户端设置，LOCAL与绑定号归一；外送不得回退堂食价，策略未受权核验保持草稿。",
       "introducedIn": "V1",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_menu_context",
         "introducedIn": "V1",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbMenuContext",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbMenuContext.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbMenuContext.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.MenuContextMapper"
         ],
@@ -1255,16 +1255,16 @@
       "domain": "B",
       "rules": "配置版本冻结；关联对象同主体，SKU必须属于指定商品；具体选择规则见旧菜品模型，以下修订优先。；草稿子关系按业务唯一键upsert/差集更新，不能统一逻辑删除再插入导致唯一键冲突；受控物理替换仅限未发布工作头，已发布快照永不修改。",
       "introducedIn": "V1",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_menu_schedule",
         "introducedIn": "V1",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbMenuSchedule",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbMenuSchedule.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbMenuSchedule.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.MenuScheduleMapper"
         ],
@@ -1348,16 +1348,16 @@
       "domain": "B",
       "rules": "配置版本冻结；关联对象同主体，SKU必须属于指定商品；具体选择规则见旧菜品模型，以下修订优先。；草稿子关系按业务唯一键upsert/差集更新，不能统一逻辑删除再插入导致唯一键冲突；受控物理替换仅限未发布工作头，已发布快照永不修改。",
       "introducedIn": "V1",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_menu_exception",
         "introducedIn": "V1",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbMenuException",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbMenuException.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbMenuException.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.MenuExceptionMapper"
         ],
@@ -1413,16 +1413,16 @@
       "domain": "B",
       "rules": "配置版本冻结；关联对象同主体，SKU必须属于指定商品；具体选择规则见旧菜品模型，以下修订优先。；草稿子关系按业务唯一键upsert/差集更新，不能统一逻辑删除再插入导致唯一键冲突；受控物理替换仅限未发布工作头，已发布快照永不修改。",
       "introducedIn": "V1",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_menu_category",
         "introducedIn": "V1",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbMenuCategory",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbMenuCategory.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbMenuCategory.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.MenuCategoryMapper"
         ],
@@ -1513,16 +1513,16 @@
       "domain": "B",
       "rules": "配置版本冻结；关联对象同主体，SKU必须属于指定商品；具体选择规则见旧菜品模型，以下修订优先。；草稿子关系按业务唯一键upsert/差集更新，不能统一逻辑删除再插入导致唯一键冲突；受控物理替换仅限未发布工作头，已发布快照永不修改。",
       "introducedIn": "V1",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_menu_item",
         "introducedIn": "V1",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbMenuItem",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbMenuItem.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbMenuItem.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.MenuItemMapper"
         ],
@@ -1577,16 +1577,16 @@
       "domain": "B",
       "rules": "配置版本冻结；关联对象同主体，SKU必须属于指定商品；具体选择规则见旧菜品模型，以下修订优先。；草稿子关系按业务唯一键upsert/差集更新，不能统一逻辑删除再插入导致唯一键冲突；受控物理替换仅限未发布工作头，已发布快照永不修改。",
       "introducedIn": "V1",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_menu_item_sku",
         "introducedIn": "V1",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbMenuItemSku",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbMenuItemSku.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbMenuItemSku.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.MenuItemSkuMapper"
         ],
@@ -1656,16 +1656,16 @@
       "domain": "B",
       "rules": "配置版本冻结；关联对象同主体，SKU必须属于指定商品；具体选择规则见旧菜品模型，以下修订优先。",
       "introducedIn": "V1",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_station",
         "introducedIn": "V1",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbStation",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbStation.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbStation.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.StationMapper",
           "ai.neargo.shop.food.mapper.FoodStationRuntimeMapper"
@@ -1734,16 +1734,16 @@
       "domain": "B",
       "rules": "配置版本冻结；关联对象同主体，SKU必须属于指定商品；具体选择规则见旧菜品模型，以下修订优先。；草稿子关系按业务唯一键upsert/差集更新，不能统一逻辑删除再插入导致唯一键冲突；受控物理替换仅限未发布工作头，已发布快照永不修改。；派工时按受理瞬间route_version冻结路由到ticket/task，即使当前头被改也不能重算旧任务目标。",
       "introducedIn": "V1",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_sku_station",
         "introducedIn": "V1",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbSkuStation",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbSkuStation.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbSkuStation.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.SkuStationMapper"
         ],
@@ -1866,16 +1866,16 @@
       ],
       "rules": "源行与核心行经分配表关联不按SKU取第一行",
       "introducedIn": "V1",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_order_line",
         "introducedIn": "V1",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbOrderLine",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbOrderLine.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbOrderLine.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.BusinessSharePlanMapper",
           "ai.neargo.shop.food.mapper.DiningBatchQueryMapper",
@@ -1988,16 +1988,16 @@
       ],
       "rules": "",
       "introducedIn": "V1",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_order_component",
         "introducedIn": "V1",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbOrderComponent",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbOrderComponent.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbOrderComponent.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper",
           "ai.neargo.shop.food.mapper.FoodProductionEvidenceMapper"
@@ -2083,16 +2083,16 @@
       ],
       "rules": "互斥引用由source_kind和源字典校验，不能从JSON重算应收",
       "introducedIn": "V1",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_order_modifier",
         "introducedIn": "V1",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbOrderModifier",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbOrderModifier.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbOrderModifier.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.OrderModifierMapper"
         ],
@@ -2178,16 +2178,16 @@
       "rules": "账号和门店必须归当前主体；只存已验真的外部引用，不存密钥；Keeta仅规划，当前不能上传或宣称已联通。",
       "deployment": "MIGRATION_V7",
       "introducedIn": "V7",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V7__menu_context_channels.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V7__menu_context_channels.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_menu_channel_binding",
         "introducedIn": "V7",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V7__menu_context_channels.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V7__menu_context_channels.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbMenuChannelBinding",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbMenuChannelBinding.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbMenuChannelBinding.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.MenuChannelBindingMapper"
         ],
@@ -2238,16 +2238,16 @@
       "rules": "INHERIT读取商品默认组；REPLACE只读取本项显式组，空组即禁选，不回退；发布冻结组修订。",
       "deployment": "MIGRATION_V6",
       "introducedIn": "V6",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V6__menu_composition.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V6__menu_composition.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_menu_item_option_group",
         "introducedIn": "V6",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V6__menu_composition.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V6__menu_composition.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbMenuItemOptionGroup",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbMenuItemOptionGroup.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbMenuItemOptionGroup.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.MenuItemOptionGroupMapper"
         ],
@@ -2346,16 +2346,16 @@
       "rules": "同门店SKU只有一个DEFAULT；变体经菜单SKU显式引用；历史内容冻结在ConfigRevision，不从当前工作头回算旧单。 RECIPE-01A只维护DRAFT；yield_unit=EA表示SKU配置份数，不是物理单位权威；选配调整与发布待后续。",
       "deployment": "MIGRATION_V4",
       "introducedIn": "V4",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V4__recipe_draft_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V4__recipe_draft_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_recipe",
         "introducedIn": "V4",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V4__recipe_draft_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V4__recipe_draft_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbRecipe",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbRecipe.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbRecipe.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.RecipeMapper"
         ],
@@ -2455,16 +2455,16 @@
       "rules": "qty为净用量，毛需求=净需求/(1-loss_rate)；损失不混用加成比例；单位/精度归进销存，不能截断；物料不是另建销售商品。 RECIPE-01A仅baseUom，definitionHash独立保存不是换算修订，conversion_ref为NULL；小数草稿不代表整数库存可扣料。",
       "deployment": "MIGRATION_V4",
       "introducedIn": "V4",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V4__recipe_draft_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V4__recipe_draft_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_recipe_line",
         "introducedIn": "V4",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V4__recipe_draft_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V4__recipe_draft_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbRecipeLine",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbRecipeLine.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbRecipeLine.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.RecipeLineMapper"
         ],
@@ -2565,16 +2565,16 @@
       "rules": "先唯一SET或原值再合计ADD；REMOVE与其他同目标调整互斥；不允许负需求，不能猜少糖等于50%。 RECIPE-01B仅维护工作配置；省略/null保留，[]清空；同主体有效工作选项及本配方行，编号不可重绑。跨选项冲突在实际选择求值时处理，不提前误判互斥口味。 既有调整保留option_identity_hash，不允许选项删后同号换来源；新来源需新调整号。",
       "deployment": "MIGRATION_V5",
       "introducedIn": "V5",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V5__recipe_adjustment_table.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V5__recipe_adjustment_table.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_recipe_adjustment",
         "introducedIn": "V5",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V5__recipe_adjustment_table.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V5__recipe_adjustment_table.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbRecipeAdjustment",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbRecipeAdjustment.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbRecipeAdjustment.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.FoodMappers.RecipeAdjustmentMapper"
         ],
@@ -2692,16 +2692,16 @@
       ],
       "rules": "关系表保存当前草稿/头；发布事务校验完整聚合并冻结子表及依赖快照版本。可售目录按时点解析已发布快照，不读取可变草稿；下单保存revision_no。已发布内容不可改，回滚以旧内容发布新修订；暂停是门控，不篡改快照。",
       "introducedIn": "V1",
-      "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+      "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
       "primaryKey": [
         "id"
       ],
       "sourceImplementation": {
         "table": "fnb_config_revision",
         "introducedIn": "V1",
-        "migrationFile": "backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
+        "migrationFile": "backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql",
         "entityClass": "ai.neargo.shop.food.entity.FnbConfigRevision",
-        "entityFile": "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbConfigRevision.java",
+        "entityFile": "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/entity/FnbConfigRevision.java",
         "mapperClasses": [
           "ai.neargo.shop.food.mapper.ServiceFormMapper"
         ],

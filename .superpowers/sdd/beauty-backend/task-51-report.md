@@ -64,10 +64,10 @@ All Maven runs use Java21 and `-o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2`.
 
 The quiet Maven logs are supported by these exact Surefire XML reports (each has failures=0, errors=0, skipped=0):
 
-- `backend-plugins/shop-industry-beauty/beauty-core/target/surefire-reports/TEST-ai.neargo.shop.beauty.scenario.AppointmentBusinessContractTest.xml`: tests=2.
-- `backend-plugins/shop-industry-beauty/beauty-core/target/surefire-reports/TEST-ai.neargo.shop.beauty.scenario.BeautyPersistenceWiringTest.xml`: tests=5.
-- `backend-plugins/shop-industry-beauty/beauty-core/target/surefire-reports/TEST-ai.neargo.shop.beauty.scenario.BeautyWriteGuardHostWiringTest.xml`: tests=2.
-- `backend-plugins/shop-industry-beauty/beauty-server/target/surefire-reports/TEST-ai.neargo.shop.beauty.architecture.BeautyArchitectureTest.xml`: tests=13; contract/wiring/architecture total22.
+- `backend-modules/shop-industry-beauty/beauty-core/target/surefire-reports/TEST-ai.neargo.shop.beauty.scenario.AppointmentBusinessContractTest.xml`: tests=2.
+- `backend-modules/shop-industry-beauty/beauty-core/target/surefire-reports/TEST-ai.neargo.shop.beauty.scenario.BeautyPersistenceWiringTest.xml`: tests=5.
+- `backend-modules/shop-industry-beauty/beauty-core/target/surefire-reports/TEST-ai.neargo.shop.beauty.scenario.BeautyWriteGuardHostWiringTest.xml`: tests=2.
+- `backend-modules/shop-industry-beauty/beauty-server/target/surefire-reports/TEST-ai.neargo.shop.beauty.architecture.BeautyArchitectureTest.xml`: tests=13; contract/wiring/architecture total22.
 - `backend/shop-app/target/surefire-reports/TEST-ai.neargo.shop.scenario.ServiceProductFactsPortTest.xml`: tests=6.
 - `backend/shop-app/target/surefire-reports/TEST-ai.neargo.shop.scenario.ServiceCatalogFactsPortTest.xml`: tests=3; product/catalog total9.
 
@@ -127,7 +127,7 @@ All Maven runs use Java21 at `/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/C
 | --- | --- | --- |
 | `node scripts/verify-beauty-persistence.mjs` | 122 tests, 0 failures/errors/skips; includes 16 business and 17 migration tests | `/tmp/task51-r1-full-beauty-final2.log` |
 | `node scripts/verify-resource-booking-persistence.mjs` | 50 tests, 0 failures/errors/skips (17 persistence + 33 execution) | `/tmp/task51-r1-full-owner.log` |
-| `mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-plugins/shop-industry-beauty/pom.xml test` | 72 tests, 0 failures/errors/skips across API/core/web/channel/server; includes 13 beauty architecture tests | `/tmp/task51-r1-reactor.log` |
+| `mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f backend-modules/shop-industry-beauty/pom.xml test` | 72 tests, 0 failures/errors/skips across API/core/web/channel/server; includes 13 beauty architecture tests | `/tmp/task51-r1-reactor.log` |
 | `node --test scripts/tests/beauty-schema-sql.test.mjs` | 8 passed | `/tmp/task51-r1-renderer-final.log` |
 | V1/V2/V3/V4 generators `--check`, direct base byte comparison, SQL portability, `git diff --check` | Passed; no new SQL dialect dependency | `/tmp/task51-r1-static.log` |
 

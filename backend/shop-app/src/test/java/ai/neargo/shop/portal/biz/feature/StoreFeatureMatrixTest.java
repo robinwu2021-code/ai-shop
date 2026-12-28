@@ -30,6 +30,8 @@ import java.util.stream.Collectors;
 /** TDD-B端门店功能矩阵与方案准入 AC1–AC7。 */
 class StoreFeatureMatrixTest {
 
+    private static final StoreFeatureMatrix ALL = new StoreFeatureMatrix(List.of("food", "beauty"));
+
     private static final String BIZ = "END_BIZ_APP", FNB = "END_FNB", CHAIN = "END_CHAIN";
 
     /** 餐饮：FREE 只有基础端；PRO 加餐饮作业；CHAIN 再加连锁。零售、服务业的码都没发布。 */
@@ -73,14 +75,30 @@ class StoreFeatureMatrixTest {
     private static final Set<String> OWNER = Set.of("*");
 
     @Test
+    void packageBoundsPlansAndActiveGrantsEvenForOwner() {
+        boolean food = !"retail".equals(System.getProperty("food.build.shape", "retail"));
+        boolean beauty = !"retail".equals(System.getProperty("beauty.build.shape", "retail"));
+        var store = freeStore(true, right(FNB, "ACTIVE", null), right("END_SERVICE", "ACTIVE", null));
+        var snapshot = StoreFeatureMatrix.PACKAGED.forStore(store, null, OWNER, PayActivation.ACTIVE);
+        assertEquals(food, snapshot.businessModules().contains("food"));
+        assertEquals(beauty, snapshot.businessModules().contains("beauty"));
+        var states = byCode(snapshot.features());
+        assertEquals(food, states.containsKey("FNB_MENU"));
+        assertEquals(beauty, states.containsKey("SVC_BOOKING"));
+        assertTrue(states.containsKey("GOODS"));
+        var plan = StoreFeatureMatrix.PACKAGED.forBusinessType(fnbCatalog());
+        assertEquals(food, plan.features().stream().anyMatch(f -> f.featureCode().equals("FNB_ORDERING")));
+    }
+
+    @Test
     void activeStoreGrantIsUsableBeforeItAppearsInThePublicCatalog() {
         var catalog = new PlanCatalog("RETAIL", 1L, "PUBLISHED", List.of(plan(PlanTier.FREE, List.of(BIZ))));
         var active = freeStore(true, right("END_RETAIL", "ACTIVE", 999L));
         var inactive = freeStore(true, right("END_RETAIL", "NOT_PURCHASED", null));
-        var visible = byCode(StoreFeatureMatrix.forStore(active, catalog, OWNER, PayActivation.ACTIVE).features());
+        var visible = byCode(ALL.forStore(active, catalog, OWNER, PayActivation.ACTIVE).features());
         assertTrue(visible.get("INVENTORY").canUse());
         assertEquals(999L, visible.get("INVENTORY").effectiveUntil());
-        assertFalse(byCode(StoreFeatureMatrix.forStore(inactive, catalog, OWNER, PayActivation.ACTIVE).features())
+        assertFalse(byCode(ALL.forStore(inactive, catalog, OWNER, PayActivation.ACTIVE).features())
                 .containsKey("INVENTORY"));
     }
 
@@ -88,7 +106,7 @@ class StoreFeatureMatrixTest {
     void comparisonKeepsPublishedButOffSaleFeaturesSeparateFromPurchaseAvailability() {
         var stopped = new PlanCard("SERVICE:BASE", "P1", PlanTier.BASE, "基礎版", "",
                 List.of(BIZ), "OFF_SALE", List.of(), "OFF_SALE", false);
-        var matrix = StoreFeatureMatrix.forBusinessType(new PlanCatalog("SERVICE", 1L, "PUBLISHED", List.of(stopped)));
+        var matrix = ALL.forBusinessType(new PlanCatalog("SERVICE", 1L, "PUBLISHED", List.of(stopped)));
         var tier = matrix.tiers().getFirst();
         assertEquals("OFF_SALE", tier.saleStatus());
         assertFalse(tier.purchaseAvailable());
@@ -100,9 +118,9 @@ class StoreFeatureMatrixTest {
     void oscarRetailActionsSeparateCashRefundFromChannelRefundAndInvoiceReads() {
         var catalog = new PlanCatalog("RETAIL", 1L, "PUBLISHED", List.of(plan(PlanTier.FREE, List.of(BIZ))));
         var store = freeStore(true, right("END_RETAIL", "ACTIVE", 999L));
-        var manager = StoreFeatureMatrix.forStore(store, catalog, BizPerms.of(Set.of(BizPerms.MANAGER)),
+        var manager = ALL.forStore(store, catalog, BizPerms.of(Set.of(BizPerms.MANAGER)),
                 PayActivation.NOT_ACTIVE).actions();
-        var clerk = StoreFeatureMatrix.forStore(store, catalog, BizPerms.of(Set.of(BizPerms.CLERK)),
+        var clerk = ALL.forStore(store, catalog, BizPerms.of(Set.of(BizPerms.CLERK)),
                 PayActivation.NOT_ACTIVE).actions();
 
         assertEquals("AVAILABLE", manager.get("order.refund.cash"));
@@ -118,7 +136,7 @@ class StoreFeatureMatrixTest {
     @Test
     @DisplayName("AC1 矩阵：每个功能在三档是否包含、最低档、6 个预置角色的 NONE/USE/MANAGE；未发布的权益码不返回")
     void matrixForBusinessType() {
-        var m = StoreFeatureMatrix.forBusinessType(fnbCatalog());
+        var m = ALL.forBusinessType(fnbCatalog());
 
         assertEquals("FNB", m.businessTypeCode());
         assertEquals(List.of("FREE", "PRO", "CHAIN"), m.tiers().stream().map(t -> t.tier().name()).toList());
@@ -153,7 +171,7 @@ class StoreFeatureMatrixTest {
     @Test
     @DisplayName("AC2 FREE 店、收款已开通、店主：基础功能可用，行业功能 NEED_PLAN + requiredTier + VIEW_SUBSCRIPTION")
     void freeStoreOwner() {
-        var out = StoreFeatureMatrix.forStore(freeStore(true), fnbCatalog(), OWNER, PayActivation.ACTIVE);
+        var out = ALL.forStore(freeStore(true), fnbCatalog(), OWNER, PayActivation.ACTIVE);
         assertEquals("FREE", out.currentTier());
         assertEquals(PayActivation.ACTIVE, out.payActivation());
         var f = byCode(out.features());
@@ -178,7 +196,7 @@ class StoreFeatureMatrixTest {
     @DisplayName("AC3 没有采购权的人：行业功能 NEED_PLAN + CONTACT_OWNER")
     void freeStoreWithoutProcurement() {
         var perms = BizPerms.of(Set.of(BizPerms.MANAGER));
-        var f = byCode(StoreFeatureMatrix.forStore(freeStore(false), fnbCatalog(), perms, PayActivation.ACTIVE)
+        var f = byCode(ALL.forStore(freeStore(false), fnbCatalog(), perms, PayActivation.ACTIVE)
                 .features());
         assertEquals("NEED_PLAN", f.get("FNB_ORDERING").status());
         assertEquals("CONTACT_OWNER", f.get("FNB_ORDERING").nextAction());
@@ -187,19 +205,19 @@ class StoreFeatureMatrixTest {
     @Test
     @DisplayName("AC4 收款未开通：依赖收款的功能 NEED_PAY_ACTIVATION；有 finance 去开通，否则找店主；读失败不当成未开通")
     void payActivation() {
-        var owner = byCode(StoreFeatureMatrix.forStore(freeStore(true), fnbCatalog(), OWNER, PayActivation.NOT_ACTIVE)
+        var owner = byCode(ALL.forStore(freeStore(true), fnbCatalog(), OWNER, PayActivation.NOT_ACTIVE)
                 .features());
         assertEquals("NEED_PAY_ACTIVATION", owner.get("COLLECT").status());
         assertEquals("APPLY_PAYMENT", owner.get("COLLECT").nextAction());
         assertEquals("AVAILABLE", owner.get("PAY_ACTIVATION").status(), "开通入口本身不依赖收款");
         assertEquals("AVAILABLE", owner.get("STORE_PROFILE").status());
 
-        var clerk = byCode(StoreFeatureMatrix.forStore(freeStore(false), fnbCatalog(),
+        var clerk = byCode(ALL.forStore(freeStore(false), fnbCatalog(),
                 BizPerms.of(Set.of(BizPerms.CLERK)), PayActivation.NOT_ACTIVE).features());
         assertEquals("NEED_PAY_ACTIVATION", clerk.get("COLLECT").status());
         assertEquals("CONTACT_OWNER", clerk.get("COLLECT").nextAction());
 
-        var unknown = byCode(StoreFeatureMatrix.forStore(freeStore(true), fnbCatalog(), OWNER, PayActivation.UNKNOWN)
+        var unknown = byCode(ALL.forStore(freeStore(true), fnbCatalog(), OWNER, PayActivation.UNKNOWN)
                 .features());
         assertEquals("CHECK_UNAVAILABLE", unknown.get("COLLECT").status());
         assertEquals("RETRY_CHECK", unknown.get("COLLECT").nextAction());
@@ -209,20 +227,20 @@ class StoreFeatureMatrixTest {
     @DisplayName("AC5 方案已含但角色没有使用权限：NO_PERMISSION；canManage 按管理码单独判；自定义权限集合照用")
     void rolePermissions() {
         var pro = freeStore(false, right(FNB, "ACTIVE", 9_000L));
-        var picker = byCode(StoreFeatureMatrix.forStore(pro, fnbCatalog(), BizPerms.of(Set.of(BizPerms.PICKER)),
+        var picker = byCode(ALL.forStore(pro, fnbCatalog(), BizPerms.of(Set.of(BizPerms.PICKER)),
                 PayActivation.ACTIVE).features());
         assertEquals("NO_PERMISSION", picker.get("FNB_ORDERING").status());
         assertEquals("CONTACT_OWNER", picker.get("FNB_ORDERING").nextAction());
         assertEquals("AVAILABLE", picker.get("FNB_KITCHEN").status());
         assertFalse(picker.get("FNB_KITCHEN").canManage());
 
-        var clerk = byCode(StoreFeatureMatrix.forStore(pro, fnbCatalog(), BizPerms.of(Set.of(BizPerms.CLERK)),
+        var clerk = byCode(ALL.forStore(pro, fnbCatalog(), BizPerms.of(Set.of(BizPerms.CLERK)),
                 PayActivation.ACTIVE).features());
         assertTrue(clerk.get("FNB_ORDERING").canUse());
         assertFalse(clerk.get("FNB_ORDERING").canManage());
         assertEquals(9_000L, clerk.get("FNB_ORDERING").effectiveUntil());
 
-        var custom = byCode(StoreFeatureMatrix.forStore(pro, fnbCatalog(), Set.of(BizPerms.PAY_QR),
+        var custom = byCode(ALL.forStore(pro, fnbCatalog(), Set.of(BizPerms.PAY_QR),
                 PayActivation.ACTIVE).features());
         assertEquals("AVAILABLE", custom.get("COLLECT_QR").status());
         assertEquals("NO_PERMISSION", custom.get("COLLECT").status());
@@ -231,17 +249,17 @@ class StoreFeatureMatrixTest {
     @Test
     @DisplayName("AC6 过期 / 未开始 / 撤销 分别给状态与端准入一致的下一步")
     void entitlementLifecycle() {
-        var expired = byCode(StoreFeatureMatrix.forStore(freeStore(true, right(FNB, "EXPIRED", null)), fnbCatalog(),
+        var expired = byCode(ALL.forStore(freeStore(true, right(FNB, "EXPIRED", null)), fnbCatalog(),
                 OWNER, PayActivation.ACTIVE).features());
         assertEquals("PLAN_EXPIRED", expired.get("FNB_ORDERING").status());
         assertEquals("VIEW_SUBSCRIPTION", expired.get("FNB_ORDERING").nextAction());
 
-        var notStarted = byCode(StoreFeatureMatrix.forStore(freeStore(true, right(FNB, "NOT_STARTED", null)),
+        var notStarted = byCode(ALL.forStore(freeStore(true, right(FNB, "NOT_STARTED", null)),
                 fnbCatalog(), OWNER, PayActivation.ACTIVE).features());
         assertEquals("NOT_STARTED", notStarted.get("FNB_ORDERING").status());
         assertEquals("WAIT_FOR_START", notStarted.get("FNB_ORDERING").nextAction());
 
-        var revoked = byCode(StoreFeatureMatrix.forStore(freeStore(true, right(FNB, "REVOKED", null)), fnbCatalog(),
+        var revoked = byCode(ALL.forStore(freeStore(true, right(FNB, "REVOKED", null)), fnbCatalog(),
                 OWNER, PayActivation.ACTIVE).features());
         assertEquals("REVOKED", revoked.get("FNB_ORDERING").status());
         assertEquals("CONTACT_ADMIN", revoked.get("FNB_ORDERING").nextAction());
@@ -255,7 +273,7 @@ class StoreFeatureMatrixTest {
                 new Subscription("S1", CommerceModel.LEGACY, null, null, null, List.of(), 100L, null, false,
                         "VIEW_LEGACY_PROFILE"),
                 new Entitlements("S1", CommerceModel.LEGACY, null, List.of(), 100L, null));
-        var out = StoreFeatureMatrix.forStore(legacy, fnbCatalog(), OWNER, PayActivation.ACTIVE);
+        var out = ALL.forStore(legacy, fnbCatalog(), OWNER, PayActivation.ACTIVE);
         assertNull(out.currentTier());
         var f = byCode(out.features());
         assertEquals("AVAILABLE", f.get("FNB_ORDERING").status());
@@ -270,7 +288,7 @@ class StoreFeatureMatrixTest {
                 plan(PlanTier.FREE, List.of(BIZ)),
                 plan(PlanTier.PRO, List.of(BIZ, "END_SERVICE")),
                 plan(PlanTier.CHAIN, List.of(BIZ, "END_SERVICE"))));
-        var features = StoreFeatureMatrix.forBusinessType(service).features();
+        var features = ALL.forBusinessType(service).features();
         var booking = features.stream()
                 .filter(x -> x.featureCode().equals("SVC_BOOKING")).findFirst().orElseThrow();
         // 开发计划 B4：与美业 / 共用人员接口的实际判权一致——服务项目、门店政策 biz:store；人员、资源、排班 biz:store:admin
@@ -292,15 +310,15 @@ class StoreFeatureMatrixTest {
     @DisplayName("§4-3 餐饮权限码与 /biz/x/food 一致：店员能出品不能作废，叫号入座用 biz:verify")
     void foodPermissionsFollowFoodApis() {
         var pro = freeStore(false, right(FNB, "ACTIVE", null));
-        var clerk = byCode(StoreFeatureMatrix.forStore(pro, fnbCatalog(), BizPerms.of(Set.of(BizPerms.CLERK)),
+        var clerk = byCode(ALL.forStore(pro, fnbCatalog(), BizPerms.of(Set.of(BizPerms.CLERK)),
                 PayActivation.ACTIVE).features());
         assertTrue(clerk.get("FNB_KITCHEN").canUse());
         assertFalse(clerk.get("FNB_KITCHEN").canManage(), "作废 / 重做要 biz:aftersale");
-        var verifyOnly = byCode(StoreFeatureMatrix.forStore(pro, fnbCatalog(), Set.of(BizPerms.VERIFY),
+        var verifyOnly = byCode(ALL.forStore(pro, fnbCatalog(), Set.of(BizPerms.VERIFY),
                 PayActivation.ACTIVE).features());
         assertEquals("AVAILABLE", verifyOnly.get("FNB_ORDERING").status());
         assertEquals("AVAILABLE", verifyOnly.get("FNB_TABLES").status());
-        var manager = byCode(StoreFeatureMatrix.forStore(pro, fnbCatalog(), BizPerms.of(Set.of(BizPerms.MANAGER)),
+        var manager = byCode(ALL.forStore(pro, fnbCatalog(), BizPerms.of(Set.of(BizPerms.MANAGER)),
                 PayActivation.ACTIVE).features());
         assertTrue(manager.get("FNB_REPORT").canUse());
         assertFalse(manager.get("FNB_REPORT").canManage(), "日结签核是 biz:finance，店长默认没有");

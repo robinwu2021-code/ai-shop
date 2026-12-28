@@ -87,14 +87,14 @@ let md=`# 餐饮系统代码结构与对象清单
 ## 二、项目与包结构
 
 \`\`\`text
-backend-plugins/shop-industry-food/
+backend-modules/shop-industry-food/
   pom.xml                       独立reactor；沿组织父POM及版本管理
   food-api/                     Service接口、dto及餐饮专有spi；原包名不变
   food-core/                    service/impl、entity、mapper、policy、job、config；仅内部入口
   food-web/                     餐饮三端Controller与接入装配；可复用jar，不是独立进程
   food-channel/                 既有SPI协议客户端；无业务规则
   food-server/                  独立业务运行；只暴露/internal/food/**，不签发用户token
-backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/
+backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/
   mp/                           C端；原CONSUMER realm
   biz/                          B端；原MERCHANT realm和BizContext
   ops/                          平台运营端；原OPERATOR及数据域

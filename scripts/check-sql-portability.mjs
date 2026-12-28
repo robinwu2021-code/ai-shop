@@ -1,29 +1,19 @@
 #!/usr/bin/env node
 /**
- * SQL 可移植性闸门：**新写的 SQL 必须在 MariaDB 与 MySQL 8 上都能跑。**
- *
- * 立这道闸的背景：2026-08-28 拍板「将来一定会切到 MySQL」。而当时一审计，
- * 160 张表**全部**是 `utf8mb4_uca1400_ai_ci` —— 那是 MariaDB 11.4+ 独有的排序规则，
- * MySQL 上一张表都建不起来。再加上 12 个文件用了 MariaDB 独有的
- * `CREATE INDEX IF NOT EXISTS` / `ADD COLUMN IF NOT EXISTS`。
- *
- * ⚠️ **已应用的迁移是只读的**（改一个字符 Flyway checksum 就对不上，线上起不来）。
- * 所以这道闸**不是**用来修历史的，是用来**止血**的：历史全部进基线，只准变短。
- * 历史那部分怎么收尾见 `docs/technical/design/数据库可移植性-MariaDB到MySQL.md`。
- *
- * 判据两个方向都查：
- *   · MariaDB 独有 → 切 MySQL 那天会炸
- *   · MySQL 独有   → 今天就炸（我们现在跑的是 MariaDB）
+ * SQL 可移植性闸门。原始报告保留两种方言的全部命中，历史基线只准缩减。
+ * --check 还必须逐字节核对冻结迁移，在临时 MySQL 9 实例验证实际结果。
+ * 任何额外命中、缺失、校验失败或不可用的 MySQL 9 都会阻断检查。
  *
  * 用法：node scripts/check-sql-portability.mjs [--check]
  */
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { verifyFrozenMigrations } from "./lib/frozen-migrations.mjs";
 import { maskSqlNoise } from "./lib/sql-mask.mjs";
 
 const ROOT = join(fileURLToPath(import.meta.url), "../..");
-export const SCAN_ROOTS = Object.freeze(["backend", "backend-plugins/shop-industry-beauty", "backend-plugins/shop-commerce-integration"]);
+export const SCAN_ROOTS = Object.freeze(["backend", "backend-modules/shop-industry-beauty", "backend-modules/shop-commerce-integration"]);
 
 /**
  * 每条规则要能**指出替代写法** —— 只说「不许用」的闸门，人会绕过去而不是改对。
@@ -143,7 +133,7 @@ function targets(root, scanRoots) {
     }
   }
   for (const dir of scanRoots) {
-    if (existsSync(join(root, dir))) walk(join(root, dir));
+    walk(join(root, dir));
   }
   return out;
 }
@@ -246,9 +236,8 @@ export function scanSqlPortability(root, scanRoots = SCAN_ROOTS) {
   return { hits, fresh, stale, knownCount: known.size };
 }
 
-function main() {
+async function main() {
   const { hits, fresh, stale, knownCount } = scanSqlPortability(ROOT);
-  const freshKeys = new Set(fresh.map((h) => `${h.file}\t${h.id}`));
   const byFile = new Map();
   for (const h of hits) {
     if (!byFile.has(h.file)) byFile.set(h.file, []);
@@ -271,18 +260,23 @@ function main() {
   }
 
   const check = process.argv.includes("--check");
-  if (check && fresh.length) {
-    console.error(`\n✗ ${freshKeys.size} 个文件用了只有一边认的 SQL。`);
-    console.error("  我们已经拍板将来切 MySQL，所以新写的 SQL 两边都要能跑。");
-    console.error("  确实非用不可（比如为了修历史）就登记进 backend/known-sql-dialect.txt 并写明为什么。");
-    process.exit(1);
-  }
   if (check && stale.length) {
     console.error(`\n✗ 基线里有 ${stale.length} 条已经不再命中了，删掉它。`);
     console.error("  留着的话那个文件将来把方言写回去也不会有人发现 —— 名单上的是免检的。");
     process.exit(1);
   }
+  // 完整工程即使没有命中也要核验，防止删掉冻结文件或给它们登记基线。
+  if (check && (fresh.length || existsSync(join(ROOT, "backend/pom.xml")))) {
+    try {
+      await verifyFrozenMigrations(ROOT, fresh);
+      console.log("\n✓ 3 份冻结迁移已通过 SHA-256 与隔离 MySQL 9 执行校验，无其他新增方言依赖");
+    } catch (error) {
+      console.error("\n✗ SQL 方言检查失败", error.message);
+      process.exitCode = 1;
+    }
+    return;
+  }
   if (!fresh.length && !stale.length) console.log("\n✓ 没有新增的方言依赖");
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

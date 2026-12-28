@@ -64,7 +64,7 @@ public final class IndustryChannelOrderServiceImpl implements IndustryChannelOrd
     private final GoodsQueryPort goods;
     private final PaymentMapper orders;
     private final StoreOrderMapper subOrders;
-    private final boolean enabled;
+    private final boolean admitNewReceivables;
 
     public IndustryChannelOrderServiceImpl(
             IndustryChannelOrderStore store,
@@ -78,7 +78,7 @@ public final class IndustryChannelOrderServiceImpl implements IndustryChannelOrd
             GoodsQueryPort goods,
             PaymentMapper orders,
             StoreOrderMapper subOrders,
-            @Value("${shop.trade.channel.enabled:false}") boolean enabled) {
+            @Value("${shop.trade.channel.enabled:false}") boolean admitNewReceivables) {
         this.store = store;
         this.stock = stock;
         this.committer = committer;
@@ -90,7 +90,7 @@ public final class IndustryChannelOrderServiceImpl implements IndustryChannelOrd
         this.goods = goods;
         this.orders = orders;
         this.subOrders = subOrders;
-        this.enabled = enabled;
+        this.admitNewReceivables = admitNewReceivables;
     }
 
     @Override
@@ -100,7 +100,7 @@ public final class IndustryChannelOrderServiceImpl implements IndustryChannelOrd
         if (cancelled != null) return cancelled;
         var original = store.query(() -> store.find(ref, false));
         if (original != null && terminal(original)) return view(ref, original);
-        require(enabled);
+        require(admitNewReceivables);
         var source = source(ref);
         var facts = source.capture(ref);
         IndustryChannelOrderFacts.validate(ref, facts, store.clock);
@@ -135,7 +135,7 @@ public final class IndustryChannelOrderServiceImpl implements IndustryChannelOrd
         var row = store.query(() -> store.find(ref, false));
         if (row == null) return null;
         if (terminal(row)) return view(ref, row);
-        if (!enabled) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+        if (!admitNewReceivables) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
         // A positive readiness response must refresh original source and original stock facts.
         return prepare(ref);
     }
@@ -145,7 +145,7 @@ public final class IndustryChannelOrderServiceImpl implements IndustryChannelOrd
         IndustryChannelOrderFacts.reference(ref);
         var original = store.query(() -> store.required(ref, false));
         if ("ACCEPTED".equals(original.getStatus())) return committer.accepted(original, ref);
-        require(enabled);
+        require(admitNewReceivables);
         var source = source(ref);
         var facts = source.capture(ref);
         IndustryChannelOrderFacts.validate(ref, facts, store.clock);

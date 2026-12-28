@@ -61,7 +61,7 @@ root已经方向批准纯记账/evidence/实际account/兼容allowed/canonical/�
 * media owner模型/上传/签名读/实际delete调用点/scan/purge/reconcile；门店策略/权限常量与三语/mock/生成器输出路径。
 * managed projector各可达Port的真实所有实现/条件装配与下游Mapper；BaseEntity/AuditMetaObjectHandler/无tenant查询事实。
 
-读取中出现过路径定位失败：误猜 `trade/order/service/impl/OrderServiceImpl.java`、`ProductPayModePort.java`、`marketing/service/impl/AttributionServiceImpl.java`、`trade/entitlement/EntitlementOrderUseService.java` 等，随后用rg定位真实路径；一次zsh未匹配mybatis/*.java glob，未执行对应read；一次误猜backend/shop-beauty迁移路径得到0，后rg定位backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty，实际7版本V1–V7。末次文档写入曾因heredoc非UTF8 SyntaxError未执行，改ASCII编码脚本重试；不是产品/业务RED。大输出偶有截断，关键合同/SQL/条件已定点复读。上述均非业务RED/compile失败，没有影响产品状态。真实测试名称 `PayTxManagerConventionTest`，不是配置注释里旧名CrossDomainTxConventionTest，候选命令已更正。
+读取中出现过路径定位失败：误猜 `trade/order/service/impl/OrderServiceImpl.java`、`ProductPayModePort.java`、`marketing/service/impl/AttributionServiceImpl.java`、`trade/entitlement/EntitlementOrderUseService.java` 等，随后用rg定位真实路径；一次zsh未匹配mybatis/*.java glob，未执行对应read；一次误猜backend/shop-beauty迁移路径得到0，后rg定位backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty，实际7版本V1–V7。末次文档写入曾因heredoc非UTF8 SyntaxError未执行，改ASCII编码脚本重试；不是产品/业务RED。大输出偶有截断，关键合同/SQL/条件已定点复读。上述均非业务RED/compile失败，没有影响产品状态。真实测试名称 `PayTxManagerConventionTest`，不是配置注释里旧名CrossDomainTxConventionTest，候选命令已更正。
 
 ## 5. 候选SQL与owned
 

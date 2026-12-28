@@ -1489,7 +1489,7 @@ curl "$API_BASE/biz/merchant/apply" \
 
 ## 8. 对接补充：可信岗位、当前 FREE 与权益（2026-11-04.1）
 
-本次跟进 Flutter 项目时补入四个已有接口，使机器合同完整覆盖本阶段29个操作。它们不是新增实现。无需调用不存在的 `/biz/auth/session`、`/biz/auth/market`，也不能伪造 actorKey、市场、币种或时区。
+本次补入四个已有接口，使机器合同完整覆盖本阶段29个操作。它们不是新增实现。无需调用不存在的 `/biz/auth/session`、`/biz/auth/market`，也不能伪造 actorKey、市场、币种或时区。
 
 选店后可并行读取岗位与商业汇总：`GET /biz/context` 给出服务端实际 `perms`；`GET /biz/stores/{storeNo}/context` 给出同一快照的实际订阅与端权益。两个 context 语义不同。无主体阶段先使用 profile、stores/mine 和建店流程。
 

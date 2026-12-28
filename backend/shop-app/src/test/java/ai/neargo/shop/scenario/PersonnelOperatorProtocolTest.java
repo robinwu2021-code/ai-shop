@@ -172,13 +172,12 @@ class PersonnelOperatorProtocolTest {
     }
 
     @Test
-    void embeddedDefaultDisabledOpsHaveOneOrNoProvider() {
+    void personnelProviderDoesNotDependOnIndustryModules() {
         // These are bean-assembly dependencies only; no permission/provider behavior is
         // substituted.
         var accessMapper = mock(MerchantMappers.OperatorAccessMapper.class);
         var links = mock(MerchantMappers.PersonnelAccountMapper.class);
-        for (String mode :
-                new String[] {"default-retail", "beauty-embedded", "beauty-disabled", "ops"}) {
+        for (String profile : new String[] {"api", "ops"}) {
             new ApplicationContextRunner()
                     .withUserConfiguration(PersonnelOperatorFactsPortImpl.class)
                     .withBean(
@@ -190,7 +189,7 @@ class PersonnelOperatorProtocolTest {
                             ai.neargo.shop.common.config.ModuleDataSources.PLATFORM_TX_MANAGER,
                             PlatformTransactionManager.class,
                             () -> mock(PlatformTransactionManager.class))
-                    .withPropertyValues("shop.beauty.enabled=" + mode.equals("beauty-embedded"))
+                    .withPropertyValues("spring.profiles.active=" + profile)
                     .run(
                             c -> {
                                 assertThat(c.getBeansOfType(PersonnelOperatorFactsPort.class))

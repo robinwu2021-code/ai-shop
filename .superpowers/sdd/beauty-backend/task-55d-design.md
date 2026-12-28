@@ -29,7 +29,7 @@
 
 ### 1.1 准确 DTO / Service
 
-位置均 `backend-plugins/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/`。
+位置均 `backend-modules/shop-industry-beauty/beauty-api/src/main/java/ai/neargo/shop/beauty/`。
 
 ```java
 // service.ReceptionService（新增，无HTTP接线）
@@ -276,7 +276,7 @@ finally：仅在仍归本次lease且outer未被用户推进/终态时，未终�
 - 严格升级：`BeautySchemaMigrationIT#migratesValidatesAndDoesNotRepeat+v6AssignmentUnitsUpgradeWithoutRewrite+v7AssignmentIndexDriftCannotPassValidation+validV5IdentityHistoryUpgradesWithoutRewrite+droppingV6GuardCannotPassValidation`（方法名v6AssignmentUnits...真实存在，内容是V6→V7容量份数升级，不改名伪造v1ToV7）。正式最终补全BeautySchemaMigrationIT整类以确认当前V1→V7/全部漂移面。
 - HOST既有：`BeautyReceptionIdentityIT#workOrderOpeningUsesRealCustomerAndGuestFacts+omittedGuestIdentityUsesCurrentOwnerAndScopedReceipt+realClaimUnknownRecoversImmutableReceiptUnderCurrentManagerWithoutOldProofOrImpersonation`；与新方法一起跑。
 - Wiring：`BeautyConditionalWiringTest`真实存在`workOrderWiringHasNoCycle`、disabled/default/invalid部署用例；新增reception Job api profile/无循环反例后跑整类。
-- 架构：BeautyArchitectureTest位于beauty-server的architecture包，`moduleGraphHasNoCycles`等扫插件模块；不是core/scenario的不存在类。后端BackendI18nParityTest与ConditionalBeanWiringTest在shop-app/arch；既有OpsPoints/V506/[beauty,store]欠账归60，不放宽棘轮。
+- 架构：BeautyArchitectureTest位于beauty-server的architecture包，`moduleGraphHasNoCycles`等扫业务模块；不是core/scenario的不存在类。后端BackendI18nParityTest与ConditionalBeanWiringTest在shop-app/arch；既有OpsPoints/V506/[beauty,store]欠账归60，不放宽棘轮。
 
 ### 8.2 实施后命令模板（现在不执行）
 
@@ -290,10 +290,10 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
 JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
   BEAUTY_TEST_DISK=1 BEAUTY_RECEPTION_TESTS='BeautyReceptionIdentityIT#walkInConsumesRealCustomerGuestAndScopedClaimReceipt' \
   node scripts/verify-member-guest-registration.mjs --beauty-reception
-# host前先离线install插件当前产物，不测旧.m2：
+# host前先离线install业务模块当前产物，不测旧.m2：
 JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
   mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 \
-  -f backend-plugins/shop-industry-beauty/pom.xml install -DskipTests
+  -f backend-modules/shop-industry-beauty/pom.xml install -DskipTests
 ```
 
 单UUID容器串行、pull never、随机localhost、TCP readiness、finally只清自有；不删他人/重启VM/改全局配置。现runner默认DISK64M没有512MiB gate，实施前采用同批明确只读preflight或给runner补默认gate，不能依赖旧low-memory 160MiB gate。日志完整放/tmp task55d专属目录并在report登记。最终必要plugin reactor含server架构/wiring、相关backend host与i18n；按变化跑SQL/生成/Java规则，不无关全backend反复重跑。无HTTP/BM04部署成功声明。

@@ -3,6 +3,7 @@
 // 这个 store 决定运营看到哪些菜单、哪些灰显，所以**它坏掉的样子**比它工作的样子更值得测：
 // 接口抖一下就把菜单全藏起来，用户看到的是「系统坏了」，而实际上只是一次超时。
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useAuth } from "@/lib/auth";
 import { isPointUnimplemented, useServerMenu } from "./server-menu";
 import type { MenuPoint } from "@/lib/types";
 
@@ -18,6 +19,23 @@ describe("服务端菜单 store", () => {
   beforeEach(() => {
     useServerMenu.getState().clear();
     vi.mocked(api.menu).mockReset();
+  });
+
+  it("切换版本后不恢复渠道权限，采购入口继续生效", async () => {
+    vi.mocked(api.menu).mockResolvedValue([
+      { functionCode: "F", name: "f", sort: 10, points: [
+        point({ href: "/old", permCode: "system:commerce:read" }),
+        point({ href: "/mall", permCode: "commerce:platform:read" }),
+      ] },
+    ] as never);
+    useAuth.setState({ businessModules: ["sales-channel"], perms: ["*"] });
+    await useServerMenu.getState().load();
+    expect(useServerMenu.getState().hrefSet.has("/old")).toBe(true);
+    useAuth.setState({ businessModules: [] });
+    expect(useServerMenu.getState().hrefSet.has("/old")).toBe(false);
+    await useServerMenu.getState().load();
+    expect([...useServerMenu.getState().hrefSet]).toEqual(["/mall"]);
+    useAuth.setState({ perms: [] });
   });
 
   it("★★ 按 href 建索引，ACTION 类型不进导航", async () => {

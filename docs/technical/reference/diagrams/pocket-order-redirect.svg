@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 1432" width="1380" height="1432" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="网页刷卡与 LINE Pay   ·   两条跳转路径"><title>网页刷卡与 LINE Pay   ·   两条跳转路径</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 1432" width="1380" height="1432" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="网页刷卡与 LINE Pay   ·   两条跳转路径">
+<desc>页面调用同一个 /pay，NearPay 按产品生成不同启动参数。LINE Pay 线上确认与 POS 扫顾客码分开。</desc><title>网页刷卡与 LINE Pay   ·   两条跳转路径</title>
 <rect x="0" y="0" width="1380" height="1432" rx="0" fill="#f5f8fc" stroke="none"/>
 <text x="34" y="47" text-anchor="start" font-size="30" font-weight="750" fill="#152e49" data-max="0">网页刷卡与 LINE Pay   ·   两条跳转路径</text>
 <text x="35" y="80" text-anchor="start" font-size="17" font-weight="500" fill="#50657b" data-max="1260">页面调用同一个 /pay，NearPay 按产品生成不同启动参数。LINE Pay 线上确认与 POS 扫顾客码分开。</text>

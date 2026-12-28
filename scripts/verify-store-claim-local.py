@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""N1 real Dart -> host Tomcat -> standalone PAY on disposable loopback MySQL9.
+"""N1 real client -> host Tomcat -> standalone PAY on disposable loopback MySQL9.
 
 Uses compiled test launchers. The fault proxy drops one real PAY commit response;
 restart preserves both databases, credentials and the original claim request.
 """
 import argparse
+from lib.client_acceptance import executable, verify_client
 import configparser
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -50,7 +51,8 @@ def free_port():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--app-root', type=Path, default=ROOT.parent / 'ai-shop-bapp')
+    parser.add_argument('--client-runner', type=executable, required=True,
+                        help='Local executable receiving SCENARIO READY_FILE')
     parser.add_argument('--near-pay-root', type=Path, default=ROOT.parent / 'near-pay')
     parser.add_argument('--mysql-config', type=Path, default=Path.home() / '.config/mysql9/client.cnf')
     args = parser.parse_args()
@@ -83,11 +85,10 @@ def main():
         'ALIGNMENT_INTERNAL_TOKEN': token, 'ALIGNMENT_PAY_INTERNAL_CREDENTIAL': credential,
         'N1_HOST_PORT': str(host_port), 'N1_HOST_READY_FILE': str(ready['host']),
         'N1_OWNER_PASSWORD': password, 'N1_INTERNAL_TOKEN': token, 'N1_PAY_CREDENTIAL': credential,
-        'BAPP_STORE_CLAIM_READY': str(ready['app']),
     })
     env.pop('N1_HOST_SCHEMA', None)
     result = {'status': 'FAIL', 'remoteAccess': False, 'vendorAccess': False,
-              'scope': 'real DB login, Tomcat, independent PAY, MySQL9, Dart production coordinator'}
+              'scope': 'real DB login, Tomcat, independent PAY, MySQL9, client production coordinator'}
     fault = {'armed': False, 'drops': 0, 'restarts': 0}
 
     def mysql(sql, schema=None):
@@ -237,14 +238,8 @@ def main():
         host['controlOrigin'] = proxy_origin
         ready['app'].write_text(json.dumps(host))
         ready['app'].chmod(0o600)
-        result['stage'] = 'dart-http'
-        with (output / 'flutter.log').open('w') as log:
-            run = subprocess.run([str(args.app_root / 'tooling/flutterw'), 'test', '--no-pub',
-                                  'test/integration/store_claim_aishop_runtime_test.dart', '--reporter=expanded'],
-                                 cwd=args.app_root / 'apps/merchant_app', env=env,
-                                 stdout=log, stderr=subprocess.STDOUT)
-        if run.returncode:
-            raise RuntimeError('Dart HTTP acceptance failed; inspect ' + str(output / 'flutter.log'))
+        result['stage'] = 'client-http'
+        verify_client(args.client_runner, 'store-claim', ready['app'], output / 'client-http.log')
         if fault['drops'] != 1 or fault['restarts'] != 1:
             raise RuntimeError('Actual commit-response loss and dual restart were not exercised')
         result['stage'] = 'projection-delivery'
@@ -288,7 +283,7 @@ def main():
         if host_rows != 'COMPLETED\t2' or pay_rows != 'COMMITTED\t2':
             raise RuntimeError('Both original claims must have durable terminal receipts')
         result.update(status='PASS', stage='complete', fault=fault, hostStates=host_rows, payStates=pay_rows)
-        print('PASS: real Dart/host/PAY claim and restart recovery; evidence:', output, flush=True)
+        print('PASS: real client/host/PAY claim and restart recovery; evidence:', output, flush=True)
     finally:
         stop('host'); stop('pay')
         proxy.shutdown(); proxy.server_close()

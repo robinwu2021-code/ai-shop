@@ -1050,7 +1050,7 @@
       "binding": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
           12
         ]
       ],
@@ -1058,7 +1058,7 @@
       "mapping": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
           12
         ]
       ],
@@ -1075,7 +1075,7 @@
       "binding": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
           10
         ]
       ],
@@ -1083,7 +1083,7 @@
       "mapping": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
           10
         ]
       ],
@@ -1100,7 +1100,7 @@
       "binding": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
           11
         ]
       ],
@@ -1108,7 +1108,7 @@
       "mapping": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
           11
         ]
       ],
@@ -1125,7 +1125,7 @@
       "binding": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
           3
         ]
       ],
@@ -1133,7 +1133,7 @@
       "mapping": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
           3
         ]
       ],
@@ -1550,7 +1550,7 @@
       "binding": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-food/food-server/src/main/resources/application.yml",
           12
         ]
       ],
@@ -1564,7 +1564,7 @@
       "mapping": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-food/food-server/src/main/resources/application.yml",
           12
         ]
       ],
@@ -1581,7 +1581,7 @@
       "binding": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-food/food-server/src/main/resources/application.yml",
           10
         ]
       ],
@@ -1595,7 +1595,7 @@
       "mapping": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-food/food-server/src/main/resources/application.yml",
           10
         ]
       ],
@@ -1612,7 +1612,7 @@
       "binding": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-food/food-server/src/main/resources/application.yml",
           11
         ]
       ],
@@ -1626,7 +1626,7 @@
       "mapping": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-food/food-server/src/main/resources/application.yml",
           11
         ]
       ],
@@ -1643,7 +1643,7 @@
       "binding": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-food/food-server/src/main/resources/application.yml",
           3
         ]
       ],
@@ -1651,7 +1651,7 @@
       "mapping": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-food/food-server/src/main/resources/application.yml",
           3
         ]
       ],
@@ -4728,7 +4728,7 @@
       "binding": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
           17
         ]
       ],
@@ -4736,12 +4736,12 @@
       "mapping": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/config/BeautyServerConfiguration.java",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/config/BeautyServerConfiguration.java",
           16
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
           17
         ]
       ],
@@ -5266,7 +5266,7 @@
       "binding": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-food/food-server/src/main/resources/application.yml",
           19
         ]
       ],
@@ -5274,92 +5274,92 @@
       "mapping": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodCatalogBindingAutoConfiguration.java",
+          "backend-modules/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodCatalogBindingAutoConfiguration.java",
           32
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodCatalogPricePolicyAutoConfiguration.java",
+          "backend-modules/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodCatalogPricePolicyAutoConfiguration.java",
           40
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodCatalogSourceAutoConfiguration.java",
+          "backend-modules/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodCatalogSourceAutoConfiguration.java",
           39
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodChannelFulfillmentBridgeAutoConfiguration.java",
+          "backend-modules/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodChannelFulfillmentBridgeAutoConfiguration.java",
           14
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodChannelOrderBridgeAutoConfiguration.java",
+          "backend-modules/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodChannelOrderBridgeAutoConfiguration.java",
           20
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodChannelSourceFactsAutoConfiguration.java",
+          "backend-modules/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodChannelSourceFactsAutoConfiguration.java",
           33
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodSourceValidationAutoConfiguration.java",
+          "backend-modules/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodSourceValidationAutoConfiguration.java",
           18
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodSourceWithdrawalAutoConfiguration.java",
+          "backend-modules/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodSourceWithdrawalAutoConfiguration.java",
           15
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodStoreBusinessAvailabilityAutoConfiguration.java",
+          "backend-modules/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodStoreBusinessAvailabilityAutoConfiguration.java",
           25
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/config/FoodChannelFulfillmentAutoConfiguration.java",
+          "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/config/FoodChannelFulfillmentAutoConfiguration.java",
           24
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/config/FoodChannelFulfillmentSignalAutoConfiguration.java",
+          "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/config/FoodChannelFulfillmentSignalAutoConfiguration.java",
           25
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/config/FoodChannelOrderAutoConfiguration.java",
+          "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/config/FoodChannelOrderAutoConfiguration.java",
           48
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/config/FoodMenuWithdrawalAutoConfiguration.java",
+          "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/config/FoodMenuWithdrawalAutoConfiguration.java",
           23
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/config/FoodOfflineDraftAutoConfiguration.java",
+          "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/config/FoodOfflineDraftAutoConfiguration.java",
           29
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/config/FoodServiceEntitlementAutoConfiguration.java",
+          "backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/config/FoodServiceEntitlementAutoConfiguration.java",
           37
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/api/InternalBottleCustodyController.java",
+          "backend-modules/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/api/InternalBottleCustodyController.java",
           19
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-food/food-server/src/main/resources/application.yml",
           19
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/config/FoodOfflineDraftWebAutoConfiguration.java",
+          "backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/config/FoodOfflineDraftWebAutoConfiguration.java",
           15
         ]
       ],
@@ -5376,7 +5376,7 @@
       "binding": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-food/food-server/src/main/resources/application.yml",
           23
         ]
       ],
@@ -5395,77 +5395,77 @@
       "mapping": [
         [
           "ai-shop",
-          "backend-plugins/shop-commerce-integration/commerce-channel/src/main/java/ai/neargo/shop/commerce/channel/CommerceFoodFulfillmentClientAutoConfiguration.java",
+          "backend-modules/shop-commerce-integration/commerce-channel/src/main/java/ai/neargo/shop/commerce/channel/CommerceFoodFulfillmentClientAutoConfiguration.java",
           33
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-commerce-integration/commerce-channel/src/main/java/ai/neargo/shop/commerce/channel/CommerceFoodOrderClientAutoConfiguration.java",
+          "backend-modules/shop-commerce-integration/commerce-channel/src/main/java/ai/neargo/shop/commerce/channel/CommerceFoodOrderClientAutoConfiguration.java",
           30
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-commerce-integration/commerce-channel/src/main/java/ai/neargo/shop/commerce/channel/CommerceFoodOrderClientAutoConfiguration.java",
+          "backend-modules/shop-commerce-integration/commerce-channel/src/main/java/ai/neargo/shop/commerce/channel/CommerceFoodOrderClientAutoConfiguration.java",
           41
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-commerce-integration/commerce-channel/src/main/java/ai/neargo/shop/commerce/channel/CommerceFoodSourceClientAutoConfiguration.java",
+          "backend-modules/shop-commerce-integration/commerce-channel/src/main/java/ai/neargo/shop/commerce/channel/CommerceFoodSourceClientAutoConfiguration.java",
           35
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-commerce-integration/commerce-channel/src/main/java/ai/neargo/shop/commerce/channel/CommerceFoodSourceClientAutoConfiguration.java",
+          "backend-modules/shop-commerce-integration/commerce-channel/src/main/java/ai/neargo/shop/commerce/channel/CommerceFoodSourceClientAutoConfiguration.java",
           46
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-commerce-integration/commerce-channel/src/main/java/ai/neargo/shop/commerce/channel/CommerceFoodWithdrawalClientAutoConfiguration.java",
+          "backend-modules/shop-commerce-integration/commerce-channel/src/main/java/ai/neargo/shop/commerce/channel/CommerceFoodWithdrawalClientAutoConfiguration.java",
           34
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-commerce-integration/commerce-channel/src/main/java/ai/neargo/shop/commerce/channel/CommerceFulfillmentTriggerClientAutoConfiguration.java",
+          "backend-modules/shop-commerce-integration/commerce-channel/src/main/java/ai/neargo/shop/commerce/channel/CommerceFulfillmentTriggerClientAutoConfiguration.java",
           32
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-commerce-integration/commerce-channel/src/main/java/ai/neargo/shop/commerce/channel/CommerceStoreBusinessAvailabilityClientAutoConfiguration.java",
+          "backend-modules/shop-commerce-integration/commerce-channel/src/main/java/ai/neargo/shop/commerce/channel/CommerceStoreBusinessAvailabilityClientAutoConfiguration.java",
           37
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/config/CommerceFulfillmentTriggerWebAutoConfiguration.java",
+          "backend-modules/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/config/CommerceFulfillmentTriggerWebAutoConfiguration.java",
           28
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodCatalogInternalAutoConfiguration.java",
+          "backend-modules/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodCatalogInternalAutoConfiguration.java",
           43
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodFulfillmentSignalClientAutoConfiguration.java",
+          "backend-modules/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodFulfillmentSignalClientAutoConfiguration.java",
           35
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/config/FoodInternalSecurityConfiguration.java",
+          "backend-modules/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/config/FoodInternalSecurityConfiguration.java",
           29
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-food/food-server/src/main/resources/application.yml",
           23
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/FoodScopeSigningConfiguration.java",
+          "backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/FoodScopeSigningConfiguration.java",
           25
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/FoodScopeSigningInterceptor.java",
+          "backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/FoodScopeSigningInterceptor.java",
           51
         ]
       ],
@@ -5482,7 +5482,7 @@
       "binding": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-food/food-server/src/main/resources/application.yml",
           24
         ]
       ],
@@ -5490,22 +5490,22 @@
       "mapping": [
         [
           "ai-shop",
-          "backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/config/CommerceFulfillmentTriggerWebAutoConfiguration.java",
+          "backend-modules/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/config/CommerceFulfillmentTriggerWebAutoConfiguration.java",
           29
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodCatalogInternalAutoConfiguration.java",
+          "backend-modules/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodCatalogInternalAutoConfiguration.java",
           44
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/config/FoodInternalSecurityConfiguration.java",
+          "backend-modules/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/config/FoodInternalSecurityConfiguration.java",
           30
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-food/food-server/src/main/resources/application.yml",
           24
         ]
       ],
@@ -5552,12 +5552,12 @@
       "binding": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
           20
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-food/food-server/src/main/resources/application.yml",
           32
         ],
         [
@@ -5581,12 +5581,12 @@
       "mapping": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/resources/application.yml",
           20
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/resources/application.yml",
+          "backend-modules/shop-industry-food/food-server/src/main/resources/application.yml",
           32
         ],
         [
@@ -5908,37 +5908,37 @@
       "mapping": [
         [
           "ai-shop",
-          "backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/job/CommerceRecoveryJob.java",
+          "backend-modules/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/job/CommerceRecoveryJob.java",
           14
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySourceConfiguration.java",
+          "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySourceConfiguration.java",
           257
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySourceConfiguration.java",
+          "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautySourceConfiguration.java",
           264
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/BeautyJobHandlerEndpoint.java",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/BeautyJobHandlerEndpoint.java",
           16
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/config/BeautyJobTargetConfiguration.java",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/config/BeautyJobTargetConfiguration.java",
           14
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/job/DiningTransactionRecoveryJob.java",
+          "backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/job/DiningTransactionRecoveryJob.java",
           12
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/job/FoodMaintenanceJobs.java",
+          "backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/job/FoodMaintenanceJobs.java",
           21
         ],
         [
@@ -6383,7 +6383,7 @@
       "mapping": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/BeautyJobHandlerEndpoint.java",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/BeautyJobHandlerEndpoint.java",
           19
         ],
         [
@@ -7811,7 +7811,7 @@
       "mapping": [
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyWriteGuardConfiguration.java",
+          "backend-modules/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty/config/BeautyWriteGuardConfiguration.java",
           55
         ],
         [
@@ -9234,217 +9234,217 @@
       "mapping": [
         [
           "ai-shop",
-          "backend-plugins/shop-commerce-integration/commerce-server/src/main/java/ai/neargo/shop/commerce/server/config/CommerceInternalSecurityConfiguration.java",
+          "backend-modules/shop-commerce-integration/commerce-server/src/main/java/ai/neargo/shop/commerce/server/config/CommerceInternalSecurityConfiguration.java",
           24
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/internal/InternalChannelCatalogAuthorityController.java",
+          "backend-modules/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/internal/InternalChannelCatalogAuthorityController.java",
           35
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/internal/InternalChannelOrderSourceEvidenceController.java",
+          "backend-modules/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/internal/InternalChannelOrderSourceEvidenceController.java",
           25
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/internal/InternalSourceNoticeController.java",
+          "backend-modules/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/internal/InternalSourceNoticeController.java",
           25
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/internal/InternalTaxSourceNoticeController.java",
+          "backend-modules/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/api/internal/InternalTaxSourceNoticeController.java",
           30
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/config/CommerceCertificateCaptureWebAutoConfiguration.java",
+          "backend-modules/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/config/CommerceCertificateCaptureWebAutoConfiguration.java",
           24
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/config/CommerceExternalCertificateEvidenceWebAutoConfiguration.java",
+          "backend-modules/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/config/CommerceExternalCertificateEvidenceWebAutoConfiguration.java",
           21
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/config/CommerceFulfillmentTriggerWebAutoConfiguration.java",
+          "backend-modules/shop-commerce-integration/commerce-web/src/main/java/ai/neargo/shop/commerce/config/CommerceFulfillmentTriggerWebAutoConfiguration.java",
           27
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyChannelAutoConfiguration.java",
+          "backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyChannelAutoConfiguration.java",
           132
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyCheckoutClientConfiguration.java",
+          "backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyCheckoutClientConfiguration.java",
           36
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyCheckoutClientConfiguration.java",
+          "backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyCheckoutClientConfiguration.java",
           46
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyCheckoutClientConfiguration.java",
+          "backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyCheckoutClientConfiguration.java",
           59
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyCheckoutClientConfiguration.java",
+          "backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyCheckoutClientConfiguration.java",
           68
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyMerchantClientConfiguration.java",
+          "backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyMerchantClientConfiguration.java",
           44
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyMerchantClientConfiguration.java",
+          "backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyMerchantClientConfiguration.java",
           98
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyMerchantClientConfiguration.java",
+          "backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/config/BeautyMerchantClientConfiguration.java",
           110
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyBookingController.java",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyBookingController.java",
           36
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyCatalogController.java",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyCatalogController.java",
           23
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyDefinitionController.java",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyDefinitionController.java",
           27
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyExecutionSourceController.java",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyExecutionSourceController.java",
           32
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyGuestController.java",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyGuestController.java",
           31
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyOperationController.java",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyOperationController.java",
           34
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyPolicyController.java",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyPolicyController.java",
           27
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyReceptionController.java",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyReceptionController.java",
           33
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautySourceController.java",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautySourceController.java",
           28
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautySubmissionController.java",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautySubmissionController.java",
           31
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyTaskPreparationController.java",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyTaskPreparationController.java",
           35
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyTraceController.java",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyTraceController.java",
           31
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyWorkOrderController.java",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/api/InternalBeautyWorkOrderController.java",
           36
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/config/BeautyInternalSecurityConfiguration.java",
+          "backend-modules/shop-industry-beauty/beauty-server/src/main/java/ai/neargo/shop/beauty/server/config/BeautyInternalSecurityConfiguration.java",
           23
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodCatalogInternalAutoConfiguration.java",
+          "backend-modules/shop-industry-food/food-commerce/src/main/java/ai/neargo/shop/food/commerce/config/FoodCatalogInternalAutoConfiguration.java",
           42
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/api/InternalBottleCustodyController.java",
+          "backend-modules/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/api/InternalBottleCustodyController.java",
           26
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/api/InternalDiningDeliveryController.java",
+          "backend-modules/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/api/InternalDiningDeliveryController.java",
           31
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/api/InternalDiningIdentityController.java",
+          "backend-modules/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/api/InternalDiningIdentityController.java",
           31
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/api/InternalFoodKdsController.java",
+          "backend-modules/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/api/InternalFoodKdsController.java",
           31
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/api/InternalFoodPrintController.java",
+          "backend-modules/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/api/InternalFoodPrintController.java",
           24
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/api/InternalFoodStationRuntimeController.java",
+          "backend-modules/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/api/InternalFoodStationRuntimeController.java",
           32
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/api/InternalFoodSupportController.java",
+          "backend-modules/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/api/InternalFoodSupportController.java",
           29
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/api/InternalOfflineDraftController.java",
+          "backend-modules/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/api/InternalOfflineDraftController.java",
           29
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/config/FoodInternalSecurityConfiguration.java",
+          "backend-modules/shop-industry-food/food-server/src/main/java/ai/neargo/shop/food/server/config/FoodInternalSecurityConfiguration.java",
           28
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-retail-commerce/src/main/java/ai/neargo/shop/retail/commerce/config/RetailChannelOrderInternalAutoConfiguration.java",
+          "backend-modules/shop-retail-commerce/src/main/java/ai/neargo/shop/retail/commerce/config/RetailChannelOrderInternalAutoConfiguration.java",
           36
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-retail-commerce/src/main/java/ai/neargo/shop/retail/commerce/config/RetailCommerceInternalAutoConfiguration.java",
+          "backend-modules/shop-retail-commerce/src/main/java/ai/neargo/shop/retail/commerce/config/RetailCommerceInternalAutoConfiguration.java",
           26
         ],
         [
           "ai-shop",
-          "backend-plugins/shop-retail-commerce/src/main/java/ai/neargo/shop/retail/commerce/config/RetailStoreBusinessAvailabilityInternalAutoConfiguration.java",
+          "backend-modules/shop-retail-commerce/src/main/java/ai/neargo/shop/retail/commerce/config/RetailStoreBusinessAvailabilityInternalAutoConfiguration.java",
           33
         ],
         [

@@ -31,8 +31,8 @@ All paths below are relative to the sole worktree. Delta counts compare the save
 
 | Source path | C01 delta | Final SHA256 |
 |---|---:|---|
-| `backend-plugins/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPort.java` | +22 / -7 | `f01c2194eedbddfe7924b101222e992724d7c65b21b0f9c3c5861a6e0aac07b1` |
-| `backend-plugins/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPortTest.java` | +287 / -0 | `36d7c6b30405a1b30c388b76a1089d28fe3409ae5256a1d283a3332c55915ffc` |
+| `backend-modules/shop-industry-beauty/beauty-channel/src/main/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPort.java` | +22 / -7 | `f01c2194eedbddfe7924b101222e992724d7c65b21b0f9c3c5861a6e0aac07b1` |
+| `backend-modules/shop-industry-beauty/beauty-channel/src/test/java/ai/neargo/shop/beauty/port/RemoteManualServiceAdmissionPortTest.java` | +287 / -0 | `36d7c6b30405a1b30c388b76a1089d28fe3409ae5256a1d283a3332c55915ffc` |
 | `backend/shop-app/src/test/java/ai/neargo/shop/scenario/ManualSourceBindingIT.java` | +4 / -2 | `058cd57591026580e7bc7dc906b4f0f7b17613006c7fdf61f7854ca907875bfc` |
 
 Native test changes are exactly the two original overlong literal lines (baseline 307: 128 columns; 311: 127 columns). Each is split into Java compile-time concatenation, preserving every SQL character, including spaces and the trigger prefix's final space. No native test semantics or other formatting changed.

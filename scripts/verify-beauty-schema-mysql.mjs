@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {renderBeautySchema} from './lib/beauty-schema-sql.mjs';
 const design = JSON.parse(readFileSync(new URL('../docs/technical/design/schema/beauty-database-design.json', import.meta.url)));
-const migration = readFileSync(new URL('../backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V1__beauty_p1_tables.sql', import.meta.url), 'utf8');
+const migration = readFileSync(new URL('../backend-modules/shop-industry-beauty/beauty-core/src/main/resources/db/industry/beauty/V1__beauty_p1_tables.sql', import.meta.url), 'utf8');
 assert.equal(migration, renderBeautySchema(design));
 const name = 'codex-beauty-schema-' + randomUUID();
 const docker = args => execFileSync('docker', args, {encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe']}).trim();

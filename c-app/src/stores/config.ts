@@ -6,6 +6,7 @@
 //
 // 现在有一条开关真的需要它：`merchant.apply.mp-visible`（小程序显不显示入驻入口）——
 // 那是一条会影响审核的入口，被驳回时要能**立刻关掉止血**，而不是等一个新版本。
+import { allowsLink, businessModules } from "@shared/business-modules";
 import { defineStore } from "pinia";
 import { api } from "@/api";
 import { wxKfConfigured } from "@shared/ports";
@@ -37,9 +38,12 @@ export const useConfigStore = defineStore("config", {
      */
     customerService: { corpId: "", url: "" },
     loaded: false,
+    revision: 0,
+    businessModules: [] as string[],
   }),
 
   getters: {
+    allowsLink: (s) => (url: string) => allowsLink(s.businessModules, url),
     /**
      * 开关取值。**拿不到配置时按 `def` 走** ——
      * 一次网络抖动不该把功能悄悄关掉，也不该把该藏的东西放出来：
@@ -55,17 +59,15 @@ export const useConfigStore = defineStore("config", {
   },
 
   actions: {
-    /**
-     * 冷启动拉一次。**失败不抛** —— 配置是锦上添花，不能让它把启动挡住。
-     *
-     * <p>只拉一次：这份配置在一次会话里不会变，而 App 的进程比一次页面加载活得久
-     * （`ensure*` 那类「拉过没有」的判断在 App 上等于整段会话都用同一份）。
-     * 运营改了开关要下一次冷启动才生效 —— 这是可接受的：止血的量级是分钟，不是秒。
-     */
-    async load() {
-      if (this.loaded) return;
+    /** 冷启动和回到前台时刷新。旧请求不能覆盖新版本的交付范围。 */
+    async load(refresh = false) {
+      if (this.loaded && !refresh) return;
+      const revision = ++this.revision;
+      this.businessModules = [];
       try {
         const c = await api.bootstrapConfig();
+        if (revision !== this.revision) return;
+        this.businessModules = businessModules(c?.businessModules);
         this.features = c?.features ?? {};
         this.merchantApp = {
           android: c?.merchantApp?.android ?? "",

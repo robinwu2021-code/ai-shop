@@ -56,11 +56,11 @@ embedded 和真正 standalone 均实际证明：
 | 命令（Maven 公共选项同上） | 结果 | 日志 |
 |---|---|---|
 | `bash scripts/build-beauty-bm03-artifacts.sh` | 共享 install、beauty install、四形态和 worker 构建通过；每形态先复制再覆盖 target | `/tmp/task53-artifact-build.log`、`/tmp/beauty-bm03-artifacts/*build.log`、shared.log、beauty.log |
-| `mvn -f backend-plugins/shop-industry-beauty/pom.xml -pl beauty-server -am package -Dtest=BeautyJobTargetTest,BookingServerWiringTest -Dsurefire.failIfNoSpecifiedTests=false` | 最终 SERVER 5/5；随后复制最终 server.jar、刷新 SHA | `/tmp/task53-job-final.log` |
+| `mvn -f backend-modules/shop-industry-beauty/pom.xml -pl beauty-server -am package -Dtest=BeautyJobTargetTest,BookingServerWiringTest -Dsurefire.failIfNoSpecifiedTests=false` | 最终 SERVER 5/5；随后复制最终 server.jar、刷新 SHA | `/tmp/task53-job-final.log` |
 | `BEAUTY_BM03_EVIDENCE_DIR=/tmp/beauty-bm03-final node scripts/verify-beauty-bm03-deployment.mjs` | BM03_RUNTIME_CASES_PASSED，退出0 | `/tmp/task53-runtime-final.log`、`/tmp/beauty-bm03-final/` |
-| `mvn -f backend-plugins/shop-industry-beauty/pom.xml test` | 96测试，0失败/错误/跳过；含协议、架构、装配，不含 gated native IT | `/tmp/task53-beauty-reactor.log` |
+| `mvn -f backend-modules/shop-industry-beauty/pom.xml test` | 96测试，0失败/错误/跳过；含协议、架构、装配，不含 gated native IT | `/tmp/task53-beauty-reactor.log` |
 | `mvn -f backend/pom.xml -pl shop-app -am test -Dtest=JobHandlerEndpointTest,JobTargetProfileTest,BeautyEmbeddedWiringTest,FoodEmbeddedWiringTest -Dsurefire.failIfNoSpecifiedTests=false` | 30发现，27执行通过，3形态条件跳过 | `/tmp/task53-platform-final2.log` |
-| `mvn -f backend-plugins/shop-industry-food/pom.xml test` | 104发现，88执行通过，16 native/形态条件跳过 | `/tmp/task53-food-reactor.log` |
+| `mvn -f backend-modules/shop-industry-food/pom.xml test` | 104发现，88执行通过，16 native/形态条件跳过 | `/tmp/task53-food-reactor.log` |
 | `node scripts/verify-beauty-persistence.mjs --appointment-migrations-only` | 17/17：Schema14 + ResourceIntent3，正式版本/严格manifest/支持升级 | `/tmp/task53-native-migrations.log` |
 | `node scripts/verify-beauty-persistence.mjs --appointment-business-only` | 16/16 native业务；外部owner受控fixture，独立于真实部署证明 | `/tmp/task53-native-business.log` |
 | `node scripts/verify-resource-booking-persistence.mjs` | 50/50：Persistence17 + Execution33；同技师并发不超卖、跨店bucket、未知保护、持久拒绝/过期 | `/tmp/task53-native-owner.log` |

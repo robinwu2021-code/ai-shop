@@ -49,7 +49,7 @@ table.checks.forEach((check, index) => {
 const sql = '-- Beauty source observation watermark. V1-V7 remain frozen.\n\nCREATE TABLE '
   + id(table.name) + ' (\n    ' + parts.join(',\n    ')
   + '\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;\n';
-const file = fileURLToPath(new URL('../backend-plugins/shop-industry-beauty/beauty-core/src/main/resources/'
+const file = fileURLToPath(new URL('../backend-modules/shop-industry-beauty/beauty-core/src/main/resources/'
   + 'db/industry/beauty/V8__beauty_source_observation.sql', import.meta.url));
 if (process.argv.includes('--check')) {
   if (fs.readFileSync(file, 'utf8') !== sql) throw new Error('Frozen V8 drift');

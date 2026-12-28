@@ -5,7 +5,7 @@
 
 ## §0 目标与约束
 
-餐饮作为独立Java reactor整体构建、发布版本和交付，Controller归餐饮自身。当前保留同仓`backend-plugins/shop-industry-food`目录，不另建Git仓库、不复制零售源码；独立构建依靠已安装或受控仓库中的平台构件。
+餐饮作为独立Java reactor整体构建、发布版本和交付，Controller归餐饮自身。当前保留同仓`backend-modules/shop-industry-food`目录，不另建Git仓库、不复制零售源码；独立构建依靠已安装或受控仓库中的平台构件。
 
 兼容优先：Java21、Boot4和依赖版本沿平台父POM；Java包名保持`ai.neargo.shop.food`，业务号/实体/信封/错误码/权限沿原体系；商品订单和fnb同库，独立PAY/INVENTORY经权威合同接入。
 
@@ -64,7 +64,7 @@
 
 ### 2.2 Java包与类放在哪里
 
-设项目根为`backend-plugins/shop-industry-food`；下列模块路径均从该根开始。物理module变化不进入Java包名。
+设项目根为`backend-modules/shop-industry-food`；下列模块路径均从该根开始。物理module变化不进入Java包名。
 
 | 模块 | Java包 | 内容及例子 |
 |---|---|---|
@@ -157,20 +157,20 @@ food-web即使引food-channel，也不能自动激活全部远程商品/门店Po
 | 资源 | 所属模块/位置 | 规则 |
 |---|---|---|
 | 业务自动装配imports | food-core/src/main/resources/META-INF/spring/…AutoConfiguration.imports | 注册FoodAutoConfiguration；不把所有包盲目扫描进去 |
-| Web自动装配imports | food-web/src/main/resources/META-INF/spring/…AutoConfiguration.imports | 注册FoodWebAutoConfiguration，enabled+api/ops选择入口；默认不开用户认证副本 |
+| Web自动装配imports | food-web/src/main/resources/META-INF/spring/…AutoConfiguration.imports | 注册FoodWebAutoConfiguration，api/ops选择入口；默认不开用户认证副本 |
 | 餐饮迁移目标目录 | food-core/src/main/resources/db/industry/food/ | 仅fnb范围、独立fnb_flyway_history，与core默认db/migration分开 |
 | 启动与示例配置 | food-server/src/main/resources/application.yml及受控profile | spring.datasource、内部服务地址/密钥走现有配置；不打包明文凭据 |
 | 参数/协议/实体测试夹具 | 对应模块src/test/resources | 不混入生产jar，不以H2证明锁/JSON/真实DDL正确 |
 | 权限/错误码/三语 | 平台现有唯一登记入口 | 不在food另造同名权限词典；随首个相关API切片登记 |
 
-**迁移资源归属（NEXT-04已实施）：** 唯一冻结文件已原字节移至`backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql`。生成器、校验器、设计元数据及活动链接已对齐；无跨宿主目录资源打包。classpath位置、文件名、字节、checksum与fnb历史保持不变；禁止留第二份V1或移入默认db/migration。真实应用库的Flyway.validate仍属于NEXT-05，当前独立服务保持未就绪。
+**迁移资源归属（NEXT-04已实施）：** 唯一冻结文件已原字节移至`backend-modules/shop-industry-food/food-core/src/main/resources/db/industry/food/V1__food_business_tables.sql`。生成器、校验器、设计元数据及活动链接已对齐；无跨宿主目录资源打包。classpath位置、文件名、字节、checksum与fnb历史保持不变；禁止留第二份V1或移入默认db/migration。真实应用库的Flyway.validate仍属于NEXT-05，当前独立服务保持未就绪。
 
 移动前后比对SHA-256与Flyway校验，验证新包唯一资源；已有数据库validate通过，不重复应用V1。不自动repair历史。新增列/表仍追加餐饮V2+迁移。此次仅设计该移动，未搬文件、未更改SQL、未连接数据库；当前脚本继续指向真实旧路径，不能提前声称已独立打包。
 
 ### 2.7 首批实际创建范围
 
 1. **工程骨架：** 聚合POM、五子POM、父版本/编译/打包规则及依赖架构测试；不生成全部空业务类。
-2. **条件装配：** FoodAutoConfiguration、FoodWebAutoConfiguration、独立FoodApplication、enabled/deployment属性和唯一适配检查；Web装配不依赖food-core配置类。
+2. **条件装配：** FoodAutoConfiguration、FoodWebAutoConfiguration、独立FoodApplication、[按构件选择本地或远程实现](./TDD-餐饮与美业按需打包.md)；Web装配不依赖food-core配置类。
 3. **持久化及资源：** FoodPersistenceConfiguration、FoodSchemaReady、数据域接线、迁移归属切换与字节校验；无第二餐饮连接池。
 4. **桌区首切片：** CreateTableAreaReq/TableAreaResultVO等实际DTO、TableService及Impl对应方法、BizTableAreaController、FnbTableArea和FoodMappers.TableAreaMapper；按已定义092～095逐项落地。
 5. **后续按模块：** 桌台→菜品→订单；独立支付库存合同、打印日结报表按既有任务和真实前置推进，不为了项目目录一次生成全部类。
@@ -184,7 +184,7 @@ food-web即使引food-channel，也不能自动激活全部远程商品/门店Po
 | 包/文件归属 | 模块机器清单守卫：137个餐饮三端API在food-web；Service接口/DTO在food-api、Impl在food-core |
 | Java依赖方向 | FoodArchitectureTest扫描全部五模块，禁止Controller直调Mapper、业务域实现依赖、循环依赖和同名重复类 |
 | 零售兼容 | 原ApiResult/PageData/realm/BizContext/权限/业务号不变；原商品订单收退款和库存回归按实际影响运行 |
-| 装配兼容 | enabled=false、api、ops、embedded、standalone各组合；路由只挂一份，远程形态不偷偷激活本地写者 |
+| 装配兼容 | 未打包、api、ops、embedded、standalone各组合；路由只挂一份，远程形态不偷偷激活本地写者 |
 | 迁移完整性 | 迁移资源移动的摘要一致、classpath唯一、已有历史validate；food校验不应用core待迁移 |
 | 独立服务 | 真实PAY/INVENTORY收退款和StockPort完整生命周期；缺合同、超时UNKNOWN或no-op不能算成功 |
 

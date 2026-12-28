@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 class AppVersionsTest {
 
     @Test
-    @DisplayName("★★ App compareVersions 的用例逐条照抄（ai-shop-bapp v22_units_test.dart）")
+    @DisplayName("★★ 商户端版本号比较兼容性")
     void compares_like_app_compare_versions() {
         assertThat(AppVersions.compare("0.1.0", "0.1.0")).isZero();
         assertThat(AppVersions.compare("0.9.0", "0.10.0")).isNegative();

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """N2 real App/host/PAY/OPS-client journey on owned loopback MySQL9 databases."""
 import argparse
+from lib.client_acceptance import executable, verify_client
 import base64
 import configparser
 import hashlib
@@ -30,7 +31,8 @@ _spec.loader.exec_module(common)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--app-root', type=Path, default=ROOT.parent / 'ai-shop-bapp')
+    parser.add_argument('--client-runner', type=executable, required=True,
+                        help='Local executable receiving SCENARIO READY_FILE')
     parser.add_argument('--near-pay-root', type=Path, default=ROOT.parent / 'near-pay')
     parser.add_argument('--mysql-config', type=Path, default=Path.home() / '.config/mysql9/client.cnf')
     args = parser.parse_args()
@@ -66,7 +68,7 @@ def main():
         'ALIGNMENT_MASTER_KEY': master,
         'N2_HOST_PORT': str(host_port), 'N2_HOST_READY_FILE': str(ready['host']), 'N2_OWNER_PASSWORD': password,
         'N2_SOURCE_ENTITY_REF': 'M', 'N2_MEMBERS_JSON': json.dumps([{'type': 'USER', 'ref': 'U', 'role': 'MERCHANT_ADMIN'}]),
-        'BAPP_CHANNEL_CLAIM_READY': str(ready['app']), 'N2_OPS_RUNTIME_READY': str(ready['app']),
+        'N2_OPS_RUNTIME_READY': str(ready['app']),
     })
     env.pop('N2_HOST_SCHEMA', None); env.pop('N2_OPS_TOKEN', None)
     state = {'uploadDrop': False, 'holdReceipts': False, 'opsDrop': False,
@@ -235,13 +237,8 @@ def main():
                'controlOrigin': proxy_origin, 'controlKey': control_key, 'proofPath': str(proof),
                'proofSha256': hashlib.sha256(png).hexdigest(), 'opsResultPath': str(output / 'ops-result.json')}
         ready['app'].write_text(json.dumps(app)); ready['app'].chmod(0o600)
-        result['stage'] = 'dart-and-ops-http'
-        with (output / 'flutter.log').open('w') as log:
-            run = subprocess.run([str(args.app_root / 'tooling/flutterw'), 'test', '--no-pub',
-                'test/integration/channel_claim_aishop_runtime_test.dart', '--reporter=expanded'],
-                cwd=args.app_root / 'apps/merchant_app', env=env, stdout=log, stderr=subprocess.STDOUT)
-        if run.returncode:
-            raise RuntimeError('Actual N2 HTTP acceptance failed; inspect ' + str(output / 'flutter.log'))
+        result['stage'] = 'client-and-ops-http'
+        verify_client(args.client_runner, 'channel-claim', ready['app'], output / 'client-http.log')
         if (state['uploadDrops'], state['opsDrops'], state['restarts'], state['opsRuns']) != (1, 2, 1, 1):
             raise RuntimeError('Expected upload/OPS response loss and restart were not exercised')
         claims = mysql('SELECT state,COUNT(*) FROM pay_channel_account_claim GROUP BY state;', schema)

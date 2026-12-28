@@ -4,6 +4,7 @@
 // ⚠️ 平台端与 B 端商家账号是两个池子：本处是 STAFF 池（Bearer realm=STAFF + RBAC + 数据域），
 //    商家账号走 B 端；不要在这里加商家角色。
 import { create } from "zustand";
+import { businessModules } from "../../packages/shared/src/business-modules";
 import { persist } from "zustand/middleware";
 import { clearOpsSessions, shareOpsToken } from "./auth/ops-bridge";
 import { MAIN_TENANT, type DataScope } from "./types/common";
@@ -45,11 +46,13 @@ export interface AuthState {
    * 未登录时本来就该什么都看不见）。
    */
   perms: string[];
+  businessModules: string[];
   login: (v: {
     username: string;
     role: Role;
     token: string;
     perms?: string[];
+    businessModules?: string[];
     merchantNo?: string;
     communityNo?: string;
     pickupNo?: string;
@@ -69,15 +72,16 @@ export const useAuth = create<AuthState>()(
       ...EMPTY_SCOPE,
       token: "",
       perms: [],
+      businessModules: [],
       login: (v) => {
         shareOpsToken(v.token, v.username);
-        set({ ...EMPTY_SCOPE, perms: [], ...v, tenantNo: MAIN_TENANT });
+        set({ ...EMPTY_SCOPE, perms: [], ...v, businessModules: businessModules(v.businessModules), tenantNo: MAIN_TENANT });
       },
       // 退出要清 perms：留着的话，下一个人在同一台机器上登录、
       // 在 perms 拉回来之前的那一瞬看到的是上一个人的入口
       logout: () => {
         clearOpsSessions();
-        set({ username: "", role: "ANALYST", token: "", perms: [], ...EMPTY_SCOPE });
+        set({ username: "", role: "ANALYST", token: "", perms: [], businessModules: [], ...EMPTY_SCOPE });
         // persist writes an empty snapshot; remove it as well.
         if (typeof window !== "undefined") {
           try { localStorage.removeItem(AUTH_STORAGE_KEY); } catch { /* disabled storage */ }
@@ -86,7 +90,11 @@ export const useAuth = create<AuthState>()(
       },
       loggedIn: () => !!get().token,
     }),
-    { name: AUTH_STORAGE_KEY },
+    {
+      name: AUTH_STORAGE_KEY,
+      // 打包范围由本次会话确认，浏览器缓存不能在部署后恢复旧能力。
+      partialize: (state) => ({ ...state, businessModules: [] }),
+    },
   ),
 );
 
@@ -100,28 +108,33 @@ export const useAuth = create<AuthState>()(
  *
  * <p>并发去重：一屏十个请求同时 403，只补拉一次。
  */
-let inFlight: Promise<void> | null = null;
+let inFlight: { token: string; request: Promise<void> } | undefined;
 
 export function refreshPerms(): Promise<void> {
-  if (inFlight) return inFlight;
-  inFlight = (async () => {
+  const token = useAuth.getState().token;
+  if (!token) return Promise.resolve();
+  if (inFlight?.token === token) return inFlight.request;
+  const request = (async () => {
     const { api } = await import("./api");
     const { useServerMenu } = await import("./stores/server-menu");
     try {
-      const token = useAuth.getState().token;
       const me = await api.me();
       // 期间退出登录：这时写回去等于把已登出的人的权限塞回来
       if (!token || useAuth.getState().token !== token) return;
-      useAuth.setState({ role: me.role, perms: me.perms ?? [] });
+      useAuth.setState({ role: me.role, perms: me.perms ?? [], businessModules: businessModules(me.businessModules) });
       // perms 到手之后再拉菜单 —— 菜单是后端按人算的，早拉一次拿到的是旧身份的
       await useServerMenu.getState().load();
     } catch {
-      // 拉不到就保持现状：这只是让界面追上后端，失败不该影响他手上的事
+      if (useAuth.getState().token === token) {
+        useAuth.setState({ businessModules: [] });
+        useServerMenu.getState().clear();
+      }
     } finally {
-      inFlight = null;
+      if (inFlight?.token === token) inFlight = undefined;
     }
   })();
-  return inFlight;
+  inFlight = { token, request };
+  return request;
 }
 
 /** 供非 React 层（lib/api）读取当前身份 → 拼请求头。 */

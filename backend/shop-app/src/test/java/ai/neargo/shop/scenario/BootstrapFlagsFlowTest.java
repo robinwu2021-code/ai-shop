@@ -110,6 +110,7 @@ class BootstrapFlagsFlowTest {
                 .andReturn().getResponse().getContentAsString();
         JsonNode r = json.readTree(body);
         assertThat(r.get("code").asInt()).as(body).isZero();
+        assertThat(r.get("data").path("businessModules").isArray()).as(body).isTrue();
         return r.get("data");
     }
 

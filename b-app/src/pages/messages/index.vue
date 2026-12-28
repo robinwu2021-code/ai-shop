@@ -46,7 +46,7 @@ async function open(m: Message) {
     await api.mMessageRead(m.messageNo);
     m.read = true;
   }
-  if (m.link) uni.navigateTo({ url: m.link });
+  if (m.link && merchant.allowsLink(m.link)) uni.navigateTo({ url: m.link });
 }
 
 async function readAll() {
@@ -89,7 +89,7 @@ function openPending() {
           <text class="txt-caption msg__at sh-num">{{ datetime(m.at) }}</text>
         </view>
         <text class="txt-caption msg__body">{{ m.body }}</text>
-        <sh-go v-if="m.link" class="msg__more" :text="String($t('message.view'))"></sh-go>
+        <sh-go v-if="m.link && merchant.allowsLink(m.link)" class="msg__more" :text="String($t('message.view'))"></sh-go>
       </view>
     </view>
 

@@ -41,7 +41,7 @@ def main():
         # The existing MySQL JDBC driver connects to the MariaDB server pinned by the disposable image.
         env.update(FOOD_TEST_DISPOSABLE='true', FOOD_TEST_JDBC_URL='jdbc:mysql://' + binding + '/mysql')
         with tempfile.NamedTemporaryFile(prefix='food-catalog-mariadb-', suffix='.log', delete=False) as log:
-            result = subprocess.run(['mvn', '-o', '-f', 'backend-plugins/shop-industry-food/pom.xml', '-pl', 'food-server', '-am',
+            result = subprocess.run(['mvn', '-o', '-f', 'backend-modules/shop-industry-food/pom.xml', '-pl', 'food-server', '-am',
                                      'test', '-Dtest=CartServiceTest,CartLinePolicyTest,MenuServiceTest,MenuCompositionServiceTest,MenuContextServiceTest,MenuChannelBindingServiceTest,StationServiceTest,SalesRestrictionServiceTest,CatalogPublicationServiceTest,CatalogServiceTest,MenuScheduleServiceTest,MenuSchedulePolicyTest,FoodRecipePrimaryDatabaseTest',
                                      '-Dsurefire.failIfNoSpecifiedTests=false'], cwd=ROOT, env=env,
                                     stdout=log, stderr=subprocess.STDOUT)
@@ -62,7 +62,7 @@ def main():
                                         ('food-core','MenuScheduleServiceTest',5),
                                         ('food-core','MenuSchedulePolicyTest',4),
                                         ('food-server','FoodRecipePrimaryDatabaseTest',1)]:
-            report = ROOT / ('backend-plugins/shop-industry-food/'+module+'/target/surefire-reports/'
+            report = ROOT / ('backend-modules/shop-industry-food/'+module+'/target/surefire-reports/'
                              'TEST-ai.neargo.shop.food.scenario.'+name+'.xml')
             suite = ET.parse(report).getroot()
             assert int(suite.attrib['tests'])==expected

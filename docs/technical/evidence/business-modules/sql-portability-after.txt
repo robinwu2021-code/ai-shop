@@ -1,0 +1,25 @@
+SQL 方言扫描｜命中 167 处 / 54 个文件（已知欠账 54 条）
+
+★ 新增 5 处：
+   backend/inventory/inventory-domain/src/main/resources/db/inventory/V17__execution_stock_retention.sql:77
+     [MariaDB 独有] utf8mb4_uca1400_ai_ci
+     为什么不行：MariaDB 11.4+ 独有的 UCA 14.0.0 排序规则，MySQL 没有这个名字
+     改成：**删掉整条 ENGINE/CHARSET/COLLATE，跟随库默认**（见 V280/281/282）——同库内与已有表 join 的列尤其如此。确实要显式指定（比如这张表将来会独立成库）才用 utf8mb4_unicode_520_ci，并确认与它 join 的表用的是同一个
+   backend/inventory/inventory-domain/src/main/resources/db/inventory/V17__execution_stock_retention.sql:122
+     [MariaDB 独有] utf8mb4_uca1400_ai_ci
+     为什么不行：MariaDB 11.4+ 独有的 UCA 14.0.0 排序规则，MySQL 没有这个名字
+     改成：**删掉整条 ENGINE/CHARSET/COLLATE，跟随库默认**（见 V280/281/282）——同库内与已有表 join 的列尤其如此。确实要显式指定（比如这张表将来会独立成库）才用 utf8mb4_unicode_520_ci，并确认与它 join 的表用的是同一个
+   backend/inventory/inventory-domain/src/main/resources/db/inventory/V17__execution_stock_retention.sql:167
+     [MariaDB 独有] utf8mb4_uca1400_ai_ci
+     为什么不行：MariaDB 11.4+ 独有的 UCA 14.0.0 排序规则，MySQL 没有这个名字
+     改成：**删掉整条 ENGINE/CHARSET/COLLATE，跟随库默认**（见 V280/281/282）——同库内与已有表 join 的列尤其如此。确实要显式指定（比如这张表将来会独立成库）才用 utf8mb4_unicode_520_ci，并确认与它 join 的表用的是同一个
+   backend/invoice/invoice-domain/src/main/resources/db/invoice/V18__invoice_mail_delivery.sql:34
+     [MySQL 独有] utf8mb4_0900_ai_ci
+     为什么不行：MySQL 8 独有的 UCA 9.0.0 排序规则，MariaDB 没有
+     改成：同 uca1400-collation：**首选删掉整条跟随库默认**，换成 utf8mb4_unicode_520_ci 是退路 —— 与已有表 join 时规则不一致会报Illegal mix of collations，而 H2 不解析 COLLATE，本地测不出来
+   backend/shop-app/src/main/resources/db/migration/V701__ops_staff_api_key.sql:14
+     [MySQL 独有] utf8mb4_0900_ai_ci
+     为什么不行：MySQL 8 独有的 UCA 9.0.0 排序规则，MariaDB 没有
+     改成：同 uca1400-collation：**首选删掉整条跟随库默认**，换成 utf8mb4_unicode_520_ci 是退路 —— 与已有表 join 时规则不一致会报Illegal mix of collations，而 H2 不解析 COLLATE，本地测不出来
+
+✓ 3 份冻结迁移已通过 SHA-256 与隔离 MySQL 9 执行校验，无其他新增方言依赖

@@ -6,7 +6,7 @@ Status: DONE_WITH_CONCERNS — A3实现、根批准的有限验证、三种消�
 
 - 唯一工作树：`/Users/robin/.codex/worktrees/beauty-data/ai-shop-codex`；分支 `codex/beauty-foundation`。
 - IMPLEMENTATION_BASE：`5b8c8f0195e887f079e5d41a2a3139259f550aef`；dispatch 前 tracked clean 已核对。A2 predecessor `15b7143192da05eb6ae3242dffe25049cf685815` 已接受。
-- 唯一产品文件：`backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ServiceSubmissionIT.java`、`scripts/verify-beauty-bm04-wire.mjs`、`scripts/tests/beauty-bm04-wire-runner.test.mjs`。
+- 唯一产品文件：`backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ServiceSubmissionIT.java`、`scripts/verify-beauty-bm04-wire.mjs`、`scripts/tests/beauty-bm04-wire-runner.test.mjs`。
 - 报告/证据只写本报告与 `task-60a-a3-evidence/`。没有改生产 Java、SourceFixture、SQL/POM/config/known、支付 runner 或根文档；没有 stage/commit/push/merge/deploy，没有派子 agent/reviewer/helper agent。
 - 规范：先读 A3 brief，再读 CLAUDE、ai-shop-dev-standards/Java、TDD 与 verification-before-completion。验证严格限制为本报告所列 focused Node 与 aliases ServiceSubmissionIT，不跑其他业务套件/native14类/双 JVM 正式部署。
 
@@ -33,7 +33,7 @@ BEAUTY_BM04_TESTS='ServiceSubmissionIT#concurrentSameEndpointKeyReplaysOneCommit
 BEAUTY_BM04_TESTS='ServiceSubmissionIT#crossActionRaceRetainsEitherWinnersImmutableReceipt' node scripts/verify-beauty-bm04-wire.mjs --mode=aliases
 ```
 
-所有 native 的底层真实 Maven 结构是：`JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f /Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-plugins/shop-industry-beauty/pom.xml -pl beauty-core -am test -Dtest=<精确选择> -Dsurefire.failIfNoSpecifiedTests=false -Dbeauty.test.admin-url=<该次XML中实际127.0.0.1随机端口/mysql JDBC>`。逐次展开后的命令、退出、counts、case names 与 SHA 在 evidence 最终索引中提供；数据库凭据只在环境中，不写命令。
+所有 native 的底层真实 Maven 结构是：`JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home mvn -o -Dmaven.repo.local=/tmp/codex-beauty-bm01-m2 -f /Users/robin/.codex/worktrees/beauty-data/ai-shop-codex/backend-modules/shop-industry-beauty/pom.xml -pl beauty-core -am test -Dtest=<精确选择> -Dsurefire.failIfNoSpecifiedTests=false -Dbeauty.test.admin-url=<该次XML中实际127.0.0.1随机端口/mysql JDBC>`。逐次展开后的命令、退出、counts、case names 与 SHA 在 evidence 最终索引中提供；数据库凭据只在环境中，不写命令。
 
 | 步骤 | exit | tests/failures/errors/skipped | 证据目录 |
 | --- | ---: | --- | --- |
@@ -75,7 +75,7 @@ BEAUTY_BM04_TESTS='ServiceSubmissionIT#crossActionRaceRetainsEitherWinnersImmuta
 
 | 产品文件 | bytes | SHA256 |
 | --- | ---: | --- |
-| `backend-plugins/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ServiceSubmissionIT.java` | 101495 | `93b9983b746a6ec063a9c115302346314705b1e429553b43b0b7c9fdfdfae6ee` |
+| `backend-modules/shop-industry-beauty/beauty-core/src/test/java/ai/neargo/shop/beauty/scenario/ServiceSubmissionIT.java` | 101495 | `93b9983b746a6ec063a9c115302346314705b1e429553b43b0b7c9fdfdfae6ee` |
 | `scripts/verify-beauty-bm04-wire.mjs` | 28375 | `6da5014e0f0b1fc22875617bd0dc793ad5448c444104a7cceb3ac1ff37f0b8c4` |
 | `scripts/tests/beauty-bm04-wire-runner.test.mjs` | 6836 | `65e535f804dc784c26417d120af165489e6d8241d082e32a97f3afe314ead3e7` |
 

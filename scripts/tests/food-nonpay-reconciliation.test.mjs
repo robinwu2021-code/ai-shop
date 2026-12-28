@@ -1,11 +1,18 @@
 import test from 'node:test';
+import {assertFoodSchemaTarget} from './food-schema-target.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 const read=name=>JSON.parse(fs.readFileSync(new URL('../../docs/technical/design/schema/'+name,import.meta.url)));
 const s=read('food-system-design.json'),n=s.nonPaymentImplementation;
 const routes=n.implementedApis;
 test('nonpayment audit preserves all targets and records real registered routes as pending verification',()=>{
- assert.equal(s.apis.length,165);assert.equal(s.tables.length,119);
+ assertFoodSchemaTarget(s);
+ assert.equal(s.apis.length,165);
+ const atRelease=s.tables.filter(t=>!t.introducedIn||Number(t.introducedIn.slice(1))<=s.currentDelivery.schema.food);
+ assert.equal(atRelease.length,119);
+ const shared=s.tables.filter(t=>!t.name.startsWith('fnb_')).map(t=>t.name);
+ assert.deepEqual(shared.sort(),['prn_attempt','prn_device','prn_job','prn_route','prn_template','rpt_food_metric_daily']);
+ assert.equal(new Set(s.tables.map(t=>t.name)).size,s.catalogEnhancement.targetBusinessTableCount+shared.length);
  assert.equal(routes.length,50);assert.equal(new Set(routes.map(a=>a.method+' '+a.path)).size,50);
  assert.equal(n.paymentExecutionExcluded,true);assert.equal(s.checkoutImplementation.historicalSlice,true);
  for(const a of routes){

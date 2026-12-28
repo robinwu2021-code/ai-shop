@@ -1,3 +1,4 @@
+import { waitForMysql } from './mysql-ready.mjs';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
@@ -16,12 +17,7 @@ test('native inventory SQL includes tombstones and counts orphan history through
     docker(['run','--detach','--name',name,'--network','none','--tmpfs','/var/lib/mysql',
         '--env','MYSQL_ALLOW_EMPTY_PASSWORD=yes','--env','MYSQL_DATABASE=sourceinventory','mysql:9.7.2']);
     try {
-        let ready=false;
-        for(let n=0;n<60;n++) {
-            try { query('SELECT 1'); ready=true; break; }
-            catch { await new Promise(resolve => setTimeout(resolve,500)); }
-        }
-        assert.ok(ready);
+        await waitForMysql(name, 'sourceinventory');
         for(const table of ['mkt_coupon','mkt_user_coupon','mkt_coupon_issue','pmt_coupon','pmt_user_coupon',
             'pmt_coupon_issue','pmt_apply']) {
             const ddl=schema.match(new RegExp('CREATE TABLE IF NOT EXISTS '+table+'\\b[\\s\\S]*?;'));

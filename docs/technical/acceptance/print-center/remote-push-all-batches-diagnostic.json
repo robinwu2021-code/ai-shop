@@ -117,7 +117,7 @@
       "test": "noJavaOutsideTheMavenBuild",
       "status": "failure",
       "module": "backend/shop-app",
-      "message": "[这些 Java 文件在 backend/ 之外，不参与 Maven 构建：[backend-plugins/shop-industry-food/food-web/src/test/java/ai/neargo/shop/food/fixture/web/WebProbes.java]\n\n  不参与构建的代码**不会编译失败、不会有测试变红**，\n  于是它会静静地跟真身分叉 —— 而搜索会命中它、读的人会把它当成现状。\n\n  要么把它挪进 backend/ 的某个模块（并登记进父 pom 的 <modules>），\n  要么删掉。**删之前先与真身逐个比对**：\n  上一个孤儿副本里有两行真身已经丢掉的注释。] \nExpecting empty but was: [\"backend-plugins/shop-industry-food/food-web/src/test/java/ai/neargo/shop/food/fixture/web/WebProbes.java\"]",
+      "message": "[这些 Java 文件在 backend/ 之外，不参与 Maven 构建：[backend-modules/shop-industry-food/food-web/src/test/java/ai/neargo/shop/food/fixture/web/WebProbes.java]\n\n  不参与构建的代码**不会编译失败、不会有测试变红**，\n  于是它会静静地跟真身分叉 —— 而搜索会命中它、读的人会把它当成现状。\n\n  要么把它挪进 backend/ 的某个模块（并登记进父 pom 的 <modules>），\n  要么删掉。**删之前先与真身逐个比对**：\n  上一个孤儿副本里有两行真身已经丢掉的注释。] \nExpecting empty but was: [\"backend-modules/shop-industry-food/food-web/src/test/java/ai/neargo/shop/food/fixture/web/WebProbes.java\"]",
       "report": "/private/tmp/ai-shop-print-e817-diagnostic/backend/shop-app/target/surefire-reports/TEST-ai.neargo.shop.arch.OrphanModuleTest.xml"
     },
     {

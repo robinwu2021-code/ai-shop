@@ -19,9 +19,9 @@ async function startJar(label,jar,extra=[]){
  const args=['-Xmx768m','-jar',(jar.startsWith('/')?jar:root+'/'+jar),'--server.address=127.0.0.1','--server.port=0',
  '--spring.datasource.url=jdbc:mysql://127.0.0.1:'+dbPort+'/beauty_bm01?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=UTC',
  '--spring.datasource.username=root','--spring.datasource.password=','--spring.flyway.enabled=false',
- '--shop.beauty.enabled='+!extra.includes('--shop.beauty.enabled=false'),'--shop.beauty.migration.mode=migrate',
+ '--shop.beauty.migration.mode=migrate',
  '--shop.beauty.publication.archive-only=true','--shop.catalog.publication.archive-only=true',
- ...(bm02?['--shop.personnel.publication.archive-only=true','--shop.resource.publication.archive-only=true','--shop.schedule.publication.archive-only=true']:[]),'--shop.services.internal-token='+secret,...extra.filter(arg=>arg!=='--shop.beauty.enabled=false')];
+ ...(bm02?['--shop.personnel.publication.archive-only=true','--shop.resource.publication.archive-only=true','--shop.schedule.publication.archive-only=true']:[]),'--shop.services.internal-token='+secret,...extra];
  const child=spawn(java,args,{cwd:root,stdio:['ignore','pipe','pipe']});let output='';
  const result={child,done:new Promise(resolve=>child.on('exit',resolve))};processes.push(result);
  child.stdout.on('data',b=>{file.write(b);output=(output+b).slice(-120000);});
@@ -53,7 +53,7 @@ try{
  sql(readFileSync(root+'/backend/shop-app/src/main/resources/db/migration/V596__shared_store_sales_catalog.sql','utf8'));
  console.log('Native platform fixture loaded; historical platform migration replay NOT claimed.');
  const host=await startJar('embedded',process.env.BEAUTY_EMBEDDED_JAR ?? 'backend/shop-app/target/shop-app-0.1.0-SNAPSHOT.jar',
- ['--spring.profiles.active=api','--shop.beauty.deployment=embedded','--shop.seed.enabled=false',
+ ['--spring.profiles.active=api','--shop.seed.enabled=false',
  '--shop.inventory.enabled=false','--shop.auth.token-store=memory','--shop.pay.deployment=standalone']);
  console.log('Embedded real artifact started.');
  const hash=readFileSync(root+'/deploy/tencent/mysql97/migrate/seed-accounts-test.sql','utf8').match(/VALUES \('ST-ADMIN', 'admin', '([^']+)'/)[1];
@@ -121,21 +121,21 @@ try{
  const history=sql('SELECT version FROM bty_flyway_history WHERE success=1 AND version IS NOT NULL');
  await stop(host);
  const restarted=await startJar('embedded-restarted',process.env.BEAUTY_EMBEDDED_JAR ?? 'backend/shop-app/target/shop-app-0.1.0-SNAPSHOT.jar',
- ['--spring.profiles.active=api','--shop.beauty.deployment=embedded','--shop.seed.enabled=false',
+ ['--spring.profiles.active=api','--shop.seed.enabled=false',
  '--shop.inventory.enabled=false','--shop.auth.token-store=memory','--shop.pay.deployment=standalone']);
  assert.equal((await request(restarted.url,'/mp/x/beauty/services/BM01-SKU?storeNo=ST-M-BM01')).priceMinor,12900);
  assert.equal(sql('SELECT version FROM bty_flyway_history WHERE success=1 AND version IS NOT NULL'),history);
  if(bm02){const auth=await request(restarted.url,'/biz/auth/login',{body:{grantType:'PASSWORD',principal:'19700000001',credential:'admin123',agreed:true}});
  await bm02.restart({request,url:restarted.url,token:auth.token,state:bm02state});}
- const server=await startJar('standalone-service','backend-plugins/shop-industry-beauty/beauty-server/target/beauty-server-0.1.0-SNAPSHOT.jar',
- ['--shop.beauty.deployment=standalone','--shop.services.targets.PLATFORM='+restarted.url]);
+ const server=await startJar('standalone-service','backend-modules/shop-industry-beauty/beauty-server/target/beauty-server-0.1.0-SNAPSHOT.jar',
+ ['--shop.services.targets.PLATFORM='+restarted.url]);
  await request(server.url,'/internal/beauty/catalog/public-service',{body:{skuNo:'BM01-SKU',query:{storeNo:'ST-M-BM01'}},expected:401});
  const remote=await request(server.url,'/internal/beauty/catalog/public-service',
  {body:{skuNo:'BM01-SKU',query:{storeNo:'ST-M-BM01'}},headers:{'X-Internal-Token':secret}});
  assert.equal(remote.priceMinor,12900);
  assert(process.env.BEAUTY_STANDALONE_HOST_JAR,'Build and supply the real standalone host artifact');
  const standalone=await startJar('standalone-host',process.env.BEAUTY_STANDALONE_HOST_JAR,
- ['--spring.profiles.active=api','--shop.beauty.deployment=standalone','--shop.services.targets.BEAUTY='+server.url,
+ ['--spring.profiles.active=api','--shop.services.targets.BEAUTY='+server.url,
  '--shop.seed.enabled=false','--shop.inventory.enabled=false','--shop.auth.token-store=memory','--shop.pay.deployment=standalone']);
  assert.equal((await request(standalone.url,'/mp/x/beauty/services/BM01-SKU?storeNo=ST-M-BM01')).priceMinor,12900);
  const remoteAuth=await request(standalone.url,'/biz/auth/login',{body:{grantType:'PASSWORD',principal:'19700000001',credential:'admin123',agreed:true}});
@@ -156,7 +156,7 @@ try{
  console.log('Embedded restart, real standalone host-service-owner calls, permission and owner outage passed.');
  assert(process.env.BEAUTY_DEFAULT_RETAIL_JAR,'Supply default retail artifact for impact regression');
  const retail=await startJar('default-retail',process.env.BEAUTY_DEFAULT_RETAIL_JAR,
- ['--spring.profiles.active=api','--shop.beauty.enabled=false','--shop.seed.enabled=false',
+ ['--spring.profiles.active=api','--shop.seed.enabled=false',
  '--shop.inventory.enabled=false','--shop.auth.token-store=memory','--shop.pay.deployment=standalone']);
  const absent=await fetch(retail.url+'/mp/x/beauty/stores/ST-M-BM01');
  assert.equal(absent.status,404,'default retail artifact must not expose beauty routes');
@@ -165,7 +165,7 @@ try{
  if(bm02)await bm02.defaultRetail({request,url:retail.url,token:retailAuth.token,state:bm02state});
  console.log('Default retail actual artifact started without beauty and reused the same product-owned catalog.');
  const artifacts={};for(const [key,path] of Object.entries({embedded:process.env.BEAUTY_EMBEDDED_JAR,
- standaloneHost:process.env.BEAUTY_STANDALONE_HOST_JAR,defaultRetail:process.env.BEAUTY_DEFAULT_RETAIL_JAR,beautyServer:root+'/backend-plugins/shop-industry-beauty/beauty-server/target/beauty-server-0.1.0-SNAPSHOT.jar'})) {
+ standaloneHost:process.env.BEAUTY_STANDALONE_HOST_JAR,defaultRetail:process.env.BEAUTY_DEFAULT_RETAIL_JAR,beautyServer:root+'/backend-modules/shop-industry-beauty/beauty-server/target/beauty-server-0.1.0-SNAPSHOT.jar'})) {
  artifacts[key]=createHash('sha256').update(readFileSync(path)).digest('hex');}
  writeFileSync(dir+'/result.json',JSON.stringify({status:bm02?'BM02_RUNTIME_CASES_PASSED':'BM01_RUNTIME_CASES_PASSED',bm02State:bm02state,dialect:'MySQL 9.7.2',
  platformSchema:'explicit platform fixture; historical Flyway replay NOT represented',migration:'actual V536 on platform fixture',

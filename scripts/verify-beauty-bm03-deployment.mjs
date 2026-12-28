@@ -23,7 +23,7 @@ async function start(label,artifact,{db='platform',port=0,extra=[],worker=false}
  const args=['-Xmx640m','-jar',artifactsDir+'/'+artifact+'.jar',...(!worker?[
  '--server.address=127.0.0.1','--server.port='+port,'--spring.profiles.active=api',
  '--spring.datasource.url='+jdbc(db),'--spring.datasource.username=root','--spring.datasource.password=',
- '--spring.flyway.enabled=false','--shop.beauty.enabled=true','--shop.beauty.migration.mode=migrate',
+ '--spring.flyway.enabled=false','--shop.beauty.migration.mode=migrate',
  '--shop.beauty.publication.archive-only=true','--shop.catalog.publication.archive-only=true',
  '--shop.personnel.publication.archive-only=true','--shop.resource.publication.archive-only=true',
  '--shop.schedule.publication.archive-only=true','--shop.services.internal-token='+secret,
@@ -72,7 +72,7 @@ try{
  const cryptoJar=dir+'/security-crypto.jar';writeFileSync(cryptoJar,execFileSync('unzip',['-p',artifactsDir+'/retail.jar',cryptoEntry]));
  const passwordFixture=dir+'/password-fixture';mkdirSync(passwordFixture,{recursive:true});
  execFileSync(java.replace(/java$/,'javac'),['-cp',cryptoJar,'-d',passwordFixture,
-  root+'/backend-plugins/shop-industry-beauty/beauty-server/src/test/java/ai/neargo/shop/beauty/server/fixture/BeautyPasswordHashes.java']);
+  root+'/backend-modules/shop-industry-beauty/beauty-server/src/test/java/ai/neargo/shop/beauty/server/fixture/BeautyPasswordHashes.java']);
  const hashes=execFileSync(java,['--class-path',passwordFixture+':'+cryptoJar,
   'ai.neargo.shop.beauty.server.fixture.BeautyPasswordHashes'],{encoding:'utf8'}).trim().split('\n');
  sql(`INSERT INTO mch_entity(entity_no,name,owner_user_no,status,created_at,updated_at) VALUES('M-BM03','BM03','U-BM03','ACTIVE',NOW(),NOW());
@@ -85,16 +85,16 @@ try{
  sql(`INSERT INTO mch_account(mch_account_no,entity_no,user_no,login_phone,display_name,is_owner,is_primary,status,created_at,updated_at) VALUES
  ('MC-M03','M-BM03','U-M03','19700000004','BM03 manager one',0,1,'ACTIVE',NOW(),NOW()),
  ('MC-M04','M-BM03','U-M04','19700000005','BM03 manager two',0,1,'ACTIVE',NOW(),NOW());`);
- const host=await start('embedded','embedded',{extra:['--shop.beauty.deployment=embedded']});
+ const host=await start('embedded','embedded');
  const token=await login(host.url,'19700000001');
  const setup=await setupBusiness({request,url:host.url,token,sql});
  result.embedded=await lifecycle({request,url:host.url,token,login,sql,state:setup,label:'embedded'});
  await stop(host);console.log('Embedded lifecycle passed; process stopped before standalone owner launch.');
  const hostPort=await freePort(),serverPort=await freePort();
  const platformProxy=await startFaultProxy('http://127.0.0.1:'+hostPort),sourceProxy=await startFaultProxy('http://127.0.0.1:'+serverPort);proxies.push(platformProxy,sourceProxy);
- const serverOptions={db:'beauty_private',port:serverPort,extra:['--shop.beauty.deployment=standalone','--shop.services.targets.PLATFORM='+platformProxy.url,'--shop.job.enabled=true','--shop.job.internal-token='+jobSecret]};
+ const serverOptions={db:'beauty_private',port:serverPort,extra:['--shop.services.targets.PLATFORM='+platformProxy.url,'--shop.job.enabled=true','--shop.job.internal-token='+jobSecret]};
  let server=await start('standalone-server','beauty-server',serverOptions);
- const standalone=await start('standalone-host','standalone',{port:hostPort,extra:['--shop.beauty.deployment=standalone','--shop.services.targets.BEAUTY='+sourceProxy.url]});
+ const standalone=await start('standalone-host','standalone',{port:hostPort,extra:['--shop.services.targets.BEAUTY='+sourceProxy.url]});
  const btoken=await login(standalone.url,'19700000001');
  await setupBusiness({request,url:standalone.url,token:btoken,sql,state:setup,privateOnly:true});
  result.standalone=await lifecycle({request,url:standalone.url,token:btoken,login,sql:t=>sql(t,'beauty_private'),ownerSql:sql,state:setup,label:'standalone'});
@@ -123,7 +123,7 @@ try{
  result.sourceOutage.command=sql("SELECT status FROM mch_resource_command WHERE command_no='"+JSON.parse(command.rawBody).commandNo+"'");
  assert.notEqual(result.sourceOutage.command,'SUCCEEDED');
  result.sourceDecisionCount=sql('SELECT COUNT(*) FROM bty_appointment_resource_decision','beauty_private');
- const retail=await start('default-retail','retail',{extra:['--shop.beauty.enabled=false']});
+ const retail=await start('default-retail','retail');
  assert.equal((await fetch(retail.url+'/mp/x/beauty/stores/ST-BM03')).status,404);
  const retailToken=await login(retail.url,'19700000001');
  assert((await request(retail.url,'/biz/resources',{token:retailToken})).records.some(r=>r.resourceNo===setup.resourceNo));

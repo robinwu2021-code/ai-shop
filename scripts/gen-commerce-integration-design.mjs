@@ -54,7 +54,7 @@ const codedDatabase=()=>!coded?'':'## 本轮实际增量迁移源码（执行待
    + (m.alterations.length?'实际 ALTER：'+m.alterations.join('；')+'\n\n':'')).join('');
 const codedClasses=()=>!coded?'':'## 本轮实际类与装配条件（非测试结果）\n\n'
  + table(['实际完整类名','类型','源码'],coded.classes.map(c=>[c.name,c.kind,sourceLink(c.source)]))
- + table(['装配源码','原条件','启用口径'],coded.featureConditions.map(c=>[sourceLink(c.source),c.condition,c.default]))
+ + table(['装配源码','装配条件','启用口径'],coded.featureConditions.map(c=>[sourceLink(c.source),c.condition,c.default]))
  + '原现金、独立资金/退款、已发料退回和 PMS 财务 owner 边界见 API 实际范围；外部 ACK 不关闭本地资金义务。离线 V31 源码已交接，编译和集中测试待完成。\n\n';
 
 let db=header('统一销售渠道接入 数据库设计');
@@ -103,10 +103,10 @@ code+='## L1 定位\n\n以下是目标文件与方法清单，不是已落地源
 code+='## L2 模块与依赖\n\n'+table(['模块','包/依赖','职责'],[
  ['commerce-api','ai.neargo.shop.commerce.service/dto；ai.neargo.shop.spi.commerce；仅原轻量基础合同','Service、Req/VO、唯一跨域Port及事件'],
  ['commerce-core','ai.neargo.shop.commerce.service.impl/entity/mapper/policy/statemachine/event/job/config；api+原store基础','本域持久化和编排；不依赖channel/web或FOOD/零售业务实现'],
- ['commerce-web','ai.neargo.shop.commerce.api.biz/ops/callback/internal；api+原auth；不依赖core','公开Controller及本地/远程Service选择，原Profile和权限'],
+ ['commerce-web','ai.neargo.shop.commerce.api.biz/ops/callback/internal；api+原auth；不依赖core','按宿主构件和进程角色注册公开入口，保留权限校验'],
  ['commerce-channel','ai.neargo.shop.commerce.channel.base/client/adapter/port；api+svc-client','平台网关和原业务的typed远程Port实现；不依赖core/web'],
  ['commerce-server','ai.neargo.shop.commerce.server；core+channel+web；公共BFF在独立形态关闭','独立启动，Internal*Controller和服务身份鉴权；不重复公开B/OPS入口']]);
-code+='集成形态：宿主web+core+channel；独立形态：宿主web和远程Service客户端，独立server运行core+channel+web的内部合同，公共BFF继续关闭。与food现有装配分工一致。服务端callback在宿主保留原URL，通过内部typed传输原始字节；两层分别核验服务身份及平台签名，不能让内部转发绕过验签。两形态只激活一个写者及一个Port实现。\n\n';
+code+='宿主选择 `commerce-embedded` 后装配 Web、Core 和 Channel，零售与餐饮桥接分别按需打包。省略渠道和桥接后，销售渠道路由返回 404，采购商城保持独立。独立 `commerce-server` 提供内部合同，不注册商家和运营入口。回调仍须满足专项条件并校验平台签名。\n\n';
 code+='## L3 Controller Service Mapper对账\n\n';
 const controllers=[...new Set(d.apis.map(a=>a.controller))];
 code+=table(['模块及完整类名','Service方法','API编号'],controllers.map(c=>{const aa=d.apis.filter(a=>a.controller===c);const role=aa[0].role;const pkg=role==='B'?'biz':role==='OPS'?'ops':'callback';return ['commerce-web / ai.neargo.shop.commerce.api.'+pkg+'.'+c,[...new Set(aa.map(a=>a.service+'.'+a.method))].join(', '),aa.map(a=>a.id).join(', ')];}));
@@ -140,10 +140,10 @@ code+=table(['模块/完整类名','职责'],[
  ['commerce-core / ai.neargo.shop.commerce.event.ChannelFulfillmentChangedConsumer','消费已提交履约事实，原动作身份去重'],
  ['commerce-core / ai.neargo.shop.commerce.event.ChannelOperationRequestedConsumer','原Outbox唤醒，不另建发送队列账'],
  ['commerce-web / ai.neargo.shop.commerce.job.CommerceRecoveryJob','唯一常规定时入口：漏同步检查/到期状态/UNKNOWN/导入恢复；任务平台锁和DBfence'],
- ['commerce-core / ai.neargo.shop.commerce.config.CommerceCoreAutoConfiguration','关闭/集成/独立装配；Mapper/迁移本域隔离'],
- ['commerce-web / ai.neargo.shop.commerce.config.CommerceWebAutoConfiguration','B/OPS/callback及远程Service选择'],
+ ['commerce-core / ai.neargo.shop.commerce.config.CommerceCoreAutoConfiguration','随包自动装配，Mapper 和迁移本域隔离'],
+ ['commerce-web / ai.neargo.shop.commerce.config.CommerceWebAutoConfiguration','按构件和角色装配商家、运营入口，回调保留专项条件'],
  ['commerce-server / ai.neargo.shop.commerce.server.CommerceApplication','独立宿主启动，沿父POM，无新框架版本']]);
-code+='## L4 实施检查及验收清单\n\n下列是全量目标类清单，已编码子集见实施进度；未列入实际范围的类仍PLANNED，不把方法清单当已编译结果。新工程必须扩展架构扫描面：Controller不依赖Mapper/core、core不依赖web/channel及行业实现、唯一spi、无环、默认关闭和独立模式唯一写者。\n\n'+table(['AC','计划测试方法','执行状态'],d.acceptance.map(a=>[a[0],a[2],'全量验收尚未完成；子集证据见TDD']));
+code+='## L4 实施检查及验收清单\n\n下列是全量目标类清单，已编码子集见实施进度；未列入实际范围的类仍PLANNED，不把方法清单当已编译结果。新工程必须扩展架构扫描面：Controller不依赖Mapper/core、core不依赖web/channel及行业实现、唯一spi、无环、默认构建排除销售渠道和独立模式唯一写者。\n\n'+table(['AC','计划测试方法','执行状态'],d.acceptance.map(a=>[a[0],a[2],'全量验收尚未完成；子集证据见TDD']));
 code+='测试源码随整批实现完成，之后统一编译默认/集成/独立形态，再集中专项；失败仅复测相关范围。本文生成合同检查不是Java测试或真实供应商验收。\n\n[总览](../TDD-统一销售渠道接入.md) · [数据库](./统一销售渠道接入-数据库设计.md) · [API](./统一销售渠道接入-API清单.md)\n';
 files.set(base+'统一销售渠道接入-代码清单.md',code);
 // Compact relationship overview derived from the table-group source.

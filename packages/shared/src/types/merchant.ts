@@ -375,6 +375,8 @@ export type StaffRole =
  * @property perms 当前门店上的权限码并集。空数组 = 这家店没给我任何角色 = 零权限
  */
 export interface BizScope {
+  /** 本次部署提供的业务模块代码。缺失时只提供基础业务，仍须校验用户权限。 */
+  businessModules?: string[];
   /** 当前用户所属的商家主体 */
   merchantNo: string;
   /**

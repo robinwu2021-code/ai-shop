@@ -16,11 +16,11 @@
 
 ## BizBundleController
 
-[BizBundleController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBundleController.java)；4条映射声明。
+[BizBundleController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBundleController.java)；4条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[BundleServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BundleServiceImpl.java)、[RemoteBundleService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteBundleService.java)。
+本地或远程实现：[BundleServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BundleServiceImpl.java)、[RemoteBundleService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteBundleService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -31,11 +31,11 @@
 
 ## BizBusinessCloseController
 
-[BizBusinessCloseController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBusinessCloseController.java)；9条映射声明。
+[BizBusinessCloseController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBusinessCloseController.java)；9条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[BusinessCloseServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BusinessCloseServiceImpl.java)、[RemoteBusinessCloseService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteBusinessCloseService.java)。
+本地或远程实现：[BusinessCloseServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BusinessCloseServiceImpl.java)、[RemoteBusinessCloseService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteBusinessCloseService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -51,11 +51,11 @@
 
 ## BizBusinessOperationsController
 
-[BizBusinessOperationsController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBusinessOperationsController.java)；43条映射声明。
+[BizBusinessOperationsController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBusinessOperationsController.java)；43条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(FoodWebAutoConfiguration.PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(FoodWebAutoConfiguration.PolicyEnabled.class)`。
 
-本地或远程实现：[BusinessOperationsServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BusinessOperationsServiceImpl.java)、[RemoteBusinessOperationsService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteBusinessOperationsService.java)、[CheckCollaborationServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CheckCollaborationServiceImpl.java)、[RemoteCheckCollaborationService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteCheckCollaborationService.java)、[FoodFeeSourceServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodFeeSourceServiceImpl.java)、[RemoteFoodFeeSourceService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteFoodFeeSourceService.java)、[QueueNotificationServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/QueueNotificationServiceImpl.java)、[RemoteQueueNotificationService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteQueueNotificationService.java)、[ReservationPreorderServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ReservationPreorderServiceImpl.java)、[RemoteReservationPreorderService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteReservationPreorderService.java)、[ServiceFormServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ServiceFormServiceImpl.java)、[RemoteServiceFormService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteServiceFormService.java)、[ServiceSlotServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ServiceSlotServiceImpl.java)、[RemoteServiceSlotService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteServiceSlotService.java)。
+本地或远程实现：[BusinessOperationsServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BusinessOperationsServiceImpl.java)、[RemoteBusinessOperationsService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteBusinessOperationsService.java)、[CheckCollaborationServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CheckCollaborationServiceImpl.java)、[RemoteCheckCollaborationService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteCheckCollaborationService.java)、[FoodFeeSourceServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodFeeSourceServiceImpl.java)、[RemoteFoodFeeSourceService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteFoodFeeSourceService.java)、[QueueNotificationServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/QueueNotificationServiceImpl.java)、[RemoteQueueNotificationService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteQueueNotificationService.java)、[ReservationPreorderServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ReservationPreorderServiceImpl.java)、[RemoteReservationPreorderService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteReservationPreorderService.java)、[ServiceFormServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ServiceFormServiceImpl.java)、[RemoteServiceFormService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteServiceFormService.java)、[ServiceSlotServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ServiceSlotServiceImpl.java)、[RemoteServiceSlotService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteServiceSlotService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -105,11 +105,11 @@
 
 ## BizBusinessReturnApprovalController
 
-[BizBusinessReturnApprovalController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBusinessReturnApprovalController.java)；3条映射声明。
+[BizBusinessReturnApprovalController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBusinessReturnApprovalController.java)；3条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(FoodWebAutoConfiguration.PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(FoodWebAutoConfiguration.PolicyEnabled.class)`。
 
-本地或远程实现：[BusinessReturnApprovalServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BusinessReturnApprovalServiceImpl.java)、[RemoteBusinessReturnApprovalService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteBusinessReturnApprovalService.java)。
+本地或远程实现：[BusinessReturnApprovalServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BusinessReturnApprovalServiceImpl.java)、[RemoteBusinessReturnApprovalService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteBusinessReturnApprovalService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -119,11 +119,11 @@
 
 ## BizBusinessReturnController
 
-[BizBusinessReturnController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBusinessReturnController.java)；3条映射声明。
+[BizBusinessReturnController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBusinessReturnController.java)；3条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[BusinessReturnServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BusinessReturnServiceImpl.java)、[RemoteBusinessReturnService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteBusinessReturnService.java)。
+本地或远程实现：[BusinessReturnServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BusinessReturnServiceImpl.java)、[RemoteBusinessReturnService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteBusinessReturnService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -133,11 +133,11 @@
 
 ## BizBusinessShareController
 
-[BizBusinessShareController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBusinessShareController.java)；4条映射声明。
+[BizBusinessShareController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBusinessShareController.java)；4条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[BusinessShareServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BusinessShareServiceImpl.java)、[RemoteBusinessShareService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteBusinessShareService.java)。
+本地或远程实现：[BusinessShareServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/BusinessShareServiceImpl.java)、[RemoteBusinessShareService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteBusinessShareService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -148,11 +148,11 @@
 
 ## BizCartController
 
-[BizCartController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizCartController.java)；6条映射声明。
+[BizCartController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizCartController.java)；6条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[CheckCartServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CheckCartServiceImpl.java)、[RemoteCheckCartService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteCheckCartService.java)。
+本地或远程实现：[CheckCartServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CheckCartServiceImpl.java)、[RemoteCheckCartService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteCheckCartService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -165,11 +165,11 @@
 
 ## BizCatalogController
 
-[BizCatalogController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizCatalogController.java)；1条映射声明。
+[BizCatalogController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizCatalogController.java)；1条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[CatalogServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CatalogServiceImpl.java)、[RemoteCatalogService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteCatalogService.java)。
+本地或远程实现：[CatalogServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CatalogServiceImpl.java)、[RemoteCatalogService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteCatalogService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -177,11 +177,11 @@
 
 ## BizCheckActionController
 
-[BizCheckActionController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizCheckActionController.java)；1条映射声明。
+[BizCheckActionController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizCheckActionController.java)；1条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[CheckServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CheckServiceImpl.java)、[RemoteCheckService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteCheckService.java)。
+本地或远程实现：[CheckServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CheckServiceImpl.java)、[RemoteCheckService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteCheckService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -189,11 +189,11 @@
 
 ## BizCheckController
 
-[BizCheckController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizCheckController.java)；6条映射声明。
+[BizCheckController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizCheckController.java)；6条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[CheckServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CheckServiceImpl.java)、[RemoteCheckService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteCheckService.java)。
+本地或远程实现：[CheckServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CheckServiceImpl.java)、[RemoteCheckService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteCheckService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -206,11 +206,11 @@
 
 ## BizCheckSeatController
 
-[BizCheckSeatController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizCheckSeatController.java)；1条映射声明。
+[BizCheckSeatController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizCheckSeatController.java)；1条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[CheckServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CheckServiceImpl.java)、[RemoteCheckService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteCheckService.java)。
+本地或远程实现：[CheckServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CheckServiceImpl.java)、[RemoteCheckService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteCheckService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -218,11 +218,11 @@
 
 ## BizConfigRevisionController
 
-[BizConfigRevisionController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizConfigRevisionController.java)；8条映射声明。
+[BizConfigRevisionController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizConfigRevisionController.java)；8条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[ConfigRevisionServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ConfigRevisionServiceImpl.java)、[RemoteConfigRevisionService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteConfigRevisionService.java)。
+本地或远程实现：[ConfigRevisionServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ConfigRevisionServiceImpl.java)、[RemoteConfigRevisionService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteConfigRevisionService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -237,11 +237,11 @@
 
 ## BizCourseController
 
-[BizCourseController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizCourseController.java)；4条映射声明。
+[BizCourseController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizCourseController.java)；4条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[KitchenTaskServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/KitchenTaskServiceImpl.java)、[RemoteKitchenTaskService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteKitchenTaskService.java)。
+本地或远程实现：[KitchenTaskServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/KitchenTaskServiceImpl.java)、[RemoteKitchenTaskService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteKitchenTaskService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -252,11 +252,11 @@
 
 ## BizDiningBatchQueryController
 
-[BizDiningBatchQueryController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningBatchQueryController.java)；1条映射声明。
+[BizDiningBatchQueryController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningBatchQueryController.java)；1条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[DiningBatchQueryServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningBatchQueryServiceImpl.java)、[RemoteDiningBatchQueryService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningBatchQueryService.java)。
+本地或远程实现：[DiningBatchQueryServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningBatchQueryServiceImpl.java)、[RemoteDiningBatchQueryService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningBatchQueryService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -264,11 +264,11 @@
 
 ## BizDiningDeliveryController
 
-[BizDiningDeliveryController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningDeliveryController.java)；2条映射声明。
+[BizDiningDeliveryController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningDeliveryController.java)；2条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(FoodWebAutoConfiguration.PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(FoodWebAutoConfiguration.PolicyEnabled.class)`。
 
-本地或远程实现：[DiningDeliveryServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningDeliveryServiceImpl.java)、[RemoteDiningDeliveryService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningDeliveryService.java)。
+本地或远程实现：[DiningDeliveryServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningDeliveryServiceImpl.java)、[RemoteDiningDeliveryService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningDeliveryService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -277,11 +277,11 @@
 
 ## BizDiningHandoverController
 
-[BizDiningHandoverController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningHandoverController.java)；3条映射声明。
+[BizDiningHandoverController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningHandoverController.java)；3条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[KitchenTaskServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/KitchenTaskServiceImpl.java)、[RemoteKitchenTaskService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteKitchenTaskService.java)。
+本地或远程实现：[KitchenTaskServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/KitchenTaskServiceImpl.java)、[RemoteKitchenTaskService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteKitchenTaskService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -291,11 +291,11 @@
 
 ## BizDiningIdentityController
 
-[BizDiningIdentityController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningIdentityController.java)；6条映射声明。
+[BizDiningIdentityController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningIdentityController.java)；6条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(FoodWebAutoConfiguration.PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(FoodWebAutoConfiguration.PolicyEnabled.class)`。
 
-本地或远程实现：[DiningIdentityServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningIdentityServiceImpl.java)、[RemoteDiningIdentityService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningIdentityService.java)。
+本地或远程实现：[DiningIdentityServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningIdentityServiceImpl.java)、[RemoteDiningIdentityService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningIdentityService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -308,11 +308,11 @@
 
 ## BizDiningPickupVerificationController
 
-[BizDiningPickupVerificationController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningPickupVerificationController.java)；2条映射声明。
+[BizDiningPickupVerificationController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningPickupVerificationController.java)；2条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[DiningPickupVerificationServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningPickupVerificationServiceImpl.java)、[RemoteDiningPickupVerificationService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningPickupVerificationService.java)。
+本地或远程实现：[DiningPickupVerificationServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningPickupVerificationServiceImpl.java)、[RemoteDiningPickupVerificationService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningPickupVerificationService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -321,11 +321,11 @@
 
 ## BizDiningPricingController
 
-[BizDiningPricingController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningPricingController.java)；3条映射声明。
+[BizDiningPricingController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningPricingController.java)；3条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[DiningPricingServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningPricingServiceImpl.java)、[RemoteDiningPricingService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningPricingService.java)。
+本地或远程实现：[DiningPricingServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningPricingServiceImpl.java)、[RemoteDiningPricingService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningPricingService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -335,11 +335,11 @@
 
 ## BizDiningReportController
 
-[BizDiningReportController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningReportController.java)；4条映射声明。
+[BizDiningReportController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningReportController.java)；4条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@ConditionalOnProperty(name="shop.report.food.enabled",havingValue="true")`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@ConditionalOnProperty(name="shop.report.food.enabled",havingValue="true")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[DiningReportServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningReportServiceImpl.java)、[RemoteDiningReportService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningReportService.java)。
+本地或远程实现：[DiningReportServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningReportServiceImpl.java)、[RemoteDiningReportService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningReportService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -350,11 +350,11 @@
 
 ## BizDiningReportExportController
 
-[BizDiningReportExportController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningReportExportController.java)；3条映射声明。
+[BizDiningReportExportController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningReportExportController.java)；3条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`；`@ConditionalOnProperty(name={"shop.report.food.enabled","shop.report.export.enabled"},havingValue="true")`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`；`@ConditionalOnProperty(name={"shop.report.food.enabled","shop.report.export.enabled"},havingValue="true")`。
 
-本地或远程实现：[DiningReportServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningReportServiceImpl.java)、[RemoteDiningReportService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningReportService.java)。
+本地或远程实现：[DiningReportServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningReportServiceImpl.java)、[RemoteDiningReportService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningReportService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -364,11 +364,11 @@
 
 ## BizDiningReturnController
 
-[BizDiningReturnController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningReturnController.java)；1条映射声明。
+[BizDiningReturnController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDiningReturnController.java)；1条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[DiningReturnServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningReturnServiceImpl.java)、[RemoteDiningReturnService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningReturnService.java)。
+本地或远程实现：[DiningReturnServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningReturnServiceImpl.java)、[RemoteDiningReturnService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningReturnService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -376,11 +376,11 @@
 
 ## BizDishController
 
-[BizDishController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDishController.java)；3条映射声明。
+[BizDishController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizDishController.java)；3条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[DishServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DishServiceImpl.java)、[RemoteDishService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDishService.java)。
+本地或远程实现：[DishServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DishServiceImpl.java)、[RemoteDishService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDishService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -390,11 +390,11 @@
 
 ## BizFoodKdsController
 
-[BizFoodKdsController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizFoodKdsController.java)；4条映射声明。
+[BizFoodKdsController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizFoodKdsController.java)；4条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(FoodWebAutoConfiguration.PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(FoodWebAutoConfiguration.PolicyEnabled.class)`。
 
-本地或远程实现：[FoodKdsServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodKdsServiceImpl.java)、[RemoteFoodKdsService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteFoodKdsService.java)、[FoodKdsStreamServiceImpl](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/service/impl/FoodKdsStreamServiceImpl.java)。
+本地或远程实现：[FoodKdsServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodKdsServiceImpl.java)、[RemoteFoodKdsService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteFoodKdsService.java)、[FoodKdsStreamServiceImpl](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/service/impl/FoodKdsStreamServiceImpl.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -405,11 +405,11 @@
 
 ## BizFoodStationRuntimeController
 
-[BizFoodStationRuntimeController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizFoodStationRuntimeController.java)；4条映射声明。
+[BizFoodStationRuntimeController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizFoodStationRuntimeController.java)；4条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(FoodWebAutoConfiguration.PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(FoodWebAutoConfiguration.PolicyEnabled.class)`。
 
-本地或远程实现：[FoodStationRuntimeServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodStationRuntimeServiceImpl.java)、[RemoteFoodStationRuntimeService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteFoodStationRuntimeService.java)。
+本地或远程实现：[FoodStationRuntimeServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodStationRuntimeServiceImpl.java)、[RemoteFoodStationRuntimeService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteFoodStationRuntimeService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -420,11 +420,11 @@
 
 ## BizKitchenReturnController
 
-[BizKitchenReturnController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenReturnController.java)；2条映射声明。
+[BizKitchenReturnController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenReturnController.java)；2条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[KitchenReturnServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/KitchenReturnServiceImpl.java)、[RemoteKitchenReturnService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteKitchenReturnService.java)。
+本地或远程实现：[KitchenReturnServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/KitchenReturnServiceImpl.java)、[RemoteKitchenReturnService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteKitchenReturnService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -433,11 +433,11 @@
 
 ## BizKitchenTaskController
 
-[BizKitchenTaskController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java)；11条映射声明。
+[BizKitchenTaskController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizKitchenTaskController.java)；11条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[KitchenTaskServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/KitchenTaskServiceImpl.java)、[RemoteKitchenTaskService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteKitchenTaskService.java)。
+本地或远程实现：[KitchenTaskServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/KitchenTaskServiceImpl.java)、[RemoteKitchenTaskService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteKitchenTaskService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -455,11 +455,11 @@
 
 ## BizMenuChannelBindingController
 
-[BizMenuChannelBindingController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizMenuChannelBindingController.java)；4条映射声明。
+[BizMenuChannelBindingController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizMenuChannelBindingController.java)；4条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[MenuChannelBindingServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/MenuChannelBindingServiceImpl.java)、[RemoteMenuChannelBindingService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteMenuChannelBindingService.java)。
+本地或远程实现：[MenuChannelBindingServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/MenuChannelBindingServiceImpl.java)、[RemoteMenuChannelBindingService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteMenuChannelBindingService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -470,11 +470,11 @@
 
 ## BizMenuController
 
-[BizMenuController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizMenuController.java)；6条映射声明。
+[BizMenuController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizMenuController.java)；6条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[MenuServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/MenuServiceImpl.java)、[RemoteMenuService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteMenuService.java)。
+本地或远程实现：[MenuServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/MenuServiceImpl.java)、[RemoteMenuService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteMenuService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -487,11 +487,11 @@
 
 ## BizModifierController
 
-[BizModifierController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizModifierController.java)；3条映射声明。
+[BizModifierController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizModifierController.java)；3条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[ModifierServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ModifierServiceImpl.java)、[RemoteModifierService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteModifierService.java)。
+本地或远程实现：[ModifierServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ModifierServiceImpl.java)、[RemoteModifierService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteModifierService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -501,11 +501,11 @@
 
 ## BizOptionGroupController
 
-[BizOptionGroupController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizOptionGroupController.java)；4条映射声明。
+[BizOptionGroupController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizOptionGroupController.java)；4条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[OptionGroupServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/OptionGroupServiceImpl.java)、[RemoteOptionGroupService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteOptionGroupService.java)。
+本地或远程实现：[OptionGroupServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/OptionGroupServiceImpl.java)、[RemoteOptionGroupService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteOptionGroupService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -516,11 +516,11 @@
 
 ## BizOrderBatchController
 
-[BizOrderBatchController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizOrderBatchController.java)；3条映射声明。
+[BizOrderBatchController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizOrderBatchController.java)；3条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[DiningOrderServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningOrderServiceImpl.java)、[RemoteDiningOrderService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningOrderService.java)。
+本地或远程实现：[DiningOrderServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningOrderServiceImpl.java)、[RemoteDiningOrderService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningOrderService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -530,9 +530,9 @@
 
 ## BizPrintConfigurationController
 
-[BizPrintConfigurationController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintConfigurationController.java)；3条映射声明。
+[BizPrintConfigurationController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintConfigurationController.java)；3条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
 本地或远程实现：[PrintPortImpl](../../../backend/shop-core/src/main/java/ai/neargo/shop/printing/port/PrintPortImpl.java)。
 
@@ -544,9 +544,9 @@
 
 ## BizPrintDeviceController
 
-[BizPrintDeviceController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintDeviceController.java)；5条映射声明。
+[BizPrintDeviceController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintDeviceController.java)；5条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
 本地或远程实现：[PrintPortImpl](../../../backend/shop-core/src/main/java/ai/neargo/shop/printing/port/PrintPortImpl.java)。
 
@@ -560,11 +560,11 @@
 
 ## BizPrintJobController
 
-[BizPrintJobController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintJobController.java)；5条映射声明。
+[BizPrintJobController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizPrintJobController.java)；5条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[FoodPrintServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodPrintServiceImpl.java)、[RemoteFoodPrintService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteFoodPrintService.java)、[PrintPortImpl](../../../backend/shop-core/src/main/java/ai/neargo/shop/printing/port/PrintPortImpl.java)。
+本地或远程实现：[FoodPrintServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodPrintServiceImpl.java)、[RemoteFoodPrintService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteFoodPrintService.java)、[PrintPortImpl](../../../backend/shop-core/src/main/java/ai/neargo/shop/printing/port/PrintPortImpl.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -576,11 +576,11 @@
 
 ## BizProductionConsumptionController
 
-[BizProductionConsumptionController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizProductionConsumptionController.java)；5条映射声明。
+[BizProductionConsumptionController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizProductionConsumptionController.java)；5条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[ProductionConsumptionServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ProductionConsumptionServiceImpl.java)、[RemoteProductionConsumptionService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteProductionConsumptionService.java)。
+本地或远程实现：[ProductionConsumptionServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ProductionConsumptionServiceImpl.java)、[RemoteProductionConsumptionService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteProductionConsumptionService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -592,11 +592,11 @@
 
 ## BizQueueController
 
-[BizQueueController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizQueueController.java)；9条映射声明。
+[BizQueueController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizQueueController.java)；9条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[QueueServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/QueueServiceImpl.java)、[RemoteQueueService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteQueueService.java)。
+本地或远程实现：[QueueServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/QueueServiceImpl.java)、[RemoteQueueService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteQueueService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -612,11 +612,11 @@
 
 ## BizRecipeController
 
-[BizRecipeController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizRecipeController.java)；4条映射声明。
+[BizRecipeController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizRecipeController.java)；4条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[RecipeServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/RecipeServiceImpl.java)、[RemoteRecipeService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteRecipeService.java)。
+本地或远程实现：[RecipeServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/RecipeServiceImpl.java)、[RemoteRecipeService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteRecipeService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -627,11 +627,11 @@
 
 ## BizReservationController
 
-[BizReservationController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizReservationController.java)；7条映射声明。
+[BizReservationController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizReservationController.java)；7条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[ReservationServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ReservationServiceImpl.java)、[RemoteReservationService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteReservationService.java)。
+本地或远程实现：[ReservationServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/ReservationServiceImpl.java)、[RemoteReservationService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteReservationService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -645,11 +645,11 @@
 
 ## BizSalesRestrictionController
 
-[BizSalesRestrictionController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizSalesRestrictionController.java)；2条映射声明。
+[BizSalesRestrictionController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizSalesRestrictionController.java)；2条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[SalesRestrictionServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/SalesRestrictionServiceImpl.java)、[RemoteSalesRestrictionService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteSalesRestrictionService.java)。
+本地或远程实现：[SalesRestrictionServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/SalesRestrictionServiceImpl.java)、[RemoteSalesRestrictionService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteSalesRestrictionService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -658,11 +658,11 @@
 
 ## BizServiceCalendarController
 
-[BizServiceCalendarController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizServiceCalendarController.java)；1条映射声明。
+[BizServiceCalendarController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizServiceCalendarController.java)；1条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[StoreOperationServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/StoreOperationServiceImpl.java)、[RemoteStoreOperationService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteStoreOperationService.java)。
+本地或远程实现：[StoreOperationServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/StoreOperationServiceImpl.java)、[RemoteStoreOperationService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteStoreOperationService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -670,11 +670,11 @@
 
 ## BizSettlementController
 
-[BizSettlementController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizSettlementController.java)；1条映射声明。
+[BizSettlementController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizSettlementController.java)；1条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[DiningCheckoutServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningCheckoutServiceImpl.java)、[RemoteDiningCheckoutService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningCheckoutService.java)。
+本地或远程实现：[DiningCheckoutServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningCheckoutServiceImpl.java)、[RemoteDiningCheckoutService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningCheckoutService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -682,11 +682,11 @@
 
 ## BizStationController
 
-[BizStationController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizStationController.java)；6条映射声明。
+[BizStationController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizStationController.java)；6条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[StationServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/StationServiceImpl.java)、[RemoteStationService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteStationService.java)。
+本地或远程实现：[StationServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/StationServiceImpl.java)、[RemoteStationService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteStationService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -699,11 +699,11 @@
 
 ## BizStoreOperationPolicyController
 
-[BizStoreOperationPolicyController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizStoreOperationPolicyController.java)；2条映射声明。
+[BizStoreOperationPolicyController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizStoreOperationPolicyController.java)；2条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[StoreOperationServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/StoreOperationServiceImpl.java)、[RemoteStoreOperationService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteStoreOperationService.java)。
+本地或远程实现：[StoreOperationServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/StoreOperationServiceImpl.java)、[RemoteStoreOperationService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteStoreOperationService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -712,11 +712,11 @@
 
 ## BizTableAreaController
 
-[BizTableAreaController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizTableAreaController.java)；4条映射声明。
+[BizTableAreaController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizTableAreaController.java)；4条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[TableServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/TableServiceImpl.java)、[RemoteTableService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteTableService.java)。
+本地或远程实现：[TableServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/TableServiceImpl.java)、[RemoteTableService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteTableService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -727,11 +727,11 @@
 
 ## BizTableController
 
-[BizTableController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizTableController.java)；6条映射声明。
+[BizTableController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizTableController.java)；6条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[TableServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/TableServiceImpl.java)、[RemoteTableService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteTableService.java)。
+本地或远程实现：[TableServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/TableServiceImpl.java)、[RemoteTableService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteTableService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -744,11 +744,11 @@
 
 ## BizTableOperationController
 
-[BizTableOperationController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizTableOperationController.java)；1条映射声明。
+[BizTableOperationController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizTableOperationController.java)；1条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[CheckServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CheckServiceImpl.java)、[RemoteCheckService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteCheckService.java)。
+本地或远程实现：[CheckServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CheckServiceImpl.java)、[RemoteCheckService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteCheckService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -756,11 +756,11 @@
 
 ## BizTableSharingController
 
-[BizTableSharingController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizTableSharingController.java)；1条映射声明。
+[BizTableSharingController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizTableSharingController.java)；1条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[CheckServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CheckServiceImpl.java)、[RemoteCheckService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteCheckService.java)。
+本地或远程实现：[CheckServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CheckServiceImpl.java)、[RemoteCheckService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteCheckService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -768,11 +768,11 @@
 
 ## BizTableTokenController
 
-[BizTableTokenController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizTableTokenController.java)；2条映射声明。
+[BizTableTokenController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizTableTokenController.java)；2条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[DiningSessionServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningSessionServiceImpl.java)、[RemoteDiningSessionService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningSessionService.java)。
+本地或远程实现：[DiningSessionServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningSessionServiceImpl.java)、[RemoteDiningSessionService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningSessionService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -781,11 +781,11 @@
 
 ## MpCartController
 
-[MpCartController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/mp/MpCartController.java)；4条映射声明。
+[MpCartController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/mp/MpCartController.java)；4条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[CheckCartServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CheckCartServiceImpl.java)、[RemoteCheckCartService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteCheckCartService.java)。
+本地或远程实现：[CheckCartServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CheckCartServiceImpl.java)、[RemoteCheckCartService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteCheckCartService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -796,11 +796,11 @@
 
 ## MpCatalogController
 
-[MpCatalogController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/mp/MpCatalogController.java)；1条映射声明。
+[MpCatalogController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/mp/MpCatalogController.java)；1条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[CatalogServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CatalogServiceImpl.java)、[RemoteCatalogService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteCatalogService.java)。
+本地或远程实现：[CatalogServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/CatalogServiceImpl.java)、[RemoteCatalogService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteCatalogService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -808,11 +808,11 @@
 
 ## MpDiningDeliveryController
 
-[MpDiningDeliveryController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/mp/MpDiningDeliveryController.java)；2条映射声明。
+[MpDiningDeliveryController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/mp/MpDiningDeliveryController.java)；2条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(FoodWebAutoConfiguration.PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(FoodWebAutoConfiguration.PolicyEnabled.class)`。
 
-本地或远程实现：[DiningDeliveryServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningDeliveryServiceImpl.java)、[RemoteDiningDeliveryService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningDeliveryService.java)。
+本地或远程实现：[DiningDeliveryServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningDeliveryServiceImpl.java)、[RemoteDiningDeliveryService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningDeliveryService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -821,11 +821,11 @@
 
 ## MpDiningDeviceSessionController
 
-[MpDiningDeviceSessionController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/mp/MpDiningDeviceSessionController.java)；1条映射声明。
+[MpDiningDeviceSessionController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/mp/MpDiningDeviceSessionController.java)；1条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(FoodWebAutoConfiguration.PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(FoodWebAutoConfiguration.PolicyEnabled.class)`。
 
-本地或远程实现：[DiningIdentityServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningIdentityServiceImpl.java)、[RemoteDiningIdentityService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningIdentityService.java)。
+本地或远程实现：[DiningIdentityServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningIdentityServiceImpl.java)、[RemoteDiningIdentityService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningIdentityService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -833,11 +833,11 @@
 
 ## MpDiningPricingController
 
-[MpDiningPricingController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/mp/MpDiningPricingController.java)；3条映射声明。
+[MpDiningPricingController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/mp/MpDiningPricingController.java)；3条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[DiningPricingServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningPricingServiceImpl.java)、[RemoteDiningPricingService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningPricingService.java)。
+本地或远程实现：[DiningPricingServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningPricingServiceImpl.java)、[RemoteDiningPricingService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningPricingService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -847,11 +847,11 @@
 
 ## MpDiningReturnController
 
-[MpDiningReturnController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/mp/MpDiningReturnController.java)；3条映射声明。
+[MpDiningReturnController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/mp/MpDiningReturnController.java)；3条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[DiningReturnServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningReturnServiceImpl.java)、[RemoteDiningReturnService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningReturnService.java)。
+本地或远程实现：[DiningReturnServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningReturnServiceImpl.java)、[RemoteDiningReturnService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningReturnService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -861,11 +861,11 @@
 
 ## MpDiningSessionController
 
-[MpDiningSessionController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/mp/MpDiningSessionController.java)；2条映射声明。
+[MpDiningSessionController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/mp/MpDiningSessionController.java)；2条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[DiningSessionServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningSessionServiceImpl.java)、[RemoteDiningSessionService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningSessionService.java)。
+本地或远程实现：[DiningSessionServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningSessionServiceImpl.java)、[RemoteDiningSessionService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningSessionService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -874,11 +874,11 @@
 
 ## MpOrderBatchController
 
-[MpOrderBatchController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/mp/MpOrderBatchController.java)；2条映射声明。
+[MpOrderBatchController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/mp/MpOrderBatchController.java)；2条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[DiningOrderServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningOrderServiceImpl.java)、[RemoteDiningOrderService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningOrderService.java)。
+本地或远程实现：[DiningOrderServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningOrderServiceImpl.java)、[RemoteDiningOrderService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningOrderService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -887,11 +887,11 @@
 
 ## MpSettlementController
 
-[MpSettlementController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/mp/MpSettlementController.java)；5条映射声明。
+[MpSettlementController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/mp/MpSettlementController.java)；5条映射声明。
 
-类级装配条件：`@Profile("api")`；`@ConditionalOnFoodWebEnabled`；`@Conditional(PolicyEnabled.class)`。
+类级装配条件：`@Profile("api")`；`@Conditional(PolicyEnabled.class)`。
 
-本地或远程实现：[DiningCheckoutServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningCheckoutServiceImpl.java)、[RemoteDiningCheckoutService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningCheckoutService.java)。
+本地或远程实现：[DiningCheckoutServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/DiningCheckoutServiceImpl.java)、[RemoteDiningCheckoutService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteDiningCheckoutService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|
@@ -903,11 +903,11 @@
 
 ## OpsFoodSupportController
 
-[OpsFoodSupportController](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/ops/OpsFoodSupportController.java)；3条映射声明。
+[OpsFoodSupportController](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/ops/OpsFoodSupportController.java)；3条映射声明。
 
-类级装配条件：`@Profile("ops")`；`@ConditionalOnFoodWebEnabled`。
+类级装配条件：`@Profile("ops")`。
 
-本地或远程实现：[FoodSupportServiceImpl](../../../backend-plugins/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodSupportServiceImpl.java)、[RemoteFoodSupportService](../../../backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteFoodSupportService.java)。
+本地或远程实现：[FoodSupportServiceImpl](../../../backend-modules/shop-industry-food/food-core/src/main/java/ai/neargo/shop/food/service/impl/FoodSupportServiceImpl.java)、[RemoteFoodSupportService](../../../backend-modules/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/foodclient/RemoteFoodSupportService.java)。
 
 | HTTP及路径 | Handler与返回类型 | 输入声明 | 权限声明 | 直接委托 |
 |---|---|---|---|---|

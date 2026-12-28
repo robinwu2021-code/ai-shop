@@ -225,7 +225,6 @@ function fake(options = {}) {
       }
       if (files.has(path)) return encoding ? files.get(path) : Buffer.from(files.get(path));
       if (path.startsWith(reportDir)) throw Object.assign(new Error('ENOENT missing fresh XML'), {code: 'ENOENT'});
-      if (path.endsWith('/schema-v538.sql')) return 'CREATE TABLE fixture(id int);';
       return readFileSync(path, encoding);
     },
     statSync(path) {
@@ -236,7 +235,11 @@ function fake(options = {}) {
     execFileSync(command, args, config) {
       children.push({command, args, config}); events.push([command, ...args]);
       if (command === 'limactl') return 'MemAvailable:       524288 kB\n';
-      if (command === 'python3') return '';
+      if (command === 'python3') {
+        assert(args[0].endsWith('/backend/scripts/gen-test-schema.py'));
+        files.set(args[1], 'CREATE TABLE fixture(id int);');
+        return '';
+      }
       if (args[2] === 'run' && options.createLoss) throw new Error('creation response lost');
       if (args[2] === 'rm' && options.removeError) throw new Error(options.removeError);
       if (args[2] === 'port') return '127.0.0.1:34971\n';

@@ -280,6 +280,6 @@ MySQL原生用例使用单独临时MySQL9.7.4，127.0.0.1:3319，每方法随机
 
 统一分支并发更新：首次通过全部适用push检查及干净test-compile后，远端推进4a9baa006，正常拒绝更新，未force。合并该运营提交时发现其新迁移也占V664；DB61只读核对166已成功应用V664__sandbox_payment_collection_stream.sql（checksum256749001），故保留其原字节，将尚未应用的运营菜单DML迁移仅改名为V665。其内容不改；此为集成编号冲突处理，非修改历史已应用迁移。后续候选同时保留运营新代码，并定向执行其新增两组测试。
 
-最终Java受影响用例汇总：96项，95通过、0失败/错误、1项美业插件条件跳过（beauty.arch.required未设置）；含运营合并定向6项。报告按最终各测试类结果去重，见evidence/otp-service-20261113/test-summary.json。候选以166当前制品现场清单比对，78个类变更属于OTP及已合并运营代码；MarketPhonePolicyServiceImpl源码未改，新增SPI协变返回类型由javac生成两个ACC_BRIDGE方法，已核对。依赖库集合与所有历史SQL原样保留，唯一新增迁移为运营V665。
+最终Java受影响用例汇总：96项，95通过、0失败/错误、1项美业业务模块条件跳过（beauty.arch.required未设置）；含运营合并定向6项。报告按最终各测试类结果去重，见evidence/otp-service-20261113/test-summary.json。候选以166当前制品现场清单比对，78个类变更属于OTP及已合并运营代码；MarketPhonePolicyServiceImpl源码未改，新增SPI协变返回类型由javac生成两个ACC_BRIDGE方法，已核对。依赖库集合与所有历史SQL原样保留，唯一新增迁移为运营V665。
 
 后续发布文件对账：精确补齐`docs/api/biz-payment-events.openapi.json`及`backend-ui-delivery-payment-events.json`，生成器更新既有运营功能清单，未应用运营SQL仅顺延V665；本次脱敏验收目录7个文件。以上均为保留统一分支运行基线及记录交付所需，不复制其他会话未提交源文件。发布后再快进合并12308bf7a的运营测试夹具/迁移引用修正，无OTP生产代码变化，不重跑既有业务证据。

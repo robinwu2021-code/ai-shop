@@ -27,6 +27,8 @@ public final class ModuleOwnership {
     public static final String PLATFORM = "platform";
     public static final String PAY = "pay";
     public static final String INVENTORY = "inventory";
+    public static final String FOOD = "food";
+    public static final String SALES_CHANNEL = "sales-channel";
     public static final String SERVICE = "service";
     public static final String PRINT = "print";
     public static final String COMMERCE = "commerce";
@@ -43,6 +45,7 @@ public final class ModuleOwnership {
                     "pay:", PAY, "ops:pay:", PAY,
                     "inventory:", INVENTORY,
                     "commerce:", COMMERCE,
+                    "system:commerce:", SALES_CHANNEL,
                     "elec:", ELEC,
                     "system:job:", JOB));
 

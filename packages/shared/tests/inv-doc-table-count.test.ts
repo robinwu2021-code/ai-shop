@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
 /*
@@ -74,14 +73,10 @@ describe("进销存文档 × 迁移", () => {
    */
   it("★★★ docs/ 里任何一处「N 张 inv_ 表」都必须等于迁移里真实的张数", () => {
     const real = tablesInMigrations().size;
-    // **`-z` 不是可选的**：`git ls-files` 默认会把中文路径整条加引号并转义成
-    // 八进制（docs/ 下几乎全是中文文件名），拿那个字符串去 open 必然 ENOENT。
-    const files = execFileSync("git", ["ls-files", "-z", "docs"], {
-      cwd: ROOT,
-      encoding: "utf8",
-    })
-      .split("\0")
-      .filter((f) => f.endsWith(".md"));
+    // 以当前工作树为准，覆盖尚未暂存的新增与重命名文件。
+    const files = readdirSync(join(ROOT, "docs"), { recursive: true, encoding: "utf8" })
+      .filter((f) => f.endsWith(".md"))
+      .map((f) => join("docs", f));
 
     const hits: { file: string; claim: number }[] = [];
     for (const f of files) {

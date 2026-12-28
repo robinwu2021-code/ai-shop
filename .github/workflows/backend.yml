@@ -50,6 +50,8 @@ jobs:
       - name: mvn test-compile
         working-directory: backend
         run: mvn -B -ntp -DskipTests test-compile
+      - name: 验证业务模块打包、装配与 MySQL 9 迁移
+        run: python3 scripts/check-business-modules.py
 
   # ────────────────────────────────────────────────────────────────────────
   # 闸二：全量测试，但只拦**新增**的失败。
