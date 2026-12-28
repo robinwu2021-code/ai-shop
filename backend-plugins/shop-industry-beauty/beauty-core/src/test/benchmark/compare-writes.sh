@@ -16,12 +16,23 @@ PY
 pkg=ai/neargo/shop/beauty/booking
 revision=6b6c1392fb
 if [[ ${4:-19} == hot || ${4:-19} == control || ${4:-19} == paired ]]; then revision=77f1b2b250; fi
+# 第五参数只接受已核对的历史版本，默认仍使用原对照组。
+case ${5:-} in
+    "") ;;
+    56b71eda41) revision=$5 ;;
+    *) exit 2 ;;
+esac
 base=$revision:backend-plugins/shop-industry-beauty/beauty-core/src/main/java/$pkg
 prior() {
     sed -e 's/BookingMappers/PriorBookingMappers/g' \
         -e 's/BeautyBookingServiceImpl/PriorBeautyBookingServiceImpl/g' \
+        -e 's/UnitUsageRow/PriorUnitUsageRow/g' \
+        -e 's/CapacityProjection/PriorCapacityProjection/g' \
         -e 's/BeautyBookingIT/PriorBeautyBookingIT/g'
 }
+# 容量投影按构造参数顺序映射，旧 SQL 必须配套旧行类型。
+git show "$base/mapper/UnitUsageRow.java" | prior > "$bench/PriorUnitUsageRow.java"
+git show "$base/policy/CapacityProjection.java" | prior > "$bench/PriorCapacityProjection.java"
 git show "$base/mapper/BookingMappers.java" | prior > "$bench/PriorBookingMappers.java"
 git show "$base/service/impl/BeautyBookingServiceImpl.java" | prior > "$bench/PriorBeautyBookingServiceImpl.java"
 # 两版共用当前测试夹具。仅在临时目录将测试成员改为包内可见，关闭计数插件，接入同规格连接池。

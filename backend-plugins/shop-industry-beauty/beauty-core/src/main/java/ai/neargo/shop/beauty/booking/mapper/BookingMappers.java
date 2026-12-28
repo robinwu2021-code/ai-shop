@@ -192,7 +192,7 @@ public final class BookingMappers {
     public interface BucketMapper extends IndustryTableMapper<RsvResourceBucket> {
         @Select("""
                 <script>
-                SELECT resource_no,bucket_no,start_at,end_at,status,capacity,held_qty,confirmed_qty,
+                SELECT id,resource_no,bucket_no,start_at,end_at,status,capacity,held_qty,confirmed_qty,
                        occupied_qty,cleaning_qty
                 FROM rsv_resource_bucket WHERE tenant_no=#{tenant} AND entity_no=#{entity}
                    AND resource_no IN
@@ -243,8 +243,8 @@ public final class BookingMappers {
         String OPEN_SLOTS = """
                 WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND resource_no=#{resource}
                   AND status='${@ai.neargo.shop.beauty.booking.entity.RsvResourceBucket@OPEN}' AND deleted=0
-                  AND start_at IN
-                  <foreach collection="starts" item="time" open="(" separator="," close=")">#{time}</foreach>
+                  AND id IN
+                  <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
                 """;
 
         @Update("""
@@ -253,7 +253,7 @@ public final class BookingMappers {
                     confirmed_qty=confirmed_qty+#{quantity},version=version+1
                 """ + OPEN_SLOTS + " AND held_qty &gt;= #{quantity}</script>")
         int heldToConfirmed(@Param("tenant") String tenant, @Param("entity") String entity,
-                @Param("resource") String resource, @Param("starts") List<LocalDateTime> starts,
+                @Param("resource") String resource, @Param("ids") List<Long> ids,
                 @Param("quantity") int quantity);
 
         @Update("""
@@ -261,7 +261,7 @@ public final class BookingMappers {
                 UPDATE rsv_resource_bucket SET confirmed_qty=confirmed_qty-#{quantity},version=version+1
                 """ + OPEN_SLOTS + " AND confirmed_qty &gt;= #{quantity}</script>")
         int consumeConfirmed(@Param("tenant") String tenant, @Param("entity") String entity,
-                @Param("resource") String resource, @Param("starts") List<LocalDateTime> starts,
+                @Param("resource") String resource, @Param("ids") List<Long> ids,
                 @Param("quantity") int quantity);
 
         /** {@code since} 之后各格已约份数（预留与确认）的最大值；没有为 0。 */
@@ -629,7 +629,7 @@ public final class BookingMappers {
         @Select("""
                 <script>
                 SELECT u.resource_no,u.bucket_no,u.start_at,u.end_at,u.status,u.qty,u.hold_no,
-                       u.released_at,u.consumed_at,h.status AS booking_status
+                       u.released_at,u.consumed_at,h.status AS booking_status,u.store_no,u.source_line_ref
                 FROM rsv_booking_unit u LEFT JOIN rsv_booking h
                   ON h.tenant_no=u.tenant_no AND h.entity_no=u.entity_no AND h.hold_no=u.hold_no
                   AND h.store_no=u.store_no AND h.deleted=0
@@ -679,12 +679,12 @@ public final class BookingMappers {
         int insertUnits(@Param("units") List<RsvBookingUnit> units);
 
         record PlannedUnit(String resourceNo, String sourceLineRef, LocalDateTime startAt, LocalDateTime endAt,
-                           int qty, String status, boolean openSlot) {}
+                           int qty, String status, Long bucketId, boolean wrongBucket) {}
 
         // 即使缺格也保留占用行，区分计划不符与容量不可用。按时段唯一键联查。
         @Select("""
                 SELECT u.resource_no,u.source_line_ref,u.start_at,u.end_at,u.qty,u.status,
-                       IF(b.id IS NULL,0,1) AS open_slot
+                       b.id AS bucket_id,IF(b.bucket_no<>u.bucket_no,1,0) AS wrong_bucket
                 FROM rsv_booking_unit u LEFT JOIN rsv_resource_bucket b
                   ON b.tenant_no=u.tenant_no AND b.entity_no=u.entity_no AND b.resource_no=u.resource_no
                   AND b.start_at=u.start_at AND b.deleted=0
@@ -704,34 +704,6 @@ public final class BookingMappers {
                 """)
         int confirm(@Param("tenant") String tenant, @Param("entity") String entity, @Param("store") String store,
                 @Param("hold") String hold);
-
-        /** 首项、单一来源且每格一行。占用只更新一次，影响行数须为 2 × 格数 + 1。 */
-        @Update("""
-                <script>
-                UPDATE rsv_booking_unit u FORCE INDEX (idx_booking_hold_unit_2)
-                JOIN rsv_resource_bucket b ON b.tenant_no=u.tenant_no AND b.entity_no=u.entity_no
-                  AND b.bucket_no=u.bucket_no AND b.resource_no=u.resource_no AND b.start_at=u.start_at
-                JOIN rsv_booking h ON h.tenant_no=u.tenant_no AND h.entity_no=u.entity_no
-                  AND h.store_no=u.store_no AND h.hold_no=u.hold_no
-                SET h.status='${@ai.neargo.shop.beauty.booking.entity.RsvBooking@IN_USE}',
-                    h.version=h.version+1,h.execution_started_at=#{at},
-                    u.status='${@ai.neargo.shop.beauty.booking.entity.RsvBookingUnit@CONSUMED}',
-                    u.consumed_at=#{at},u.version=u.version+1,
-                    b.confirmed_qty=b.confirmed_qty-u.qty,b.version=b.version+1
-                WHERE u.tenant_no=#{tenant} AND u.entity_no=#{entity} AND u.store_no=#{store}
-                  AND u.hold_no=#{hold} AND u.resource_no=#{resource} AND u.source_line_ref=#{line}
-                  AND u.status='${@ai.neargo.shop.beauty.booking.entity.RsvBookingUnit@CONFIRMED}'
-                  AND u.released_at IS NULL AND u.consumed_at IS NULL AND u.deleted=0
-                  AND b.status='${@ai.neargo.shop.beauty.booking.entity.RsvResourceBucket@OPEN}'
-                  AND h.status='${@ai.neargo.shop.beauty.booking.entity.RsvBooking@CONFIRMED}'
-                  AND h.version=#{version} AND h.is_current=1 AND h.deleted=0 AND h.execution_started_at IS NULL
-                  AND b.deleted=0 AND u.qty&gt;0 AND b.confirmed_qty&gt;=u.qty
-                </script>
-                """)
-        int startLine(@Param("tenant") String tenant, @Param("entity") String entity,
-                @Param("store") String store, @Param("hold") String hold, @Param("resource") String resource,
-                @Param("line") String line,
-                @Param("version") long version, @Param("at") LocalDateTime at);
 
         @Update("""
                 <script>
