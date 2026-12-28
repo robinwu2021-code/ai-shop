@@ -84,3 +84,6 @@ batch	database	table	reason
 12	n_trade_full	rsv_resource	历史工单已作废，占用已释放，交易库旧表独立归档；现行预约走 n_industry
 12	n_trade_full	rsv_resource_bucket	历史工单已作废，占用已释放，交易库旧表独立归档；现行预约走 n_industry
 12	n_trade_full	rsv_schedule_rule	历史工单已作废，占用已释放，交易库旧表独立归档；现行预约走 n_industry
+13	n_industry	bty_service_execution_fence	QA 工单已关单，三表及五个触发器独立备份后退役，保留原绑定及业务字段
+13	n_industry	bty_service_execution_stock_intent	QA 工单已关单，三表及五个触发器独立备份后退役，保留原绑定及业务字段
+13	n_industry	bty_source_observation	QA 工单已关单，三表及五个触发器独立备份后退役，保留原绑定及业务字段
