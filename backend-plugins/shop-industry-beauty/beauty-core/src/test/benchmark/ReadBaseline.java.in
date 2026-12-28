@@ -1,0 +1,51 @@
+package ai.neargo.shop.beauty.scenario;
+
+import static ai.neargo.shop.beauty.scenario.BeautyExecutionFixture.T0;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import ai.neargo.shop.beauty.booking.mapper.@OLD_BOOKING@;
+import ai.neargo.shop.beauty.booking.mapper.@PRIOR_BOOKING@;
+import ai.neargo.shop.beauty.mapper.@OLD_BEAUTY@;
+import java.util.function.Consumer;
+import org.springframework.context.ApplicationContext;
+
+class ReadBaseline extends BeautyReadComparison {
+    public static void main(String[] args) throws Exception {
+        new ReadBaseline().run(args);
+    }
+
+    @Override
+    Consumer<String> oldBoard(ApplicationContext context, boolean direct) {
+        var oldUnits = context.getBean(@OLD_BOOKING@.UnitMapper.class);
+        var oldSegments = context.getBean(@OLD_BOOKING@.SegmentMapper.class);
+        var priorUnits = context.getBean(@PRIOR_BOOKING@.UnitMapper.class);
+        var priorSegments = context.getBean(@PRIOR_BOOKING@.SegmentMapper.class);
+        var now = T0.plusMinutes(1);
+        return sku -> {
+            if (BASELINE.equals("prior")) {
+                var spans = priorUnits.selectBoardSpans("MAIN", "E", "S", RESOURCES, T0, T0.plusHours(1));
+                board(spans.held(), spans.used(), priorSegments.selectOverdueSpans(
+                        "MAIN", T0, T0.plusHours(1), 40));
+                assertThat(spans.held()).filteredOn(row -> row.skuNo() == null).hasSize(350);
+                assertThat(spans.used()).filteredOn(row -> sku.equals(row.skuNo())).hasSize(50);
+                return;
+            }
+            var held = oldUnits.selectHeldSpans("MAIN", "E", "S", RESOURCES, T0, T0.plusHours(1));
+            var used = oldSegments.selectUsedSpans("MAIN", "E", "S", RESOURCES,
+                    direct ? now : T0, direct ? now : T0.plusHours(1));
+            board(held, used, oldSegments.selectOverdueSpans("MAIN", T0, T0.plusHours(1), 40));
+            if (!direct) {
+                assertThat(held).filteredOn(row -> row.skuNo() == null).hasSize(350);
+                assertThat(used).filteredOn(row -> sku.equals(row.skuNo())).hasSize(50);
+            }
+        };
+    }
+
+    @Override
+    Consumer<String> oldPaid(ApplicationContext context) {
+        var oldOrders = context.getBean(@OLD_BEAUTY@.ServiceSubmissionMapper.class);
+        var oldBindings = context.getBean(@OLD_BEAUTY@.TradeBindingMapper.class);
+        return guard -> paid(oldOrders.selectPaidRecheckDue(T0, T0, T0, 30),
+                oldBindings.selectCurrentForWorkOrder("E", "S", "W"), guard);
+    }
+}

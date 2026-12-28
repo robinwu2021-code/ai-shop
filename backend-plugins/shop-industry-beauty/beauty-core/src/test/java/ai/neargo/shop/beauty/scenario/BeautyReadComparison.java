@@ -3,12 +3,9 @@ package ai.neargo.shop.beauty.scenario;
 import static ai.neargo.shop.beauty.scenario.BeautyExecutionFixture.T0;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import ai.neargo.shop.beauty.booking.mapper.BaselineBookingMappers;
 import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
-import ai.neargo.shop.beauty.booking.mapper.PreviousBookingMappers;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission;
 import ai.neargo.shop.beauty.entity.BtyTradeBinding;
-import ai.neargo.shop.beauty.mapper.BaselineBeautyMappers;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import java.sql.Statement;
@@ -26,24 +23,28 @@ import org.apache.ibatis.session.SqlSessionFactory;
 import org.springframework.context.ApplicationContext;
 
 /** compare.sh 临时编译拆分前的 Mapper，与当前 Mapper 共用连接池、事务管理器和拦截器。 */
-public class BeautyReadComparison {
-    private static final String BASELINE = System.getProperty("beauty.read.baseline", "all");
+abstract class BeautyReadComparison {
+    static final String BASELINE = System.getProperty("beauty.read.baseline", "all");
     private static final boolean BOARD_ONLY = !BASELINE.equals("all");
-    private static final List<String> RESOURCES = List.of("R1");
+    static final List<String> RESOURCES = List.of("R1");
 
-    private static void board(List<?> held, List<?> used, List<?> overdue) {
+    static void board(List<?> held, List<?> used, List<?> overdue) {
         assertThat(held).hasSize(400);
         assertThat(used).hasSize(400);
         assertThat(overdue).hasSize(40);
     }
 
-    private static void paid(List<BtyServiceSubmission> rows, List<BtyTradeBinding> bindings, String guard) {
+    static void paid(List<BtyServiceSubmission> rows, List<BtyTradeBinding> bindings, String guard) {
         assertThat(rows).hasSize(30).extracting(BtyServiceSubmission::getSubmissionNo)
                 .doesNotHaveDuplicates().startsWith("351", "352").endsWith("380");
         assertThat(bindings).hasSize(100).allMatch(row -> guard.equals(row.getGuardNo()));
     }
 
-    public static void main(String[] args) throws Exception {
+    abstract Consumer<String> oldBoard(ApplicationContext context, boolean direct);
+
+    abstract Consumer<String> oldPaid(ApplicationContext context);
+
+    final void run(String[] args) throws Exception {
         int n = Integer.parseInt(args[0]);
         String mode = args[1];
         boolean direct = mode.equals("direct");
@@ -57,31 +58,10 @@ public class BeautyReadComparison {
                         + " bty_trade_binding, bty_service_task");
                 fixture.runner().run(context -> {
                     if (booking) {
-                        var oldUnits = context.getBean(BaselineBookingMappers.UnitMapper.class);
-                        var oldSegments = context.getBean(BaselineBookingMappers.SegmentMapper.class);
-                        var priorUnits = context.getBean(PreviousBookingMappers.UnitMapper.class);
-                        var priorSegments = context.getBean(PreviousBookingMappers.SegmentMapper.class);
                         var units = context.getBean(BookingMappers.UnitMapper.class);
                         var segments = context.getBean(BookingMappers.SegmentMapper.class);
                         var now = T0.plusMinutes(1);
-                        compare(context, "booking", mode, n, sku -> {
-                            if (BASELINE.equals("prior")) {
-                                var spans = priorUnits.selectBoardSpans("MAIN", "E", "S", RESOURCES, T0, T0.plusHours(1));
-                                board(spans.held(), spans.used(), priorSegments.selectOverdueSpans(
-                                        "MAIN", T0, T0.plusHours(1), 40));
-                                assertThat(spans.held()).filteredOn(row -> row.skuNo() == null).hasSize(350);
-                                assertThat(spans.used()).filteredOn(row -> sku.equals(row.skuNo())).hasSize(50);
-                                return;
-                            }
-                            var held = oldUnits.selectHeldSpans("MAIN", "E", "S", RESOURCES, T0, T0.plusHours(1));
-                            var used = oldSegments.selectUsedSpans("MAIN", "E", "S", RESOURCES,
-                                    direct ? now : T0, direct ? now : T0.plusHours(1));
-                            board(held, used, oldSegments.selectOverdueSpans("MAIN", T0, T0.plusHours(1), 40));
-                            if (!direct) {
-                                assertThat(held).filteredOn(row -> row.skuNo() == null).hasSize(350);
-                                assertThat(used).filteredOn(row -> sku.equals(row.skuNo())).hasSize(50);
-                            }
-                        }, sku -> {
+                        compare(context, "booking", mode, n, oldBoard(context, direct), sku -> {
                             if (direct) {
                                 board(units.selectHeldForOverrun("MAIN", "E", "S", Map.of("R1", "P1"), T0, T0.plusHours(1)),
                                         segments.selectRunning("MAIN", "E", "S", RESOURCES, now),
@@ -94,13 +74,10 @@ public class BeautyReadComparison {
                             }
                         }, "SKU", sku -> fixture.sql.update("UPDATE bty_appointment_item SET sku_no=?", sku));
                     } else if (!direct) {
-                        var oldOrders = context.getBean(BaselineBeautyMappers.ServiceSubmissionMapper.class);
-                        var oldBindings = context.getBean(BaselineBeautyMappers.TradeBindingMapper.class);
                         var orders = context.getBean(BeautyMappers.ServiceSubmissionMapper.class);
                         var bindings = context.getBean(BeautyMappers.TradeBindingMapper.class);
                         compare(context, "paid", mode, n,
-                                guard -> paid(oldOrders.selectPaidRecheckDue(T0, T0, T0, 30),
-                                        oldBindings.selectCurrentForWorkOrder("E", "S", "W"), guard),
+                                oldPaid(context),
                                 guard -> paid(orders.selectPaidRecheckDue(T0, T0, T0, 30),
                                         bindings.selectCurrentForWorkOrder("E", "S", "W"), guard),
                                 "G", guard -> fixture.sql.update("UPDATE bty_trade_binding SET guard_no=?", guard));

@@ -56,9 +56,9 @@ import tools.jackson.databind.json.JsonMapper;
  * 需要本机 MySQL（{@code -Dbeauty.test.admin-url=jdbc:mysql://127.0.0.1:3306/mysql?...}）。
  */
 class BeautyBookingIT {
-    private static final Instant NOW = Instant.parse("2026-12-07T00:00:00Z");
+    static final Instant NOW = Instant.parse("2026-12-07T00:00:00Z");
     private static final Instant DAY = Instant.parse("2026-12-08T00:00:00Z");
-    private static final Scope S = new Scope("MAIN", "E", "S");
+    static final Scope S = new Scope("MAIN", "E", "S");
     private static final Scope T = new Scope("MAIN", "E", "T");
 
     private MysqlDataSource admin;
@@ -809,23 +809,23 @@ class BeautyBookingIT {
         return rows.isEmpty() ? null : rows.getFirst();
     }
 
-    private static Source src(String no) {
+    static Source src(String no) {
         return new Source(BeautyBooking.SOURCE_APPOINTMENT, no);
     }
 
-    private static Instant at(int minute) {
+    static Instant at(int minute) {
         return DAY.plusSeconds(minute * 60L);
     }
 
-    private static LocalDateTime local(int minute) {
+    static LocalDateTime local(int minute) {
         return LocalDateTime.ofInstant(at(minute), ZoneOffset.UTC);
     }
 
-    private static String room(String resource, int from, int to) {
+    static String room(String resource, int from, int to) {
         return ResourcePlanContract.encode(List.of(demand(resource, at(from), at(to))), List.of());
     }
 
-    private static String staff(int from, int to, String goods) {
+    static String staff(int from, int to, String goods) {
         return ResourcePlanContract.encode(List.of(demand("STAFF1", at(from), at(to))),
                 List.of(new ResourcePlanContract.Qualification("STAFF1", "L1:R:0", goods, null, true)));
     }
