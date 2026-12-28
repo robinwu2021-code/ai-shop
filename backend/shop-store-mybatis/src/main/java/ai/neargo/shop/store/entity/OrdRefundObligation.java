@@ -69,4 +69,10 @@ public class OrdRefundObligation extends BaseEntity {
 
     /** 义务输入摘要（防重放） */
     private String inputHash;
+
+    /** 原门店订单所属主体编号 */
+    private String entityNo;
+
+    /** 原门店订单所属门店编号 */
+    private String storeNo;
 }

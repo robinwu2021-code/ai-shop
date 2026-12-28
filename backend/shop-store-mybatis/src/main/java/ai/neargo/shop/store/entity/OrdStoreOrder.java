@@ -310,4 +310,7 @@ public class OrdStoreOrder extends BaseEntity {
 
     /** 扣减库存的归属方：STORE 门店、WAREHOUSE 仓、CHANNEL 渠道 */
     private String inventoryOwner;
+
+    /** 后付点菜单的建单幂等键 */
+    private String dineIdemKey;
 }
