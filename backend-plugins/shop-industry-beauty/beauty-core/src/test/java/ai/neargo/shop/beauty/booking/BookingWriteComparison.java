@@ -131,45 +131,25 @@ class BookingWriteComparison {
         for (var subject : batch) subject.verify(prefix, workers * loops);
     }
 
-    public static void main(String[] args) throws Exception {
-        var old = new PriorBeautyBookingIT();
-        var now = new BeautyBookingIT();
-        old.industryDatabase();
-        try (var oldPool = (HikariDataSource) old.sql.getDataSource()) {
-            if (args[2].equals("19")) {
-                old.sql.execute("""
-                        ALTER TABLE rsv_booking_segment DROP INDEX idx_rcs_overdue,
-                          ADD INDEX idx_rcs_overdue (tenant_no,deleted,actual_end_at,expected_end_at DESC,id)
-                        """);
+    static void compare(String[] args, List<Fixture> subjects) throws Exception {
+        if (List.of("hot", "control", "paired").contains(args[2])) {
+            // 与 AppointmentPersistence.writes 相同。独立容量读由引擎开可重复读事务。
+            subjects.forEach(f -> f.tx().setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED));
+        }
+        if (args[2].equals("hot")) {
+            BookingContention.compare(subjects, Integer.parseInt(args[0]), Integer.parseInt(args[1]));
+            return;
+        }
+        for (int workers : List.of(4, 8)) {
+            for (int round = 0; round <= Integer.parseInt(args[0]); round++) {
+                int loops = round == 0 ? 6 : Integer.parseInt(args[1]);
+                var order = round % 2 == 0 ? subjects : subjects.reversed();
+                if (args[2].equals("paired")) {
+                    run(order, workers, round, loops);
+                } else {
+                    for (var subject : order) run(List.of(subject), workers, round, loops);
+                }
             }
-            now.industryDatabase();
-            try (var newPool = (HikariDataSource) now.sql.getDataSource()) {
-                var subjects = List.of(new Fixture("old", old.booking, old.sql, old.tx, old.clock::set),
-                        new Fixture("new", now.booking, now.sql, now.tx, now.clock::set));
-                if (List.of("hot", "control", "paired").contains(args[2])) {
-                    // 与 AppointmentPersistence.writes 相同。独立容量读由引擎开可重复读事务。
-                    subjects.forEach(f -> f.tx().setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED));
-                }
-                if (args[2].equals("hot")) {
-                    BookingContention.compare(subjects, Integer.parseInt(args[0]), Integer.parseInt(args[1]));
-                    return;
-                }
-                for (int workers : List.of(4, 8)) {
-                    for (int round = 0; round <= Integer.parseInt(args[0]); round++) {
-                        int loops = round == 0 ? 6 : Integer.parseInt(args[1]);
-                        var order = round % 2 == 0 ? subjects : subjects.reversed();
-                        if (args[2].equals("paired")) {
-                            run(order, workers, round, loops);
-                        } else {
-                            for (var subject : order) run(List.of(subject), workers, round, loops);
-                        }
-                    }
-                }
-            } finally {
-                now.drop();
-            }
-        } finally {
-            old.drop();
         }
     }
 }

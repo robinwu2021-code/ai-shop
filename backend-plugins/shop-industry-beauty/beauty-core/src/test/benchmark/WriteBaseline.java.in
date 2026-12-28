@@ -1,0 +1,31 @@
+package ai.neargo.shop.beauty.booking;
+
+import ai.neargo.shop.beauty.booking.BookingWriteComparison.Fixture;
+import com.zaxxer.hikari.HikariDataSource;
+import java.util.List;
+
+class WriteBaseline {
+    public static void main(String[] args) throws Exception {
+        var old = new @OLD_FIXTURE@();
+        var now = new BeautyBookingIT();
+        old.industryDatabase();
+        try (var oldPool = (HikariDataSource) old.sql.getDataSource()) {
+            if (args[2].equals("19")) {
+                old.sql.execute("""
+                        ALTER TABLE rsv_booking_segment DROP INDEX idx_rcs_overdue,
+                          ADD INDEX idx_rcs_overdue (tenant_no,deleted,actual_end_at,expected_end_at DESC,id)
+                        """);
+            }
+            now.industryDatabase();
+            try (var newPool = (HikariDataSource) now.sql.getDataSource()) {
+                var subjects = List.of(new Fixture("old", old.booking, old.sql, old.tx, old.clock::set),
+                        new Fixture("new", now.booking, now.sql, now.tx, now.clock::set));
+                BookingWriteComparison.compare(args, subjects);
+            } finally {
+                now.drop();
+            }
+        } finally {
+            old.drop();
+        }
+    }
+}

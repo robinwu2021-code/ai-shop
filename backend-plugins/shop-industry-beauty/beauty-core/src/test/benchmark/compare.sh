@@ -33,7 +33,9 @@ if [[ $mode == original ]]; then
     git show "$base/main/java/ai/neargo/shop/beauty/config/BeautyIndustrySchemaCheck.java" > "$bench/BeautyIndustrySchemaCheck.java"
     git show "$base/test/resources/db/n_industry/V1__industry_design.sql" > "$bench/db/n_industry/V1__industry_design.sql"
 fi
+sed -e 's/@OLD_BOOKING@/BaselineBookingMappers/g' -e 's/@PRIOR_BOOKING@/PreviousBookingMappers/g' \
+    -e 's/@OLD_BEAUTY@/BaselineBeautyMappers/g' src/test/benchmark/ReadBaseline.java.in > "$bench/ReadBaseline.java"
 "$JAVA_HOME/bin/javac" -J-Xmx256m -parameters -proc:none -cp "$classpath" -d "$bench" \
-    "$bench"/*.java src/test/benchmark/BeautyReadComparison.java
+    "$bench"/*.java
 "$JAVA_HOME/bin/java" -Xmx512m -cp "$bench:$classpath" -Dbeauty.read.baseline="$baseline" -Dbeauty.read.workers="${4:-1}" -Dbeauty.test.admin-url="$url" \
-    ai.neargo.shop.beauty.scenario.BeautyReadComparison "${2:-201}" "$mode"
+    ai.neargo.shop.beauty.scenario.ReadBaseline "${2:-201}" "$mode"

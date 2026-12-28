@@ -42,7 +42,8 @@ sed -e 's/private //g' -e '/configuration.addInterceptor(trace);/d' \
     -e 's/sql = new JdbcTemplate(source);/var source = BookingWriteComparison.pool(raw); sql = new JdbcTemplate(source);/' \
     "src/test/java/$pkg/BeautyBookingIT.java" > "$bench/BeautyBookingIT.java"
 prior < "$bench/BeautyBookingIT.java" > "$bench/PriorBeautyBookingIT.java"
+sed 's/@OLD_FIXTURE@/PriorBeautyBookingIT/g' src/test/benchmark/WriteBaseline.java.in > "$bench/WriteBaseline.java"
 "$JAVA_HOME/bin/javac" -J-Xmx256m -proc:none -parameters -cp "$cp" -d "$bench" \
-    "$bench"/*.java src/test/benchmark/{BookingWriteComparison,BookingContention}.java
+    "$bench"/*.java
 "$JAVA_HOME/bin/java" -Xmx512m -cp "$bench:$cp" "-Dbeauty.test.admin-url=$url" \
-    ai.neargo.shop.beauty.booking.BookingWriteComparison "${2:-8}" "${3:-35}" "${4:-19}"
+    ai.neargo.shop.beauty.booking.WriteBaseline "${2:-8}" "${3:-35}" "${4:-19}"
