@@ -8,7 +8,9 @@
 
 **上轮结果（V28 / V18）**　本机对照拆分前 96cf380ac9。合并后预约看板与逾期提醒组合 P50 降低 7.6%，已付复查与当前绑定组合降低 18.7%。交易 100 笔样本八个场景的 P50 降低 10.8%–80.6%。最终各组及 SKU 扩样的 P95 也低于基线。§5 保留初测波动、样本定义和各轮证据。未验证生产并发吞吐与触发器写放大。上线前按 §3 复核。
 
-**本轮状态**　美业 V20、交易 V31 和 V32 已在本机隔离库验证。AC19 延时与 AC20 无覆盖门店的 SKU 样本达到本轮读取目标。AC18 看板单会话 P95、AC21 后付建单及部分美业写入仍有退化。读写无退化门槛未通过，暂不放行。详见 §5 和 [逐轮结果](design/数据库设计/数据库v2/15-四项性能复测.tsv)。
+**本轮状态（AC22–AC24）**　餐饮后付、美业预留、确认、开工及看板在 §5 的 21 组正式对照中均达到对应的本机目标。并发按各轮中位数比较吞吐与 P95，单会话比较延迟。原 SQL 片段、端到端调用和持续热点不在这个结论内。见 [逐轮结果](design/数据库设计/数据库v2/16-两项性能复测.tsv)。
+
+**AC18–AC21 历史结果**　美业 V20、交易 V31 和 V32 已在本机隔离库验证。AC19 延时与 AC20 无覆盖门店的 SKU 样本达到本轮读取目标。AC18 看板单会话 P95、AC21 后付建单及部分美业写入仍有退化。读写无退化门槛未通过，暂不放行。详见 §5 和 [逐轮结果](design/数据库设计/数据库v2/15-四项性能复测.tsv)。
 
 **上轮四项遗留**　交易 V30 与美业 V19 代码已实现，原 25 个触发器保留 9 个，读投影列保留 5 个。三表和一致性回归通过。五项中四项未全部达标，详见 §5 AC13–AC17，暂不放行。
 
@@ -19,6 +21,8 @@
 五项回退按 AC13–AC17 实施。对照拆分前、上轮和本轮，核对查询成本、锁、正确性及分位数。仅在本机隔离环境验收。
 
 本轮追加 AC18–AC21，基线为 5a847968a5 和拆分前 96cf380ac9。按 §2 验证四项回退，保留上轮验收历史。
+
+本轮 AC22–AC24 从 fdc5c103da 继续，按真实后付建单、预约与开工路径对照，保留原片段作为独立参照，不改变三表上限。
 
 ## §1 设计
 
@@ -62,9 +66,19 @@
 - [x] AC20 商品快照。试验只读过程按门店覆盖记录分支，SKU 号分页时将类目名与商品同次取回，更新交易建库和三表扫描，保留门店覆盖、零值、软删除及增量游标。避免恢复写扩散或使用不保证一致性的长效缓存。
 - [ ] AC21 餐饮建单。逐项评估订单索引重叠、核销码唯一性、门店查询和退款锁序。对比迁移前后并发成本，校验批次与账单归属。保留原来源行压力场景，另按后付建单写入支付组与行号，核验结账前来源批次为空。同步迁移、设计、生成物、工作流清单及原生测试，保留全库三表上限。所有试验均限独立本机实例，未达标项单列。
 
+### 两项复核（起点 fdc5c103da）
+
+- [x] AC22 餐饮后付。核对新支付组和点菜单的写入及后续刷新。用同事务的新单事实初始化投影，保留原刷新入口处理后续变更。核对店员、顾客、自取、零金额、重放与真实 SQL 刷新结果，按 4、8 并发验证。
+- [x] AC23 美业写入。在原资源根锁及事务内批量写明细，合并时段读取，开工复用已锁定事实。验证缺格、关闭、超量回滚、多批次和争抢。比较相同业务动作的锁、吞吐与 P95。
+- [x] AC24 看板。分析占用聚合和来源查询，控制中间结果和数据库往返，不跨快照缓存。核对缺失项目、跨店、换人、同源多时段和提交可见性。单会话及并发与上轮和拆分前对照，复查三表限制与设计清单。
+
 ## §3 兼容与回退
 
 不创建业务表。若确需改字段，先在本节记录写入方、回填及回退依据。无公共接口和权限码变更。执行环境为独立工作树和本机测试实例。
+
+### AC22–AC24 复用 V20 与 V32
+
+无新迁移、索引、触发器、投影列或跨请求缓存。餐饮只在支付组与门店单同一建单事务内初始化投影。美业沿用占用版本、锁序与原有唯一键。服务及其 Mapper 同批部署或整批退回 fdc5c103da，保留原库表，不需要数据补写。灰度时核对新点菜单与通用刷新结果、桶计数与占用状态，分别观察热点资源锁等待、事务吞吐和 P95。若出现投影或容量不一致，或同负载读写退化，停止扩量并回退应用。
 
 ### AC18–AC21 美业 V20 与交易 V31、V32
 
@@ -152,6 +166,84 @@ WHERE NOT (CAST(g.category_name AS BINARY) <=> CAST(c.name AS BINARY));
 补充 AC3。部分 SQL 常量包含枚举，扫描只保留完整可展开常量时漏掉退款列表 page 和 legs。补查 51、52 初轮按业务范围缓存退款义务主键，V28 改为直接按退款义务上的原单归属筛选，保留原分组、紧急状态和游标。扩展只作用于联查原文核对，不能将部分 SQL 当成可执行语句。
 
 ## §5 验收与复测
+
+### AC22–AC24 后付与美业
+
+[逐轮结果](design/数据库设计/数据库v2/16-两项性能复测.tsv) 中 old 指该批对照，new 指相同输入下的改动版。before / prior 对照 fdc5c103da，orig / board 对照 96cf380ac9。单会话列出 P50 / P95 毫秒，并发列出每秒完成数 / P95 毫秒。吞吐和 P95 分别取各轮中位数，预热不计入。未采集项标为「—」。各场景仅在同批同输入内比较，单轮有波动。仅用本机隔离 MySQL 9.7.4、可重复读、提交刷盘 1。没有运行生产流量。
+
+#### AC22 餐饮后付建单
+
+IndustryOrderServiceImpl.persist 在支付组插入后创建门店单。旧路径插完门店单又执行通用投影更新和已收款账单检查。EXPLAIN 中主单定位走 uk_store_order_no，25 个相关子查询反复通过 uk_pay_group_no 读同一行。新增索引无法消除这些调用。新路径仅对同租户、同组、无截止时间、未收款的 WAIT_PAY 后付 DINE_BATCH 使用新建事实，沿用原有支付投影字段。预付、已有单及后续收款更新保留通用路径。
+
+|并发|V27|V30|V32 旧路径|V32 一次初始化|
+|---|---|---|---|---|
+|4|2702.25 / 2.080|2558.4 / 2.218|2429.85 / 2.382|4714.1 / 1.294|
+|8|2836.15 / 4.013|2864.25 / 4.024|2853.2 / 4.360|4644.05 / 2.472|
+
+placement 先用同号数据初测，再按实际不同的支付组号和门店订单号正式复测。四版轮换，共用 512 MiB 缓冲池，每线程预热 8 笔，每轮每版 1200 笔，8 轮，两档合计每版 19,200 笔。测意图、支付组、点菜单、明细及原投影更新与账单检查的事务，6 条 SQL 降至 4 条。旧更新从编译后的 StoreOrderProjectionSql.SET 提取。每轮校验幂等键、空来源批次、支付组、行号、状态和投影。V32 每单 redo 中位数在 4 线程 4902 → 3733 字节，8 线程 4859 → 3648 字节。正式轮物理读、日志等待、行锁等待、死锁、超时、重试均为零。未包含库存、报价、远程调用或完整接口。AC21 的 postpay 三次 INSERT 片段没有通用刷新，保留原结果，不把跨口径差值算成收益。
+
+IndustryOrderServiceTest.frozenMenuPriceWritesOriginalOrderItemsAndRealTaxSharesThenRetainsQuote 覆盖店员、顾客、自取、堂食、零金额、后付重放及先付仍刷投影。StoreOrderProjectionTest.newPostpayProjectionMatchesRefresh 对两种渠道逐列比较新建和强制刷新的整行。
+
+#### AC23 美业预约与开工
+
+保留排序后的资源根锁。预留按资源和数量分组，最多 128 格一次读桶号，新桶直接写数量和版本，已有桶仍按容量条件累加。12 行占用由 12 次写入合为 1 次。确认和开工先校验计划与开放状态，条件更新的命中数必须等于本批时段数。开工返回同一锁定行及成功更新后的状态、版本和时间。EXPLAIN 显示占用走 idx_booking_hold_unit_2 读 12 行，容量按 uk_resource_bucket_2 做 eq_ref，每行匹配 1 格。新资源的扣减走 idx_resource_bucket_1 范围 12 行，无新增索引。
+
+|动作|并发|V19 索引对照|本轮|V20 上轮代码|本轮|
+|---|---|---|---|---|---|
+|预留|4|155.0 / 31.6545|234.6 / 21.2025|148.5 / 34.820|206.8 / 25.3175|
+|预留|8|145.4 / 67.8475|232.8 / 43.327|133.9 / 77.1195|198.7 / 53.205|
+|确认|4|264.0 / 18.782|356.3 / 13.388|243.55 / 20.2845|380.0 / 13.752|
+|确认|8|281.4 / 37.4185|373.35 / 26.3675|226.05 / 48.6755|344.0 / 29.1565|
+|开工|4|378.9 / 12.6595|388.85 / 12.0705|355.15 / 14.496|375.3 / 12.978|
+|开工|8|385.05 / 25.654|387.95 / 24.9185|319.5 / 32.9905|339.3 / 30.1855|
+
+两个独立夹具均调用真实 BeautyBookingServiceImpl 的 reserve、confirm、start 及事务提交，旧版取 fdc5c103da。V19 对照仅将旧夹具的 idx_rcs_overdue 恢复为五列可见定义，V20 扩样保持两端结构相同。每线程预热 6 次，正式每轮 35 次，8 轮轮换顺序。每组每版共 3360 个独立房间，每个预留一小时、确认、第十分钟开工。核对每次版本及最终占用状态、每格核销、桶计数和实际使用段来源。两组正式轮行锁等待、死锁均为零。初测每线程 21 次、6 轮，V20 八线程开工 372.2 / 25.3265 → 365.25 / 26.451，扩样后改善。V19 八线程开工吞吐余量不足 1%，仍需关注热点。旧 Python start 场景未执行完整服务校验，不能与这两组直接相减。
+
+BeautyBookingIT.reserveConfirmStartEnd 断言写入次数、版本和时间。missingLastSlotOrInsufficientHoldCannotPartiallyConfirm 与 closedLastSlotOrInsufficientCapacityCannotPartiallyConsume 验证 132 格跨批、缺格、关闭及计数不足回滚。已有占用却缺格会触发 RESOURCE_DEPENDENCY_UNAVAILABLE。concurrentReservationsOnOneSlotAdmitOnlyOne、staleSnapshotBeforeTheLockCannotOverbook 单独验证抢同一格和旧快照。吞吐样本不覆盖同资源持续争抢或技师技能核验。
+
+#### AC24 预约看板
+
+ScheduleBoardServiceImpl.batch 传入本批资源与可空人员映射。看板占用和使用段共两张表，来源查询共三张表，逾期查询共三张表。排班异常仍按原路径查人员。只读本次请求已有的资源数据，无跨事务缓存。重复来源先按来源行合并时段，再按同一投影计数，还原份数。单资源时编号为常量，不参与三次分组。多资源仍按资源分组。执行计划去掉了资源联查与第二个派生表的自动索引。400 个预留、400 个使用段及 70 个失效候选下，扫描量仍为 400 和 470，返回 4 个分组。逾期按 idx_rcs_overdue 读取，关联项目和预约后取 40 条。全组合 3 次查询。上轮和本轮占用 SQL 单次 EXPLAIN ANALYZE 样本分别为 1.49 和 1.57 ms，组合的收益以重复调用计量。
+
+|对照|会话|对照值|本轮|
+|---|---|---|---|
+|上轮|1|3.359 / 4.145|3.190 / 3.961|
+|拆分前|1|4.015 / 4.817|3.461 / 4.298|
+|上轮，交错修改 SKU|1|3.778 / 4.448|3.558 / 4.201|
+|上轮|4|955.0 / 6.1855|1168.1 / 4.4265|
+|上轮|8|1449.35 / 7.529|1571.25 / 7.015|
+|拆分前|4|821.65 / 5.896|1241.85 / 3.878|
+|拆分前|8|1004.45 / 10.356|1776.05 / 6.0975|
+
+仅去资源联查时，单会话对上轮 501 对 P95 为 7.306 → 6.720，1001 对为 4.937 → 5.164。每线程 141 次四轮的 8 并发为 1356.7 / 8.356 → 1178.9 / 11.4695。单资源分组单独交错执行 500 次，P95 从 2.006 降至 1.866 ms 后采用。最终单会话预热 101 对、1501 对正式样本，混合组 401 对，每四对修改 SKU 并核对新值。并发每线程每轮预热 61 次、正式 181 次，六轮交替顺序。BeautyBatchReadIT.spansKeepMissingItemsOnBoardButRefillOverdueAfterInvalidFirstPage 校验软删、跨店、缺失项目、快照及逾期补齐。boardKeepsBothResourcesForTheSameItemAndTime 对照单资源与两资源、人员替换和空人员。
+
+#### 重放与范围
+
+在仓库根目录用 JDK 21 编译 shop-core。Python 需 PyMySQL 与本机 MySQL 工具。先跑 BeautyBookingIT 和 BeautyBatchReadIT，比较程序沿用测试类路径。URL 仅指向 127.0.0.1 的临时实例，密码经 BEAUTY_NATIVE_MYSQL_PASSWORD 传入，不写入脚本和归档。
+
+```bash
+export PATH="$JAVA_HOME/bin:$PATH"
+for w in 4 8; do
+    python3 scripts/bench-workflow-writes.py --domain placement --workers "$w" --loops "$((1200/w))" --rounds 8 --dine-cache-mib 512
+done
+cd backend-plugins/shop-industry-beauty/beauty-core
+for v in 19 20; do
+    bash src/test/benchmark/compare-writes.sh "$url" 8 35 "$v"
+done
+for base in prior board; do
+    bash src/test/benchmark/compare.sh "$url" 1501 paired 1 "$base"
+    for w in 4 8; do
+        bash src/test/benchmark/compare.sh "$url" 181 paired "$w" "$base"
+    done
+done
+bash src/test/benchmark/compare.sh "$url" 401 mixed 1 prior
+```
+
+#### 最终回归
+
+- 交易模块 88 + 25 项，美业模块 79 项，均无失败、错误或跳过。TradeMapperPrepareNativeTest.v2FailuresMatchReviewedBindingsAndStatements 对照已登记差异，prepared=1378、failed=202、undecided=387，不能解读为所有语句都能准备成功。美业计时后补入占用行数超限保护，最终集成测试包含该保护。
+- 工作流扫描覆盖 14 库、467 表、10886 列。原有 49 项映射与 3783 列待复核。兼容夹具差异为 0。workflow_joins.py --strict 存量、候选和阻断均为 0。方言扫描无新增依赖。工作流与 V2 处置测试分别通过 15、11 项。V2 文档、三个测试结构生成器、交易迁移对照均通过，原有 19 项 DDL 差异均已登记。
+- 归档含 478 条逐轮记录。正式组为异号正式 2 组、V19 索引对照与 V20 扩样共 12 组、看板两个基线各 3 组及 1 组交错更新。每个并发组同时核对吞吐不降、P95 不升。旧 AC18、AC21 的未通过标记保留作历史追溯。
 
 ### AC18–AC21 四项性能复测
 
@@ -1000,3 +1092,26 @@ b4934b4f66 按实际后付点菜行补测支付组、行号和来源批次
 ```
 
 15 清单与本节同步归档。数据库、测试和生成物已对账，外部草案未完整重生成。未达性能条件保留在 §5，未在共享库执行迁移。
+
+### AC22–AC24 实现对账
+
+AC22 对应交易建单、投影一致性及 placement。AC23 对应美业锁内写入和预约流程压测。AC24 对应看板、Mapper 与两基线对照。以下为 `git -c core.quotePath=false show --stat=106 --format=oneline --abbrev-commit d880ab991b` 的输出。
+
+```text
+d880ab991b 后付建单复用新支付组，批量写预约时段并精简开工与看板查询
+ .../java/ai/neargo/shop/beauty/booking/mapper/BookingMappers.java   | 144 ++++++++++++++++++++---------
+ .../shop/beauty/booking/service/impl/BeautyBookingServiceImpl.java  | 141 ++++++++++++++++-------------
+ .../neargo/shop/beauty/service/impl/ScheduleBoardServiceImpl.java   |  10 +-
+ .../beauty-core/src/test/benchmark/BeautyReadComparison.java        |  23 ++++-
+ .../beauty-core/src/test/benchmark/BookingWriteComparison.java      | 146 ++++++++++++++++++++++++++++++
+ .../beauty-core/src/test/benchmark/compare-writes.sh                |  34 +++++++
+ .../shop-industry-beauty/beauty-core/src/test/benchmark/compare.sh  |   8 +-
+ .../test/java/ai/neargo/shop/beauty/booking/BeautyBookingIT.java    |  31 +++++++
+ .../test/java/ai/neargo/shop/beauty/scenario/BeautyBatchReadIT.java |  27 ++++--
+ .../shop/trade/order/projection/StoreOrderProjectionTest.java       |  45 +++++++++
+ .../src/main/java/ai/neargo/shop/trade/order/StoreOrderWriter.java  |  36 +++++++-
+ .../ai/neargo/shop/trade/service/impl/IndustryOrderServiceImpl.java |   3 +-
+ .../test/java/ai/neargo/shop/trade/IndustryOrderServiceTest.java    |  14 +++
+ scripts/bench-workflow-writes.py                                    |  82 +++++++++++++++--
+ 14 files changed, 610 insertions(+), 134 deletions(-)
+```
