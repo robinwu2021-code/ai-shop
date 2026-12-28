@@ -105,7 +105,7 @@ MySQL 9.7.4 matrix_upgrade 迁移与校验通过
 |---|---|
 | 1 | 新增权限、数据源和矩阵负例。初次 `BusinessModuleBoundaryTest` 两项均失败，修复后通过。角色接口断言按构建参数列出完整期望，并保留重复项检查 |
 | 2 | 聚合与宿主 POM、`BusinessModules`、网关登记、数据源注册及渠道事件自动配置。实测拼错 profile 仍能构建，补充 Enforcer 校验。零售带渠道时监听器可能早于 Jackson 判断依赖，补齐自动配置顺序 |
-| 3 | `scripts/check-business-modules.py`、`scripts/lib/module_mysql.py`、`scripts/lib/BusinessModuleMigrations.java`。嵌套包检查在公共库发现范围凭证，抽取为独立共享构件。测试容器初始化曾误连临时进程，15 个原生用例改用容器回环 TCP 验证目标库就绪 |
+| 3 | `scripts/check-business-modules.py`、`scripts/lib/module_mysql.py`、`backend/shop-app/src/module-verify/java/ai/neargo/shop/config/BusinessModuleMigrations.java`。全量矩阵通过 `module-verify` 编译迁移验证器。成品核验再用包内依赖独立编译执行，避免加载测试资源。嵌套包检查在公共库发现范围凭证，抽取为独立共享构件。测试容器初始化曾误连临时进程，15 个原生用例改用容器回环 TCP 验证目标库就绪 |
 | 4 | `check-head-compiles.sh`、`backend-gate-cache.sh`、`deploy-backend.sh`、pre-push 和 backend 工作流共用矩阵或输入清单。原专项测试数下限和失败基线不变。工作区验证不签发提交验收记录 |
 
 补充修复架构检查发现的 `LoginIdentityServiceImpl` 全限定注解引用，仅改为 import。当前是未提交的工作区对账，不登记提交号或部署记录。

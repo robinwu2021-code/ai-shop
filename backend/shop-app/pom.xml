@@ -357,6 +357,29 @@
                 </plugins>
             </build>
         </profile>
+        <!-- 迁移验证器引用三个领域的实现，仅由全量打包矩阵编译。 -->
+        <profile>
+            <id>module-verify</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>build-helper-maven-plugin</artifactId>
+                        <version>3.5.0</version>
+                        <executions>
+                            <execution>
+                                <id>module-verification-sources</id>
+                                <phase>generate-test-sources</phase>
+                                <goals><goal>add-test-source</goal></goals>
+                                <configuration>
+                                    <sources><source>src/module-verify/java</source></sources>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
         <profile>
             <id>opskit</id>
             <dependencies>

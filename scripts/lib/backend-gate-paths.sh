@@ -6,5 +6,5 @@ BACKEND_GATE_PATHS=(
   scripts/check-business-modules.py scripts/tests/test_business_modules.py
   scripts/clean-module-env.py scripts/tests/test_module_release.py deploy/env-templates/shop-app.env.example
   scripts/verify-food-standalone-mysql.py scripts/lib/client_acceptance.py
-  scripts/lib/module_mysql.py scripts/lib/BusinessModuleMigrations.java
+  scripts/lib/module_mysql.py
 )

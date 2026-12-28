@@ -184,7 +184,7 @@ def build(work, options, profiles):
         tests.append("ReportStandaloneWorkerWiringTest")
     maven(work, options + ["package", "-Dmaven.compiler.useIncrementalCompilation=false",
                            "-Dsurefire.failIfNoSpecifiedTests=false", "-Dtest=" + ",".join(tests + [STORE_TEST])],
-          profiles)
+          (*profiles, "module-verify") if profiles == ALL else profiles)
     check_reports(reports, tests, profiles)
     check_reports(store, [STORE_TEST], profiles)
     jars = list(target.glob("shop-app-*.jar"))

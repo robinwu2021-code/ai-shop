@@ -71,8 +71,9 @@ def verify(boot):
     with tempfile.TemporaryDirectory(prefix="shop-db-") as tmp:
         root = Path(tmp)
         cp = os.pathsep.join([tmp, str(boot / "classes"), str(boot / "lib/*")])
-        subprocess.run(["javac", "-proc:none", "-cp", cp, "-d", tmp,
-                        Path(__file__).with_name("BusinessModuleMigrations.java")], check=True)
+        source = Path(__file__).resolve().parents[2] / (
+            "backend/shop-app/src/module-verify/java/ai/neargo/shop/config/BusinessModuleMigrations.java")
+        subprocess.run(["javac", "-proc:none", "-cp", cp, "-d", tmp, source], check=True)
         with instance(root, env) as port:
             for _ in range(300):
                 try:
