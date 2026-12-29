@@ -95,6 +95,7 @@ if [ -z "$SET" ] || [ "$VAL" = service ]; then ok "SHOP_MODULES_MEDIA_DATASOURCE
 
 echo '— 餐饮与任务（现在都该没开）'
 mustnot SHOP_FOOD_ENABLED true '餐饮已经开着'
+mustnot SHOP_FOOD_MIGRATION_MODE migrate '启动时会自己改库，要不设'
 get SHOP_JOB_ENABLED; job=$VAL; jobshow=$(show)
 get SHOP_JOB_DATASOURCE_URL
 if [ "$job" = true ] && [ -z "$VAL" ]; then no "SHOP_JOB_ENABLED = $jobshow，却没配任务库，应用起不来"; else ok "SHOP_JOB_ENABLED = $jobshow"; fi
