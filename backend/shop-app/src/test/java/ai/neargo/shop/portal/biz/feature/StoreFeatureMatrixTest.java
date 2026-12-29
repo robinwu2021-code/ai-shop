@@ -31,6 +31,21 @@ import java.util.stream.Collectors;
 /** TDD-B端门店功能矩阵与方案准入 AC1–AC7。 */
 class StoreFeatureMatrixTest {
 
+    @Test
+    void deliveryModulesReflectPackagedPlugins() {
+        var modules = StoreFeatureMatrix.forStore(freeStore(true), fnbCatalog(), OWNER, PayActivation.ACTIVE)
+                .businessModules();
+        var loader = getClass().getClassLoader();
+        boolean food = loader.getResource("ai/neargo/shop/food/config/FoodWebAutoConfiguration.class") != null;
+        boolean channel = loader.getResource("ai/neargo/shop/commerce/config/CommerceWebAutoConfiguration.class") != null
+                && loader.getResource("ai/neargo/shop/commerce/config/CommerceCoreAutoConfiguration.class") != null;
+        assertEquals(food, modules.contains("food"));
+        assertEquals(channel, modules.contains("sales-channel"));
+        assertEquals(food && channel && loader.getResource(
+                "ai/neargo/shop/food/commerce/config/FoodCatalogBindingAutoConfiguration.class") != null,
+                modules.contains("food-commerce"));
+    }
+
     private static final String BIZ = "END_BIZ_APP", FNB = "END_FNB", CHAIN = "END_CHAIN";
 
     /** 餐饮：FREE 只有基础端；PRO 加餐饮作业；CHAIN 再加连锁。零售、服务业的码都没发布。 */

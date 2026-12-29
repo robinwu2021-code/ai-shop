@@ -58600,6 +58600,38 @@
       "module": "shop-base"
     },
     {
+      "host": "BusinessModules",
+      "name": "FOOD_WEB",
+      "type": "String",
+      "value": "\"ai.neargo.shop.food.config.FoodWebAutoConfiguration\"",
+      "zh": "",
+      "module": "shop-base"
+    },
+    {
+      "host": "BusinessModules",
+      "name": "BEAUTY_WEB",
+      "type": "String",
+      "value": "\"ai.neargo.shop.beauty.config.BeautyWebAutoConfiguration\"",
+      "zh": "",
+      "module": "shop-base"
+    },
+    {
+      "host": "BusinessModules",
+      "name": "CHANNEL_WEB",
+      "type": "String",
+      "value": "\"ai.neargo.shop.commerce.config.CommerceWebAutoConfiguration\"",
+      "zh": "",
+      "module": "shop-base"
+    },
+    {
+      "host": "BusinessModules",
+      "name": "CHANNEL_CORE",
+      "type": "String",
+      "value": "\"ai.neargo.shop.commerce.config.CommerceCoreAutoConfiguration\"",
+      "zh": "",
+      "module": "shop-base"
+    },
+    {
       "host": "Fulfillments",
       "name": "ALL",
       "type": "Set<String>",

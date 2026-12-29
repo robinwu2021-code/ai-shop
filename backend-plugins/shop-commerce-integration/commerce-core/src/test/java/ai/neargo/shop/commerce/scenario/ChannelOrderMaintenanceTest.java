@@ -156,6 +156,22 @@ class ChannelOrderMaintenanceTest {
     }
 
     @Test
+    void merchantCanSeeFrozenNotesAndPendingDecisionWithoutCustomerData() {
+        run(new Gateway(), s -> {
+            var api = s.context().getBean(ChannelOrderService.class);
+            var before = api.getOrder("E", "S", "ORDER");
+            assertThat(before.order().decisionOperationNo()).isNull();
+            assertThat(before.lines().getFirst().note()).isEqualTo("Original");
+            assertThat(before.lines().getFirst().title()).isNull();
+            s.sql().update("update cim_order_link set decision_operation_no='PENDING'");
+            var order = api.getOrder("E", "S", "ORDER").order();
+            assertThat(order.decisionOperationNo()).isEqualTo("PENDING");
+            assertThat(api.listOrders("E", "S", new ChannelOrderContracts.Query(null, null, 1, 20))
+                    .records().getFirst()).isEqualTo(order);
+        });
+    }
+
+    @Test
     void refreshCommitsItsIntentBeforeHttpAndPreservesRevisionProvenance() {
         var gateway = new Gateway();
         gateway.original = original("R2", 2, "Changed");

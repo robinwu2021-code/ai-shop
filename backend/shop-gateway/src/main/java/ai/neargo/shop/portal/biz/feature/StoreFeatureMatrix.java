@@ -10,6 +10,7 @@ import ai.neargo.commerce.api.foundation.FoundationQueryFacade.Right;
 import ai.neargo.commerce.api.foundation.FoundationQueryFacade.Source;
 import ai.neargo.commerce.api.foundation.FoundationQueryFacade.StoreContext;
 import ai.neargo.shop.auth.BizPerms;
+import ai.neargo.shop.common.BusinessModules;
 
 import java.util.Arrays;
 import java.util.Comparator;
@@ -67,7 +68,7 @@ public final class StoreFeatureMatrix {
     public record StoreFeatures(String storeNo, String businessTypeCode, CommerceModel commerceModel,
                                 String currentTier, Long entitlementVersion, long serverNow, Long nextBoundaryAt,
                                 PayActivation payActivation, List<FeatureState> features,
-                                Map<String, String> actions) {}
+                                Map<String, String> actions, List<String> businessModules) {}
 
     private StoreFeatureMatrix() {
     }
@@ -127,7 +128,7 @@ public final class StoreFeatureMatrix {
                 .toList();
         return new StoreFeatures(store.storeNo(), store.businessTypeCode(), store.commerceModel(),
                 legacy ? null : currentTier(store), store.entitlementVersion(), store.serverNow(),
-                store.nextBoundaryAt(), pay, features, actionStates(perms, features));
+                store.nextBoundaryAt(), pay, features, actionStates(perms, features), BusinessModules.packaged());
     }
 
     private static Map<String, String> actionStates(Set<String> perms, List<FeatureState> features) {

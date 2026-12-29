@@ -155,7 +155,10 @@ public final class ChannelOrderImportService implements ChannelRecoveryPort {
                                         .set("lease_until", UtcTime.now().plusMinutes(2))
                                         .set("next_attempt_at", UtcTime.now().plusMinutes(2)))
                         == 1);
-        return new Claim(row, fence, snapshot, query, "AUTO".equals(route.getAcceptMode()));
+        var gateway = data.gateways.get(c.connection().getProfileNo());
+        boolean automatic = "AUTO".equals(route.getAcceptMode())
+                && gateway != null && gateway.supportsAutomaticAcceptance();
+        return new Claim(row, fence, snapshot, query, automatic);
     }
 
     private ChannelOrderGateway.Query scope(

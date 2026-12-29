@@ -1,6 +1,8 @@
 package ai.neargo.shop.portal.biz;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
+import ai.neargo.shop.common.BusinessModules;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -65,7 +67,9 @@ class BizContextUnifiedRefundTest {
 
     @Test
     void withoutTheRefundModuleItIsOff() {
-        assertThat(controller.context().switches()).containsEntry("unifiedRefund", false);
+        var context = controller.context();
+        assertThat(context.businessModules()).isEqualTo(BusinessModules.packaged());
+        assertThat(context.switches()).containsEntry("unifiedRefund", false);
     }
 
     @SuppressWarnings("unchecked")

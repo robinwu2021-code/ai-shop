@@ -7,19 +7,33 @@ import ai.neargo.shop.commerce.dto.CommerceTextDeserializer;
 import ai.neargo.shop.commerce.dto.CommerceVersionDeserializer;
 
 import com.fasterxml.jackson.annotation.JsonAnySetter;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import tools.jackson.databind.annotation.JsonDeserialize;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Original platform facts stay separate from local payment, inventory and business acceptance
  * authority.
  */
 public interface ChannelOrderGateway extends CommerceGateway {
+    /** The order was read but an independent owner has yet to supply required original facts. */
+    final class EvidencePending extends IllegalStateException {
+        public EvidencePending() {
+            super("Awaiting original order evidence");
+        }
+    }
+
     Snapshot readOrder(Query query);
+
+    /** Existing channels honor the connection policy. A manual-only protocol may veto AUTO. */
+    default boolean supportsAutomaticAcceptance() {
+        return true;
+    }
 
     default boolean supportsDecision(Fulfillment fulfillment, Action action) {
         return false;
@@ -206,7 +220,18 @@ public interface ChannelOrderGateway extends CommerceGateway {
             @JsonDeserialize(using = CommerceInstantDeserializer.class) Instant observedAt,
             @JsonDeserialize(using = CommerceInstantDeserializer.class) Instant validUntil,
             @JsonDeserialize(using = CommerceTextDeserializer.class) String originalReceiptRef,
-            @JsonDeserialize(using = CommerceTextDeserializer.class) String documentHash) {
+            @JsonDeserialize(using = CommerceTextDeserializer.class) String documentHash,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, String> titles) {
+        /** 展示名随原单保存，不参与交易摘要。旧快照缺失时保留原始行号。 */
+        public Snapshot {
+            titles = titles == null ? Map.of() : Map.copyOf(titles);
+        }
+
+        public Snapshot(Document document, Instant observedAt, Instant validUntil,
+                String originalReceiptRef, String documentHash) {
+            this(document, observedAt, validUntil, originalReceiptRef, documentHash, Map.of());
+        }
+
         @JsonAnySetter
         public void rejectUnknown(String name, Object value) {
             throw new IllegalArgumentException("Unknown normalized order field");

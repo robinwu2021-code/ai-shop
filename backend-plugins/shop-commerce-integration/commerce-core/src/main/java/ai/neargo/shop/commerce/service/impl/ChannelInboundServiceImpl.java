@@ -23,6 +23,8 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.codec.Digests;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.commerce.ChannelInboundGateway;
+import ai.neargo.shop.spi.commerce.ChannelInboundGateway.Application;
+import ai.neargo.shop.spi.commerce.ChannelInboundGateway.ApplicationEndpoint;
 import ai.neargo.shop.spi.commerce.ChannelInboundHandler;
 import ai.neargo.shop.spi.commerce.ChannelRecoveryPort;
 
@@ -60,6 +62,7 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
     private final InboundReceiptMapper receipts;
     private final ProviderMapper providers;
     private final Map<String, ChannelInboundGateway> gateways;
+    private final Map<ApplicationEndpoint, Application> applications;
 
     public ChannelInboundServiceImpl(
             CatalogPersistence db,
@@ -89,6 +92,18 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
             if (index.putIfAbsent(gateway.profileNo(), gateway) != null)
                 throw new IllegalStateException("Duplicate inbound profile");
         this.gateways = Map.copyOf(index);
+        var shared = new HashMap<ApplicationEndpoint, Application>();
+        for (var gateway : gateways) {
+            if (gateway instanceof Application app) {
+                var key = app.applicationEndpoint();
+                CommerceValidation.text(key.providerCode(), 32);
+                CommerceValidation.text(key.endpointNo(), 32);
+                if (shared.putIfAbsent(key, app) != null) {
+                    throw new IllegalStateException("Duplicate application callback endpoint");
+                }
+            }
+        }
+        applications = Map.copyOf(shared);
     }
 
     @Override
@@ -105,9 +120,15 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
             CommerceValidation.text(header.getKey(), 128);
             CommerceValidation.text(header.getValue(), 2048);
         }
-        var before = db.commands.query(() -> endpoint(providerCode, endpointNo, false));
+        var app = applications.get(new ApplicationEndpoint(providerCode, endpointNo));
+        var store = app == null ? null : app.verifyStore(message);
+        if (app != null) CommerceValidation.text(store, 128);
+        var before = db.commands.query(() -> resolve(providerCode, endpointNo, app, store, false).endpoint());
         var gateway = gateways.get(before.profileNo());
-        if (gateway == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        if (gateway == null || gateway instanceof Application && gateway != app) {
+            throw BizException.of(ErrorCode.NOT_FOUND);
+        }
+        String connectionNo = before.connectionNo();
         var verified = gateway.verify(before, message);
         if (verified == null
                 || !before.externalStoreRef().equals(verified.externalStoreRef())
@@ -135,8 +156,15 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                 dedupe = ChannelIdentity.hash(verified.dedupeIdentity());
         db.commands.atomic(
                 () -> {
-                    var current = endpoint(providerCode, endpointNo, true);
-                    if (!current.entityNo().equals(before.entityNo())
+                    var route = resolve(providerCode, endpointNo, app, store, true);
+                    var current = route.endpoint();
+                    if (app != null && verified.eventType().startsWith("ORDER_")) {
+                        requireOrderScope(route.grant());
+                    }
+                    if (!current.connectionNo().equals(connectionNo)
+                            || !current.profileNo().equals(before.profileNo())
+                            || !current.externalStoreRef().equals(before.externalStoreRef())
+                            || !current.entityNo().equals(before.entityNo())
                             || !current.storeNo().equals(before.storeNo())
                             || !current.connectionRevisionNo().equals(before.connectionRevisionNo())
                             || current.credentials().stream()
@@ -152,7 +180,7 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                             events.selectOne(
                                     Wrappers.<CimInboundEvent>query()
                                             .eq("tenant_no", "MAIN")
-                                            .eq("connection_no", endpointNo)
+                                            .eq("connection_no", connectionNo)
                                             .eq("dedupe_key", dedupe)
                                             .last("FOR UPDATE"));
                     String receiptNo = BizKey.next("CIRC");
@@ -162,12 +190,19 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                                     : payloadHash.equals(existing.getPayloadHash())
                                             ? "DUPLICATE"
                                             : "CONFLICT";
+                    if (route.suspended() && !("DUPLICATE".equals(classification)
+                            && "STORE_DEPROVISIONED".equals(verified.eventType())
+                            && verified.eventType().equals(existing.getEventType())
+                            && current.connectionRevisionNo().equals(existing.getConnectionRevisionNo())
+                            && verified.authorizationNo().equals(existing.getAuthorizationNo()))) {
+                        throw BizException.of(ErrorCode.FORBIDDEN);
+                    }
                     if (existing == null) {
                         existing = CatalogPersistence.audit(new CimInboundEvent(), "SYSTEM");
                         existing.setEventNo(BizKey.next("CIEV"));
                         existing.setEntityNo(current.entityNo());
                         existing.setStoreNo(current.storeNo());
-                        existing.setConnectionNo(endpointNo);
+                        existing.setConnectionNo(connectionNo);
                         existing.setConnectionRevisionNo(current.connectionRevisionNo());
                         existing.setDedupeKey(dedupe);
                         existing.setProviderEventRef(verified.providerEventRef());
@@ -187,6 +222,14 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                         existing.setExternalRevision(verified.externalRevision());
                         existing.setAuthorizationNo(verified.authorizationNo());
                         existing.setVerificationEvidenceRef(verified.verificationEvidenceRef());
+                        if (app != null && "STORE_DEPROVISIONED".equals(verified.eventType())) {
+                            suspendConnection(current, existing);
+                        } else if (app != null && "STORE_PROVISIONED".equals(verified.eventType())) {
+                            // 通知只作留档。开通仍由授权流程查询平台并验证身份。
+                            existing.setStatus("PROCESSED");
+                            existing.setResultRef(current.connectionNo());
+                            existing.setNextAttemptAt(null);
+                        }
                         events.insert(existing);
                     } else if ("CONFLICT".equals(classification)) {
                         events.update(
@@ -202,7 +245,7 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                     receipt.setReceiptNo(receiptNo);
                     receipt.setEntityNo(current.entityNo());
                     receipt.setStoreNo(current.storeNo());
-                    receipt.setConnectionNo(endpointNo);
+                    receipt.setConnectionNo(connectionNo);
                     receipt.setEventNo(existing.getEventNo());
                     receipt.setReceivedAt(
                             LocalDateTime.ofInstant(message.receivedAt(), ZoneOffset.UTC));
@@ -218,6 +261,35 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                     return null;
                 });
         return ack;
+    }
+
+    /** 撤权通知可重复或迟到。只有当前授权之后的通知可以暂停连接，重新启用仍须正常核验。 */
+    private void suspendConnection(ChannelInboundGateway.Endpoint current, CimInboundEvent event) {
+        var grant = db.authorizations.selectOne(Wrappers.<CimAuthorizationRevision>query()
+                .eq("tenant_no", "MAIN")
+                .eq("entity_no", current.entityNo())
+                .eq("authorization_no", event.getAuthorizationNo()));
+        if (event.getOccurredAt() == null || grant == null || grant.getAuthorizedAt() == null) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+        event.setNextAttemptAt(null);
+        if (event.getOccurredAt().isBefore(grant.getAuthorizedAt().withNano(0))) {
+            event.setStatus("IGNORED");
+            return;
+        }
+        int changed = db.connections.update(Wrappers.<CimStoreConnection>update()
+                .eq("tenant_no", "MAIN")
+                .eq("entity_no", current.entityNo())
+                .eq("connection_no", current.connectionNo())
+                .eq("active_revision_no", current.connectionRevisionNo())
+                .eq("status", "ACTIVE")
+                .set("status", "SUSPENDED")
+                .setSql("version = version + 1")
+                .set("updated_at", UtcTime.now())
+                .set("updated_by", "SYSTEM"));
+        if (changed != 1) throw BizException.of(ErrorCode.CONFLICT);
+        event.setStatus("PROCESSED");
+        event.setResultRef(current.connectionNo());
     }
 
     private record Claim(CimInboundEvent row, long fence, ChannelInboundHandler.Event event) {}
@@ -381,6 +453,15 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                                 .eq("authorization_no", row.getAuthorizationNo()));
         if (revision == null || grant == null)
             throw new IllegalStateException("Missing original callback context");
+        if (gateways.get(c.connection().getProfileNo()) instanceof Application
+                && row.getEventType().startsWith("ORDER_")) {
+            if (!"ACTIVE".equals(c.connection().getStatus()) || !"ACTIVE".equals(c.account().getStatus())
+                    || !row.getConnectionRevisionNo().equals(c.connection().getActiveRevisionNo())
+                    || !row.getAuthorizationNo().equals(c.account().getActiveAuthorizationNo())) {
+                throw BizException.of(ErrorCode.FORBIDDEN);
+            }
+            requireOrderScope(grant);
+        }
         long fence = Math.addExact(row.getFence(), 1),
                 attempt = Math.addExact(row.getAttemptNo(), 1);
         var lease = now.plusMinutes(2);
@@ -456,7 +537,40 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                 && done;
     }
 
-    private ChannelInboundGateway.Endpoint endpoint(String provider, String no, boolean lock) {
+    private void requireOrderScope(CimAuthorizationRevision grant) {
+        if ("GRANTED".equals(grant.getStatus()) && grant.getCredentialRef() != null
+                && (grant.getExpiresAt() == null || grant.getExpiresAt().isAfter(UtcTime.now()))) {
+            var scopes = db.json.readTree(grant.getGrantedScopes());
+            if (scopes.isArray()) {
+                for (var scope : scopes) {
+                    if ("ORDER".equals(scope.stringValue(null))) return;
+                }
+            }
+        }
+        throw BizException.of(ErrorCode.FORBIDDEN);
+    }
+
+    private record Route(ChannelInboundGateway.Endpoint endpoint, CimAuthorizationRevision grant, boolean suspended) {}
+
+    private List<CimStoreConnection> connections(Application app, String store, String status) {
+        return db.connections.selectList(Wrappers.<CimStoreConnection>query()
+                .eq("tenant_no", "MAIN")
+                .eq("profile_no", app.profileNo())
+                .eq("external_store_ref", store)
+                .eq("status", status)
+                .last("LIMIT 2"));
+    }
+
+    private Route resolve(
+            String provider, String endpointNo, Application app, String store, boolean lock) {
+        String no = endpointNo;
+        if (app != null) {
+            var matches = connections(app, store, "ACTIVE");
+            if (matches.isEmpty()) matches = connections(app, store, "SUSPENDED");
+            if (matches.isEmpty()) throw BizException.of(ErrorCode.NOT_FOUND);
+            if (matches.size() != 1) throw BizException.of(ErrorCode.CONFLICT);
+            no = matches.getFirst().getConnectionNo();
+        }
         var q =
                 Wrappers.<CimStoreConnection>query()
                         .eq("tenant_no", "MAIN")
@@ -485,24 +599,39 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                                 .eq("provider_no", profile.getProviderNo()));
         if (platform == null || !provider.equals(platform.getProviderCode()))
             throw BizException.of(ErrorCode.NOT_FOUND);
-        var credentials =
-                db
-                        .authorizations
-                        .selectList(
-                                Wrappers.<CimAuthorizationRevision>query()
-                                        .eq("tenant_no", "MAIN")
-                                        .eq("entity_no", row.getEntityNo())
-                                        .eq("account_no", row.getAccountNo())
-                                        .orderByDesc("revision_no")
-                                        .last("LIMIT 3"))
-                        .stream()
+        var grants = Wrappers.<CimAuthorizationRevision>query()
+                .eq("tenant_no", "MAIN")
+                .eq("entity_no", row.getEntityNo())
+                .eq("account_no", row.getAccountNo());
+        if (app != null) {
+            if (!app.profileNo().equals(row.getProfileNo())
+                    || !app.profileNo().equals(account.getProfileNo())
+                    || !store.equals(row.getExternalStoreRef())
+                    || !"ACTIVE".equals(platform.getStatus())
+                    || !"VERIFIED".equals(profile.getStatus())
+                    || !"ACTIVE".equals(account.getStatus())
+                    || !Set.of("ACTIVE", "SUSPENDED").contains(row.getStatus())
+                    || row.getActiveRevisionNo() == null
+                    || account.getActiveAuthorizationNo() == null) {
+                throw BizException.of(ErrorCode.FORBIDDEN);
+            }
+            grants.eq("authorization_no", account.getActiveAuthorizationNo())
+                    .eq("status", "GRANTED")
+                    .isNotNull("credential_ref")
+                    .and(live -> live.isNull("expires_at").or().gt("expires_at", UtcTime.now()));
+            if (lock) grants.last("FOR UPDATE");
+        } else {
+            grants.orderByDesc("revision_no").last("LIMIT 3");
+        }
+        var authorizations = db.authorizations.selectList(grants);
+        var credentials = authorizations.stream()
                         .map(
                                 a ->
                                         new ChannelInboundGateway.Credential(
                                                 a.getAuthorizationNo(), a.getCredentialRef()))
                         .toList();
         if (credentials.isEmpty()) throw BizException.of(ErrorCode.FORBIDDEN);
-        return new ChannelInboundGateway.Endpoint(
+        var endpoint = new ChannelInboundGateway.Endpoint(
                 row.getEntityNo(),
                 row.getStoreNo(),
                 row.getConnectionNo(),
@@ -511,6 +640,7 @@ public final class ChannelInboundServiceImpl implements ChannelInboundService, C
                 account.getExternalAccountRef(),
                 row.getExternalStoreRef(),
                 credentials);
+        return new Route(endpoint, authorizations.getFirst(), app != null && "SUSPENDED".equals(row.getStatus()));
     }
 
     @Override

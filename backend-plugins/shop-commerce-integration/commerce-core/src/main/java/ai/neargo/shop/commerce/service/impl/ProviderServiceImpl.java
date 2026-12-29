@@ -183,11 +183,32 @@ public class ProviderServiceImpl implements ProviderService {
                 || !definition.protocolCode().startsWith("MOCK")
                 || !definition.identityNamespace().startsWith("MOCK:"))
             throw BizException.of(ErrorCode.BAD_REQUEST);
+        return register(registration, key, "REGISTER_MOCK_PROFILE", "VERIFIED");
+    }
+
+    /** 新协议只能由已装配的实现声明，首次登记待核准，重启不能绕过运营暂停。 */
+    public ProductProfileVO registerInstalled(ChannelProductProfilePort.Registration registration, String key) {
+        if (TransactionSynchronizationManager.isActualTransactionActive() || registration == null) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        var definition = registration.definition();
+        validateDefinition(definition);
+        if (definition.mock() || definition.providerCode().equals("MOCK")
+                || definition.profileNo().startsWith("MOCK")
+                || protocols.get().stream().noneMatch(p -> registration.equals(p.registration()))) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        return register(registration, key, "REGISTER_INSTALLED_PROFILE", "PLANNED");
+    }
+
+    private ProductProfileVO register(
+            ChannelProductProfilePort.Registration registration, String key, String command, String initialStatus) {
+        var definition = registration.definition();
         CommerceValidation.text(registration.providerName(), 128);
         var replay =
                 commands.replayPlatform(
                         "SYSTEM",
-                        "REGISTER_MOCK_PROFILE",
+                        command,
                         key,
                         registration,
                         ProductProfileVO.class);
@@ -195,7 +216,7 @@ public class ProviderServiceImpl implements ProviderService {
         var proof = proof(definition);
         return commands.executePlatform(
                 "SYSTEM",
-                "REGISTER_MOCK_PROFILE",
+                command,
                 key,
                 registration,
                 ProductProfileVO.class,
@@ -239,7 +260,7 @@ public class ProviderServiceImpl implements ProviderService {
                     row.setIdentitySchemaVersion(definition.identitySchemaVersion());
                     row.setIdentityNamespace(definition.identityNamespace());
                     row.setStoreIdentityScope(definition.accountScoped() ? "ACCOUNT" : "GLOBAL");
-                    row.setStatus("VERIFIED");
+                    row.setStatus(initialStatus);
                     profiles.insert(row);
                     return view(row);
                 },

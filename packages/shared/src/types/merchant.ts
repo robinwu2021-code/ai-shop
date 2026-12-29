@@ -415,6 +415,8 @@ export interface BizScope {
   pinEnabled?: boolean;
   /** 当前门店的门店代码（8 位，员工门店代码登录用；19 号方案 A5） */
   loginCode?: string | null;
+  /** 当前服务随包交付的业务模块，仅用于裁剪入口。旧服务可能不返回此字段。 */
+  businessModules?: string[];
   /**
    * 平台开关里与商家侧有关的那几个（后端 `/biz/context` 下发）。
    *

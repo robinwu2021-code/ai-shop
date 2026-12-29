@@ -4951,6 +4951,11 @@ components:
             - "string"
             - "null"
           description: "当前门店的门店代码（8 位，员工门店代码登录用；19 号方案 A5）"
+        businessModules:
+          type: "array"
+          items:
+            type: "string"
+          description: "当前服务随包交付的业务模块，仅用于裁剪入口。旧服务可能不返回此字段。"
         switches:
           "$ref": "#/components/schemas/Record_string_boolean"
           description: "平台开关里与商家侧有关的那几个（后端 `/biz/context` 下发）。\n\n<p>`categoryGate`：类目资质校验**是否真的拦人**。\n\n<p>此前这是 `b-app/src/shared/flags.ts` 里的编译期常量，运营改一次开关要重新 打包发版；更糟的是它与后端那份不同步时，症状是「点不动一个其实能按的按钮」 或者「点下去吃一句说不清缘由的报错」—— 两种都难查，因为界面与后端各自看起来都对。\n\n<p>取不到时按 **false（不拦）** 处理：与后端默认值一致，且宁可放行也不要 凭一个拿不到的开关把商家挡在门外。"

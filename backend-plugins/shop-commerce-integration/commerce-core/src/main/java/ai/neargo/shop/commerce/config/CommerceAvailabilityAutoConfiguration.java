@@ -2,6 +2,7 @@ package ai.neargo.shop.commerce.config;
 
 import ai.neargo.shop.commerce.mapper.AvailabilityPublicationMapper;
 import ai.neargo.shop.commerce.mapper.CommerceMappers.ResourceMappingMapper;
+import ai.neargo.shop.commerce.port.ChannelConnectionIdentityRouter;
 import ai.neargo.shop.commerce.port.InventoryChannelAvailabilitySource;
 import ai.neargo.shop.commerce.service.impl.CatalogPersistence;
 import ai.neargo.shop.commerce.service.impl.ChannelAvailabilityServiceImpl;
@@ -51,6 +52,6 @@ public class CommerceAvailabilityAutoConfiguration {
                 () -> sources.orderedStream().toList(),
                 gateways.orderedStream().toList(),
                 clocks.getIfAvailable(Clock::systemUTC),
-                identities::getIfUnique);
+                () -> ChannelConnectionIdentityRouter.available(identities.orderedStream().toList()));
     }
 }

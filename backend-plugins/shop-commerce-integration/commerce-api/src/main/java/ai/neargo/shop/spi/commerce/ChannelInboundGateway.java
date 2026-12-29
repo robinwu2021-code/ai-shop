@@ -9,6 +9,16 @@ import java.util.Map;
  * never selects a tenant.
  */
 public interface ChannelInboundGateway extends CommerceGateway {
+    /** 应用级回调必须先验签再归店，未实现此接口的平台继续使用单连接 URL。 */
+    interface Application extends ChannelInboundGateway {
+        ApplicationEndpoint applicationEndpoint();
+
+        /** 只返回已验签的外部门店身份。最终 verify 仍须校验连接及授权。 */
+        String verifyStore(RawMessage message);
+    }
+
+    record ApplicationEndpoint(String providerCode, String endpointNo) {}
+
     final class VerificationRejected extends RuntimeException {
         public VerificationRejected() {
             super("Callback signature rejected");

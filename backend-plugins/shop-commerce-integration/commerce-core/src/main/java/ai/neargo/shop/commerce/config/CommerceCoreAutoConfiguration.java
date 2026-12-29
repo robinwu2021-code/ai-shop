@@ -191,6 +191,20 @@ public class CommerceCoreAutoConfiguration {
     }
 
     @Bean
+    @ConditionalOnProperty(name = "shop.commerce.installed.bootstrap.enabled", havingValue = "true")
+    ApplicationRunner commerceInstalledProfileBootstrap(
+            ProviderServiceImpl profiles, ObjectProvider<ChannelProductProfilePort> protocols) {
+        return arguments -> {
+            for (var port : protocols.orderedStream().toList()) {
+                var registration = port.registration();
+                if (registration != null && !registration.definition().mock()) {
+                    profiles.registerInstalled(registration, "INSTALL:" + PricingSnapshotHash.of(registration));
+                }
+            }
+        };
+    }
+
+    @Bean
     ChannelAuthorizationServiceImpl channelAuthorizationService(
             AccountMapper accounts,
             ProductProfileMapper profiles,

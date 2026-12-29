@@ -179,7 +179,12 @@ public final class ChannelOrderServiceImpl implements ChannelOrderService, Chann
                         event.externalRevision(),
                         event.authorizationNo(),
                         event.credentialRef());
-        var snapshot = gateway.readOrder(query);
+        ChannelOrderGateway.Snapshot snapshot;
+        try {
+            snapshot = gateway.readOrder(query);
+        } catch (ChannelOrderGateway.EvidencePending pending) {
+            return new Result(Outcome.WAITING_OWNER, null);
+        }
         ChannelOrderPolicy.validate(query, snapshot, clock);
         return db.commands.atomic(
                 () ->
@@ -517,7 +522,8 @@ public final class ChannelOrderServiceImpl implements ChannelOrderService, Chann
                 d.totals().merchantReceivableMinor(),
                 d.totals().customerPayableMinor(),
                 d.orderedAt(),
-                order.getVersion());
+                order.getVersion(),
+                order.getDecisionOperationNo());
     }
 
     @Override
@@ -638,18 +644,14 @@ public final class ChannelOrderServiceImpl implements ChannelOrderService, Chann
                                                     .eq("channel_order_no", number)
                                                     .eq("revision_no", revisionNo));
                     if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
-                    var original =
-                            db.json
-                                    .readValue(
-                                            row.getNormalizedSnapshot(),
-                                            ChannelOrderGateway.Snapshot.class)
-                                    .document();
+                    var snapshot = db.json.readValue(row.getNormalizedSnapshot(), ChannelOrderGateway.Snapshot.class);
+                    var original = snapshot.document();
                     var links = allocations(entity, number, row.getRevisionNo());
                     return PageData.of(
                             original.lines().stream()
                                     .skip(offset)
                                     .limit(size)
-                                    .map(l -> lineView(l, links))
+                                    .map(l -> lineView(l, links, snapshot.titles()))
                                     .toList(),
                             original.lines().size(),
                             page,
@@ -703,7 +705,7 @@ public final class ChannelOrderServiceImpl implements ChannelOrderService, Chann
     }
 
     private ChannelOrderContracts.Line lineView(
-            ChannelOrderGateway.Line l, List<CimOrderLineLink> links) {
+            ChannelOrderGateway.Line l, List<CimOrderLineLink> links, Map<String, String> titles) {
         require(links.size() <= 10000);
         var mapped =
                 links.stream()
@@ -738,7 +740,16 @@ public final class ChannelOrderServiceImpl implements ChannelOrderService, Chann
                 l.merchantDiscountExTaxMinor(),
                 l.taxMinor(),
                 l.netMinor(),
-                mapped);
+                mapped,
+                titles.get("item:" + l.lineRef()),
+                l.note(),
+                l.selections().stream()
+                        .map(choice -> new ChannelOrderContracts.Choice(
+                                choice.externalIdentity().externalRef(),
+                                titles.get("choice:" + choice.lineRef()),
+                                choice.quantity(),
+                                choice.amountMinor()))
+                        .toList());
     }
 
     @Override
@@ -747,14 +758,10 @@ public final class ChannelOrderServiceImpl implements ChannelOrderService, Chann
                 () -> {
                     var order = scoped(entity, store, number, false);
                     var row = revision(order);
-                    var d =
-                            db.json
-                                    .readValue(
-                                            row.getNormalizedSnapshot(),
-                                            ChannelOrderGateway.Snapshot.class)
-                                    .document();
+                    var snapshot = db.json.readValue(row.getNormalizedSnapshot(), ChannelOrderGateway.Snapshot.class);
+                    var d = snapshot.document();
                     var links = allocations(entity, number, row.getRevisionNo());
-                    var lines = d.lines().stream().map(l -> lineView(l, links)).toList();
+                    var lines = d.lines().stream().map(l -> lineView(l, links, snapshot.titles())).toList();
                     return new ChannelOrderContracts.Detail(
                             view(order), lines, row.getContentHash(), row.getCatalogHash());
                 });

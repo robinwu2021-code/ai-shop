@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.BusinessModules;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.fulfillment.dto.PickingRowVO;
 import ai.neargo.shop.fulfillment.dto.PickupOverviewVO;
@@ -146,7 +147,7 @@ public class BizPickupController {
                         "unifiedRefund", unifiedRefund()),
                 SecurityUtils.currentUserNo(),
                 operator.userNo(), operator.staffNo(), operator.displayName(), operator.employeeCode(),
-                pinEnabled(ctx.merchantNo()), loginCodeOf(ctx.currentStoreNo()));
+                pinEnabled(ctx.merchantNo()), loginCodeOf(ctx.currentStoreNo()), BusinessModules.packaged());
     }
 
     private ObjectProvider<AfterSaleStoreRefunds> storeRefunds;
@@ -237,7 +238,7 @@ public class BizPickupController {
                                 * 当前门店的门店代码（19 号方案 A1）：8 位数字，员工在本店绑定的设备上用它 + 员工编号 + 密码登录。
                                 * 刚建店还没发出时为空
                                 */
-                               String loginCode) {
+                               String loginCode, List<String> businessModules) {
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")
