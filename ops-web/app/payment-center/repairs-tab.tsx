@@ -70,7 +70,7 @@ export function RepairsTab({ header }: { header: React.ReactNode }) {
   ];
 
   const pageActions: ActionSpec<RepairRow>[] = [{
-    key: "create", label: m.repairCreate, kind: "drawer", perm: "pay:merchant:repair", width: "w-[600px]", title: () => m.repairCreateTitle,
+    key: "create", label: m.repairCreate, kind: "form", perm: "pay:merchant:repair", title: () => m.repairCreateTitle,
     render: (ctx) => (
       <>
         <Notice tone="info" className="mb-4">{m.repairsDesc}</Notice>

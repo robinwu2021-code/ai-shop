@@ -3,23 +3,27 @@
 // 操作的声明与承载（TDD-支付中心运营页面 §2.2 / §2.3）。
 //
 // 页面只声明「有哪些操作、谁能用、用什么载体」，承载由这里统一做：
-// - 载体只有三种：drawer（查看、多字段编辑）、dialog（填理由的短弹框）、confirm（纯确认 / 强确认）。
+// - 载体四种：drawer（查看、六项以上的编辑）、form（六项以内的表单，居中弹窗）、
+//   dialog（只填理由的短弹框）、confirm（纯确认 / 强确认）。
 // - **抽屉只有一个槽位**：再开一个抽屉是替换，并记住上一个以便「返回」；绝不叠第二层。
-// - 弹框可以叠在抽屉上（确认、填理由），由 `useConfirm` 承载。
+// - 弹窗可以叠在抽屉上：form 由 `FormPanel` 承载，确认与填理由由 `useConfirm` 承载。
 // - 做完一个动作（或从子抽屉返回）后，抽屉里的对象换成最新一行，底栏按钮与版本号随之更新。
-// - 抽屉内容用 `useFinancialLock` 登记了「提交中 / 结果未明」时，抽屉关不掉。
-// - 打开的抽屉同步到地址栏 `?action=<key>&id=<编号>`，刷新还原、链接可分享。
+// - 抽屉或 form 弹窗的内容用 `useFinancialLock` 登记了「提交中 / 结果未明」时，关不掉。
+// - 打开的抽屉或 form 弹窗同步到地址栏 `?action=<key>&id=<编号>`，刷新还原、链接可分享。
 //
 // 判权函数由调用方传入（`allow`）：`ui/` 不认权限码的来源，业务层传 `useCan()`。
 import * as React from "react";
 import { Drawer } from "./drawer";
+import { FormPanel } from "./form-dialog";
 import { Button } from "./button";
 import { RowActions } from "./dropdown-menu";
 import { useConfirm, type ConfirmOptions } from "./confirm-dialog";
 import { FinancialLockContext } from "@/lib/financial-lock";
 
-export type ActionKind = "drawer" | "dialog" | "confirm";
-const KINDS: readonly ActionKind[] = ["drawer", "dialog", "confirm"];
+export type ActionKind = "drawer" | "form" | "dialog" | "confirm";
+const KINDS: readonly ActionKind[] = ["drawer", "form", "dialog", "confirm"];
+/** 内容由 render 画的载体；其余两种走 confirm + run */
+const rendered = (kind: ActionKind) => kind === "drawer" || kind === "form";
 
 export interface ActionContext<T> {
   /** 当前对象；页面级操作（新建）为 null。 */
@@ -49,8 +53,9 @@ export interface ActionSpec<T> {
   detailOnly?: boolean;
   /** 危险操作：在「更多」里置底并以红色显示。 */
   danger?: boolean;
-  // ── drawer ──
+  // ── drawer / form ──
   title?: (row: T | null) => string;
+  /** 仅 drawer；form 弹窗宽度固定 */
   width?: string;
   render?: (ctx: ActionContext<T>) => React.ReactNode;
   // ── dialog / confirm ──
@@ -66,8 +71,8 @@ export function validateActions<T>(specs: ActionSpec<T>[]): void {
     if (seen.has(s.key)) throw new Error(`[ActionSpec] 重复的 key: ${s.key}`);
     seen.add(s.key);
     if (!KINDS.includes(s.kind)) throw new Error(`[ActionSpec] ${s.key}: kind 只能是 ${KINDS.join("/")}`);
-    if (s.kind === "drawer" && !s.render) throw new Error(`[ActionSpec] ${s.key}: drawer 必须有 render`);
-    if (s.kind !== "drawer" && (!s.run || !s.confirm)) throw new Error(`[ActionSpec] ${s.key}: ${s.kind} 必须有 confirm 与 run`);
+    if (rendered(s.kind) && !s.render) throw new Error(`[ActionSpec] ${s.key}: ${s.kind} 必须有 render`);
+    if (!rendered(s.kind) && (!s.run || !s.confirm)) throw new Error(`[ActionSpec] ${s.key}: ${s.kind} 必须有 confirm 与 run`);
   }
 }
 
@@ -113,6 +118,7 @@ export function useActionHost<T>({ actions, allow, getRowId, syncUrl, rows }: Us
   if (process.env.NODE_ENV !== "production") validateActions(actions);
   const { confirm, dialog } = useConfirm();
   const [slot, setSlot] = React.useState<Slot<T> | null>(null);
+  const [form, setForm] = React.useState<{ key: string; row: T | null } | null>(null);
   const byKey = React.useMemo(() => new Map(actions.map((a) => [a.key, a])), [actions]);
 
   const permitted = React.useCallback((a: ActionSpec<T>, row: T | null) =>
@@ -122,28 +128,39 @@ export function useActionHost<T>({ actions, allow, getRowId, syncUrl, rows }: Us
 
   const idOf = React.useCallback((row: T | null) => (row && getRowId ? getRowId(row) : null), [getRowId]);
 
-  const setDrawer = React.useCallback((next: Slot<T> | null) => {
-    setSlot(next);
+  const sync = React.useCallback((next: { key: string; row: T | null } | null) => {
     if (syncUrl) writeUrl(next?.key ?? null, next ? idOf(next.row) : null);
   }, [syncUrl, idOf]);
+
+  const setDrawer = React.useCallback((next: Slot<T> | null) => {
+    setSlot(next);
+    setForm(null);
+    sync(next);
+  }, [sync]);
+
+  /** 抽屉里正开着同一个对象时让它换成最新一行；从列表行直接做的动作，列表自己会刷新 */
+  const followRow = React.useCallback((row: T | null) => {
+    const id = idOf(row);
+    if (id) setSlot((s) => (s && idOf(s.row) === id ? { ...s, follow: true } : s));
+  }, [idOf]);
 
   const runDialog = React.useCallback((a: ActionSpec<T>, row: T | null) => {
     void confirm({ ...a.confirm!(row), requireReason: a.kind === "dialog", action: async (reason) => {
       await a.run!(row, reason);
-      const id = idOf(row);
-      // 只有抽屉里正开着同一个对象才要换新；从列表行直接做的动作，列表自己会刷新
-      if (id) setSlot((s) => (s && idOf(s.row) === id ? { ...s, follow: true } : s));
+      followRow(row);
     } });
-  }, [confirm, idOf]);
+  }, [confirm, followRow]);
 
   const open = React.useCallback((key: string, row: T | null, from?: Slot<T>["from"]) => {
     const a = byKey.get(key);
     if (!a || !permitted(a, row)) return;
     if (a.kind === "drawer") setDrawer({ key, row, from });
+    else if (a.kind === "form") { setForm({ key, row }); sync({ key, row }); }
     else runDialog(a, row);
-  }, [byKey, permitted, setDrawer, runDialog]);
+  }, [byKey, permitted, setDrawer, sync, runDialog]);
 
   const close = React.useCallback(() => setDrawer(null), [setDrawer]);
+  const closeForm = () => { setForm(null); sync(slot); followRow(form?.row ?? null); };
 
   // 换新行：先认列表里的同号行；它已离开当前筛选（处理完就不在「待处理」里）时用 resolve 取回；
   // 都没有就关抽屉 —— 留着旧行等于留着已经不该再点的按钮。
@@ -182,11 +199,11 @@ export function useActionHost<T>({ actions, allow, getRowId, syncUrl, rows }: Us
     const a = byKey.get(key);
     if (a?.pending?.()) return;
     restored.current = true;
-    if (!a || a.kind !== "drawer") { writeUrl(null, null); return; }
+    if (!a || !rendered(a.kind)) { writeUrl(null, null); return; }
     const id = params.get(PARAM_ID);
     void Promise.resolve(id ? syncUrl.resolve(id) : null).then((row) => {
       if ((id && !row) || !permitted(a, row)) { writeUrl(null, null); return; }
-      setSlot({ key, row });
+      if (a.kind === "form") setForm({ key, row }); else setSlot({ key, row });
     });
   }, [syncUrl, byKey, permitted]);
 
@@ -198,6 +215,15 @@ export function useActionHost<T>({ actions, allow, getRowId, syncUrl, rows }: Us
     switchTo: (key) => open(key, slot.row, { key: slot.key, row: slot.row }),
     back: slot.from ? () => setDrawer({ key: slot.from!.key, row: slot.from!.row, follow: true }) : undefined,
     available: () => available(slot.row),
+  } : null;
+
+  const formSpec = form ? byKey.get(form.key) : undefined;
+  const formCtx: ActionContext<T> | null = form ? {
+    row: form.row,
+    close: closeForm,
+    open: (key) => open(key, form.row),
+    switchTo: (key) => open(key, form.row),
+    available: () => available(form.row),
   } : null;
 
   const node = (
@@ -214,18 +240,27 @@ export function useActionHost<T>({ actions, allow, getRowId, syncUrl, rows }: Us
           <FinancialLockContext.Provider value={lock}>{spec.render!(ctx)}</FinancialLockContext.Provider>
         </Drawer>
       )}
+      {formSpec && formCtx && (
+        <FormPanel
+          key={`${form!.key}:${idOf(form!.row) ?? "new"}`}
+          title={formSpec.title?.(form!.row) ?? formSpec.label}
+          onClose={() => { if (locks.current.size === 0) closeForm(); }}
+        >
+          <FinancialLockContext.Provider value={lock}>{formSpec.render!(formCtx)}</FinancialLockContext.Provider>
+        </FormPanel>
+      )}
       {dialog}
     </>
   );
 
-  return { available, open: (k, r) => open(k, r), close, current: slot ? { key: slot.key, row: slot.row } : null, node };
+  return { available, open: (k, r) => open(k, r), close, current: form ?? (slot ? { key: slot.key, row: slot.row } : null), node };
 }
 
 /**
- * 表格操作列：最多 3 个直接按钮，其余（以及所有危险操作）进「更多」。
+ * 表格操作列：最多 2 个直接按钮（规范-运营端-列表与抽屉 §2），其余（以及所有危险操作）进「更多」。
  * 第一个通常是「查看」—— 由声明顺序决定，这里不重排。
  */
-export function RowActionButtons<T>({ row, host, max = 3, only }: {
+export function RowActionButtons<T>({ row, host, max = 2, only }: {
   row: T; host: ActionHost<T>; max?: number;
   /** 只出这些 key（行操作）。host 同时承载页面级操作（新建），不过滤的话它们会出现在每一行 */
   only?: ReadonlySet<string>;
@@ -236,7 +271,7 @@ export function RowActionButtons<T>({ row, host, max = 3, only }: {
   const direct = plain.slice(0, max);
   const rest = [...plain.slice(max), ...items.filter((a) => a.danger)];
   return (
-    <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+    <div className="flex items-center justify-end gap-1">
       {direct.map((a) => (
         <Button key={a.key} size="sm" variant="ghost" data-row-action={a.key} onClick={() => host.open(a.key, row)}>
           {a.label}

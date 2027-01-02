@@ -87,7 +87,7 @@ export function OnboardingsTab({ header }: { header: React.ReactNode }) {
     },
     {
       // 非蓝新渠道仍一次提交材料；蓝新开了草稿后 near-pay 拒绝直接提交，走草稿操作（onboarding-workspace.tsx）
-      key: "submit", label: c.submitMaterials, kind: "drawer", perm: "pay:onboarding:manage", title: () => c.submitMaterialsTitle,
+      key: "submit", label: c.submitMaterials, kind: "form", perm: "pay:onboarding:manage", title: () => c.submitMaterialsTitle,
       visible: (r) => onboardingCan(r, "submit") && !!r && !usesDraft(r),
       render: (ctx) => (
         <>

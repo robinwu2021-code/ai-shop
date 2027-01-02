@@ -15,7 +15,7 @@
 | AC | 需求 | 落点 |
 |---|---|---|
 | AC1 | 每个页面 = 筛选 + 表格 + 行操作 + 页面级操作（新建、导出），不另做卡片墙或自由布局 | `ListPage` 组合件（§2.3） |
-| AC2 | 操作只有两种载体：抽屉（查看、编辑、多字段提交）与弹框（确认、填理由、短输入） | `ActionSpec.kind` 只允许 `drawer` / `dialog` / `confirm`（§2.2） |
+| AC2 | 操作只有两种载体：抽屉（查看、六项以上的编辑）与弹框（六项以内的表单、确认、填理由） | `ActionSpec.kind` 只允许 `drawer` / `form` / `dialog` / `confirm`（§2.2） |
 | AC3 | 同一时刻最多一个抽屉；抽屉里不再打开抽屉。抽屉上可以叠一个弹框 | `ActionHost` 统一持有打开状态；`Drawer` 嵌套在开发态报错（§2.3） |
 | AC4 | 一个抽屉只做一件事；复杂编辑拆成多个独立操作，各自保存 | §2.2 规则 3、4；§2.6 各页操作拆分 |
 | AC5 | 抽屉里未提交的编辑存在浏览器本地；关抽屉、切页面、刷新、关标签后回来可恢复；提交成功或主动放弃后清掉 | `useDraft` + `DraftNotice`（离开时立即落盘，见 §6 偏差 2）（§2.4） |
@@ -51,11 +51,11 @@
 ### 2.2 页面与操作规则
 
 1. **一页一张主表**。页签（最多 2 个，见菜单 TDD）各是一张表，不在同一页签里放两张表。
-2. **行操作 ≤ 3 个直接按钮，其余进「更多」**。第一个固定是「查看」。
+2. **行操作 ≤ 2 个直接按钮，其余进「更多」**。第一个固定是「查看」；整行不可点。
 3. **抽屉 = 一件事**：查看详情、或一组在业务上一次提交的字段。字段超过约 12 个、或分属不同审批 / 不同岗位时，**拆成多个操作**（如「编辑主体信息」「编辑结算账户」「上传资质文件」），各自保存。
 4. **详情抽屉只读**；里面的操作按钮进底栏，点了以后**在同一个抽屉里替换内容**（带「返回详情」），或弹出弹框；绝不再开第二个抽屉。
 5. **审批不在业务页**：需要审批的修改，业务页只「提交审批」；同意 / 驳回只在「审核待办」。
-6. **弹框只放短内容**：确认、填理由（驳回、停用、忽略）、单个字段（指派给谁）。超过 3 个输入就改用抽屉。
+6. **弹框只放短内容**：确认、填理由（驳回、停用、忽略）、单个字段（指派给谁）。六项以内的表单用 `form` 弹窗，超过六项用抽屉（2027-01-02 起，原为 3 项）。
 7. **危险操作**（关闭商户、撤销密钥、人工结算）用强确认：弹框里输入对象编号才可提交。
 8. **列表状态进 URL**：筛选、分页、页签进查询串；打开的抽屉也进查询串（`?action=<key>&id=<no>`），刷新后还原、链接可分享。
 9. **空态、出错、无权三种分开**：沿用 `EmptyState` / `ErrorState` / `ReadOnlyNotice`。
@@ -67,7 +67,7 @@
 | 组件 | 职责 | 关键约定 |
 |---|---|---|
 | `ListPage` | 页面骨架：标题 + 说明 + `Toolbar`（筛选、页面级操作）+ `PagedTable` + 行操作列 + `ActionHost` | 入参是配置：`columns`、`filters`、`query`、`rowActions`、`pageActions`；页面文件只写配置与映射 |
-| `ActionSpec` / `ActionHost` | 操作的声明与承载：`{ key, label, kind: 'drawer' \| 'dialog' \| 'confirm', perm?, visible?(row), danger?, render }`；`ActionHost` 持有「当前抽屉 + 当前弹框」两个槽位，与 URL `?action=&id=` 同步 | 抽屉槽位只有一个：打开新抽屉 = 替换；弹框可叠在抽屉上 |
+| `ActionSpec` / `ActionHost` | 操作的声明与承载：`{ key, label, kind: 'drawer' \| 'form' \| 'dialog' \| 'confirm', perm?, visible?(row), danger?, render }`；`ActionHost` 持有「当前抽屉 + 当前弹框」两个槽位，与 URL `?action=&id=` 同步 | 抽屉槽位只有一个：打开新抽屉 = 替换；弹框可叠在抽屉上 |
 | `DetailDrawer` | 只读详情：`DrawerSection` + `FieldGrid` + 底栏操作；底栏操作可「原地替换」为一个编辑面板，带返回 | 基于现有 `Drawer` / `DrawerFooter` / `FormDrawer inDrawer` |
 | `ActionDrawer` | 单一任务的编辑抽屉：`FormDrawer` + 草稿（`useDraft`）+ 关闭拦截 + 提交态 | 关闭时若有未提交改动：弹框「保留草稿 / 放弃 / 继续编辑」 |
 | `ReasonDialog` | 填理由的弹框（必填、字数上限、可选常用理由） | 驳回、停用、忽略、撤回共用 |
@@ -80,7 +80,7 @@
 |---|---|
 | `Drawer` | 加嵌套检测：在已打开的抽屉内再渲染 `Drawer` 时，开发态 `console.error` 并在测试里断言为错；生产不拦 |
 | `FieldDef`（`lib/form-validate`） | 加 `sensitive?: boolean`，草稿与日志都不收这类字段 |
-| `RowActions` | 接收 `ActionSpec[]`，按 `perm` / `visible` 过滤，超过 3 个自动收进「更多」 |
+| `RowActions` | 接收 `ActionSpec[]`，按 `perm` / `visible` 过滤，超过 2 个自动收进「更多」 |
 
 **新增支付业务件**（`components/payment/`）
 
@@ -409,7 +409,7 @@ P4 记的「门店设置与批量绑定线上路由不到」指的是 `merchant-
 | AC | 测试 | 跑过 | 消融 |
 |---|---|---|---|
 | AC1 | `lib/action-host.test.ts` › ListPage 渲染 ✅；`lib/payment-center-page.test.ts` › 10 个页签各自渲染页头（TabHeader）、表格行与「查看」✅ | ✅ | |
-| AC2 | `lib/action-host.test.ts` › validateActions：kind 只能三种、drawer 必须有 render、弹框必须有 confirm+run、key 不重复 ✅；「超过 3 个输入的弹框」不再需要 —— dialog 只有理由一个输入（见 §6 偏差 1） | ✅ | |
+| AC2 | `lib/action-host.test.ts` › validateActions：kind 只能四种、drawer 与 form 必须有 render、弹框必须有 confirm+run、key 不重复 ✅；「超过 3 个输入的弹框」不再需要 —— dialog 只有理由一个输入（见 §6 偏差 1） | ✅ | |
 | AC3 | `lib/action-host.test.ts` › 只有一个抽屉（替换 + 返回）、弹框叠在抽屉上、地址栏同步与还原、无权不还原、Drawer 嵌套报错 ✅ | ✅ | 去掉嵌套检测 → 「在已打开的抽屉里再渲染抽屉时报错」红 ✅ |
 | AC4 | 每页配置测试：单个抽屉字段数 ≤ 12（超出须拆操作并在 §2.6 写明） | | |
 | AC5 | `lib/draft.test.ts`（键、读写、7 天过期、操作人隔离、列表、存储不可用、未知版本）+ `lib/use-draft.test.ts`（防抖落盘、恢复、冲突、提交后清除、放弃、卸载与 pagehide 立即落盘、写入失败提示、不启用时不碰存储）✅ | ✅ | |

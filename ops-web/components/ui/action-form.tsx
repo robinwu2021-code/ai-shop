@@ -1,9 +1,9 @@
 "use client";
 
-// 单一任务的编辑面板（抽屉内容）。由 ActionHost 的 drawer 操作渲染：
+// 单一任务的编辑面板。由 ActionHost 的 form（≤ 6 项，居中弹窗）或 drawer（更多项）操作渲染：
 //   render: (ctx) => <ActionForm fields={F} initial={...} draft={{ operator, page, action: "edit", id }} onSubmit={save} onDone={ctx.close} />
 //
-// - 表单用 FormDrawer 的 inDrawer 形态：字段原地渲染、按钮进**当前**抽屉底栏，不叠层。
+// - 表单用 FormDrawer 的 inDrawer 形态：字段原地渲染、按钮进**当前**抽屉或弹窗的底栏，不叠层。
 // - 接 useDraft：改动自动存本地，关抽屉、切页面、刷新都不丢；提交成功清掉；敏感字段不进草稿。
 // - 一个 ActionForm = 一件事。字段多到要分段时，先考虑拆成几个操作（TDD §2.2 规则 3）。
 import * as React from "react";

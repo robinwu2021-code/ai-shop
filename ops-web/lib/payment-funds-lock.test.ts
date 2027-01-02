@@ -46,12 +46,13 @@ describe("outcomeUnknown", () => {
   });
 });
 
-describe("ActionForm 资金锁", () => {
+describe.each(["drawer", "form"] as const)("ActionForm 资金锁（%s）", (kind) => {
+  const shell = kind === "drawer" ? "drawer" : "form-dialog";
   const submit = vi.fn();
   const lookup = vi.fn();
   function Page() {
     const api = useActionHost<{ id: string }>({ allow: () => true, getRowId: (r) => r.id, actions: [{
-      key: "settle", label: "到账", kind: "drawer", render: (ctx) => h(ActionForm, {
+      key: "settle", label: "到账", kind, render: (ctx) => h(ActionForm, {
         fields: [{ key: "amount", label: "金额" }], initial: { amount: "10" }, draft: null, notify: false,
         onSubmit: submit, onDone: ctx.close, recovery: { unknown: outcomeUnknown, lookup },
       }),
@@ -65,10 +66,10 @@ describe("ActionForm 资金锁", () => {
     submit.mockReturnValue(new Promise<void>((r) => { done = r; }));
     await click(button("保存"));
     await escape();
-    expect(surface("drawer")).not.toBeNull();
+    expect(surface(shell)).not.toBeNull();
     expect(button("取消")?.disabled).toBe(true);
     await act(async () => done()); await settle();
-    expect(surface("drawer")).toBeNull();
+    expect(surface(shell)).toBeNull();
   });
 
   it("结果未明：锁住字段与按钮，没查到才能用原内容重试", async () => {
@@ -76,14 +77,14 @@ describe("ActionForm 资金锁", () => {
     lookup.mockResolvedValue(false);
     await click(button("保存"));
     await escape();
-    expect(surface("drawer")).not.toBeNull();
+    expect(surface(shell)).not.toBeNull();
     expect(button("保存")?.disabled).toBe(true);
-    expect(surface("drawer")!.querySelector("fieldset")!.disabled).toBe(true);
+    expect(surface(shell)!.querySelector("fieldset")!.disabled).toBe(true);
     expect(button("原样重试")).toBeUndefined();
     await click(button("查询原记录"));
     await click(button("原样重试"));
     expect(submit.mock.calls[1]).toEqual(submit.mock.calls[0]);
-    expect(surface("drawer")).toBeNull();
+    expect(surface(shell)).toBeNull();
   });
 
   it("查到已生效就收尾，不再提交", async () => {
@@ -92,7 +93,7 @@ describe("ActionForm 资金锁", () => {
     await click(button("保存"));
     await click(button("查询原记录"));
     expect(submit).toHaveBeenCalledTimes(1);
-    expect(surface("drawer")).toBeNull();
+    expect(surface(shell)).toBeNull();
   });
 
   it("明确被拒绝时不锁", async () => {
@@ -101,7 +102,7 @@ describe("ActionForm 资金锁", () => {
     expect(button("保存")?.disabled).toBe(false);
     expect(button("查询原记录")).toBeUndefined();
     await click(button("取消"));
-    expect(surface("drawer")).toBeNull();
+    expect(surface(shell)).toBeNull();
   });
 });
 

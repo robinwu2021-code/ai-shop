@@ -4,7 +4,7 @@
 //   render: (ctx) => <DetailBody sections={...} actions={<DetailActions ctx={ctx} keys={["edit"]} />} />
 //
 // 详情抽屉**只读**；要改，就点底栏按钮 —— 抽屉操作在同一个抽屉里替换（ctx.switchTo），
-// 弹框操作叠在上面（ctx.open）。这里不放任何表单控件。
+// 弹窗操作（form / dialog / confirm）叠在上面（ctx.open）。这里不放任何表单控件。
 import * as React from "react";
 import { DrawerSection, FieldGrid, Field, DrawerFooter } from "./drawer";
 import { Button } from "./button";

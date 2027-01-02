@@ -2,8 +2,8 @@
 
 // 支付中心组件示例（dev-only，不进菜单，只能 URL 直达）。TDD-支付中心运营页面 P0。
 // 演示一页「表格 + 行操作」的全部形态，数据来自内存（lib/pay-ops/demo-orders.ts）：
-//   查看（只读详情抽屉，底栏操作在同一抽屉里替换）· 编辑备注 / 结算账户（单一任务抽屉 + 本地草稿，
-//   结算账户含敏感字段与审批提示）· 补查（确认）· 关闭（填理由弹框）· 新建（页面级抽屉 + 草稿）。
+//   查看（只读详情抽屉，底栏操作叠弹窗）· 编辑备注 / 结算账户（单一任务弹窗 + 本地草稿，
+//   结算账户含敏感字段与审批提示）· 补查（确认）· 关闭（填理由弹框）· 新建（页面级弹窗 + 草稿）。
 import { majorToMinor } from "@ai-shop/core/money";
 import * as React from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -81,10 +81,9 @@ export default function PayKitDemoPage() {
       },
     },
     {
-      key: "edit-remark", label: "编辑备注", kind: "drawer", title: () => "编辑备注",
+      key: "edit-remark", label: "编辑备注", kind: "form", title: () => "编辑备注",
       render: (ctx) => (
         <>
-          {ctx.back && <BackLink onClick={ctx.back} />}
           <ActionForm
             fields={REMARK_FIELDS}
             initial={{ remark: ctx.row!.remark }}
@@ -92,16 +91,15 @@ export default function PayKitDemoPage() {
             baseVersion={ctx.row!.version}
             isEdit
             onSubmit={async (v) => { await updateDemoOrder(ctx.row!.payOrderNo, { remark: String(v.remark) }, ctx.row!.version); await refresh(); }}
-            onDone={ctx.back ?? ctx.close}
+            onDone={ctx.close}
           />
         </>
       ),
     },
     {
-      key: "settle-account", label: "结算账户", kind: "drawer", title: () => "修改结算账户",
+      key: "settle-account", label: "结算账户", kind: "form", title: () => "修改结算账户",
       render: (ctx) => (
         <>
-          {ctx.back && <BackLink onClick={ctx.back} />}
           <ApprovalSubmitNotice />
           <ActionForm
             fields={SETTLE_FIELDS}
@@ -130,7 +128,7 @@ export default function PayKitDemoPage() {
   ], [operator, statusMap]);
 
   const pageActions: ActionSpec<DemoOrder>[] = React.useMemo(() => [{
-    key: "create", label: "新建订单", kind: "drawer", title: () => "新建订单（示例）",
+    key: "create", label: "新建订单", kind: "form", title: () => "新建订单（示例）",
     render: (ctx) => (
       <ActionForm
         fields={CREATE_FIELDS}
@@ -156,7 +154,7 @@ export default function PayKitDemoPage() {
     <div className="p-6">
       <PayListPage<DemoOrder>
         header={<TabHeader tabs={[{ key: "demo", label: "支付中心组件示例" }]} value="demo" onChange={() => {}} desc="dev-only · 内存数据" />}
-        help="一页 = 筛选 + 表格 + 行操作。抽屉一次只有一个，弹框可叠在抽屉上；抽屉里的编辑自动存本地草稿，刷新、关页后可从「我的草稿」继续。"
+        help="一页 = 筛选 + 表格 + 行操作。抽屉一次只有一个，弹框可叠在抽屉上；编辑自动存本地草稿，刷新、关页后可从「我的草稿」继续。"
         search={keyword}
         onSearch={(v) => { setKeyword(v); setPage(1); }}
         searchPlaceholder="订单号 / 商户"
@@ -175,8 +173,4 @@ export default function PayKitDemoPage() {
       />
     </div>
   );
-}
-
-function BackLink({ onClick }: { onClick: () => void }) {
-  return <button type="button" className="mb-3 txt-caption text-primary-ink hover:underline focus-ring rounded-field" onClick={onClick}>← 返回详情</button>;
 }

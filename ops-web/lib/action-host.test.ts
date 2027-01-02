@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement as h, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { Drawer } from "@/components/ui/drawer";
+import { Drawer, DrawerFooter } from "@/components/ui/drawer";
+import { DetailActions } from "@/components/ui/detail-drawer";
 import { RowActionButtons, useActionHost, validateActions, type ActionSpec } from "@/components/ui/action-host";
 import { ListPage } from "@/components/ui/list-page";
 
@@ -186,15 +187,69 @@ describe("动作做完后抽屉换新行", () => {
   });
 });
 
+describe("form 载体：居中弹窗", () => {
+  type V = { id: string; version: number };
+  let setRows: (r: V[]) => void;
+  const popups = () => [...document.querySelectorAll('[data-surface="form-dialog"]')];
+  const closed = vi.fn();
+  function Page() {
+    const [list, set] = useState<V[]>([{ id: "1", version: 1 }]);
+    setRows = set;
+    const api = useActionHost<V>({ allow: allowAll, getRowId: (r) => r.id, rows: list, syncUrl: { resolve: (id) => list.find((r) => r.id === id) ?? null }, actions: [
+      { key: "view", label: "查看", kind: "drawer", render: (ctx) => h("div", null, `v${ctx.row!.version}`, h(DetailActions<V>, { ctx, keys: ["edit"] })) },
+      { key: "edit", label: "编辑", kind: "form", title: () => "编辑名称", render: (ctx) => h("div", null, `edit-v${ctx.row!.version}-${ctx.back ? "back" : "close"}`,
+        h(DrawerFooter, null, h("button", { type: "button", onClick: () => { closed(); ctx.close(); } }, "完成"))) },
+    ] });
+    return h("div", null, h("button", { type: "button", onClick: () => api.open("view", list[0]) }, "打开"),
+      h("button", { type: "button", onClick: () => api.open("edit", list[0]) }, "直接改"), api.node);
+  }
+
+  it("form 也必须有 render", () => {
+    expect(() => validateActions([{ key: "a", label: "A", kind: "form" } as ActionSpec<Row>])).toThrow(/render/);
+  });
+
+  it("从详情打开时叠在上面，不替换；关掉后回到详情，并换成最新一行", async () => {
+    await act(async () => root.render(h(Page)));
+    await click(byText("打开")); await click(byText("编辑"));
+    expect(drawers()).toHaveLength(1);
+    expect(popups()).toHaveLength(1);
+    expect(popups()[0].textContent).toContain("编辑名称");
+    expect(popups()[0].textContent).toContain("edit-v1-close");
+    expect(window.location.search).toContain("action=edit");
+    await act(async () => setRows([{ id: "1", version: 2 }]));
+    expect(popups()[0].textContent).toContain("edit-v1");
+    await click(byText("完成"));
+    expect(popups()).toHaveLength(0);
+    expect(drawers()[0].textContent).toContain("v2");
+    expect(window.location.search).toContain("action=view");
+  });
+
+  it("从列表行直接打开时没有抽屉；关掉后地址栏清掉", async () => {
+    await act(async () => root.render(h(Page)));
+    await click(byText("直接改"));
+    expect(drawers()).toHaveLength(0);
+    expect(popups()).toHaveLength(1);
+    await click(byText("完成"));
+    expect(popups()).toHaveLength(0);
+    expect(window.location.search).not.toContain("action=");
+  });
+
+  it("带着 ?action=&id= 进入页面时还原弹窗", async () => {
+    window.history.replaceState(null, "", "/payment-center/orders?action=edit&id=1");
+    await act(async () => root.render(h(Page)));
+    expect(popups()).toHaveLength(1);
+  });
+});
+
 describe("RowActionButtons", () => {
-  it("最多 3 个直接按钮，其余与危险操作进「更多」", async () => {
+  it("最多 2 个直接按钮，其余与危险操作进「更多」", async () => {
     function Row1() {
       const api = useActionHost<Row>({ actions: specs(), allow: allowAll, getRowId: (r) => r.id });
       return h("div", null, h(RowActionButtons<Row>, { row: rows[0], host: api }), api.node);
     }
     await act(async () => root.render(h(Row1)));
     const direct = [...host.querySelectorAll("button[data-row-action]")].map((b) => b.textContent);
-    expect(direct).toEqual(["查看", "编辑", "补查"]);
+    expect(direct).toEqual(["查看", "编辑"]);
     expect(host.querySelector('button[aria-label]')).not.toBeNull();
   });
 });
@@ -230,6 +285,9 @@ describe("ListPage", () => {
     for (const tr of host.querySelectorAll("tbody tr")) {
       expect([...tr.querySelectorAll("button")].map((b) => b.textContent)).not.toContain("新建");
     }
+    // 行上有按钮、复制编号等交互，整行不可点
+    await click(host.querySelector("tbody td"));
+    expect(drawers()).toHaveLength(0);
     await click(byText("新建"));
     expect(document.body.textContent).toContain("create-body");
   });

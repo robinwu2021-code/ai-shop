@@ -16,6 +16,30 @@ const FooterSlot = React.createContext<{ el: HTMLElement | null; claim: () => ()
  */
 const InDrawer = React.createContext(false);
 
+/**
+ * 可被内容占用的底栏：`DrawerFooter` 把按钮送到这里，占用期间自带的 footer 让位 ——
+ * 同一条底栏上不出现两组互不相干的动作。抽屉与 `FormPanel`（居中弹窗）共用。
+ */
+export function useFooterSlot(footer?: React.ReactNode) {
+  const [el, setEl] = React.useState<HTMLDivElement | null>(null);
+  const [claims, setClaims] = React.useState(0);
+  const claim = React.useCallback(() => {
+    setClaims((n) => n + 1);
+    return () => setClaims((n) => n - 1);
+  }, []);
+  const slot = React.useMemo(() => ({ el, claim }), [el, claim]);
+  const own = claims === 0 ? footer : null;
+  return {
+    provide: (children: React.ReactNode) => (
+      <FooterSlot.Provider value={slot}>
+        <InDrawer.Provider value={true}>{children}</InDrawer.Provider>
+      </FooterSlot.Provider>
+    ),
+    // 常驻挂载（插槽要有落点），没有内容时隐藏
+    bar: <div ref={setEl} className={cn("flex shrink-0 justify-end gap-2 bg-muted/40 p-4", !own && claims === 0 && "hidden")}>{own}</div>,
+  };
+}
+
 // 右侧抽屉（详情/表单）。基于 radix dialog。
 export function Drawer({
   open, onOpenChange, title, desc, children, footer, width = "w-[440px]", className, headerClassName, bodyClassName, onEscapeKeyDown, onOpenAutoFocus, onCloseAutoFocus, onInteractOutside, titleRef,
@@ -36,15 +60,7 @@ export function Drawer({
   onInteractOutside?: React.ComponentProps<typeof Dialog.Content>["onInteractOutside"];
   titleRef?: React.Ref<HTMLHeadingElement>;
 }) {
-  const [footerEl, setFooterEl] = React.useState<HTMLDivElement | null>(null);
-  const [claims, setClaims] = React.useState(0);
-  const claim = React.useCallback(() => {
-    setClaims((n) => n + 1);
-    return () => setClaims((n) => n - 1);
-  }, []);
-  const slot = React.useMemo(() => ({ el: footerEl, claim }), [footerEl, claim]);
-  // 子组件占用底栏时，自带的 footer 让位 —— 同一条底栏上不出现两组互不相干的动作
-  const ownFooter = claims === 0 ? footer : null;
+  const foot = useFooterSlot(footer);
   const nested = React.useContext(InDrawer);
   if (nested && open && process.env.NODE_ENV !== "production") {
     console.error(`[Drawer] nested drawer "${title}": drawers must not stack; replace the content or use a dialog`);
@@ -93,15 +109,8 @@ export function Drawer({
               <X className="size-4" />
             </Dialog.Close>
           </div>
-          <FooterSlot.Provider value={slot}>
-            <InDrawer.Provider value={true}>
-              <div className={cn("flex-1 overflow-y-auto p-5", bodyClassName)}>{children}</div>
-            </InDrawer.Provider>
-          </FooterSlot.Provider>
-          {/* 底栏常驻挂载（插槽要有落点），没有内容时隐藏 */}
-          <div ref={setFooterEl} className={cn("flex justify-end gap-2 bg-muted/40 p-4", !ownFooter && claims === 0 && "hidden")}>
-            {ownFooter}
-          </div>
+          {foot.provide(<div className={cn("flex-1 overflow-y-auto p-5", bodyClassName)}>{children}</div>)}
+          {foot.bar}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

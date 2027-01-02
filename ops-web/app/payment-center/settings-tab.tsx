@@ -40,7 +40,7 @@ export function SettingsTab({ header }: { header: React.ReactNode }) {
       },
     },
     {
-      key: "edit", label: c.edit, kind: "drawer", perm: "pay:channel:manage", title: () => c.editSettingsTitle,
+      key: "edit", label: c.edit, kind: "form", perm: "pay:channel:manage", title: () => c.editSettingsTitle,
       render: (ctx) => (
         <>
           <Notice tone="info" className="mb-4">{c.settingsNote}</Notice>

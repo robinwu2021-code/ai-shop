@@ -41,7 +41,7 @@ export interface ListPageProps<T> {
   onSize: (n: number) => void;
   columns: Column<T>[];
   rowKey: (row: T) => string;
-  /** 行操作（含查看）。第一个通常是「查看」，点行也会打开它。 */
+  /** 行操作（含查看）。第一个固定是「查看」；整行不可点，只从操作列进。 */
   actions: ActionSpec<T>[];
   /** 页面级操作（新建等），row 为 null */
   pageActions?: ActionSpec<T>[];
@@ -59,7 +59,6 @@ export function ListPage<T>(props: ListPageProps<T>) {
   const host = useActionHost<T>({ actions: all, allow: props.allow, getRowId: props.rowKey, syncUrl: props.syncUrl, rows: props.query.data?.records });
   const pageKeys = new Set((props.pageActions ?? []).map((a) => a.key));
   const pageButtons = host.available(null).filter((a) => pageKeys.has(a.key));
-  const firstRowAction = props.actions[0]?.key;
   const rowKeys = React.useMemo(() => new Set(props.actions.filter((a) => !a.detailOnly).map((a) => a.key)), [props.actions]);
 
   const columns: Column<T>[] = [
@@ -95,10 +94,6 @@ export function ListPage<T>(props: ListPageProps<T>) {
         columns={columns}
         rowKey={props.rowKey}
         empty={props.empty}
-        rowProps={firstRowAction ? (row) => ({
-          onClick: () => host.open(firstRowAction, row),
-          className: "cursor-pointer",
-        }) : undefined}
       />
       {host.node}
     </div>

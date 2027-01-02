@@ -91,7 +91,7 @@ export function RefundRulesTab({ header }: { header: React.ReactNode }) {
       },
     },
     {
-      key: "edit", label: m.ruEdit, kind: "drawer", perm: "pay:refund-rule:manage", width: "w-[520px]", title: () => m.ruEditTitle, visible: active,
+      key: "edit", label: m.ruEdit, kind: "form", perm: "pay:refund-rule:manage", title: () => m.ruEditTitle, visible: active,
       render: (ctx) => (
         <>
           <Notice tone="info" className="mb-4">{m.ruEditNote}</Notice>

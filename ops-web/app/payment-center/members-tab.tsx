@@ -72,7 +72,7 @@ export function MembersTab({ header }: { header: React.ReactNode }) {
   ];
 
   const pageActions: ActionSpec<MerchantMemberRow>[] = [{
-    key: "create", label: m.memberCreate, kind: "drawer", perm: "pay:member:manage", width: "w-[560px]", title: () => m.memberCreateTitle,
+    key: "create", label: m.memberCreate, kind: "form", perm: "pay:member:manage", title: () => m.memberCreateTitle,
     render: (ctx) => (
       <>
         <Notice tone="info" className="mb-4">{m.memberCreateNote}</Notice>

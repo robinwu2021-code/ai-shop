@@ -53,7 +53,7 @@
 | `SectionHeader` | `ui/section-header.tsx` | 页内小节标题（标题 + 右侧概要 + 说明行）。收编前 13 处 `<h3>` 长出五种写法，其中两处写的 `txt-h3` **是个不存在的类** |
 | `FormDrawer` | `ui/form-drawer.tsx` | 配置化编辑抽屉（`FieldDef[]` → 表单 + 校验 + 分区 + 联动）。传 `inDrawer` 时在**已打开的抽屉里**原地展开、按钮进外层底栏，不叠第二层 |
 | `FormDialog` | `ui/form-dialog.tsx` | **单任务弹窗**：居中、一个提交按钮，装一件事要填的 ≤ 6 项（驳回、裁决、指派、改运单号）。可叠在详情抽屉上。没有要填的用 `useConfirm`，字段多用抽屉；资金命令结果未明时传 `locked`，弹窗不能关、不能再提交 |
-| `Drawer` / `DrawerSection` / `FieldGrid` / `Field` / `DrawerFooter` | `ui/drawer.tsx` | 右侧抽屉 + 分段 + 两列栅格 + **详情行**（`Field` 全站唯一一份，见下）。`DrawerFooter` 让抽屉里的子块把按钮放进外层底栏，占用期间外层 `footer` 让位 |
+| `Drawer` / `DrawerSection` / `FieldGrid` / `Field` / `DrawerFooter` | `ui/drawer.tsx` | 右侧抽屉 + 分段 + 两列栅格 + **详情行**（`Field` 全站唯一一份，见下）。`DrawerFooter` 让抽屉或 form 弹窗里的子块把按钮放进外层底栏，占用期间外层 `footer` 让位 |
 | `ConfigCard` | `ui/config-card.tsx` | 配置卡片：标题 + 说明 + 内容 + 保存按钮 + 「上次修改」页脚。**配置页一律用它**，别再手拼页脚 |
 | `Toolbar` | `ui/toolbar.tsx` | 搜索 + 筛选槽 + 导出/新增；选中时切批量操作条 |
 | `TabHeader` | `ui/tab-header.tsx` | 页内 tab 条（含分期屏蔽） |
@@ -68,9 +68,9 @@
 | `Timeline` | `ui/timeline.tsx` | 审计时间线（时间 + 操作人 + 前后值 + 说明） |
 | `Toaster` | `ui/toaster.tsx` | |
 | `ListPage` | `ui/list-page.tsx` | **列表页骨架**：标题 + 说明 + `Toolbar`（筛选、页面级操作、「我的草稿」）+ `PagedTable` + 操作列 + 抽屉/弹框挂载点。页面只写列、筛选与 `ActionSpec`。支付中心起步，见 TDD-支付中心运营页面 |
-| `ActionSpec` / `useActionHost` / `RowActionButtons` / `validateActions` | `ui/action-host.tsx` | 操作的声明与承载。载体只有 drawer / dialog（填理由）/ confirm 三种；**抽屉只有一个槽位**（再开是替换，`switchTo` 可返回），弹框可叠在抽屉上；打开的抽屉同步到 `?action=&id=`。做完动作或返回详情后，抽屉里的 `row` 换成最新一行（`rows` / `syncUrl.resolve`），底栏按钮与版本号随之更新。判权函数由业务层传入 |
+| `ActionSpec` / `useActionHost` / `RowActionButtons` / `validateActions` | `ui/action-host.tsx` | 操作的声明与承载。载体有 drawer / form（≤ 6 项的表单，居中弹窗）/ dialog（填理由）/ confirm 四种；**抽屉只有一个槽位**（再开是替换，`switchTo` 可返回），弹框可叠在抽屉上；打开的抽屉同步到 `?action=&id=`。做完动作或返回详情后，抽屉里的 `row` 换成最新一行（`rows` / `syncUrl.resolve`），底栏按钮与版本号随之更新。判权函数由业务层传入 |
 | `DetailBody` / `DetailActions` | `ui/detail-drawer.tsx` | 只读详情（抽屉内容）+ 底栏操作按钮（按 `ctx.available()` 过滤）。详情里不放表单控件 |
-| `ActionForm` | `ui/action-form.tsx` | 单一任务的编辑面板（抽屉内容）：`FormDrawer inDrawer` + 本地草稿 + 提交态。`FieldDef.sensitive` 的字段不进草稿。提交中关不掉；资金命令传 `recovery`，结果未明时锁住，先查原记录再决定重试 |
+| `ActionForm` | `ui/action-form.tsx` | 单一任务的编辑面板（放在 form 弹窗或抽屉里）：`FormDrawer inDrawer` + 本地草稿 + 提交态。`FieldDef.sensitive` 的字段不进草稿。提交中关不掉；资金命令传 `recovery`，结果未明时锁住，先查原记录再决定重试 |
 | `DraftNotice` | `ui/draft-notice.tsx` | 草稿提示：已恢复（可放弃）/ 基于旧版本（冲突）/ 浏览器存不了 |
 | `MaskedValue` / `maskValue` | `ui/masked-value.tsx` | 敏感值掩码（露后 4 位），有权可「显示」并回调记审计 |
 

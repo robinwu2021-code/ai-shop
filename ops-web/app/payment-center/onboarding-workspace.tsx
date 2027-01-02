@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { StatusBadge, type StatusMap } from "@/components/ui/status-badge";
 import { Notice } from "@/components/ui/notice";
 import { Button } from "@/components/ui/button";
+import { DrawerFooter } from "@/components/ui/drawer";
 import { ActionForm } from "@/components/ui/action-form";
 import { Skeleton } from "@/components/ui/misc";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -62,7 +63,7 @@ async function saveDraftFields(api: PayCenterApi, no: string, draft: OnboardingD
 export function useOnboardingPageActions(api: PayCenterApi, run: Run): ActionSpec<OnboardingRow>[] {
   const o = useOws();
   return [{
-    key: "create", label: usePc().createOnboarding, kind: "drawer", width: "w-[560px]", perm: "pay:onboarding:manage", title: () => o.createTitle,
+    key: "create", label: usePc().createOnboarding, kind: "form", perm: "pay:onboarding:manage", title: () => o.createTitle,
     render: (ctx) => <CreateOnboarding api={api} run={run} ctx={ctx} />,
   }];
 }
@@ -116,10 +117,10 @@ function CreateOnboarding({ api, run, ctx }: { api: PayCenterApi; run: Run; ctx:
           )}
         </>
       ))}
-      <div className="flex justify-end gap-2">
+      <DrawerFooter>
         <Button variant="outline" onClick={ctx.close}>{t("common.cancel")}</Button>
         <Button disabled={!m || m.status !== "ACTIVE" || !channel || busy} onClick={() => void submit()}>{c.createOnboarding}</Button>
-      </div>
+      </DrawerFooter>
     </div>
   );
 }
@@ -143,7 +144,7 @@ export function useOnboardingRowActions(api: PayCenterApi, run: Run): ActionSpec
   }));
   return [
     {
-      key: "platform", label: o.editPlatform, kind: "drawer", width: "w-[560px]", perm: "pay:onboarding:manage", title: () => o.editPlatformTitle, visible: nwpEditable,
+      key: "platform", label: o.editPlatform, kind: "form", perm: "pay:onboarding:manage", title: () => o.editPlatformTitle, visible: nwpEditable,
       render: (ctx) => <DraftForm api={api} row={ctx.row!} run={run} section="platform" draftRef={draft("platform", ctx.row!.onboardingNo)} onDone={ctx.back ?? ctx.close} />,
     },
     ...sections,
@@ -184,7 +185,7 @@ export function useOnboardingRowActions(api: PayCenterApi, run: Run): ActionSpec
       },
     },
     {
-      key: "review", label: c.reviewOnboarding, kind: "drawer", width: "w-[560px]", perm: "pay:onboarding:approve", title: () => o.reviewTitle, visible: (r) => can(r, "review"),
+      key: "review", label: c.reviewOnboarding, kind: "form", perm: "pay:onboarding:approve", title: () => o.reviewTitle, visible: (r) => can(r, "review"),
       render: (ctx) => (
         <ActionForm
           notify={false}
@@ -203,7 +204,7 @@ export function useOnboardingRowActions(api: PayCenterApi, run: Run): ActionSpec
       render: (ctx) => <RequestFieldsForm api={api} row={ctx.row!} run={run} onDone={ctx.back ?? ctx.close} />,
     },
     {
-      key: "dispatch", label: c.dispatch, kind: "drawer", width: "w-[560px]", perm: "pay:onboarding:manage", title: () => c.dispatchTitle, visible: (r) => can(r, "dispatch"),
+      key: "dispatch", label: c.dispatch, kind: "form", perm: "pay:onboarding:manage", title: () => c.dispatchTitle, visible: (r) => can(r, "dispatch"),
       render: (ctx) => {
         const manual = ctx.row!.submitMode === "MANUAL";
         return (

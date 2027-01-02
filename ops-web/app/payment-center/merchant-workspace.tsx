@@ -48,7 +48,7 @@ export function useMerchantPageActions(api: PayCenterApi, run: <R>(fn: () => Pro
   const draft = (action: string) => (operator ? { operator, page: "pay-merchants", action } : null);
   return [
     {
-      key: "create", label: m.createMerchant, kind: "drawer", perm: "pay:merchant:manage", title: () => m.createMerchantTitle,
+      key: "create", label: m.createMerchant, kind: "form", perm: "pay:merchant:manage", title: () => m.createMerchantTitle,
       visible: () => creation.data?.enabled === true,
       pending: () => canManage && creation.isPending,
       render: (ctx) => (
@@ -72,7 +72,7 @@ export function useMerchantPageActions(api: PayCenterApi, run: <R>(fn: () => Pro
       ),
     },
     {
-      key: "createTest", label: m.createTest, kind: "drawer", perm: "pay:merchant:manage", title: () => m.createTestTitle,
+      key: "createTest", label: m.createTest, kind: "form", perm: "pay:merchant:manage", title: () => m.createTestTitle,
       visible: () => test.data?.enabled === true,
       pending: () => canManage && test.isPending,
       render: (ctx) => (
@@ -104,7 +104,7 @@ export function useMerchantRowActions(api: PayCenterApi, run: <R>(fn: () => Prom
   const draft = (action: string, id: string) => (operator ? { operator, page: "pay-merchants", action, id } : null);
   return [
     {
-      key: "assist", label: m.assist, kind: "drawer", width: "w-[560px]", perm: "pay:merchant:manage", title: () => m.assistTitle,
+      key: "assist", label: m.assist, kind: "form", perm: "pay:merchant:manage", title: () => m.assistTitle,
       visible: (r) => !!r && !r.sourceSystem && r.status === "ACTIVE",
       render: (ctx) => <AssistForm api={api} row={ctx.row!} run={run} draft={draft("assist", ctx.row!.merchantNo)} onDone={ctx.back ?? ctx.close} />,
     },
@@ -120,11 +120,11 @@ export function useMerchantRowActions(api: PayCenterApi, run: <R>(fn: () => Prom
       },
     },
     {
-      key: "policy", label: m.editPolicy, kind: "drawer", width: "w-[560px]", perm: "pay:collection-policy:manage", title: () => m.editPolicyTitle,
+      key: "policy", label: m.editPolicy, kind: "form", perm: "pay:collection-policy:manage", title: () => m.editPolicyTitle,
       render: (ctx) => <PolicyForm api={api} row={ctx.row!} run={run} draft={draft("policy", ctx.row!.merchantNo)} onDone={ctx.back ?? ctx.close} />,
     },
     {
-      key: "verifyLink", label: m.verifyLink, kind: "drawer", width: "w-[560px]", perm: "pay:merchant:manage", title: () => m.verifyLinkTitle,
+      key: "verifyLink", label: m.verifyLink, kind: "form", perm: "pay:merchant:manage", title: () => m.verifyLinkTitle,
       visible: (r) => !!r && !!r.sourceSystem,
       render: (ctx) => <VerifyLinkForm api={api} row={ctx.row!} run={run} draft={draft("verifyLink", ctx.row!.merchantNo)} onDone={ctx.back ?? ctx.close} />,
     },

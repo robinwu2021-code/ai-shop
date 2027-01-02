@@ -88,7 +88,7 @@ export function ProductsTab({ header }: { header: React.ReactNode }) {
       ),
     },
     {
-      key: "edit", label: c.edit, kind: "drawer", perm: "pay:product:manage", title: () => c.editProductTitle,
+      key: "edit", label: c.edit, kind: "form", perm: "pay:product:manage", title: () => c.editProductTitle,
       render: (ctx) => (
         <>
           <Notice tone="info" className="mb-4">{c.editProductNote}</Notice>

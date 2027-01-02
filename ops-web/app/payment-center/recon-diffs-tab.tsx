@@ -69,7 +69,7 @@ export function ReconDiffsTab({ header }: { header: React.ReactNode }) {
       confirm: () => ({ title: c.claimDiffTitle }),
       run: (r) => run(async () => api.reconDiffs.claim(r!.differenceNo, { expectedVersion: await versionOf(r!.differenceNo), reason: c.claimDiffReason })) },
     {
-      key: "close", label: c.closeDiff, kind: "drawer", perm: "pay:recon-diff:manage", title: () => c.closeDiffTitle, visible: (r) => r?.status === "PENDING",
+      key: "close", label: c.closeDiff, kind: "form", perm: "pay:recon-diff:manage", title: () => c.closeDiffTitle, visible: (r) => r?.status === "PENDING",
       render: (ctx) => (
         <ActionForm notify={false}
           fields={[

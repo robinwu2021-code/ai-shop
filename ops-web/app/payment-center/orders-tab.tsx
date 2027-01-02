@@ -94,7 +94,7 @@ export function OrdersTab({ header }: { header: React.ReactNode }) {
       run: (r) => run(() => api.orders.recover(r!.payOrderNo)),
     },
     {
-      key: "manualSettle", label: c.manualSettle, kind: "drawer", perm: "pay:order:compensate", title: () => c.manualSettleTitle,
+      key: "manualSettle", label: c.manualSettle, kind: "form", perm: "pay:order:compensate", title: () => c.manualSettleTitle,
       visible: (r) => !!r?.payChannel && ["AWAITING_PAYMENT", "AUTHORIZED", "AWAITING_CONFIRM", "CLOSED", "FAILED"].includes(r.status),
       render: (ctx) => (
         <>

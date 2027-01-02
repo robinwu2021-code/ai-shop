@@ -94,11 +94,11 @@ export function StoresTab({ header }: { header: React.ReactNode }) {
       render: (ctx) => <StoreBindingsPanel api={api} storeNo={ctx.row!.storeNo} merchantNo={ctx.row!.merchantNo} run={run} />,
     },
     {
-      key: "policy", label: c.editPolicy, kind: "drawer", perm: "pay:collection-policy:manage", title: () => c.editPolicyTitle,
+      key: "policy", label: c.editPolicy, kind: "form", perm: "pay:collection-policy:manage", title: () => c.editPolicyTitle,
       render: (ctx) => <PolicyForm storeNo={ctx.row!.storeNo} draft={draft("policy", ctx.row!.storeNo)} onDone={ctx.back ?? ctx.close} />,
     },
     {
-      key: "requestChange", label: c.requestChange, kind: "drawer", perm: "pay:store:manage", title: () => c.requestChangeTitle,
+      key: "requestChange", label: c.requestChange, kind: "form", perm: "pay:store:manage", title: () => c.requestChangeTitle,
       render: (ctx) => (
         <>
           <Notice tone="info" className="mb-4">{c.requestChangeNote}</Notice>

@@ -15,31 +15,15 @@ import { X } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
+import { useFooterSlot } from "./drawer";
 
-export function FormDialog({
-  open, onClose, title, desc, submitText, onSubmit, submitting, danger, disabled, locked, wide, children,
-}: {
-  open: boolean;
-  /** ✕、Esc、点遮罩、「取消」都走它；提交中不会触发 */
-  onClose: () => void;
-  title: string;
-  /** 这件事作用在谁身上：编号或名称 */
-  desc?: string;
-  submitText: string;
-  onSubmit: () => void;
-  submitting?: boolean;
-  danger?: boolean;
-  /** 必填项没填时用；能给出具体错误的，让点击后报错，不要灰掉按钮 */
-  disabled?: boolean;
-  /** 资金命令结果未明时锁住：不能关、不能再提交，只能用弹窗里的「查询原记录」收尾 */
-  locked?: boolean;
-  /** 要并排放选项（社区、授权码勾选）时用 */
-  wide?: boolean;
-  children: React.ReactNode;
+/** 两种弹窗共用的外壳：遮罩、标题、可滚动正文、底栏 */
+function Shell({ open, onClose, title, desc, wide, children }: {
+  open: boolean; onClose: () => void; title: string; desc?: string; wide?: boolean; children: React.ReactNode;
 }) {
   const { t } = useI18n();
   return (
-    <Dialog.Root open={open} onOpenChange={(o) => { if (!o && !submitting && !locked) onClose(); }}>
+    <Dialog.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[var(--z-dialog)] bg-black/40 animate-in fade-in" />
         <Dialog.Content
@@ -67,15 +51,58 @@ export function FormDialog({
               <X className="size-4" />
             </Dialog.Close>
           </div>
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-5 pt-1">{children}</div>
-          <div className="flex shrink-0 justify-end gap-2 bg-muted/40 p-4">
-            <Button variant="outline" disabled={submitting || locked} onClick={onClose}>{t("confirm.cancel")}</Button>
-            <Button variant={danger ? "destructive" : "default"} disabled={disabled || locked} loading={submitting} onClick={onSubmit}>
-              {submitText}
-            </Button>
-          </div>
+          {children}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+/**
+ * 弹窗里放一份自带按钮的表单（`ActionForm` 等）：按钮经 `DrawerFooter` 进弹窗底栏。
+ * 由 `ActionHost` 的 form 操作渲染；页面自己拼弹窗用下面的 `FormDialog`。
+ */
+export function FormPanel({ onClose, title, children }: { onClose: () => void; title: string; children: React.ReactNode }) {
+  const foot = useFooterSlot();
+  return (
+    <Shell open onClose={onClose} title={title}>
+      {foot.provide(<div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-1">{children}</div>)}
+      {foot.bar}
+    </Shell>
+  );
+}
+
+export function FormDialog({
+  open, onClose, title, desc, submitText, onSubmit, submitting, danger, disabled, locked, wide, children,
+}: {
+  open: boolean;
+  /** ✕、Esc、点遮罩、「取消」都走它；提交中不会触发 */
+  onClose: () => void;
+  title: string;
+  /** 这件事作用在谁身上：编号或名称 */
+  desc?: string;
+  submitText: string;
+  onSubmit: () => void;
+  submitting?: boolean;
+  danger?: boolean;
+  /** 必填项没填时用；能给出具体错误的，让点击后报错，不要灰掉按钮 */
+  disabled?: boolean;
+  /** 资金命令结果未明时锁住：不能关、不能再提交，只能用弹窗里的「查询原记录」收尾 */
+  locked?: boolean;
+  /** 要并排放选项（社区、授权码勾选）时用 */
+  wide?: boolean;
+  children: React.ReactNode;
+}) {
+  const { t } = useI18n();
+  return (
+    <Shell open={open} onClose={() => { if (!submitting && !locked) onClose(); }} title={title} desc={desc} wide={wide}>
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-5 pt-1">{children}</div>
+      <div className="flex shrink-0 justify-end gap-2 bg-muted/40 p-4">
+        <Button variant="outline" disabled={submitting || locked} onClick={onClose}>{t("confirm.cancel")}</Button>
+        <Button variant={danger ? "destructive" : "default"} disabled={disabled || locked} loading={submitting} onClick={onSubmit}>
+          {submitText}
+        </Button>
+      </div>
+    </Shell>
   );
 }
